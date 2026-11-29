@@ -76,7 +76,12 @@ test("серверный проект на тарифе без контейне�
     // Без реальной подписки accountPlanFor вернёт free; для серверного проекта этого достаточно.
     const result = await checkPlanCanBuildProject({ root, userId: "missing-user", command: "npm run build" });
     assert.equal(result.allowed, false);
-    if (!result.allowed) assert.match(result.reason, /Премиум/);
+    if (!result.allowed) {
+      assert.match(result.reason, /Премиум/);
+      // Код отличает ограничение тарифа от упавшей сборки: по нему запуск понимает,
+      // что повторять проверку бессмысленно.
+      assert.equal(result.code, "PLAN_FEATURE_REQUIRED");
+    }
     const testResult = await checkPlanCanBuildProject({ root, userId: "missing-user", command: "npm test" });
     assert.equal(testResult.allowed, true);
   } finally {

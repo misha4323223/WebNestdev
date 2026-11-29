@@ -9,7 +9,7 @@ import { registerTool } from "../tool-registry.js";
 import { npmInstallTimeoutMs } from "../sandbox/config.js";
 import { egressDenyHint } from "../egress/deny-hint.js";
 import { installCommandFor, NODE_LOCKFILES, packageManagerFor } from "./package-manager.js";
-import { checkPlanCanBuildProject } from "../agent/plan-work-guard.js";
+import { checkPlanCanBuildProject, PlanWorkRefusedError } from "../agent/plan-work-guard.js";
 import { recordStorageMutation } from "../account/storage-quota.js";
 
 /**
@@ -128,7 +128,7 @@ registerTool({
       : undefined;
     const sandbox = await getSandbox(context.projectId, context.userId);
     const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: context.userId, command });
-    if (!plan.allowed) throw new Error(plan.reason);
+    if (!plan.allowed) throw new PlanWorkRefusedError(plan.reason);
     // Рабочий каталог — реальный путь: ссылка внутри проекта не должна уводить команду из него.
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (value.cwd ?? ""));
     // Команда агента не должна прочитать `.env.local`: файл виден по пути, но пуст.
@@ -179,7 +179,7 @@ registerTool({
     if (refusal) return refusal;
     const sandbox = await getSandbox(context.projectId, context.userId);
     const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: context.userId, command });
-    if (!plan.allowed) throw new Error(plan.reason);
+    if (!plan.allowed) throw new PlanWorkRefusedError(plan.reason);
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (typeof value.cwd === "string" ? value.cwd : ""));
     const started = await startSandboxJob(sandbox, context.userId, command, cwd, context.signal, () =>
       // Задание могло записать файлы уже после ответа агента: пересчитываем размер проекта,

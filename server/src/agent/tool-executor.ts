@@ -52,6 +52,11 @@ export async function executeTool(call:ProviderToolCall,context:AgentContext){
   }
   const handler=tool.execute??tool.async;
   if(!handler)throw new Error("У инструмента нет обработчика: "+call.name);
+  // По логам нельзя было убедиться, что модель действительно пользуется картой репозитория:
+  // вызовы инструментов нигде не отмечались. Логируем только эти два, остальные видны в истории
+  // разговора, а журнал должен оставаться коротким.
+  if(call.name==="repo.map"||call.name==="repo.find")
+    console.log("[repo] "+call.name+" "+JSON.stringify(call.arguments??{}).slice(0,300));
   // Memory read/diff/skeleton are reads; only write touches project bytes and must count toward
   // the storage quota just like fs.write.
   const projectMemoryWrite=call.name==="project.memory"&&(call.arguments as {action?:unknown}|null)?.action==="write";

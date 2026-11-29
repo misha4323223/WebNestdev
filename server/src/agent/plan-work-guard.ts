@@ -57,7 +57,24 @@ export function isDevServerCommand(command: string) {
   return DEV_SERVER_COMMAND.test(command);
 }
 
-export type PlanWorkGuardResult = { allowed: true } | { allowed: false; reason: string };
+export type PlanWorkGuardRefusal = { allowed: false; reason: string; code: "PLAN_FEATURE_REQUIRED" };
+export type PlanWorkGuardResult = { allowed: true } | PlanWorkGuardRefusal;
+
+/**
+ * Отказ тарифа, а не ошибка проекта.
+ *
+ * Код нужен вызывающему: упавшую сборку модель может исправить, а ограничение тарифа — нет.
+ * Автоматическая проверка обязана различать эти случаи, иначе запуск просит модель «исправить»
+ * то, что от неё не зависит, и заканчивается ошибкой уже после её финального ответа.
+ */
+export class PlanWorkRefusedError extends Error {
+  readonly code = "PLAN_FEATURE_REQUIRED" as const;
+  readonly feature = "containerPreview" as const;
+  constructor(reason: string) {
+    super(reason);
+    this.name = "PlanWorkRefusedError";
+  }
+}
 
 export async function checkPlanCanBuildProject(input: {
   root: string;
@@ -71,6 +88,7 @@ export async function checkPlanCanBuildProject(input: {
   if (isDevServerCommand(input.command)) {
     return {
       allowed: false,
+      code: "PLAN_FEATURE_REQUIRED",
       reason:
         "На этом тарифе контейнерный dev-сервер недоступен. Запускайте предпросмотр через preview.start: " +
         "он соберёт проект и отдаст статику. Команды сборки и тесты (npm run build, npm test) разрешены.",
@@ -80,6 +98,7 @@ export async function checkPlanCanBuildProject(input: {
   if (!profile || profile.projectType.backend !== "server") return { allowed: true };
   return {
     allowed: false,
+    code: "PLAN_FEATURE_REQUIRED",
     reason:
       "Тариф не позволяет собирать серверный проект: контейнерный preview доступен только на «Премиуме». " +
       "На этом тарифе агент собирает статику и serverless-функции. Уберите серверный запуск или перейдите на «Премиум».",

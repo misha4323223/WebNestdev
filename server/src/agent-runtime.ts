@@ -62,6 +62,7 @@ function platformModelUnavailable(message:string){
 }
 
 import { commandSucceeded,countVerificationFailure,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./agent/verification-policy.js";
+import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
 import { createModelChainProvider } from "./provider/model-chain.js";
 import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platform/platform-models.js";
@@ -334,6 +335,8 @@ export class AgentRuntime {
       };
       let lastVerificationFailure="";
       let verificationPending=false;
+      // Проверка, которую нельзя пройти на этом тарифе: она не считается неудачей модели.
+      let verificationBlocked:VerificationBlocker|null=null;
       let scenarioPending=false;
       // The plan is what the user watches during a long run, so it is tracked per run.
       let planSeen=Boolean(activeSavedPlan?.items.length);
@@ -414,6 +417,18 @@ export class AgentRuntime {
       };
 
       const runVerification=async (browserRuntime:boolean,routes:string[],checkTypeScript=false)=>{
+        let blocker:VerificationBlocker|null=null;
+        // Отказ тарифа отмечается как «недоступна», а не «ошибка»: сборка не падала, запускать её
+        // просто нельзя. Возвращаемое значение говорит вызывающему, повторять ли проверку.
+        const noteBlocker=(output:unknown,check:string)=>{
+          const found=verificationBlockerFromOutput(output);
+          if(!found)return false;
+          blocker=found;
+          setWorkingCheck(working,"проверка","недоступна");
+          setWorkingCheck(working,check,"недоступна");
+          return true;
+        };
+        const failRun=()=>({verified:false as const,blocker});
         const buildCommand=await projectBuildCommand(request.projectId,request.userId);
         // Typecheck → build → tests → preview → HTTP → browser. Tests come after a successful
         // build so a missing dependency does not produce a second, less useful failure log.
@@ -453,10 +468,12 @@ export class AgentRuntime {
               const passed=Boolean((output as {ok?:boolean}).ok);
               if(!passed){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"TypeScript","ошибка");
+                if(!noteBlocker(output,"TypeScript")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"TypeScript","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"TypeScript не прошёл");
-                return false;
+                return failRun();
               }
               setWorkingCheck(working,"TypeScript",(output as {configured?:boolean}).configured===false?"не настроена":"пройдена");
             }
@@ -464,10 +481,12 @@ export class AgentRuntime {
               qa.build=commandSucceeded(output);
               if(!qa.build){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"сборка","ошибка");
+                if(!noteBlocker(output,"сборка")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"сборка","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"сборка не прошла");
-                return false;
+                return failRun();
               }
             }
             if(verifyCall.name==="project.test"){
@@ -475,10 +494,12 @@ export class AgentRuntime {
               qa.tests=testsStatus!=="failed";
               if(testsStatus==="failed"){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"тесты","ошибка");
+                if(!noteBlocker(output,"тесты")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"тесты","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"тесты не прошли");
-                return false;
+                return failRun();
               }
               setWorkingCheck(working,"тесты",testsStatus==="skipped"?"не настроены":"пройдены");
             }
@@ -486,41 +507,49 @@ export class AgentRuntime {
               qa.preview=Boolean((output as {running?:boolean;ok?:boolean}).running??(output as {ok?:boolean}).ok);
               if(!qa.preview){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"превью","ошибка");
+                if(!noteBlocker(output,"превью")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"превью","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"превью не запустилось");
-                return false;
+                return failRun();
               }
             }
             if(verifyCall.name==="project.verify"){
               qa.ssr=Boolean((output as {ok?:boolean}).ok);
               if(!qa.ssr){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"SSR","ошибка");
+                if(!noteBlocker(output,"SSR")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"SSR","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"SSR не прошёл");
-                return false;
+                return failRun();
               }
             }
             if(verifyCall.name==="browser.runtime"){
               qa.browser=Boolean((output as {ok?:boolean}).ok);
               if(!qa.browser){
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,"браузер","ошибка");
+                if(!noteBlocker(output,"браузер")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"браузер","ошибка");
+                }
                 skipRemaining(verifyCall.id,lastVerificationFailure||"браузерная проверка не прошла");
-                return false;
+                return failRun();
               }
             }
           }catch(error){
             const message=error instanceof Error?error.message:String(error);
             const output={ok:false,error:message};
             lastVerificationFailure=message;
-            setWorkingCheck(working,"проверка","ошибка");
+            // Отказ тарифа приходит исключением из инструмента: он тоже не повод повторять проверку.
+            blocker=verificationBlockerFromError(error)??blocker;
+            setWorkingCheck(working,"проверка",blocker?"недоступна":"ошибка");
             await finishTool(verifyCall,output);
             messages.push({role:"tool",content:boundToolOutput(verifyCall.name,output),tool_call_id:verifyCall.id});
             skipRemaining(verifyCall.id,message);
-            return false;
+            return failRun();
           }
         }
         setWorkingCheck(working,"проверка","пройдена");
@@ -531,7 +560,7 @@ export class AgentRuntime {
         if(browserRuntime)setWorkingCheck(working,"браузер","пройден");
         const testsMessage=!testRunner?"SKIPPED (test runner off)":testsStatus==="passed"?"PASS":"SKIPPED (no test script)";
         messages.push({role:"system",content:"QA VERIFICATION PASSED: TS="+(checkTypeScript?"CHECKED":"SKIPPED (no TypeScript files changed)")+", BUILD="+(buildCommand?"PASS":"SKIPPED (the project declares no build script)")+", TESTS="+testsMessage+", PREVIEW=PASS, SSR=PASS"+(browserRuntime?", BROWSER=PASS":"")});
-        return true;
+        return {verified:true as const};
       };
 
       /**
@@ -540,8 +569,13 @@ export class AgentRuntime {
        * финала по пределу шагов: иначе история и чекпоинт разъезжались бы.
        */
       const finishRun=async(text:string,details:{reasoning?:string;reasoningBlocks?:ReasoningBlock[]})=>{
-        const answer=text.trim()||"Модель не вернула ответ.";
-        if(!text.trim())emit({type:"message.delta",runId,delta:answer});
+        const trimmed=text.trim();
+        // Пользователь должен видеть, что работа сохранена, но не проверена запуском: без пометки
+        // ответ читался бы как полностью проверенный, а причина отказа оставалась бы только в логах.
+        const answer=trimmed
+          ? (verificationBlocked?withBlockedVerificationNote(trimmed,verificationBlocked):trimmed)
+          : verificationBlocked?withBlockedVerificationNote("",verificationBlocked):"Модель не вернула ответ.";
+        if(!trimmed)emit({type:"message.delta",runId,delta:answer});
         await persist([{role:"assistant",content:answer,...(details.reasoning?{reasoning:details.reasoning}:{}),...(details.reasoningBlocks?{reasoningBlocks:details.reasoningBlocks}:{})}]);
         // Изменения записываются в историю проекта только теперь: работа уже проверена или
         // остановлена по пределу шагов, то есть в точку попадает текущее сохранённое состояние.
@@ -876,10 +910,11 @@ export class AgentRuntime {
         if(mutationSucceeded){
           verificationPending=true;
           const checkTypeScript=[...changedFiles].some(file=>/\.(ts|tsx|mts|cts)$/i.test(file));
-          const verified=await runVerification(browserCheckEnabled&&browserRuntimeRequired,[...verificationRoutes],checkTypeScript);
-          if(verified){
+          const verification=await runVerification(browserCheckEnabled&&browserRuntimeRequired,[...verificationRoutes],checkTypeScript);
+          if(verification.verified){
             consecutiveVerifyFailures=0;
             verificationPending=false;
+            verificationBlocked=null;
             if(browserCheckEnabled&&browserRuntimeRequired){
               scenarioPending=true;
               consecutiveScenarioFailures=0;
@@ -917,6 +952,16 @@ export class AgentRuntime {
             }else{
               scenarioPending=false;
             }
+          }else if(verification.blocker){
+            // Отказ тарифа: правкой кода его не исправить. Запуск не просит модель повторять
+            // проверку и не заканчивается ошибкой после её финального ответа — он завершается
+            // этим ответом с названной причиной.
+            consecutiveVerifyFailures=0;
+            verificationPending=false;
+            verificationBlocked=verification.blocker;
+            scenarioPending=false;
+            setWorkingCheck(working,"проверка","недоступна");
+            messages.push({role:"system",content:blockedVerificationNotice(verification.blocker)});
           }else{
             // Диагностика, а не отказ: модель ещё не видела её и продолжает собирать проект.
             consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"auto");
