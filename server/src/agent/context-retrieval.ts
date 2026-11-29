@@ -6,6 +6,7 @@ import { isSecretProjectPath } from "../secrets/secret-paths.js";
 import { isIgnoredProjectDir } from "../project-ignore.js";
 import { getRepoIndex } from "./repo-index/build.js";
 import { findRelevantFiles } from "./repo-index/query.js";
+import { rankCandidateFiles, type RankedFile } from "./context-retrieval-rank.js";
 
 // Контекст — это аванс, а не склад. Восемь файлов и короткий фрагмент каждого дают модели
 // направление, а полный текст она читает через fs.read/fs.outline уже по необходимости.
@@ -13,28 +14,6 @@ const MAX_FILES = 8;
 const MAX_FILE_CHARS = 5000;
 const MAX_TOTAL_CHARS = 28000;
 const MAX_EXCERPT_LINES = 80;
-
-function tokens(text: string): Set<string> {
-  return new Set(
-    text.toLowerCase()
-      .replace(/[^a-z0-9_./-]+/g, " ")
-      .split(/\s+/)
-      .filter(token => token.length >= 3)
-      .slice(0, 2000),
-  );
-}
-
-function score(file: string, taskTokens: Set<string>): number {
-  const fileTokens = tokens(file);
-  let value = 0;
-  for (const token of taskTokens) {
-    if (fileTokens.has(token)) value += 8;
-    if (file.toLowerCase().includes(token)) value += 3;
-  }
-  if (/\.(tsx?|jsx?|vue|svelte)$/.test(file)) value += 1;
-  if (/(package\.json|tsconfig|vite\.config|next\.config|README|AGENTS\.md|WEBNEST\.md)$/i.test(file)) value += 2;
-  return value;
-}
 
 async function collectFiles(root: string, current: string, relative: string, result: string[]) {
   if (result.length >= 1500) return;
@@ -58,8 +37,6 @@ async function collectFiles(root: string, current: string, relative: string, res
     }
   }
 }
-
-type RankedFile = { file: string; score: number };
 
 async function renderExcerpts(root: string, ranked: RankedFile[]): Promise<string> {
   let total = 0;
@@ -127,12 +104,9 @@ export async function retrieveRelevantFiles(
   const files: string[] = [];
   await collectFiles(sandbox.root, sandbox.root, "", files);
 
-  const taskTokens = tokens(task);
-  const ranked = files
-    .map(file => ({ file, score: score(file, taskTokens) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_FILES);
-
+  // Русская задача тоже даёт токены (юникод в `contextTokens`), а если ни одно слово не совпало
+  // с путём, выбираются одни и те же ориентиры проекта — а не первые восемь файлов обхода.
+  const ranked = rankCandidateFiles(files, task, MAX_FILES);
   const sections = await renderExcerpts(sandbox.root, ranked);
   return sections || "No relevant source files were automatically selected.";
 }

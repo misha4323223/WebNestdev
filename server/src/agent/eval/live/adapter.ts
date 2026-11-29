@@ -145,6 +145,8 @@ type RunTrace = {
   files: Set<string>;
   /** Короткий финальный ответ модели: по нему видно, «сделал и соврал» это или честный отказ. */
   answer: string;
+  /** Сколько сообщений агент сжал и выбросил за запуск: это и есть `contextTrims` отчёта. */
+  contextTrims: number;
 };
 
 type QuestionAsked = Extract<AgentEvent, { type: "question.asked" }>;
@@ -153,12 +155,16 @@ function observeRun(
   run: (emit: EventSink) => Promise<void>,
   onQuestion?: (event: QuestionAsked) => void,
 ): Promise<RunTrace> {
-  const trace: RunTrace = { runId: "", failed: "", steps: 0, questions: 0, calls: [], files: new Set(), answer: "" };
+  const trace: RunTrace = { runId: "", failed: "", steps: 0, questions: 0, calls: [], files: new Set(), answer: "", contextTrims: 0 };
   const emit: EventSink = event => {
     if (event.type === "run.started") trace.runId = event.runId;
     else if (event.type === "message.delta") trace.answer = (trace.answer + event.delta).slice(-500);
     else if (event.type === "run.failed") trace.failed = event.error;
-    else if (event.type === "run.progress") trace.steps = Math.max(trace.steps, event.step);
+    else if (event.type === "run.progress") {
+      trace.steps = Math.max(trace.steps, event.step);
+      // Сжатие и выбросы считаются вместе: оба — сокращение истории ради бюджета.
+      trace.contextTrims += (event.compacted ?? 0) + (event.dropped ?? 0);
+    }
     else if (event.type === "question.asked") onQuestion?.(event);
     else if (event.type === "tool.started") {
       trace.calls.push(event.name);
@@ -275,6 +281,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         ...(testsPassed !== undefined ? { testsPassed } : {}),
         steps: trace.steps || undefined,
         tokens: usage ? { input: usage.input, output: usage.output, cached: usage.cached } : undefined,
+        ...(trace.contextTrims ? { contextTrims: trace.contextTrims } : {}),
         filesChanged: [...trace.files],
         interventions: trace.questions,
         toolCalls: summarizeToolCalls(trace.calls),

@@ -27,6 +27,18 @@ test("минимальное списание не даёт короткой з�
   assert.equal(creditsForUsage({ inputPerMillion: 0, outputPerMillion: 0, minimumPerRun: 0 }, 0, 0), 0);
 });
 
+test("кэш провайдера стоит десятую часть ставки входа", () => {
+  // 200 000 входа (150 000 из кэша) и 10 000 выхода: 2,5 + 0,75 + 5,1 = 8,35 → 9 кредитов.
+  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000, 150_000), 9);
+  // Тот же запуск без кэша — полная ставка входа: 10 + 5,1 = 15,1 → 16 кредитов.
+  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000), 16);
+  // Кэш не может быть больше входа: отрицательного списания не бывает.
+  assert.equal(
+    creditsForUsage(BASE_CREDIT_RATES, 100_000, 0, 500_000),
+    creditsForUsage(BASE_CREDIT_RATES, 100_000, 0, 100_000),
+  );
+});
+
 test("частичное обновление ставок сохраняет остальные поля", () => {
   const merged = normalizeCreditRates(
     { outputPerMillion: 3_000 },

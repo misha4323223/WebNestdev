@@ -146,6 +146,15 @@ score), иначе запрос про одну функцию вытягива�
 
 Флаг: `AGENT_REPO_MAP=1`.
 
+В production 29.11.2026 добавлен проброс `AGENT_REPO_MAP` в `docker-compose.yml`
+(`AGENT_REPO_MAP: ${AGENT_REPO_MAP:-}`), потому что compose передаёт в контейнер только
+перечисленные переменные: без этой строки значение из `.env` на ВМ до сервера не доходит.
+Само значение `1` задаётся в `.env` на ноде. Проверка после выкатки:
+`docker compose exec webnestdev-server printenv AGENT_REPO_MAP` = `1` и строка
+`[agent] экспериментальные возможности включены: AGENT_REPO_MAP` в логе старта API.
+Откат — `AGENT_REPO_MAP=0` и пересоздание контейнера; кэш `.webnestdev/repo-index.json`
+можно удалить, он пересоберётся.
+
 При выключенном флаге:
 
 - `context-retrieval.ts` идёт старым лексическим путём;

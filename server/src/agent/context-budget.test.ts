@@ -101,10 +101,15 @@ test("вывод инструмента обрезается по краям, а
   const output = { ok: true, stdout: "start" + "ы".repeat(50000) + "error: last line" };
   const bounded = boundToolOutput("terminal.exec", output);
   assert.ok(bounded.length <= 6100, "вывод не больше лимита, а равен " + bounded.length);
-  assert.match(bounded, /сокращён/);
+  assert.match(bounded, /сокращено/);
   assert.match(bounded, /start/);
   // Конец вывода — то, ради чего терминал вызывают: ошибки живут в хвосте.
   assert.match(bounded, /error: last line/);
+  // Кроме головы и хвоста сохраняется форма ответа: JSON внутри маркеров недоверенных данных
+  // остаётся разбираемым, иначе модель тратит шаг на повторный вызов того же инструмента.
+  const body = bounded.replace(/^\[[^\n]*\]\n/, "").replace(/\n\[[^\]]*\]$/, "");
+  const parsed = JSON.parse(body) as { ok: boolean };
+  assert.equal(parsed.ok, true);
 });
 
 // Реальный длинный вывод сборки: сначала он ограничивается при записи в историю, затем старые
@@ -337,8 +342,9 @@ test("огромное сообщение пользователя сокращ�
     { role: "system", content: "промпт" },
     { role: "user", content: pasted },
   ];
-  // Бюджет настоящий, но заметно меньше вставленного текста: сокращения достаточно.
-  const { messages: trimmed, report } = trimMessagesToBudget(messages, { budgetTokens: 3000 });
+  // Бюджет настоящий, но меньше вставленного текста: сокращения достаточно (15 000 знаков
+  // уложенного текста — это около 4 200 токенов при худшем соотношении).
+  const { messages: trimmed, report } = trimMessagesToBudget(messages, { budgetTokens: 5000 });
   assert.equal(report.compacted, 1);
   const user = trimmed.find(message => message.role === "user");
   assert.ok(user, "сообщение пользователя остаётся в истории");
@@ -453,6 +459,40 @@ test("аргументы вызова инструмента подрезают�
   // В пределах лимита аргументы остаются тем же объектом, а не копией.
   const small = { id: "c2", name: "fs.read", arguments: { path: "index.html" } };
   assert.equal(clipToolCallArgs(small), small);
+});
+
+// ТЗ на русском с пунктами, путями и командами переваливает за старый предел 4 000 знаков.
+// Обрезка по старому лимиту оставляла модели хвост требований вместо самих требований.
+test("длинное техническое задание в 9 000 знаков уходит целиком, а не режется до 4 000", () => {
+  const paragraph = "- пункт требований: форма заказа в src/orders/Form.tsx, проверка npm test. ";
+  const task = "Требования к доработке:\n" + paragraph.repeat(Math.ceil(9000 / paragraph.length));
+  assert.ok(task.length > 4000, "задача длиннее старого предела: " + task.length);
+  // История с запасом: сокращать есть что, и фаза «сообщение пользователя» выполняется,
+  // а новое ТЗ остаётся нетронутым — старому коду пришлось бы обрезать его до 4 000.
+  const messages: ChatMessage[] = [
+    { role: "system", content: "промпт" },
+    ...Array.from({ length: 10 }, (_, index) => exchange(3000, index)).flat(),
+    { role: "user", content: task },
+  ];
+  const { messages: trimmed, report } = trimMessagesToBudget(messages, { budgetTokens: 4000, keepRecent: 2 });
+  const user = trimmed.find(message => message.role === "user");
+  assert.equal(user?.role === "user" ? user.content : "", task, "ТЗ не тронуто целиком");
+  assert.ok(report.compacted + report.dropped > 0, "старая история сокращена, а не отправлена как есть");
+});
+
+test("совсем огромная вставка всё-таки ограничивается: голова и хвост, бюджет не съеден", () => {
+  const task = "начало требований " + "строка технического задания. ".repeat(1000) + " конец требований";
+  assert.ok(task.length > 25000, "вставка больше нового предела: " + task.length);
+  const { messages: trimmed } = trimMessagesToBudget([
+    { role: "system", content: "промпт" },
+    { role: "user", content: task },
+  ], { budgetTokens: 5000 });
+  const user = trimmed.find(message => message.role === "user");
+  const content = user?.role === "user" ? user.content : "";
+  assert.ok(content.length <= 12000 + 3000 + 100, "вставка уложена в предел: " + content.length);
+  assert.match(content, /^начало требований/);
+  assert.match(content, /конец требований$/);
+  assert.match(content, /сообщение сокращено/);
 });
 
 test("один большой вызов инструмента не выбивает историю из бюджета", () => {

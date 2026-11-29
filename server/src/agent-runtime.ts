@@ -63,6 +63,7 @@ function platformModelUnavailable(message:string){
 
 import { commandSucceeded,countVerificationFailure,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./agent/verification-policy.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
+import { createModelChainProvider } from "./provider/model-chain.js";
 import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platform/platform-models.js";
 import { createFreeModelRoute } from "./provider/free-model.js";
 import { cacheHitRate } from "./provider/prompt-caching.js";
@@ -137,7 +138,10 @@ export class AgentRuntime {
       const platformConfig=platformChoice?.config??defaultPlatformConfig;
       usageModelId=freeRoute?"nestdev-air":platformChoice?.id??"nestdev";
       usageCreditRates=freeRoute||request.plan==="free"?null:platformChoice?.creditRates??mainCreditRates();
-      const provider=freeRoute?.provider??createProvider(config??platformConfig??undefined);
+      // Свой провайдер проекта важнее цепочки: цепочка — резерв платформенных моделей, а ключ
+      // пользователя платформа не оплачивает и подменять его своими моделями не должна.
+      const chainPlan=request.plan==="pro"||request.plan==="team"?request.plan:undefined;
+      const provider=freeRoute?.provider??(config?createProvider(config):await createModelChainProvider({id:usageModelId,config:platformConfig,...(chainPlan?{plan:chainPlan}:{})}));
       const mode=request.mode==="planner"?"planner":"developer";
       // Карта репозитория — экспериментальный путь этапа 1. Флаг читается один раз на запуск:
       // при выключенном AGENT_REPO_MAP контекст, подбор файлов и каталог инструментов идут старым путём.
@@ -603,7 +607,13 @@ export class AgentRuntime {
           // и заранее выбирает grep/outline вместо чтения файлов целиком.
           onPrepared:prepared=>{
             working.context={tokens:prepared.tokens,budgetTokens:prepared.budgetTokens};
-            emit({type:"run.progress",runId,step:step+1,maxSteps,tokens:prepared.tokens,budget:prepared.budgetTokens});
+            emit({type:"run.progress",runId,step:step+1,maxSteps,tokens:prepared.tokens,budget:prepared.budgetTokens,
+              ...(prepared.compacted?{compacted:prepared.compacted}:{}),
+              ...(prepared.dropped?{dropped:prepared.dropped}:{})});
+            // Сжатие — не только цифра в панели: по строке в логе видно, растёт ли история быстрее
+            // бюджета. Раньше единственным признаком был сам отказ провайдера.
+            if(prepared.compacted||prepared.dropped)
+              console.log("[context] шаг "+(step+1)+": сжато сообщений "+prepared.compacted+", выброшено "+prepared.dropped+" ("+prepared.tokens+"/"+prepared.budgetTokens+" токенов)");
           },
         });
         messages=stepRun.messages;
@@ -971,7 +981,8 @@ export class AgentRuntime {
       }
       if(platformModel&&usageModel&&usageTotals.promptTokens+usageTotals.completionTokens>0){
         try{
-          const credits=usageCreditRates?creditsForUsage(usageCreditRates,usageTotals.promptTokens,usageTotals.completionTokens):0;
+          // Кэш входит в promptTokens и стоит дешевле: передаём его, чтобы не списать полную ставку.
+          const credits=usageCreditRates?creditsForUsage(usageCreditRates,usageTotals.promptTokens,usageTotals.completionTokens,usageTotals.cachedPromptTokens):0;
           await recordRunUsage(request.userId,{runId,projectId:request.projectId,conversationId:request.conversationId,model:usageModel,modelId:usageModelId,promptTokens:usageTotals.promptTokens,completionTokens:usageTotals.completionTokens,cachedPromptTokens:usageTotals.cachedPromptTokens,credits,estimated:usageTotals.estimated});
         }catch(error){console.error("Failed to record run usage",error);}
       }

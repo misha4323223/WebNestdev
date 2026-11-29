@@ -136,6 +136,23 @@ test("без измеренного расхода токены не выдум�
   }
 });
 
+test("сжатие контекста попадает в отчёт как contextTrims, а не теряется в логе", async () => {
+  const { adapter, root } = await harness({
+    run: async emit => {
+      emit({ type: "run.started", runId: "run-4" });
+      emit({ type: "run.progress", runId: "run-4", step: 1, maxSteps: 40, tokens: 900, budget: 250000 });
+      emit({ type: "run.progress", runId: "run-4", step: 2, maxSteps: 40, tokens: 4000, budget: 250000, compacted: 2, dropped: 3 });
+      emit({ type: "run.progress", runId: "run-4", step: 3, maxSteps: 40, tokens: 4100, budget: 250000, compacted: 1 });
+    },
+  });
+  try {
+    const observation = await adapter(TASK, { signal: new AbortController().signal, timeoutMs: 60_000 });
+    assert.equal(observation.contextTrims, 6, "сжатые и выброшенные сообщения суммируются");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("вопрос панели получает ответ, а не ждёт человека до таймаута", async () => {
   const { adapter, calls, root } = await harness({
     run: async emit => {

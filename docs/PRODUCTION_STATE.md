@@ -1638,3 +1638,13 @@ privilege потребует `SECURITY DEFINER`; PITR для клиентски�
 - [`CLUSTER_HA_PLAN.md`](CLUSTER_HA_PLAN.md) — целевая HA-схема;
 - [`HA_BIDIRECTIONAL_PLAN.md`](HA_BIDIRECTIONAL_PLAN.md) — результаты failover;
 - [`PRODUCTION_DEPLOYMENT.md`](PRODUCTION_DEPLOYMENT.md) — выкатка и Docker.
+
+**29.11.2026, 10:31 UTC — карта репозитория включена в production (`AGENT_REPO_MAP=1`).**
+`docker-compose.yml` пробрасывает переменную в контейнер API (`AGENT_REPO_MAP: ${AGENT_REPO_MAP:-}`),
+значение `1` задано в `.env` на `node-1`; на `node-2` значение появится вместе с её env-файлами
+при следующем включении ноды. Проверка после выкатки:
+`docker compose exec webnestdev-server printenv AGENT_REPO_MAP` = `1` и строка
+`[agent] экспериментальные возможности включены: AGENT_REPO_MAP` в логе старта.
+Откат — `AGENT_REPO_MAP=0` и пересоздание контейнера (`docs/AI_REPO_MAP.md`, §8).
+Цена включения измерена локально на этом репозитории (1 409 файлов): скан 110 мс, холодный
+разбор ~0,9 с, индекс ~730 КБ, карта в промте ~1,3 КБ; на Gluster не замерялась.

@@ -140,6 +140,7 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   // Ставки списания кредитов основной модели. Это не рубли провайдера: значение задаёт, сколько
   // кредитов списывается с пользователя за 1 млн токенов. Админ-приложение меняет их через
   // POST /api/admin/ai; здесь ключи нужны, чтобы platform env принял и сохранил значения.
+  { name: "PLATFORM_AI_MODEL_CHAIN", group: "ai", label: "AI цепочка моделей", hint: "Необязательно: JSON-массив id моделей платформы (до 8) — резервный порядок, если выбранная модель отказала. Пустой массив выключает обход. Меняется через API админки.", kind: "value", hidden: true },
   { name: "PLATFORM_AI_CREDITS_INPUT_PER_MILLION", group: "ai", label: "AI кредитов за 1M входа", hint: "Сколько кредитов списывается за 1 млн входных токенов основной модели. Не рубли провайдера. По умолчанию 50.", kind: "value", hidden: true },
   { name: "PLATFORM_AI_CREDITS_OUTPUT_PER_MILLION", group: "ai", label: "AI кредитов за 1M выхода", hint: "Сколько кредитов списывается за 1 млн выходных токенов основной модели; reasoning тоже считается выходом. По умолчанию 510.", kind: "value", hidden: true },
   { name: "PLATFORM_AI_CREDITS_MINIMUM_PER_RUN", group: "ai", label: "AI минимум кредитов за запуск", hint: "Минимум кредитов за один запуск основной модели, целое число. По умолчанию 1.", kind: "value", hidden: true },
@@ -402,6 +403,13 @@ export function validatePlatformValue(name: string, value: string): string | nul
   if (name === "PLATFORM_AI_CREDITS_INPUT_PER_MILLION" || name === "PLATFORM_AI_CREDITS_OUTPUT_PER_MILLION") {
     const value = Number(text.replace(",", "."));
     if (!Number.isFinite(value) || value < 0 || value > 1_000_000) return "Нужно число кредитов от 0 до 1 000 000";
+  }
+  if (name === "PLATFORM_AI_MODEL_CHAIN") {
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { return "Нужен JSON-массив до 8 id моделей платформы"; }
+    if (!Array.isArray(parsed) || parsed.length > 8 || parsed.some(item => typeof item !== "string")) {
+      return "Нужен JSON-массив до 8 id моделей платформы";
+    }
   }
   if (name === "PLATFORM_AI_CREDITS_MINIMUM_PER_RUN") {
     const value = Number(text.replace(",", "."));

@@ -62,7 +62,12 @@ export type AgentEvent=
   | {type:"tool.finished";runId:string;toolCallId:string;name:string;output:unknown}
   | {type:"plan.updated";runId:string;plan:PlanState}
   /** `tokens`/`budget` are the context size of the step that is starting (agent/context-budget.ts). */
-  | {type:"run.progress";runId:string;step:number;maxSteps:number;tokens?:number;budget?:number}
+  /**
+   * Ход шага. `compacted`/`dropped` — сколько старых сообщений пришлось сжать и выбросить, чтобы
+   * запрос поместился в бюджет: без этих чисел «шаг большой» не отличить от «история не помещается
+   * и её режут на каждом шаге».
+   */
+  | {type:"run.progress";runId:string;step:number;maxSteps:number;tokens?:number;budget?:number;compacted?:number;dropped?:number}
   /**
    * Провайдер ответил «подожди» (лимит частоты, 5xx, обрыв сети), и шаг ждёт, а не падает:
    * `attempt` — какая попытка идёт, `waitSeconds` — сколько агент подождёт перед ней.

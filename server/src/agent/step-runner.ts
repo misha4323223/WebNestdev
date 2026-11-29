@@ -116,13 +116,15 @@ export async function runBudgetedStep(
   model:string,
   context:AgentContext,
   budget:StepBudget,
-  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number})=>void}={},
+  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number;compacted:number;dropped:number})=>void}={},
 ):Promise<BudgetedStep>{
   let current:StepBudget={...budget};
   const overheadChars=toolDefinitionChars(context.toolNames);
   const trim=(list:ChatMessage[],keepRecent?:number)=>trimMessagesToBudget(list,{budgetTokens:current.budgetTokens,charsPerToken:current.charsPerToken,maxMessages:current.maxMessages,overheadChars,...(keepRecent?{keepRecent}:{})});
   let prepared=trim(messages);
-  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens});
+  // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
+  // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
 
   /**
    * Откат с изображений на текст — единожды за шаг.
@@ -138,7 +140,9 @@ export async function runBudgetedStep(
     console.error("[agent] главная модель не приняла изображение ("+reason+"), повторяю шаг без картинок и с описанием");
     const description=await describeImages(images,context.signal?{signal:context.signal}:{});
     prepared=trim(withImageDescription(dropInlineImages(prepared.messages),description));
-    hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens});
+    // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
+  // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
   };
 
   for(let attempt=0;attempt<2;attempt++){
@@ -201,7 +205,9 @@ export async function runBudgetedStep(
         current.budgetTokens=Math.max(4_000,Math.min(Math.floor(current.budgetTokens/2),Math.floor((error.limitTokens??current.budgetTokens)*0.7)));
       }
       prepared=trim(prepared.messages,tooMany?undefined:4);
-      hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens});
+      // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
+  // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
     }
   }
   throw new ContextBudgetError(estimateTokens(prepared.messages,current.charsPerToken),current.budgetTokens);

@@ -65,9 +65,13 @@ function refusingProvider(seen: number[], refusals = 1, usage = { promptTokens: 
 test("отказ по размеру контекста лечится сокращением и повтором, а не падением запуска", async () => {
   const seen: number[] = [];
   const prepared: number[] = [];
+  const trims: number[] = [];
   const budget: StepBudget = { budgetTokens: 20000, charsPerToken: 3.6, maxMessages: 80 };
   const step = await runBudgetedStep(refusingProvider(seen), longHistory(), "agnes-3.0-flash", context(), budget, {
-    onPrepared: value => prepared.push(value.tokens),
+    onPrepared: value => {
+      prepared.push(value.tokens);
+      trims.push(value.compacted + value.dropped);
+    },
   });
   assert.equal(step.result.text, "готово");
   assert.equal(seen.length, 2, "провайдер получает вторую попытку");
@@ -75,6 +79,9 @@ test("отказ по размеру контекста лечится сокр�
   assert.ok(step.budget.budgetTokens < budget.budgetTokens, "бюджет уменьшен: " + step.budget.budgetTokens);
   assert.equal(prepared.length, 2, "панель получает размер контекста и после сокращения");
   assert.ok(prepared[1] < prepared[0]);
+  // Сжатие — такое же наблюдение, как токены: без него в отчёте нельзя отличить «шаг большой»
+  // от «история не помещается и её режут на каждом шаге».
+  assert.ok(trims[0] > 0, "число сжатых и выброшенных сообщений сообщается панели: " + trims[0]);
 });
 
 test("повторный отказ становится понятной ошибкой с числами, а не сырым JSON", async () => {

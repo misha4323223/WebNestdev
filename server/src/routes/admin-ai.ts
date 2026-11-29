@@ -25,6 +25,8 @@ import {
 import { getPlatformModel } from "../platform/platform-models.js";
 import { describeImage, getDedicatedVisionConfig, visionStatus, type VisionConfig } from "../provider/vision.js";
 import { upstreamRoutingSchema } from "./admin-ai-schema.js";
+import { registerAdminAiCatalogRoutes } from "./admin-ai-catalog.js";
+import { registerAdminAiChainRoutes } from "./admin-ai-chain.js";
 
 const baseUrl = z.string().trim().url().max(500).refine(value => /^https?:\/\//i.test(value), "Нужен адрес вида https://…");
 /** Частичные ставки: админ-приложение может прислать только изменённое поле. */
@@ -372,4 +374,9 @@ export async function registerAdminAiRoutes(app: FastifyInstance, overrides: Par
       })),
     };
   });
+
+  // Каталог моделей одним ответом и резервная цепочка: вкладка «AI-провайдер» внешней админки
+  // читает их отдельно от каталога провайдеров одной модели выше.
+  await registerAdminAiCatalogRoutes(app);
+  await registerAdminAiChainRoutes(app);
 }

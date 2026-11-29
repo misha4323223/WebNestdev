@@ -81,13 +81,38 @@ export function creditRatesProblem(rates: CreditRates): string | null {
 }
 
 /**
+ * Доля ставки входа, которую стоит токен, прочитанный из кэша провайдера.
+ *
+ * Провайдер берёт за попадание в кэш заметно меньше, чем за новый вход, и кредит должен это
+ * повторять, иначе пользователь платит полную ставку за то, что платформа купила дешевле.
+ * Десять процентов — тот же порядок, что у DeepSeek/Poza (порядка 0,1 от ставки входа); число
+ * вынесено сюда, чтобы его можно было менять одной правкой, не трогая формулу.
+ */
+export const CACHED_INPUT_SHARE = 0.1;
+
+/**
  * Сколько кредитов списать за фактический usage. Округление вверх до целого: пользователь не
  * должен видеть дробные кредиты, а платформа не должна терять доли на каждом шаге.
+ *
+ * `cachedPromptTokens` — часть `promptTokens`, прочитанная из кэша провайдера, поэтому она не
+ * прибавляется к входу, а заменяет его долю: свежий вход считается по полной ставке, кэш — по
+ * `CACHED_INPUT_SHARE`. Без вычитания кэш оплачивался бы дважды — в составе `promptTokens` и
+ * отдельной ставкой. Оценка стоимости в валюте (`PLATFORM_AI_PRICE_*`) при этом остаётся по
+ * полной ставке: кредиты и деньги — разные числа, см. `docs/PLATFORM_AI.md`.
  */
-export function creditsForUsage(rates: CreditRates, promptTokens: number, completionTokens: number): number {
+export function creditsForUsage(
+  rates: CreditRates,
+  promptTokens: number,
+  completionTokens: number,
+  cachedPromptTokens = 0,
+): number {
   const prompt = Math.max(0, Number(promptTokens) || 0);
   const completion = Math.max(0, Number(completionTokens) || 0);
-  const raw = (prompt / 1_000_000) * rates.inputPerMillion
+  // Кэш не может быть больше входа: провайдер иногда присылает счётчики по разным запросам.
+  const cached = Math.min(prompt, Math.max(0, Number(cachedPromptTokens) || 0));
+  const fresh = prompt - cached;
+  const raw = (fresh / 1_000_000) * rates.inputPerMillion
+    + (cached / 1_000_000) * rates.inputPerMillion * CACHED_INPUT_SHARE
     + (completion / 1_000_000) * rates.outputPerMillion;
   return Math.max(rates.minimumPerRun, Math.ceil(raw));
 }

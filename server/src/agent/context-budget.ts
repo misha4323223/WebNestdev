@@ -1,4 +1,5 @@
 import { positiveInt } from "../concurrency.js";
+import { shrinkJson } from "./tool-output-json.js";
 import type { ChatMessage } from "../types.js";
 
 /**
@@ -54,10 +55,17 @@ const COUNT_HEADROOM = 5;
  * Верхний предел заметки о сокращённой истории. Разделы внутри ограничены своими квотами, а это —
  * страховка: заметка уезжает в каждый следующий запрос, поэтому она не имеет права расти бесконечно.
  */
-export const CUT_NOTE_CHARS = 3400;
-/** A user message may carry a pasted file; its own cap keeps that from eating the whole budget. */
-const USER_MESSAGE_CHARS = 4000;
-const USER_MESSAGE_TAIL_CHARS = 1000;
+export const CUT_NOTE_CHARS = 4200;
+/**
+ * A user message may carry a pasted file; its own cap keeps that from eating the whole budget.
+ *
+ * 4 000 знаков резали само техническое задание: русское ТЗ с пунктами, путями и кусками кода
+ * легко переваливает за десять тысяч, и модель получала его хвост — «а ещё надо…» — вместо
+ * требований. 12 000 знаков — это примерно 3–4 тысячи токенов при худшем соотношении и всё еще
+ * одна пятая часть бюджета шага, поэтому паста не вытесняет остальную историю.
+ */
+const USER_MESSAGE_CHARS = 12000;
+const USER_MESSAGE_TAIL_CHARS = 3000;
 /**
  * Одна картинка стоит заметно больше своего текста в бюджете: провайдер считает её отдельными
  * токенами, а base64-длина об этом не говорит. Оценка консервативная и не зависит от размера
@@ -286,6 +294,10 @@ const UNTRUSTED_CLOSE = "\n[КОНЕЦ НЕДОВЕРЕННЫХ ДАННЫХ]";
  * The tool result as it enters the conversation. Bounding it here — rather than only when the
  * context is already too big — is what keeps a run from ever reaching the limit: a build log is
  * read once and stays in the history for the rest of the run.
+ *
+ * Сначала пробуется структурная обрезка (`shrinkJson`): ответ инструмента — это JSON, и резать его
+ * по середине строки значит отдать модели неразбираемый объект. Текстовая обрезка головы и хвоста
+ * остаётся для неструктурированного вывода (сырой текст, лог без полей).
  */
 export function boundToolOutput(name: string, output: unknown) {
   let text: string;
@@ -298,8 +310,10 @@ export function boundToolOutput(name: string, output: unknown) {
   // Маркеры входят в тот же лимит, что и сам вывод: иначе один результат вырастал бы сверх
   // бюджета шага только из-за предупреждения.
   const limit = Math.max(200, toolOutputChars(name) - (wrapped ? UNTRUSTED_OPEN.length + UNTRUSTED_CLOSE.length : 0));
-  const clipped = clip(text, Math.round(limit * 0.6), Math.round(limit * 0.4), "вывод " + name + " сокращён");
-  return wrapped ? UNTRUSTED_OPEN + clipped + UNTRUSTED_CLOSE : clipped;
+  const body = text.length <= limit
+    ? text
+    : shrinkJson(output, limit) ?? clip(text, Math.round(limit * 0.6), Math.round(limit * 0.4), "вывод " + name + " сокращён");
+  return wrapped ? UNTRUSTED_OPEN + body + UNTRUSTED_CLOSE : body;
 }
 
 type MessageGroup = { messages: ChatMessage[]; index: number };
@@ -406,11 +420,12 @@ type CutCollector = {
 };
 
 /**
- * Просьба пользователя — это требование, а не пересказ: она хранится почти целиком (до 1200 знаков)
+ * Просьба пользователя — это требование, а не пересказ: она хранится почти целиком (до 2000 знаков)
  * и режется по краям, только если длиннее. Договорённости живут в словах пользователя («тёмная
- * палитра, шрифт Inter, второй вариант отвергнут»), а не в пересказе агента.
+ * палитра, шрифт Inter, второй вариант отвергнут»), а не в пересказе агента. Пункты ТЗ с путями
+ * и командами не влезали в 1200 знаков, и из выброшенной истории оставался пересказ без деталей.
  */
-const DIGEST_REQUEST_CHARS = 1200;
+const DIGEST_REQUEST_CHARS = 2000;
 /**
  * У ответа агента важен и заход, и итог: «Итого: берём вариант B» стоит последним абзацем, поэтому
  * срез берёт голову и хвост, а не только начало, как раньше.
@@ -421,7 +436,7 @@ const DIGEST_ACTION_CHARS = 90;
 /** Квоты разделов: они делят одну заметку, а не конкурируют за неё. */
 // Сумма квот оставляет место заголовку и подписям внутри CUT_NOTE_CHARS: иначе хвост заметки
 // (а в нём — как раз итоги инструментов) срезался бы общим лимитом.
-const DIGEST_REQUESTS_QUOTA = 1200;
+const DIGEST_REQUESTS_QUOTA = 2000;
 const DIGEST_ANSWERS_QUOTA = 700;
 const DIGEST_ACTIONS_QUOTA = 400;
 const DIGEST_TOOLS_QUOTA = 800;
