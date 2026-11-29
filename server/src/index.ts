@@ -24,6 +24,7 @@ import { describeAgentFeatures } from "./agent/features.js";
 import { describeProviderRetry } from "./provider/provider-retry.js";
 import { describeFreeModelRoute } from "./provider/free-model.js";
 import { describeImageGeneration } from "./provider/image-generation.js";
+import { describeVideoGeneration } from "./provider/video-generation.js";
 import { describeSandboxLimiter } from "./sandbox/sandbox-limiter.js";
 import { startSandboxMaintenance } from "./sandbox/cleanup.js";
 import { describeWebSearch } from "./web/search.js";
@@ -95,6 +96,7 @@ import { registerAdminCreditRoutes } from "./routes/admin-credits.js";
 import { registerAdminPlanRoutes } from "./routes/admin-plans.js";
 import { registerAdminAiRoutes } from "./routes/admin-ai.js";
 import { registerAdminAiImageRoutes } from "./routes/admin-ai-image.js";
+import { registerAdminAiVideoRoutes } from "./routes/admin-ai-video.js";
 import { registerAdminAiModelsRoutes } from "./routes/admin-ai-models.js";
 import { registerAdminSearchRoutes } from "./routes/admin-search.js";
 import { registerAdminProjectRoutes } from "./routes/admin-projects.js";
@@ -225,6 +227,7 @@ console.log("[agent] " + describeFreeModelRoute());
 // Готова ли генерация картинок для проектов (инструмент image.generate): без этой строки «агент
 // не смог нарисовать картинку» и «PLATFORM_IMAGE_* не заданы» выглядят одинаково.
 console.log("[image] " + describeImageGeneration());
+console.log("[video] " + describeVideoGeneration());
 console.log("[sandbox] " + describeSandboxLimiter());
 // Кто отвечает за поиск в интернете и настроен ли платный провайдер: без этой строки «поиск
 // возвращает отказ» и «ключ Yandex не подхватился» выглядят одинаково.
@@ -452,6 +455,7 @@ await registerAdminPlanRoutes(app);
 await registerAdminAiRoutes(app);
 // Генерация изображений: свой Base URL, модель и токен сервиса — без правки .env.
 await registerAdminAiImageRoutes(app);
+await registerAdminAiVideoRoutes(app);
 // Дополнительные модели платформы (Max, Mini): каталог, проверка и управление из внешней админки.
 await registerAdminAiModelsRoutes(app);
 // Интернет-поиск агента: провайдер и ключи Yandex Search API / Tavily.

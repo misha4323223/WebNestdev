@@ -21,6 +21,12 @@ const MANAGED = [
   "PLATFORM_IMAGE_KEY_1",
   "PLATFORM_IMAGE_KEY_2",
   "PLATFORM_IMAGE_KEY_3",
+  "PLATFORM_IMAGE_FALLBACK_BASE_URL",
+  "PLATFORM_IMAGE_FALLBACK_MODEL",
+  "PLATFORM_IMAGE_FALLBACK_PROVIDER",
+  "PLATFORM_IMAGE_FALLBACK_KEY_1",
+  "PLATFORM_IMAGE_FALLBACK_KEY_2",
+  "PLATFORM_IMAGE_FALLBACK_KEY_3",
 ] as const;
 const previous = new Map(MANAGED.map(name => [name, process.env[name]]));
 for (const name of MANAGED) delete process.env[name];
@@ -132,4 +138,42 @@ test("некорректный адрес и одновременный ключ
     payload: { apiKey: "new-secret", clearKeys: true },
   });
   assert.equal(conflict.statusCode, 400);
+});
+
+test("резервная модель сохраняется отдельно и включается в статус", async () => {
+  await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: { baseUrl: "https://images.example/v1", model: "free-image", apiKey: "free-secret" },
+  });
+  const saved = await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: {
+      fallback: { baseUrl: "https://paid.example/v1", model: "paid-image", provider: "Paid Images", apiKey: "paid-secret" },
+    },
+  });
+  assert.equal(saved.statusCode, 200);
+  const image = saved.json().image;
+  assert.equal(image.configured, true, "основная модель не тронута");
+  assert.equal(image.fallback.configured, true);
+  assert.equal(image.fallback.baseUrl, "https://paid.example/v1");
+  assert.equal(image.fallback.model, "paid-image");
+  assert.equal(image.fallback.hasKey, true);
+  assert.equal(image.fallback.apiStyle, "openai");
+  assert.ok(!saved.body.includes("paid-secret"), "ключ резерва не возвращается");
+});
+
+test("fallback: null очищает резерв, а основная модель остаётся", async () => {
+  const cleared = await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: { fallback: null },
+  });
+  assert.equal(cleared.statusCode, 200);
+  assert.equal(cleared.json().image.fallback, null);
+  assert.equal(cleared.json().image.configured, true);
 });

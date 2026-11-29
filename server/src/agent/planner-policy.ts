@@ -53,7 +53,7 @@ export const MUTATING_TOOLS = new Set([
   "database.env", "database.client", "service.env",
   "git.pull", "git.add", "git.commit",
   "preview.start", "preview.stop",
-  "project.check", "project.test", "image.generate",
+  "project.check", "project.test", "image.generate", "video.generate",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",
   "expo.setup", "expo.build", "service.env",
 ]);

@@ -2,6 +2,7 @@ import type { ChatMessage } from "../types.js";
 import type { Provider,ProviderToolCall } from "../provider.js";
 import { getToolDefinitionsFor } from "../tool-registry.js";
 import { ContextBudgetError,MIN_MAX_MESSAGES,calibrateCharsPerToken,estimateTokens,trimMessagesToBudget } from "./context-budget.js";
+import type { ContextBudgetReport } from "./context-budget.js";
 import { ProviderHttpError,describeProviderFailure } from "../provider/provider-errors.js";
 import { providerRetryPolicy,withProviderRetry } from "../provider/provider-retry.js";
 import { promptCacheKey } from "../provider/prompt-caching.js";
@@ -116,7 +117,7 @@ export async function runBudgetedStep(
   model:string,
   context:AgentContext,
   budget:StepBudget,
-  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number;compacted:number;dropped:number})=>void}={},
+  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number;compacted:number;dropped:number;report:ContextBudgetReport})=>void}={},
 ):Promise<BudgetedStep>{
   let current:StepBudget={...budget};
   const overheadChars=toolDefinitionChars(context.toolNames);
@@ -124,7 +125,7 @@ export async function runBudgetedStep(
   let prepared=trim(messages);
   // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
-  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
 
   /**
    * Откат с изображений на текст — единожды за шаг.
@@ -142,7 +143,7 @@ export async function runBudgetedStep(
     prepared=trim(withImageDescription(dropInlineImages(prepared.messages),description));
     // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
-  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
   };
 
   for(let attempt=0;attempt<2;attempt++){
@@ -207,7 +208,7 @@ export async function runBudgetedStep(
       prepared=trim(prepared.messages,tooMany?undefined:4);
       // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
-  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped});
+  hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
     }
   }
   throw new ContextBudgetError(estimateTokens(prepared.messages,current.charsPerToken),current.budgetTokens);

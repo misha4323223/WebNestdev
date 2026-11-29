@@ -28,7 +28,30 @@ import { assertPublicUrl, requestPage, type ResolveName } from "../web/read-url.
  */
 
 const KEY_NAMES = ["PLATFORM_IMAGE_KEY_1", "PLATFORM_IMAGE_KEY_2", "PLATFORM_IMAGE_KEY_3"] as const;
+/** Ключи резервной модели: отдельные, потому что это другой аккаунт или другой сервис. */
+const FALLBACK_KEY_NAMES = [
+  "PLATFORM_IMAGE_FALLBACK_KEY_1",
+  "PLATFORM_IMAGE_FALLBACK_KEY_2",
+  "PLATFORM_IMAGE_FALLBACK_KEY_3",
+] as const;
 const DEFAULT_PROVIDER = "Cloudflare Workers AI";
+
+/** Имена переменных одной точки входа: основная модель и резерв устроены одинаково. */
+type ImageConfigNames = { baseUrl: string; model: string; provider: string; keys: readonly string[] };
+
+const PRIMARY_NAMES: ImageConfigNames = {
+  baseUrl: "PLATFORM_IMAGE_BASE_URL",
+  model: "PLATFORM_IMAGE_MODEL",
+  provider: "PLATFORM_IMAGE_PROVIDER",
+  keys: KEY_NAMES,
+};
+
+const FALLBACK_NAMES: ImageConfigNames = {
+  baseUrl: "PLATFORM_IMAGE_FALLBACK_BASE_URL",
+  model: "PLATFORM_IMAGE_FALLBACK_MODEL",
+  provider: "PLATFORM_IMAGE_FALLBACK_PROVIDER",
+  keys: FALLBACK_KEY_NAMES,
+};
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
@@ -46,29 +69,66 @@ export type ImageApiStyle = "cloudflare" | "openai";
  * Настроен ли инструмент целиком. Без адреса, модели или хотя бы одного ключа генерация выключена:
  * инструмент отвечает отказом с именами недостающих переменных, а не пустой картинкой.
  */
-export function getImageGenerationConfig(): ImageGenerationConfig | null {
-  const baseUrl = getPlatformEnv("PLATFORM_IMAGE_BASE_URL")?.trim();
-  const model = getPlatformEnv("PLATFORM_IMAGE_MODEL")?.trim();
-  if (!baseUrl || !model) return null;
+function keysOf(names: readonly string[]) {
   const keys: string[] = [];
-  for (const name of KEY_NAMES) {
+  for (const name of names) {
     const value = getPlatformEnv(name)?.trim();
     if (value && !keys.includes(value)) keys.push(value);
   }
+  return keys;
+}
+
+function readImageConfig(names: ImageConfigNames): ImageGenerationConfig | null {
+  const baseUrl = getPlatformEnv(names.baseUrl)?.trim();
+  const model = getPlatformEnv(names.model)?.trim();
+  if (!baseUrl || !model) return null;
+  const keys = keysOf(names.keys);
   if (!keys.length) return null;
   return {
-    providerName: getPlatformEnv("PLATFORM_IMAGE_PROVIDER")?.trim() || DEFAULT_PROVIDER,
+    providerName: getPlatformEnv(names.provider)?.trim() || DEFAULT_PROVIDER,
     baseUrl,
     model,
     keys,
   };
 }
 
+export function getImageGenerationConfig(): ImageGenerationConfig | null {
+  return readImageConfig(PRIMARY_NAMES);
+}
+
+/**
+ * Резервная модель изображений. Основная может быть бесплатной и иногда не отвечать; резерв
+ * включается только тогда, когда основная отказала целиком (все её ключи), и пользователь
+ * получает ту же картинку за те же кредиты — модель не меняет цену.
+ */
+export function getImageFallbackConfig(): ImageGenerationConfig | null {
+  return readImageConfig(FALLBACK_NAMES);
+}
+
+export type ImageGenerationChain = { primary: ImageGenerationConfig; fallback: ImageGenerationConfig | null };
+
+/** Основная модель и резерв вместе: `fallback: null` — обычная работа без переключения. */
+export function getImageGenerationChain(): ImageGenerationChain | null {
+  const primary = getImageGenerationConfig();
+  if (!primary) return null;
+  return { primary, fallback: getImageFallbackConfig() };
+}
+
+/** Затронут ли резерв вообще: нужно админке, чтобы не показывать пустую точку входа. */
+function fallbackTouched() {
+  return Boolean(
+    getPlatformEnv(FALLBACK_NAMES.baseUrl)?.trim() ||
+    getPlatformEnv(FALLBACK_NAMES.model)?.trim() ||
+    getPlatformEnv(FALLBACK_NAMES.provider)?.trim() ||
+    keysOf(FALLBACK_NAMES.keys).length,
+  );
+}
+
 /**
  * Состояние генерации изображений для внешней админки. Ключи сюда не попадают даже
  * замаскированными: администратору нужно видеть, задан ли ключ и откуда он взят, а не секрет.
  */
-export type ImageGenerationStatus = {
+export type ImageEndpointStatus = {
   configured: boolean;
   baseUrl: string;
   model: string;
@@ -82,22 +142,27 @@ export type ImageGenerationStatus = {
     model: PlatformEnvSource;
     provider: PlatformEnvSource;
   };
-  /** Какие переменные ещё не заданы; пустой список означает, что инструмент готов. */
+  /** Какие переменные ещё не заданы; пустой список означает, что точка входа готова. */
   missing: string[];
 };
 
-export function imageGenerationStatus(): ImageGenerationStatus {
-  const baseUrl = getPlatformEnv("PLATFORM_IMAGE_BASE_URL")?.trim() ?? "";
-  const model = getPlatformEnv("PLATFORM_IMAGE_MODEL")?.trim() ?? "";
-  const provider = getPlatformEnv("PLATFORM_IMAGE_PROVIDER")?.trim() || DEFAULT_PROVIDER;
-  const keySources = KEY_NAMES.map(name => platformEnvSource(name)).filter(source => source !== "none");
+export type ImageGenerationStatus = ImageEndpointStatus & {
+  /** Резервная модель; `null` — резервная точка входа не задана ни одной переменной. */
+  fallback: ImageEndpointStatus | null;
+};
+
+function endpointStatus(names: ImageConfigNames): ImageEndpointStatus {
+  const baseUrl = getPlatformEnv(names.baseUrl)?.trim() ?? "";
+  const model = getPlatformEnv(names.model)?.trim() ?? "";
+  const provider = getPlatformEnv(names.provider)?.trim() || DEFAULT_PROVIDER;
+  const keySources = names.keys.map(name => platformEnvSource(name)).filter(source => source !== "none");
   const keySource: PlatformEnvSource = keySources.includes("panel")
     ? "panel"
     : keySources.includes("environment") ? "environment" : "none";
   const missing: string[] = [];
-  if (!baseUrl) missing.push("PLATFORM_IMAGE_BASE_URL");
-  if (!model) missing.push("PLATFORM_IMAGE_MODEL");
-  if (!keySources.length) missing.push("PLATFORM_IMAGE_KEY_1");
+  if (!baseUrl) missing.push(names.baseUrl);
+  if (!model) missing.push(names.model);
+  if (!keySources.length) missing.push(names.keys[0]!);
   return {
     configured: missing.length === 0,
     baseUrl,
@@ -108,11 +173,18 @@ export function imageGenerationStatus(): ImageGenerationStatus {
     keyCount: keySources.length,
     keySource,
     sources: {
-      baseUrl: platformEnvSource("PLATFORM_IMAGE_BASE_URL"),
-      model: platformEnvSource("PLATFORM_IMAGE_MODEL"),
-      provider: platformEnvSource("PLATFORM_IMAGE_PROVIDER"),
+      baseUrl: platformEnvSource(names.baseUrl),
+      model: platformEnvSource(names.model),
+      provider: platformEnvSource(names.provider),
     },
     missing,
+  };
+}
+
+export function imageGenerationStatus(): ImageGenerationStatus {
+  return {
+    ...endpointStatus(PRIMARY_NAMES),
+    fallback: fallbackTouched() ? endpointStatus(FALLBACK_NAMES) : null,
   };
 }
 
@@ -120,7 +192,9 @@ export function imageGenerationStatus(): ImageGenerationStatus {
 export function describeImageGeneration() {
   const config = getImageGenerationConfig();
   if (!config) return "генерация изображений: PLATFORM_IMAGE_* не заданы, инструмент image.generate отвечает отказом";
-  return "генерация изображений: " + config.providerName + " (" + config.model + "), ключей " + config.keys.length;
+  const fallback = getImageFallbackConfig();
+  return "генерация изображений: " + config.providerName + " (" + config.model + "), ключей " + config.keys.length +
+    (fallback ? "; резерв " + fallback.providerName + " (" + fallback.model + "), ключей " + fallback.keys.length : "; резерва нет");
 }
 
 function trimSlashes(value: string) {
@@ -335,4 +409,27 @@ export async function generateImage(
     failures.push("ключ #" + (index + 1) + " → " + attempt.status + ": " + reason);
   }
   throw new Error("ни один ключ генерации изображений не подошёл: " + failures.join("; "));
+}
+
+export type GenerateImageResult = GeneratedImageInfo & { fallbackUsed: boolean };
+
+/**
+ * Картинка с резервом: сначала основная модель, при её полном отказе — резервная. Ошибка формата
+ * (неверное имя модели, 400) резерв тоже не исправит, но переключение всё равно пробуется:
+ * у резерва своя модель и свой адрес, и отказ основной — это ровно тот случай, ради которого
+ * резерв и задан. Если не подошёл и он, ошибка резерва — окончательная.
+ */
+export async function generateImageWithFallback(
+  chain: ImageGenerationChain,
+  options: GenerateImageOptions,
+  deps: ImageGenerationDeps = {},
+): Promise<GenerateImageResult> {
+  try {
+    return { ...(await generateImage(chain.primary, options, deps)), fallbackUsed: false };
+  } catch (error) {
+    if (!chain.fallback) throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    console.log("[image] основная модель " + chain.primary.model + " отказала (" + reason.slice(0, 200) + "), пробую резерв " + chain.fallback.model);
+    return { ...(await generateImage(chain.fallback, options, deps)), fallbackUsed: true };
+  }
 }

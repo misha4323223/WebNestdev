@@ -11,7 +11,14 @@ test("без групп промт не требует их инструмент
   assert.ok(!prompt.includes("expo.build"), "без expo.* нет требования звать expo.build");
   assert.ok(!prompt.includes(DEPLOYMENT_RULES));
   assert.ok(!prompt.includes(MOBILE_TOOL_RULES));
+  assert.ok(!prompt.includes("FINAL SCREENSHOT IN CHAT"), "без Chromium нет правила о финальном кадре");
   assert.match(prompt, /publication panel/, "правило публикации не зависит от каталога");
+});
+
+test("браузерная проверка включает правило финального скриншота", () => {
+  const names = selectToolNames({ mode: "developer", task: "проверь клик", browserCheck: true });
+  assert.ok(names.includes("browser.screenshot"));
+  assert.match(systemPromptFor(names), /FINAL SCREENSHOT IN CHAT/);
 });
 
 test("незавершённый план деплоя включает и инструменты, и их правила", () => {

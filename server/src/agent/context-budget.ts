@@ -130,6 +130,17 @@ export type ContextBudgetReport = {
   compacted: number;
   /** Messages removed entirely (whole request/answer groups only). */
   dropped: number;
+  /**
+   * The prompt as it arrived, before any trimming. Printed per run: the "after" size alone says
+   * nothing about which limit cut the history — after trimming it always sits below both.
+   */
+  beforeChars: number;
+  beforeMessages: number;
+  /** The ratio the estimate used; it is calibrated during a run, so the log needs the value. */
+  charsPerToken: number;
+  /** Which limits the arriving prompt was over; both false when it already fit. */
+  overTokens: boolean;
+  overCount: boolean;
 };
 
 /** The count form of the same refusal: the provider refused this many messages, whatever their size. */
@@ -643,6 +654,8 @@ export function trimMessagesToBudget(
   // recounting there would make trimming quadratic in the length of the chat. Every place that
   // changes a message has to keep this number in step (`setContent`, the removals and the note).
   let totalChars = messageChars(working);
+  const beforeMessages = working.length;
+  const beforeChars = totalChars + overheadChars;
 
   // The tool definitions travel with every request, so what the conversation may spend is the budget
   // minus their size — the mistake that let a "120000 token" budget send far more than that.
@@ -652,6 +665,9 @@ export function trimMessagesToBudget(
   // exists: trimming to the cap and *then* explaining the cut would cross the cap again.
   const overCount = () => working.length > maxMessages - (noteWritten ? 0 : 1);
   const overBudget = () => overTokens() || overCount();
+  // Recorded before the first cut: this is the answer to "did the size or the count cut the run?".
+  const arrivedOverTokens = overTokens();
+  const arrivedOverCount = overCount();
   const dropMessage = (message: ChatMessage) => { totalChars -= messageChars([message]); };
   const setContent = (index: number, message: ChatMessage, content: string) => {
     totalChars += content.length - message.content.length;
@@ -671,7 +687,7 @@ export function trimMessagesToBudget(
     }
     return {
       messages: working,
-      report: { chars: promptChars(), overheadChars, estimatedTokens: Math.ceil(promptChars() / charsPerToken), budgetTokens, messages: working.length, maxMessages, compacted, dropped },
+      report: { chars: promptChars(), overheadChars, estimatedTokens: Math.ceil(promptChars() / charsPerToken), budgetTokens, messages: working.length, maxMessages, compacted, dropped, beforeChars, beforeMessages, charsPerToken, overTokens: arrivedOverTokens, overCount: arrivedOverCount },
     };
   };
 

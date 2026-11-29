@@ -1181,7 +1181,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         if(event.name==="ui.render"&&failed)setLiveUi(current=>removeLiveUiCall(current,id));
         // Картинка, нарисованная по просьбе пользователя, видна сразу: результата инструмента
         // в списке сообщений ещё нет — он появится только в сохранённой истории.
-        if(event.name==="image.generate"&&output&&typeof output==="object"){
+        if((event.name==="image.generate"||event.name==="video.generate")&&output&&typeof output==="object"){
           const shown=output as Record<string,unknown>;
           const url=typeof shown.url==="string"&&(shown.url.startsWith("/api/projects/")||/^https?:\/\//i.test(shown.url))?shown.url:"";
           if(shown.shownInChat===true&&url){
@@ -1192,7 +1192,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             const input=actionsRef.current.find(action=>action.id===id)?.input as {prompt?:unknown}|undefined;
             if(last?.role==="assistant")setLiveImages(current=>current.some(item=>item.image.url===url)
               ?current
-              :[...current,{messageIndex:index,image:{url,path:typeof shown.name==="string"?shown.name:typeof shown.path==="string"?shown.path:"",prompt:typeof input?.prompt==="string"?input.prompt:""}}]);
+              :[...current,{messageIndex:index,image:{url,path:typeof shown.name==="string"?shown.name:typeof shown.path==="string"?shown.path:"",prompt:typeof input?.prompt==="string"?input.prompt:"",...(event.name==="video.generate"?{kind:"video" as const}:{})}}]);
           }
         }
         // Финальный снимок страницы показываем сразу под ответом, который модель сейчас
@@ -1930,8 +1930,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             {uiBlocks.length>0&&<UiBlocks blocks={uiBlocks} projectId={projectId} busy={running} onAction={sendUiAction}/>}
             {images.length>0&&<div className="message-images">
               {images.map(image=><figure className="message-image" key={image.url}>
-                <a href={image.url} target="_blank" rel="noreferrer" title="Открыть изображение в новой вкладке">
-                  <img src={image.url} alt={image.prompt||"Изображение, сгенерированное агентом"} loading="lazy"/>
+                <a href={image.url} target="_blank" rel="noreferrer" title={image.kind==="video"?"Открыть видео в новой вкладке":"Открыть изображение в новой вкладке"}>
+                  {image.kind==="video"
+                    ? <video src={image.url} controls preload="metadata" aria-label={image.prompt||"Видео, сгенерированное агентом"}/>
+                    : <img src={image.url} alt={image.prompt||"Изображение, сгенерированное агентом"} loading="lazy"/>}
                 </a>
                 <figcaption>
                   <code title={image.path}>{image.path}</code>

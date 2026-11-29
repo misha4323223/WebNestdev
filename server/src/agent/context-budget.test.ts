@@ -511,3 +511,27 @@ test("один большой вызов инструмента не выбив�
   assert.deepEqual(calls.map(call => call.id), ["c1"]);
   assert.ok(trimmed.some(message => message.role === "tool" && message.tool_call_id === "c1"));
 });
+
+test("отчёт помнит размер до обрезки и какая именно граница была превышена", () => {
+  // История, которая не влезает по числу сообщений, но легко влезает по токенам: без пары «до/предел»
+  // такой случай неотличим от обрезки по размеру, а лечится он другой настройкой.
+  const messages: ChatMessage[] = [
+    { role: "system", content: "промпт" },
+    { role: "user", content: "продолжай" },
+    ...Array.from({ length: 60 }, (_, index) => exchange(100, index)).flat(),
+  ];
+  const { report } = trimMessagesToBudget(messages, { budgetTokens: 200000, maxMessages: 20 });
+  assert.equal(report.beforeMessages, messages.length);
+  assert.equal(report.beforeChars, messageChars(messages));
+  assert.equal(report.overCount, true, "счёт сообщений был превышен");
+  assert.equal(report.overTokens, false, "по токенам история влезала");
+  assert.equal(report.charsPerToken, 3.6);
+  assert.ok(report.dropped > 0);
+
+  // А влезающий промт ничего не режет и говорит об этом теми же полями.
+  const fits = trimMessagesToBudget(messages.slice(0, 3), { budgetTokens: 200000 }).report;
+  assert.equal(fits.beforeMessages, 3);
+  assert.equal(fits.beforeChars, fits.chars, "без обрезки «до» совпадает с «после»");
+  assert.equal(fits.overTokens, false);
+  assert.equal(fits.overCount, false);
+});

@@ -29,7 +29,7 @@ const CORE_TOOLS = [
   "database.status", "database.env", "database.client",
   "service.status", "service.env", "service.secrets",
   "browser.open", "browser.inspect",
-  "image.view", "image.inspect", "image.generate", "ui.render",
+  "image.view", "image.inspect", "image.generate", "video.generate", "ui.render",
   "note.remember", "note.find", "chat.history",
   "plan.update", "question.ask", "design.theme", "secrets.request",
   "agent.scout",

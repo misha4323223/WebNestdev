@@ -98,6 +98,18 @@ test("checkpoint не выдаёт незавершённый план за по
   assert.doesNotMatch(text, /все пункты отмечены готовыми/);
 });
 
+test("незавершённая просьба видна в состоянии, даже если цель — короткое «продолжай»", () => {
+  const memory = createWorkingMemory("продолжай", plan, "Добавь форму заявки на лендинге");
+  const text = workingStateText(memory);
+  assert.match(text, /Цель: продолжай/);
+  assert.match(text, /Работа в процессе: прошлая просьба — «Добавь форму заявки на лендинге»/);
+  assert.match(text, /новая содержательная просьба её заменяет/);
+
+  // Просьба, совпадающая с целью, не дублируется: это обычный запуск без продолжения.
+  const same = createWorkingMemory("Добавь форму", undefined, "Добавь форму");
+  assert.doesNotMatch(workingStateText(same), /Работа в процессе/);
+});
+
 test("план с прошлого этапа помечается, чтобы новая задача его заменила", () => {
   const memory = createWorkingMemory("продолжить", plan);
   memory.planFromPreviousRun = true;

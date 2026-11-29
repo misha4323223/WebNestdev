@@ -14,7 +14,7 @@ publishing or team roles, because those features do not exist.
 | Agent credits per agent/month | — (weekly run limit) | 5 000 | 10 000 |
 | Agent runs/week | 10 | no limit | no limit |
 | Web searches/day | 25 | 200 | 500 |
-| Generated images/day | 5 | 20 | 20 |
+| Generated images/day | 5 | 20 (10 credits each) | 20 (10 credits each) |
 | HTTP functions per site | — | 5 | 25 |
 | Storage | 500 MB | 2 GB | 10 GB |
 | Built-in PostgreSQL database | — | 128 MB | 1 GB |
@@ -37,6 +37,20 @@ The built-in database is a separate PostgreSQL schema per account. Its quota is 
 that schema; the connection URL lives in the project's encrypted secrets. The account overview in
 settings shows used and free space next to storage, and the «База данных» tab manages the project
 connection.
+
+Generated images are counted per UTC day. On paid plans each **successful** image also costs **10
+credits** from the same monthly budget as agent runs, charged only after the file is uploaded, so a
+failed generation or a storage error costs nothing. The model behind the image — the primary one or
+the admin-configured fallback — does not change the price. The free plan has no credits at all, so
+images there are limited by the daily counter only.
+
+Video (`video.generate`) has no daily quota of its own: the admin enables it with `PLATFORM_VIDEO_*`,
+and the practical limits are credits, the storage quota and one concurrent generation. A clip costs
+credits per second from the same monthly budget as agent runs — 13 credits per second by default
+(a 5-second clip is 65 credits), charged only after a successful upload. The rate is a setting
+(`PLATFORM_VIDEO_CREDITS_PER_SECOND`, `creditsPerSecond` in `POST /api/admin/ai/video`) and must be
+raised when a more expensive video model is chosen: 13 is the break-even of Seedance 2 Mini at
+2.56 ₽/s, while Kling 3.0 at 10 ₽/s needs 51 credits per second to avoid a loss.
 
 The tier capabilities are a separate matrix in `server/src/account/entitlements.ts`, not a
 rewording of `features`. Static hosting is open on every plan. Serverless functions start on

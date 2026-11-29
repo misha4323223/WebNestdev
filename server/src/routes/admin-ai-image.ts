@@ -7,11 +7,29 @@ import { savePlatformEnv } from "../platform/platform-env.js";
 import { imageGenerationStatus } from "../provider/image-generation.js";
 
 const IMAGE_KEY_NAMES = ["PLATFORM_IMAGE_KEY_1", "PLATFORM_IMAGE_KEY_2", "PLATFORM_IMAGE_KEY_3"] as const;
+const FALLBACK_KEY_NAMES = [
+  "PLATFORM_IMAGE_FALLBACK_KEY_1",
+  "PLATFORM_IMAGE_FALLBACK_KEY_2",
+  "PLATFORM_IMAGE_FALLBACK_KEY_3",
+] as const;
 
 const imageUrl = z.string().trim().max(500).refine(
   value => !value || /^https?:\/\/[^\s]+$/i.test(value),
   "Нужен адрес вида https://…",
 );
+
+/**
+ * Резервная модель изображений. Основная может быть бесплатной и иногда не отвечать: тогда
+ * картинку рисует эта точка входа, а цена для пользователя не меняется (те же 10 кредитов).
+ * `null` в `fallback` очищает резерв целиком.
+ */
+const fallbackSchema = z.object({
+  baseUrl: imageUrl.optional(),
+  model: z.string().trim().max(300).optional(),
+  provider: z.string().trim().max(120).optional(),
+  apiKey: z.string().trim().max(20_000).optional(),
+  clearKeys: z.boolean().optional(),
+});
 
 /**
  * Генерация изображений для внешней админки: тот же Bearer-вход, что у остальных
@@ -24,6 +42,7 @@ const imageSchema = z.object({
   provider: z.string().trim().max(120).optional(),
   apiKey: z.string().trim().max(20_000).optional(),
   clearKeys: z.boolean().optional(),
+  fallback: fallbackSchema.nullable().optional(),
 }).superRefine((data, ctx) => {
   if (data.clearKeys && data.apiKey?.trim()) {
     ctx.addIssue({
@@ -60,6 +79,21 @@ export async function registerAdminAiImageRoutes(app: FastifyInstance) {
     if (parsed.data.clearKeys) {
       for (const name of IMAGE_KEY_NAMES) values[name] = "";
     }
+    const fallback = parsed.data.fallback;
+    if (fallback === null) {
+      values.PLATFORM_IMAGE_FALLBACK_BASE_URL = "";
+      values.PLATFORM_IMAGE_FALLBACK_MODEL = "";
+      values.PLATFORM_IMAGE_FALLBACK_PROVIDER = "";
+      for (const name of FALLBACK_KEY_NAMES) values[name] = "";
+    } else if (fallback) {
+      if (fallback.baseUrl !== undefined) values.PLATFORM_IMAGE_FALLBACK_BASE_URL = fallback.baseUrl;
+      if (fallback.model !== undefined) values.PLATFORM_IMAGE_FALLBACK_MODEL = fallback.model;
+      if (fallback.provider !== undefined) values.PLATFORM_IMAGE_FALLBACK_PROVIDER = fallback.provider;
+      if (fallback.apiKey?.trim()) values.PLATFORM_IMAGE_FALLBACK_KEY_1 = fallback.apiKey;
+      if (fallback.clearKeys) {
+        for (const name of FALLBACK_KEY_NAMES) values[name] = "";
+      }
+    }
     if (!Object.keys(values).length) {
       return reply.code(400).send({ error: "Нечего сохранять: передайте Base URL, модель, провайдера или ключ" });
     }
@@ -80,6 +114,7 @@ export async function registerAdminAiImageRoutes(app: FastifyInstance) {
         cleared: result.cleared.join(", "),
         model: parsed.data.model ?? null,
         provider: parsed.data.provider ?? null,
+        fallbackModel: parsed.data.fallback?.model ?? (fallback === null ? null : undefined),
       },
     });
 

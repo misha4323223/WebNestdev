@@ -14,6 +14,7 @@ import {
   Eye,
   FileSymlink,
   FileText,
+  Film,
   ImagePlus,
   FolderOpen,
   FolderTree,
@@ -67,6 +68,7 @@ const TOOL_ICONS: Record<string, ActionDescriptor> = {
   "net.request": { icon: Send, label: "Запрашивает внешний API" },
   "net.download": { icon: Download, label: "Скачивает файл" },
   "image.generate": { icon: ImagePlus, label: "Рисует изображение" },
+  "video.generate": { icon: Film, label: "Генерирует видео" },
   "image.inspect": { icon: Eye, label: "Смотрит изображение" },
   "project.check": { icon: ShieldCheck, label: "Проверяет TypeScript" },
   "project.assets": { icon: FolderTree, label: "Ищет мёртвые ассеты" },
@@ -184,8 +186,8 @@ function parseToolResult(content: string): unknown {
   }
 }
 
-/** Картинка или финальный снимок страницы, который агент показал в переписке. */
-export type ChatImage={url:string;path:string;prompt:string;pageUrl?:string;kind?:"image"|"screenshot"};
+/** Картинка, ролик или финальный снимок страницы, который агент показал в переписке. */
+export type ChatImage={url:string;path:string;prompt:string;pageUrl?:string;kind?:"image"|"screenshot"|"video"};
 
 /** Картинка из бакета приходит абсолютным URL, старые сохранённые картинки — маршрутом проекта. */
 function isOwnImageUrl(url:string){return url.startsWith("/api/projects/")||/^https?:\/\//i.test(url);}
@@ -226,6 +228,18 @@ export function chatImagesByMessage(messages: ChatMessage[]): Map<ChatMessage, C
         shown.push({ url, path: stringValue(output.name)||stringValue(output.path), prompt: stringValue(asRecord(call.arguments).prompt) });
         images.set(owner, shown);
         continue;
+      }
+      // Ролик показывается тем же списком, что и картинки: под ответом появляется плеер.
+      if (call.name === "video.generate") {
+        const url = stringValue(output.url);
+        if (!isOwnImageUrl(url)) continue;
+        shown.push({
+          url,
+          path: stringValue(output.name)||stringValue(output.path),
+          prompt: stringValue(asRecord(call.arguments).prompt),
+          kind: "video" as const,
+        });
+        images.set(owner, shown);
       }
       // browser.screenshot сохраняет путь и загружает PNG в бакет; в чат попадает только
       // кадр с явной пометкой show:true, а не каждый диагностический снимок.
@@ -414,6 +428,8 @@ type ActionDetailData = {
   /** PNG проверки или картинка проекта: тот же адрес, по которому снимок открывает панель «Файлы». */
   imageUrl?: string;
   imageAlt?: string;
+  /** Ролик из результата video.generate: показывается плеером, а не картинкой. */
+  videoUrl?: string;
 };
 
 /** Снимок из результата browser.screenshot / browser.runtime: только собственный маршрут снимков. */
@@ -571,6 +587,16 @@ function actionDetail(action: AgentAction): ActionDetailData {
     };
   }
 
+  if (action.name === "video.generate") {
+    const url = generatedImageUrlOf(output);
+    if (url) return {
+      title: "Видео",
+      note: stringValue(output.name) || stringValue(output.path) || undefined,
+      videoUrl: url,
+      copyText: url,
+    };
+  }
+
   if (action.name === "fs.list" && Array.isArray(action.output)) {
     const text = action.output.map(item => {
       const entry = asRecord(item);
@@ -638,6 +664,9 @@ function ActionDetailView({ action }: { action: AgentAction }) {
     {detail.imageUrl && <a className="action-screenshot" href={detail.imageUrl} target="_blank" rel="noreferrer" title="Открыть снимок в новой вкладке">
       <img src={detail.imageUrl} alt={detail.imageAlt ?? "Снимок страницы, сделанный агентом"} loading="lazy"/>
     </a>}
+    {detail.videoUrl && <div className="action-screenshot">
+      <video src={detail.videoUrl} controls preload="metadata" aria-label="Видео, сгенерированное агентом"/>
+    </div>}
     {detail.preview && lines.length > 0 && <div className="action-code" role="region" aria-label={detail.title}>
       {lines.map((line, index) => <div key={line.line + ":" + index} className={"code-line code-" + line.kind}>
         <span className="code-no">{line.line}</span>
@@ -699,7 +728,8 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
         const detailId = "action-detail-" + action.id;
         // Снимок виден в самой строке действия: человек не должен раскрывать вызов, чтобы
         // посмотреть, как выглядит страница после проверки.
-        const thumbUrl = screenshotUrlOf(asRecord(action.output)) || generatedImageUrlOf(asRecord(action.output));
+        // У ролика миниатюры нет: <img> по адресу mp4 показал бы битую картинку.
+        const thumbUrl = screenshotUrlOf(asRecord(action.output)) || (action.name === "video.generate" ? "" : generatedImageUrlOf(asRecord(action.output)));
         return <li key={action.id} className={"action-row action-" + action.status + (expanded ? " action-open" : "")}>
           <button type="button" className="action-summary" onClick={() => setOpenId(expanded ? null : action.id)} aria-expanded={expanded} aria-controls={detailId}>
             <span className="action-chevron">{expanded ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}</span>

@@ -13,6 +13,12 @@ import { milestoneStateLines } from "./orchestrator/milestones.js";
  */
 export type WorkingMemory = {
   objective: string;
+  /**
+   * Просьба, которую продолжает этот запуск, если цель — короткое «продолжай». Нужна потому, что
+   * человек пишет продолжение по-разному: блок с незавершённой работой делает смысл реплики
+   * однозначным без угадывания по списку слов.
+   */
+  priorRequest?: string;
   plan?: PlanState;
   /** The plan was restored from a previous run; a new task should replace it. */
   planFromPreviousRun: boolean;
@@ -40,9 +46,11 @@ const STATUS_LABEL: Record<PlanState["items"][number]["status"], string> = {
   pending: "ждёт",
 };
 
-export function createWorkingMemory(objective: string, plan?: PlanState): WorkingMemory {
+export function createWorkingMemory(objective: string, plan?: PlanState, priorRequest?: string): WorkingMemory {
+  const prior = priorRequest?.trim();
   return {
     objective: clip(objective.trim(), MAX_OBJECTIVE_CHARS - 200, 200, "цель сокращена") || "продолжить работу над проектом",
+    ...(prior ? { priorRequest: clip(prior, 300, 100, "просьба сокращена") } : {}),
     ...(plan ? { plan } : {}),
     planFromPreviousRun: false,
     changed: new Map(),
@@ -114,6 +122,11 @@ export function workingStateText(memory: WorkingMemory) {
     "Память текущего запуска. Она обновляется после каждого шага: опирайся на неё и не начинай анализ задачи заново.",
     "Цель: " + memory.objective,
   ];
+  // Цель и просьба совпадают в обычном случае (человек сразу написал задачу) — тогда строка не
+  // нужна. Она появляется, когда цель короче незавершённой работы: «продолжай», «делай», «ну?».
+  if (memory.priorRequest && memory.priorRequest !== memory.objective) {
+    lines.push("Работа в процессе: прошлая просьба — «" + memory.priorRequest + "». Короткая реплика о продолжении относится к ней; новая содержательная просьба её заменяет.");
+  }
   const plan = memory.plan;
   if (plan?.items.length) {
     const header = memory.planFromPreviousRun

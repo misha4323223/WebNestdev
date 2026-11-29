@@ -25,6 +25,7 @@ const TOOL_TITLES: Record<string, string> = {
   "web.search": "поиск в интернете",
   "web.read": "чтение страницы",
   "image.generate": "генерация изображения",
+  "video.generate": "генерация видео",
   "image.inspect": "проверка изображения",
   "project.check": "проверка TypeScript",
   "project.verify": "проверка приложения",

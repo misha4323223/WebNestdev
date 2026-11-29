@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { History, Monitor, PanelLeftClose, PanelLeftOpen, Rocket } from "lucide-react";
-import { WebNestLogo } from "../../components/WebNestLogo";
 import { GitHubMark } from "../../components/GitHubMark";
 import { getProjectChanges, type ProjectChanges } from "../../lib/project-api";
 import { getGitHubStatus } from "../../lib/github-api";
@@ -66,9 +65,8 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
     <button className="icon-button mobile-only menu-toggle" onClick={onMenu} aria-label={sidebarOpen?"Закрыть панель":"Открыть панель"} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar">
       {sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
     </button>
-    <button className="brand brand-home" onClick={onHome} title="На главную">
-      <span className="brand-mark"><WebNestLogo size={44} tone="light"/></span>
-      <span className="brand-name">NestDev</span>
+    <button className="brand brand-home" onClick={onHome} title="На главную" aria-label="NestDev — на главную">
+      <img className="brand-wordmark" src="/brand/nestdev-wordmark.webp" width="808" height="140" alt="" decoding="async"/>
     </button>
 
     <div className="topbar-trail">

@@ -41,6 +41,10 @@ button,textarea{font:inherit}button{color:inherit}
    картинка масштабируется в её размер, а не вылезает за границы. Прозрачные поля не обрезаем:
    у нового знака нижняя часть уходила под clip-path. */
 .topbar .brand-mark img{width:100%;height:100%}
+/* Словесный знак вместо маленькой эмблемы: у него прозрачный фон, поэтому он ложится
+   на шапку без плитки и без подписи — имя уже внутри картинки. */
+.topbar .brand-wordmark{display:block;width:auto;height:34px;filter:drop-shadow(0 2px 10px rgba(212,164,74,.16))}
+@media(max-width:640px){.topbar .brand-wordmark{height:26px}}
 .topbar-actions{margin-left:auto;display:flex;align-items:center;gap:6px}
 .icon-button,.ghost-button{border:1px solid transparent;background:transparent;border-radius:6px;display:flex;align-items:center;gap:6px;cursor:pointer}.icon-button{width:30px;height:30px;justify-content:center}.ghost-button{height:30px;padding:0 9px;font-size:11px;color:#aeb4bd}.icon-button:hover,.ghost-button:hover{background:#171a20;border-color:var(--line-warm-strong)}
 /* Колонка и рамка поля ввода — тёплая кромка, как у «Плана задач» и «Действий агента»: это
@@ -409,6 +413,7 @@ button,textarea{font:inherit}button{color:inherit}
 .action-copy:hover{border-color:var(--line-warm-strong);background:#192129;color:#e8ecf0}
 .action-screenshot{display:block;margin:0 0 8px;border:1px solid var(--line-warm-soft);border-radius:7px;overflow:hidden;background:#0a0d10}
 .action-screenshot img{display:block;width:100%;height:auto;max-height:360px;object-fit:contain;object-position:top center}
+.action-screenshot video{display:block;width:100%;max-height:360px;background:#000}
 .action-code{max-height:290px;overflow:auto;border:1px solid var(--line-warm-soft);border-radius:7px;background:#0a0d10;padding:5px 0;scrollbar-width:thin;overscroll-behavior:contain}
 .code-line{display:flex;align-items:flex-start;min-width:max-content;padding:0 10px 0 0;font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#aab2bc}
 .code-line code{white-space:pre;padding:0 4px}
@@ -2098,6 +2103,7 @@ button,textarea{font:inherit}button{color:inherit}
 .message-image{margin:0;max-width:100%;border:1px solid var(--line-warm);border-radius:10px;overflow:hidden;background:#0a0d10}
 .message-image a{display:block;line-height:0}
 .message-image img{display:block;width:auto;max-width:100%;max-height:420px;object-fit:contain}
+.message-image video{display:block;width:auto;max-width:100%;max-height:420px;background:#000}
 .message-upload-image img{max-height:360px}
 .message-image figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 9px;border-top:1px solid var(--line-warm-soft);color:#7f8792;font:10px/1.4 ui-monospace,"SF Mono","JetBrains Mono",SFMono-Regular,Menlo,monospace}
 .message-image figcaption code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9ba6b2}
@@ -4346,21 +4352,29 @@ button,textarea{font:inherit}button{color:inherit}
 .blog-card-body h3{margin:0;font-size:15px;line-height:1.25;letter-spacing:-.02em;font-weight:600;color:#eceff3}
 .blog-card-body p{margin:0;color:#858e98;font-size:11px;line-height:1.6}
 
-.blog-post{max-width:780px;margin:0 auto}
-.blog-crumbs{display:flex;align-items:center;gap:7px;margin:2px 0 16px;color:#69737e;font-size:10px}
+.blog-post{max-width:760px;margin:0 auto}
+.blog-crumbs{display:flex;align-items:center;gap:7px;margin:2px 0 18px;color:#69737e;font-size:10.5px}
 .blog-crumbs a{color:#9aa4af;text-decoration:none;border-bottom:1px solid transparent}
 .blog-crumbs a:hover{color:#e6ebf0;border-bottom-color:rgba(204,195,178,.4)}
-.blog-post-head h1{margin:0;font-size:clamp(26px,4vw,38px);line-height:1.12;letter-spacing:-.03em;font-weight:650;color:#f2f5f8}
-.blog-post-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;color:#727c87;font-size:10px}
-.blog-post-time{display:inline-flex;align-items:center;gap:5px}
-.blog-post-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;margin:16px 0 22px;border:1px solid var(--line-warm);border-radius:16px;background:#0a0d10}
-.blog-post-body{display:grid;gap:12px}
-.blog-post-body p{margin:0;color:#9aa4af;font-size:13px;line-height:1.78}
-.blog-post-body>p:first-child{color:#c0c9d3;font-size:14px;line-height:1.75}
-.blog-post-body h2{margin:10px 0 0;font-size:19px;line-height:1.25;letter-spacing:-.02em;font-weight:600;color:#eceff3}
-.blog-post-body ul{display:grid;gap:6px;margin:0;padding-left:18px;color:#9aa4af;font-size:13px;line-height:1.7}
-.blog-note{margin:4px 0 0;padding:11px 13px;border:1px solid rgba(216,178,122,.22);border-radius:10px;background:rgba(216,178,122,.05);color:#c3b7a3;font-size:12px;line-height:1.65}
-.blog-post-foot{margin:22px 0 0;padding-top:14px;border-top:1px solid var(--line-warm-soft)}
+.blog-post-head h1{margin:0;font-size:clamp(27px,4.4vw,40px);line-height:1.1;letter-spacing:-.035em;font-weight:650;color:#f2f5f8;text-wrap:balance}
+.blog-post-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;color:#79838f;font-size:10.5px}
+/* Дата и время чтения разделены волоском: строка метаданных читается как подпись, а не как список. */
+.blog-post-time{display:inline-flex;align-items:center;gap:5px;padding-left:14px;border-left:1px solid rgba(204,195,178,.16)}
+/* height:auto обязателен: без него HTML-атрибут height="752" задаёт высоту рамки, обложка
+   вытягивается в портрет, а object-fit срезает у картинки левый и правый край. */
+.blog-post-cover{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;margin:20px 0 28px;border:1px solid var(--line-warm);border-radius:18px;background:#0a0d10;box-shadow:0 22px 54px rgba(0,0,0,.38)}
+.blog-post-body{display:grid;gap:14px}
+.blog-post-body p{margin:0;color:#a1abb6;font-size:14px;line-height:1.8}
+/* Первый абзац — лид: крупнее и светлее остального текста, чтобы вход в статью читался сразу. */
+.blog-post-body>p:first-child{color:#c8d0d9;font-size:15.5px;line-height:1.72;letter-spacing:-.011em}
+.blog-post-body h2{position:relative;margin:24px 0 0;padding-top:20px;font-size:20px;line-height:1.25;letter-spacing:-.025em;font-weight:600;color:#eef1f4}
+/* Короткая золотая черта над разделом: отделяет главу, не добавляя рамок и фонов. */
+.blog-post-body h2::before{content:"";position:absolute;top:0;left:0;width:28px;height:2px;border-radius:2px;background:linear-gradient(90deg,#d8b27a,rgba(216,178,122,0))}
+.blog-post-body ul{display:grid;gap:9px;margin:0;padding:0;list-style:none;color:#a1abb6;font-size:13.5px;line-height:1.72}
+.blog-post-body ul li{position:relative;padding-left:18px}
+.blog-post-body ul li::before{content:"";position:absolute;left:2px;top:.66em;width:5px;height:5px;border-radius:50%;background:#c3a06a;box-shadow:0 0 0 3px rgba(216,178,122,.1)}
+.blog-note{position:relative;margin:10px 0 0;padding:14px 16px 14px 18px;border:1px solid rgba(216,178,122,.2);border-left:2px solid #c6a674;border-radius:12px;background:linear-gradient(180deg,rgba(216,178,122,.075),rgba(216,178,122,.028));color:#c8bfae;font-size:12.5px;line-height:1.7}
+.blog-post-foot{margin:28px 0 0;padding-top:16px;border-top:1px solid var(--line-warm-soft)}
 .blog-back{display:inline-flex;align-items:center;gap:6px;color:#a2937b;font-size:10.5px;text-decoration:none}
 .blog-back:hover{color:#e8d2ad}
 .blog-related{margin:26px 0 0}
@@ -4382,7 +4396,11 @@ button,textarea{font:inherit}button{color:inherit}
   .blog-grid,.blog-related-grid{grid-template-columns:1fr}
   .blog-card img{height:150px}
   .blog-main{padding:22px 14px 48px}
-  .blog-post-body p,.blog-post-body ul{font-size:12.5px}
+  .blog-post-cover{margin:16px 0 22px;border-radius:14px}
+  .blog-post-body p{font-size:13.5px}
+  .blog-post-body>p:first-child{font-size:14.5px}
+  .blog-post-body ul{font-size:13px}
+  .blog-post-body h2{font-size:18px;margin-top:20px;padding-top:17px}
 }
 
 

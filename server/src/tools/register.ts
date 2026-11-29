@@ -42,6 +42,7 @@ import "./net-tools.js";
 import "./python-tools.js";
 import "./design-tools.js";
 import "./image-tools.js";
+import "./video-tools.js";
 import "./seo-tools.js";
 import "./seo-check.js";
 import "./view-image-tools.js";

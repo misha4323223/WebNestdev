@@ -20,11 +20,12 @@ import { createReasoningBlock } from "./agent/reasoning-blocks.js";
 import { selectToolNames } from "./agent/tool-catalog.js";
 import { systemPromptFor } from "./agent/prompt-assembly.js";
 import { hasActiveDeployPlan } from "./agent/deploy-state.js";
-import { resolveObjective } from "./agent/goal-from-history.js";
+import { lastSubstantiveRequest, resolveObjective } from "./agent/goal-from-history.js";
 import { readDeployPlan } from "./deploy/deploy-plan.js";
 import { createScoutRunner,SCOUT_BUDGET_TOKENS,SCOUT_MAX_MESSAGES } from "./agent/scout.js";
 import { resolveReasoning } from "./agent/reasoning-policy.js";
 import { agentStepLimit,contextBudgetTokensFor,contextMaxMessagesFor,boundToolOutput,DEFAULT_CHARS_PER_TOKEN } from "./agent/context-budget.js";
+import { contextTrimLogLine } from "./agent/context-trim-log.js";
 import { createProgressDetector,softStepLimit,softStepNotice,stepLimitAnswer,stepLimitNotice } from "./agent/step-guard.js";
 import { agentFeatureEnabled } from "./agent/features.js";
 import { planQaScenario } from "./qa/scenario-planner.js";
@@ -164,6 +165,21 @@ export class AgentRuntime {
       const stored=request.history?.length?storedHistory(request.history):[];
       const history:ChatMessage[]=stored.length?stored:request.messages;
       const task=history.filter(message=>message.role==="user").at(-1)?.content??"";
+      // Деплой и Expo-приложение — состояние проекта, а не слова в реплике: «продолжай» после
+      // перезагрузки остаётся продолжением деплоя, а короткое «собери приложение» — мобильной
+      // сборкой. Читаются до цели запуска: незавершённый `deploy_project.md` — такая же работа
+      // в процессе, как незаконченный план, и цель «продолжай» не должна её терять.
+      // Ошибка чтения плана не валит запуск: это «плана нет», а не повод отказать в работе.
+      const sandboxForRun=getSandbox(request.projectId,request.userId);
+      const [expoApps,deployPlan]=await Promise.all([
+        sandboxForRun.then(async sandbox=>await findExpoApps(sandbox.root)).catch(()=>[] as string[]),
+        sandboxForRun.then(async sandbox=>await readDeployPlan(sandbox.root)).catch(()=>null),
+      ]);
+      const mobileProject=expoApps.length>0;
+      const deployPlanActive=hasActiveDeployPlan(deployPlan);
+      // Собирать на EAS нужно только тогда, когда об этом просят: наличие Expo-приложения в
+      // проекте — ещё не просьба о мобильной сборке, а веб-сборку корня делает npm.
+      const mobileIntent=mobileBuildIntent(task);
       // The stored plan is a bookmark, not only for a resumed run: a user can send a new message
       // after a normal pause, and the unfinished plan is still the work in progress. A plan whose
       // every item is done is history, not a current instruction.
@@ -175,7 +191,10 @@ export class AgentRuntime {
       // Короткое «продолжай» не должно становиться целью запуска: с незавершённым планом цель —
       // предыдущая содержательная просьба пользователя из этой же истории.
       const earlierUserTexts=history.filter(message=>message.role==="user").map(message=>message.content).slice(0,-1);
-      const working=createWorkingMemory(resolveObjective({task,previousUserMessages:earlierUserTexts,hasActivePlan:Boolean(activeSavedPlan)}),activeSavedPlan);
+      // Незавершённая просьба идёт в рабочее состояние вместе с целью: продолжение, написанное
+      // другими словами, не должно зависеть от того, попал ли его оборот в список «продолжай».
+      const priorRequest=lastSubstantiveRequest(earlierUserTexts);
+      const working=createWorkingMemory(resolveObjective({task,previousUserMessages:earlierUserTexts,hasActivePlan:Boolean(activeSavedPlan),hasActiveDeploy:deployPlanActive}),activeSavedPlan,priorRequest);
       working.planFromPreviousRun=Boolean(activeSavedPlan);
       // Kill switch: a plan written while AGENT_MILESTONES was on must not keep milestone
       // instructions in the prompt after the flag is turned off.
@@ -195,23 +214,6 @@ export class AgentRuntime {
       // Браузерная проверка — разрешение на этот запуск, а не свойство тарифа. Выключенная
       // проверка отключает и автоматическую Chromium-QA после правок.
       const browserCheckEnabled=request.browserCheck===true;
-      // Мобильный проект определяется по самому проекту, а не по словам в реплике: иначе
-      // короткое «собери приложение» приходило без expo.build, и агент отвечал, что сборку
-      // запускать нечем. Expo-приложение может лежать в подкаталоге (admin-app, mobile), поэтому
-      // ищем его и ниже корня, а не только в корне.
-      const sandboxForRun=getSandbox(request.projectId,request.userId);
-      // Оба признака — состояние проекта, а не слова в реплике: «продолжай» после перезагрузки
-      // остаётся продолжением деплоя, а короткое «собери приложение» — мобильной сборкой.
-      // Ошибка чтения плана не валит запуск: это «плана нет», а не повод отказать в работе.
-      const [expoApps,deployPlan]=await Promise.all([
-        sandboxForRun.then(async sandbox=>await findExpoApps(sandbox.root)).catch(()=>[] as string[]),
-        sandboxForRun.then(async sandbox=>await readDeployPlan(sandbox.root)).catch(()=>null),
-      ]);
-      const mobileProject=expoApps.length>0;
-      const deployPlanActive=hasActiveDeployPlan(deployPlan);
-      // Собирать на EAS нужно только тогда, когда об этом просят: наличие Expo-приложения в
-      // проекте — ещё не просьба о мобильной сборке, а веб-сборку корня делает npm.
-      const mobileIntent=mobileBuildIntent(task);
       // Каталог фиксируется один раз на запуск: схемы не должны меняться между шагами,
       // иначе кэш префикса DeepSeek будет промахиваться на каждом запросе.
       const toolNames=selectToolNames({
@@ -644,10 +646,13 @@ export class AgentRuntime {
             emit({type:"run.progress",runId,step:step+1,maxSteps,tokens:prepared.tokens,budget:prepared.budgetTokens,
               ...(prepared.compacted?{compacted:prepared.compacted}:{}),
               ...(prepared.dropped?{dropped:prepared.dropped}:{})});
-            // Сжатие — не только цифра в панели: по строке в логе видно, растёт ли история быстрее
-            // бюджета. Раньше единственным признаком был сам отказ провайдера.
-            if(prepared.compacted||prepared.dropped)
-              console.log("[context] шаг "+(step+1)+": сжато сообщений "+prepared.compacted+", выброшено "+prepared.dropped+" ("+prepared.tokens+"/"+prepared.budgetTokens+" токенов)");
+            // Одна строка на первый шаг запуска и на каждую обрезку: в ней размер до обрезки,
+            // предел, который был превышен, и то, что модель получила на самом деле. Без «до»
+            // нельзя ответить, режет токен-бюджет или счёт сообщений, — а от этого зависит, что
+            // настраивать: charsPerToken или maxMessages. Поэтому «до» пишется и тогда, когда
+            // ничего не резали: так видно, сколько оставалось до предела.
+            if(step===0||prepared.compacted||prepared.dropped)
+              console.log("[context] "+contextTrimLogLine(step+1,prepared.report));
           },
         });
         messages=stepRun.messages;

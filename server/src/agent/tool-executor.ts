@@ -9,7 +9,7 @@ import { assertWithinCurrentPlan, recordStorageMutation } from "../account/stora
  * для красоты: фоновая сборка пишет файлы после ответа, а выгрузка из репозитория добавляет их
  * целой веткой — без проверки обе проходили мимо тарифа, потому что не были в списке.
  */
-const storagePreCheckTools = new Set(["fs.write", "fs.edit", "terminal.exec", "terminal.start", "git.pull", "npm.install", "pip.install", "net.download", "image.generate"]);
+const storagePreCheckTools = new Set(["fs.write", "fs.edit", "terminal.exec", "terminal.start", "git.pull", "npm.install", "pip.install", "net.download", "image.generate", "video.generate"]);
 const storagePostRecordTools = new Set([
   "fs.write",
   "fs.edit",
@@ -20,8 +20,10 @@ const storagePostRecordTools = new Set([
   "npm.install",
   "pip.install",
   "net.download",
-  // Картинка весит сотни килобайт: без записи в учёт размер проекта после генерации не обновлялся.
+  // Картинка весит сотни килобайт, ролик — мегабайты: без записи в учёт размер проекта после
+  // генерации не обновлялся.
   "image.generate",
+  "video.generate",
   "git.add",
   "git.commit",
   "deploy.plan",

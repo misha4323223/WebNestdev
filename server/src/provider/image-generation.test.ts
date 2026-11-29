@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   describeImageGeneration,
   generateImage,
+  generateImageWithFallback,
   getImageGenerationConfig,
   imageApiStyle,
   imageEndpoint,
@@ -181,6 +182,32 @@ test("ни один ключ не подошёл — в отказе видно,
     { status: 401, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ success: false, errors: [{ message: "token expired" }] })) },
   ]);
   await assert.rejects(() => generateImage(config, { prompt: "кот" }, { send }), /ключ #1 → 403: invalid token; ключ #2 → 401: token expired/);
+});
+
+test("резерв включается только после полного отказа основной модели", async () => {
+  const primary = { providerName: "Free", baseUrl: "https://free.example/ai/run", model: "free-model", keys: ["k1"] };
+  const fallback = { providerName: "Paid", baseUrl: "https://paid.example/v1", model: "paid-model", keys: ["k2"] };
+  const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+  const send = answer(calls, [
+    { status: 500, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ success: false, errors: [{ message: "down" }] })) },
+    { status: 200, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ data: [{ b64_json: PNG.toString("base64") }] })) },
+  ]);
+  const image = await generateImageWithFallback({ primary, fallback }, { prompt: "кот" }, { send });
+  assert.equal(image.fallbackUsed, true);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]?.url, "https://free.example/ai/run/free-model");
+  assert.equal(calls[1]?.url, "https://paid.example/v1/images/generations");
+  assert.equal(image.model, "paid-model");
+  assert.deepEqual(image.bytes, PNG);
+
+  const callsWithout = calls.length;
+  await assert.rejects(
+    () => generateImageWithFallback({ primary, fallback: null }, { prompt: "кот" }, { send: answer(calls, [
+      { status: 500, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ success: false, errors: [{ message: "down" }] })) },
+    ]) }),
+    /down/,
+  );
+  assert.equal(calls.length, callsWithout + 1, "без резерва второго запроса нет");
 });
 
 test("тип картинки определяется по байтам, расширение — по типу", () => {

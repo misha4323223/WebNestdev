@@ -204,7 +204,10 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `POST /api/admin/ai/vision` | `Bearer` | задать модель зрения, адрес, провайдера, ключ или режим `auto\|off` (раздел 7.12.1) |
 | `POST /api/admin/ai/vision/test` | `Bearer` | проверить модель зрения настоящей картинкой (раздел 7.12.1) |
 | `GET /api/admin/ai/image` | `Bearer` | генерация изображений: Base URL, модель, провайдер, наличие ключа (раздел 7.12.2) |
-| `POST /api/admin/ai/image` | `Bearer` | задать Base URL, модель, провайдера и токен генерации изображений (раздел 7.12.2) |
+| `POST /api/admin/ai/image` | `Bearer` | задать Base URL, модель, провайдера и токен генерации изображений; `fallback` — резервная модель (раздел 7.12.2) |
+| `GET /api/admin/ai/video` | `Bearer` | генерация видео: Base URL, модель, провайдер, наличие ключа (раздел 7.12.3) |
+| `POST /api/admin/ai/video` | `Bearer` | задать Base URL, модель, провайдера и токен генерации видео (раздел 7.12.3) |
+| `POST /api/admin/ai/video/models` | `Bearer` | список видео-моделей сервиса с ценой за секунду и рекомендованной ставкой в кредитах — для выпадающего списка (раздел 7.12.3) |
 | `GET /api/admin/search` | `Bearer` | интернет-поиск: провайдер, готовность Yandex/Tavily и цепочки тарифов (раздел 7.15) |
 | `POST /api/admin/search` | `Bearer` | задать провайдера и ключи Yandex Search API / Tavily (раздел 7.15) |
 | `GET /api/admin/ai/providers` | `Bearer` | каталог upstream-провайдеров модели: цены, tools, рекомендация (раздел 7.12) |
@@ -1411,10 +1414,104 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/ai/image
   или окружении и в ответе только учитываются счётчиком.
 - `clearKeys: true` удаляет все сохранённые в панели ключи 1–3 и возвращает чтение из окружения.
   Одновременно передать новый ключ и `clearKeys` нельзя — это `400`.
+- `fallback` — резервная модель изображений, объект `{baseUrl, model, provider, apiKey, clearKeys}`.
+  Основная модель может быть бесплатной и иногда не отвечать: когда она отказала целиком, сервер
+  рисует картинку резервом, а пользователь платит те же 10 кредитов — модель цену не меняет.
+  `fallback: null` очищает резерв целиком. В ответе `fallback` — отдельный блок статуса с теми же
+  полями, что у основной модели, или `null`, если ни одна переменная резерва не задана.
 
 Ответ на сохранение: `{ saved: true, image: … }` с новым состоянием. Значение ключа не
 возвращается ни в каком виде — только `hasKey`, `keyCount`, `keySource` и `sources`. Действие
 пишет событие `platform.image.updated` в журнал безопасности.
+
+### 7.12.3. Генерация видео
+
+Код: `server/src/routes/admin-ai-video.ts`, логика — `server/src/provider/video-generation.ts`.
+Тесты: `server/src/routes/admin-ai-video.test.ts`, `server/src/provider/video-generation.test.ts`.
+Это отдельный сервис от картинок и главной модели: агент делает ролик через `video.generate`, а
+разговор и картинки по-прежнему идут через `PLATFORM_AI_*` и `PLATFORM_IMAGE_*`.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/ai/video'
+```
+
+```json
+{
+  "video": {
+    "configured": true,
+    "baseUrl": "https://video.example/v1",
+    "model": "video-model-1",
+    "provider": "Video Gateway",
+    "apiStyle": "openai",
+    "hasKey": true,
+    "keyCount": 1,
+    "keySource": "panel",
+    "sources": { "baseUrl": "panel", "model": "panel", "provider": "panel" },
+    "missing": []
+  }
+}
+```
+
+`POST /api/admin/ai/video` принимает то же частичное тело, что и картинки:
+
+```json
+{
+  "baseUrl": "https://video.example/v1",
+  "model": "video-model-1",
+  "provider": "Video Gateway",
+  "apiKey": "…"
+}
+```
+
+- `baseUrl` — адрес OpenAI-совместимого сервиса (с `/v1`, сервер допишет `/videos/generations`)
+  или шлюза вида `…/ai/run`, где модель дописывается к адресу. Пустая строка удаляет значение.
+- `apiKey` — токен сервиса (`PLATFORM_VIDEO_KEY_1`); пустое поле оставляет текущий ключ.
+- `clearKeys: true` удаляет сохранённые ключи 1–3; одновременно с новым ключом это `400`.
+- `creditsPerSecond` — сколько кредитов списывается за секунду ролика. По умолчанию 13 (безубыток
+  Seedance 2 Mini при 2,56 ₽/с); для более дорогой модели ставку нужно поднять, иначе видео идёт
+  в убыток: Grok Imagine — 9, Kling 3.0 — 51, Seedance 2 — 65. `0` возвращает значение по умолчанию.
+  В ответе `video.creditsPerSecond` — текущая действующая ставка.
+
+Если передать `model`, но не передать `creditsPerSecond`, ставка поднимается до безубытка этой
+модели — но только если текущая ниже. Выставленную вручную более высокую ставку запрос не
+понижает, поэтому выбор модели из списка не может сделать видео убыточным. В журнале это видно
+по `autoCreditRate`.
+
+Ответ: `{ saved: true, video: … }`. Ключ не возвращается — только `hasKey`, `keyCount`,
+`keySource`. Действие пишет `platform.video.updated` в журнал безопасности.
+
+#### Список моделей для выбора
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{}' https://nestdev.ru/api/admin/ai/video/models
+```
+
+Тело — необязательный черновик формы: `{ "baseUrl": "https://polza.ai/api/v1", "apiKey": "…" }`.
+Без полей берутся сохранённые адрес и ключ, поэтому форма админки работает в два шага: вставить
+токен, нажать «обновить список», выбрать модель.
+
+```json
+{
+  "baseUrl": "https://polza.ai/api/v1",
+  "source": "mixed",
+  "warning": null,
+  "models": [
+    { "id": "grok-imagine-video-1-5", "name": "Grok Imagine Video 1.5", "pricePerSecond": 1.62, "recommendedCreditsPerSecond": 9, "source": "known" },
+    { "id": "bytedance/seedance-2-mini", "name": "Seedance 2 Mini", "pricePerSecond": 2.56, "recommendedCreditsPerSecond": 13, "source": "catalog" }
+  ]
+}
+```
+
+- Список берётся у самого сервиса (`GET …/models`; у Polza — с `?type=video`), только модели с
+  видео-модальностью; дешёвые сверху. `recommendedCreditsPerSecond` — ставка, при которой ролик не
+  идёт в убыток (цена ÷ 0,198 ₽), её и надо ставить в `creditsPerSecond`.
+- Если каталог не ответил, ответил не JSON или не пометил видео-модели, в `warning` будет причина,
+  а в `models` — известные модели Polza с ценами на 29.11.2026 (`source: "known"`). Пустого
+  списка не бывает: ID всегда можно вписать вручную.
+- Локальные и приватные адреса запрещены, запрос идёт только по https и с таймаутом 10 секунд.
+- Асинхронные сервисы поддержаны: адрес polza.ai (`…/api/v1`) распознаётся как Media API — задача
+  ставится через `POST …/media` и ждётся опросом до трёх минут.
 
 ### 7.13. Дополнительные модели платформы (Max и Mini)
 

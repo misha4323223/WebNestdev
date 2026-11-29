@@ -679,8 +679,11 @@ const PUBLIC_MODEL_LABELS: Record<string, { id: string; name: string }> = {
   "air": { id: "nestdev-air", name: "NestDev Air" },
   "mini": { id: "mini", name: "NestDev Mini" },
   "max": { id: "max", name: "NestDev Max" },
+  // Изображения и видео — не модели разговора, но тратят те же кредиты: у них свои строки в истории.
+  "image": { id: "image", name: "Изображения" },
+  "video": { id: "video", name: "Видео" },
 };
-const PUBLIC_MODEL_ORDER = ["nestdev", "mini", "max", "nestdev-air", "other"];
+const PUBLIC_MODEL_ORDER = ["nestdev", "mini", "max", "nestdev-air", "image", "video", "other"];
 
 /**
  * id запуска — публичный идентификатор каталога, а не upstream-имя. Неизвестные id не раскрываем:

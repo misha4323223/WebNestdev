@@ -101,9 +101,9 @@ const tierLabels:Record<TemplateTier,string>={free:"Старт",pro:"Плюс",t
  * блоге: по названию и теме карточку выбирают быстрее, чем по строке оглавления.
  */
 const guideLinks = [
-  { href: "/blog/what-you-can-build", title: "Что можно сделать в NestDev", note: "Какие сайты собираются и что нужно для публикации", cover: "/blog/build.webp", tag: "Обзор", time: "5 мин" },
-  { href: "/blog/publish-and-domain", title: "Публикация и свой домен", note: "Релизы, история версий и подключение адреса", cover: "/blog/publish.webp", tag: "Публикация", time: "4 мин" },
-  { href: "/blog/connectors", title: "Коннекторы: что можно подключить", note: "Git, облака, домены, базы и сервисы приложения", cover: "/blog/connectors.webp", tag: "Интеграции", time: "5 мин" },
+  { href: "/blog/what-you-can-build", title: "Возможности NestDev: от идеи до готового сайта", note: "Какие сайты собираются и что нужно для публикации", cover: "/blog/build.webp", tag: "Обзор", time: "5 мин" },
+  { href: "/blog/publish-and-domain", title: "Публикация проекта", note: "Релизы, история версий и подключение адреса", cover: "/blog/publish.webp", tag: "Публикация", time: "4 мин" },
+  { href: "/blog/connectors", title: "Интеграции: подключение сервисов и инструментов", note: "Git, облака, домены, базы и сервисы приложения", cover: "/blog/connectors.webp", tag: "Интеграции", time: "5 мин" },
 ];
 
 function templateTier(template:Template):TemplateTier{

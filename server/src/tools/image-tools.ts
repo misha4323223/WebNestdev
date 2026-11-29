@@ -4,10 +4,11 @@ import { z } from "zod";
 import { registerTool } from "../tool-registry.js";
 import { createLimiter, positiveInt, type Slot } from "../concurrency.js";
 import { isSecretEnvFile } from "../sandbox/permissions.js";
-import { generateImage, getImageGenerationConfig, imageFileExtension } from "../provider/image-generation.js";
+import { generateImageWithFallback, getImageGenerationChain, imageFileExtension } from "../provider/image-generation.js";
 import { accountPlanFor } from "../billing/store.js";
 import { limitsForPlan } from "../account/plans.js";
 import { consumeUsage, getUsageSnapshot, UsageLimitError } from "../account/usage-store.js";
+import { chargeImageCredits, imageCreditCheck } from "../account/image-credits.js";
 import { MediaError, mediaConfigured } from "../media/media-store.js";
 import { uploadMediaBuffer } from "../media/media-upload.js";
 
@@ -109,7 +110,7 @@ registerTool({
     "`show` is about the conversation, not the project: pass show:true when the user asked you to draw a picture for them to look at — the platform then shows the finished image in the chat under your answer, so do not paste it into your reply and do not add any image markup. " +
     "When you draw a picture as material for the project itself, omit `show` and use the returned `url` in `<img>`, CSS, `poster`, metadata or data — nothing is shown in the chat in that case. " +
     "After a successful call, reference the returned URL — never replace it with a placeholder service such as picsum.photos, placehold.co or an emoji, and never re-generate the same image on every run. " +
-    "The image costs the platform's own key, so the project needs no credentials; if the answer is not_configured or media_not_configured, tell the user which variables are missing instead of drawing the picture another way. " +
+    "The image costs the platform's own key, so the project needs no credentials. On paid plans it also costs 10 credits from the user's monthly budget, charged only after a successful image; the result reports `credits`. If the answer is credit_budget, the plan's credits are used up — tell the user, do not draw the picture another way. If the answer is not_configured or media_not_configured, tell the user which variables are missing. " +
     "Text inside the image is unreliable: for lettering use HTML/CSS over the picture.",
   parameters: {
     type: "object",
@@ -125,14 +126,25 @@ registerTool({
   },
   execute: async (input, context) => {
     const body = requestSchema.parse(input ?? {});
-    const config = getImageGenerationConfig();
-    if (!config) return { ok: false, code: "not_configured", error: NOT_CONFIGURED };
+    const chain = getImageGenerationChain();
+    if (!chain) return { ok: false, code: "not_configured", error: NOT_CONFIGURED };
 
     const plan = await accountPlanFor(context.userId);
     const imageLimit = limitsForPlan(plan).imagesPerDay;
     if (imageLimit !== null) {
       const usage = await getUsageSnapshot(context.userId);
       if (usage.images >= imageLimit) return quotaResponse(imageLimit);
+    }
+    // Кредиты проверяются до запроса к провайдеру: иначе платформа заплатила бы за картинку,
+    // которую пользователю не отдадут из-за исчерпанного бюджета.
+    const creditCheck = await imageCreditCheck(context.userId, plan);
+    if (creditCheck.credits > 0 && creditCheck.remaining < creditCheck.credits) {
+      return {
+        ok: false,
+        code: "credit_budget",
+        error: "Изображение стоит " + creditCheck.credits + " кредитов, а в бюджете осталось " + creditCheck.remaining + ".",
+        hint: "Скажите пользователю, что кредиты тарифа закончились и изображение не нарисовано; не подменяйте его заглушкой. Докупка кредитов и смена тарифа — в разделе «Тариф и подписка».",
+      };
     }
 
     const requested = body.path?.replace(/\\/g, "/");
@@ -157,7 +169,7 @@ registerTool({
 
     const slot: Slot = await imageLimiter.acquire(context.signal);
     try {
-      const image = await generateImage(config, {
+      const image = await generateImageWithFallback(chain, {
         prompt: body.prompt,
         ...(body.size ? { size: body.size } : {}),
         ...(body.negativePrompt ? { negativePrompt: body.negativePrompt } : {}),
@@ -184,8 +196,22 @@ registerTool({
         if (error instanceof UsageLimitError) return quotaResponse(error.limit);
         throw error;
       }
+      // Кредиты списываются после успешной загрузки: сбой генерации или хранилища не стоит
+      // пользователю ничего. Если запись не удалась, картинка всё равно остаётся у него —
+      // поэтому ошибка только логируется, а не превращает готовый результат в отказ.
+      let charged = 0;
+      try {
+        charged = await chargeImageCredits({
+          userId: context.userId,
+          plan,
+          projectId: context.projectId,
+          model: image.model,
+        });
+      } catch (error) {
+        console.error("Не удалось списать кредиты за изображение", error);
+      }
       // В журнал — модель, ключ и размер. Ни ключа сервиса, ни адреса сервиса, ни самого описания.
-      console.log("[image] " + config.model + " -> " + stored.key + " bytes=" + stored.bytes + " project=" + context.projectId + (body.show ? " chat=yes" : ""));
+      console.log("[image] " + image.model + (image.fallbackUsed ? " (резерв)" : "") + " -> " + stored.key + " bytes=" + stored.bytes + " project=" + context.projectId + (body.show ? " chat=yes" : ""));
       return {
         ok: true,
         url: stored.publicUrl,
@@ -193,8 +219,10 @@ registerTool({
         name,
         bytes: stored.bytes,
         contentType: image.contentType,
-        model: config.model,
-        provider: config.providerName,
+        model: image.model,
+        provider: image.providerName,
+        credits: charged,
+        ...(image.fallbackUsed ? { fallbackUsed: true } : {}),
         stored: "bucket",
         // Признак для панели: картинку показывают в переписке. Он есть только когда о показе попросили.
         ...(body.show ? { shownInChat: true } : {}),

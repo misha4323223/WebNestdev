@@ -160,12 +160,31 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   { name: "PLATFORM_VISION_BASE_URL", group: "ai", label: "Зрение: Base URL", hint: "Необязательно: OpenAI-совместимый адрес отдельной модели зрения. Пусто — берётся PLATFORM_AI_BASE_URL.", kind: "url" },
   { name: "PLATFORM_VISION_API_KEY", group: "ai", label: "Зрение: ключ", hint: "Необязательно: ключ отдельной модели зрения. Пусто — берётся PLATFORM_AI_API_KEY.", kind: "secret" },
   { name: "PLATFORM_VISION_PROVIDER", group: "ai", label: "Зрение: провайдер", hint: "Необязательно: имя провайдера в ответе инструмента, по умолчанию берётся имя AI-провайдера.", kind: "value" },
-  { name: "PLATFORM_IMAGE_BASE_URL", group: "ai", label: "Картинки: Base URL", hint: "Адрес сервиса генерации изображений. Cloudflare Workers AI: https://api.cloudflare.com/client/v4/accounts/<Account ID>/ai/run — модель дописывается к адресу. OpenAI-совместимый сервис: адрес с /v1, к нему допишется /images/generations.", kind: "url" },
+  { name: "PLATFORM_IMAGE_BASE_URL", group: "ai", label: "Картинки: Base URL", hint: "Адрес сервиса генерации изображений. Cloudflare Workers AI: https://api.cloudflare.com/client/v4/accounts/<Account ID>/ai/run — модель дописывается к адресу. OpenAI-совместимый сервис: адрес с /v1, к нему допишется /images/generations. Для Polza AI: https://polza.ai/api/v1.", kind: "url" },
   { name: "PLATFORM_IMAGE_MODEL", group: "ai", label: "Картинки: модель", hint: "Например @cf/black-forest-labs/flux-1-schnell (быстрая, до 8 шагов) или @cf/stabilityai/stable-diffusion-xl-base-1.0 (принимает размер и негативный промпт).", kind: "value" },
   { name: "PLATFORM_IMAGE_PROVIDER", group: "ai", label: "Картинки: провайдер", hint: "Необязательно: имя сервиса в логах и подсказках. По умолчанию Cloudflare Workers AI.", kind: "value" },
   { name: "PLATFORM_IMAGE_KEY_1", group: "ai", label: "Картинки: ключ 1", hint: "API-токен сервиса картинок (у Cloudflare — право Workers AI: Read). При отказе доступа или лимите запрос идёт к следующему ключу.", kind: "secret" },
   { name: "PLATFORM_IMAGE_KEY_2", group: "ai", label: "Картинки: ключ 2", hint: "Второй ключ из другого аккаунта — резерв первого.", kind: "secret" },
   { name: "PLATFORM_IMAGE_KEY_3", group: "ai", label: "Картинки: ключ 3", hint: "Третий ключ — последний резерв, дальше инструмент отвечает отказом.", kind: "secret" },
+  // Резервная модель изображений. Основная может быть бесплатной и иногда не отвечать; резерв
+  // включается, когда она отказала целиком, а цена для пользователя не меняется (те же 10 кредитов).
+  { name: "PLATFORM_IMAGE_FALLBACK_BASE_URL", group: "ai", label: "Картинки: резерв Base URL", hint: "Необязательно: адрес резервного сервиса картинок на случай, когда основная модель не ответила. Тот же формат, что у основного Base URL.", kind: "url" },
+  { name: "PLATFORM_IMAGE_FALLBACK_MODEL", group: "ai", label: "Картинки: резерв модель", hint: "Необязательно: модель резервного сервиса, например платная модель другого аккаунта. Нужна вместе с резервным адресом и ключом.", kind: "value" },
+  { name: "PLATFORM_IMAGE_FALLBACK_PROVIDER", group: "ai", label: "Картинки: резерв провайдер", hint: "Необязательно: имя резервного сервиса в логах.", kind: "value" },
+  { name: "PLATFORM_IMAGE_FALLBACK_KEY_1", group: "ai", label: "Картинки: резерв ключ 1", hint: "Ключ резервного сервиса. Резерв включается только при заданных адресе, модели и хотя бы одном ключе.", kind: "secret" },
+  { name: "PLATFORM_IMAGE_FALLBACK_KEY_2", group: "ai", label: "Картинки: резерв ключ 2", hint: "Второй key резервного сервиса — на случай лимита первого.", kind: "secret" },
+  { name: "PLATFORM_IMAGE_FALLBACK_KEY_3", group: "ai", label: "Картинки: резерв ключ 3", hint: "Третий ключ резервного сервиса.", kind: "secret" },
+  // Генерация видео для проектов: инструмент video.generate. Отдельный сервис, поэтому и имена
+  // свои: включение видео не трогает ни PLATFORM_AI_*, ни PLATFORM_IMAGE_*.
+  { name: "PLATFORM_VIDEO_BASE_URL", group: "ai", label: "Видео: Base URL", hint: "Адрес сервиса генерации видео. Для Polza AI: https://polza.ai/api/v1 — сервер сам поставит задачу в /media и дождётся файла. OpenAI-совместимый: адрес с /v1, к нему допишется /videos/generations. Шлюз вида …/ai/run: модель допишется к адресу.", kind: "url" },
+  { name: "PLATFORM_VIDEO_MODEL", group: "ai", label: "Видео: модель", hint: "Идентификатор модели генерации видео у этого адреса.", kind: "value" },
+  { name: "PLATFORM_VIDEO_PROVIDER", group: "ai", label: "Видео: провайдер", hint: "Необязательно: имя сервиса в логах и подсказках. По умолчанию «Платформа видео».", kind: "value" },
+  { name: "PLATFORM_VIDEO_KEY_1", group: "ai", label: "Видео: ключ 1", hint: "API-токен сервиса видео. При отказе доступа или лимите запрос идёт к следующему ключу.", kind: "secret" },
+  { name: "PLATFORM_VIDEO_KEY_2", group: "ai", label: "Видео: ключ 2", hint: "Второй ключ из другого аккаунта — резерв первого.", kind: "secret" },
+  { name: "PLATFORM_VIDEO_KEY_3", group: "ai", label: "Видео: ключ 3", hint: "Третий ключ — последний резерв, дальше инструмент отвечает отказом.", kind: "secret" },
+  // Цена ролика в кредитах за секунду. Безобиднее всего держать её на уровне безубытка модели:
+  // Seedance 2 Mini 2,56 ₽/с ≈ 13 кредитов, Grok 1,62 ₽/с ≈ 9, Kling 3.0 10 ₽/с ≈ 51.
+  { name: "PLATFORM_VIDEO_CREDITS_PER_SECOND", group: "ai", label: "Видео: кредитов за секунду", hint: "Сколько кредитов списывается за секунду ролика. 13 — безубыток Seedance 2 Mini; для более дорогой модели ставку надо поднять, иначе видео идёт в убыток. Меняется через API админки.", kind: "value", hidden: true },
 
   // Поддержка: обращения из кнопки «Поддержка» сохраняются на сервере и читаются в админке
   // платформы по админ-сессии. Отдельного ключа чтения нет.
