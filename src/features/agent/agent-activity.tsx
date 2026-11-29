@@ -432,9 +432,17 @@ type ActionDetailData = {
   videoUrl?: string;
 };
 
-/** Снимок из результата browser.screenshot / browser.runtime: только собственный маршрут снимков. */
+/**
+ * Снимок из результата browser.screenshot / browser.runtime.
+ *
+ * Сначала берётся копия в бакете, если инструмент её загрузил: она живёт вместе с чатом. Адрес
+ * `/api/projects/…/screenshot` читает файл из `.webnestdev/screenshots`, а эта папка намеренно не
+ * едет в архив проекта — после пробуждения проекта старые снимки отвечают 404.
+ */
 function screenshotUrlOf(output: Record<string, unknown> | null) {
   const screenshot = asRecord(output?.screenshot);
+  const stored = stringValue(screenshot?.bucketUrl);
+  if (stored.startsWith("https://")) return stored;
   const url = stringValue(screenshot?.url);
   return url.startsWith("/api/projects/") ? url : "";
 }
@@ -639,6 +647,28 @@ async function copyToClipboard(text: string) {
   }
 }
 
+/**
+ * Снимок, который может исчезнуть: папка `.webnestdev/screenshots` не входит в архив проекта,
+ * и после пробуждения проекта старый PNG отвечает 404. Битый `<img>` рисует браузерную иконку и
+ * обрезанный alt, и это читается как поломка панели, хотя пропал только временный файл.
+ */
+function AsyncScreenshot({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  if (failed) return <p className="action-detail-empty">Снимок больше недоступен: временный файл проекта удалён при архивации.</p>;
+  return <a className="action-screenshot" href={src} target="_blank" rel="noreferrer" title="Открыть снимок в новой вкладке">
+    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)}/>
+  </a>;
+}
+
+/** Миниатюра в строке действия: если файла нет, строку показываем без картинки. */
+function ActionThumb({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [src]);
+  if (failed) return null;
+  return <img className="action-thumb" src={src} alt={alt} loading="lazy" onError={() => setFailed(true)}/>;
+}
+
 function ActionDetailView({ action }: { action: AgentAction }) {
   const detail = actionDetail(action);
   const [copied, setCopied] = useState(false);
@@ -661,9 +691,7 @@ function ActionDetailView({ action }: { action: AgentAction }) {
         {copied ? <Check size={12}/> : <Copy size={12}/>}{copied ? "Скопировано" : "Копировать"}
       </button>}
     </div>
-    {detail.imageUrl && <a className="action-screenshot" href={detail.imageUrl} target="_blank" rel="noreferrer" title="Открыть снимок в новой вкладке">
-      <img src={detail.imageUrl} alt={detail.imageAlt ?? "Снимок страницы, сделанный агентом"} loading="lazy"/>
-    </a>}
+    {detail.imageUrl && <AsyncScreenshot src={detail.imageUrl} alt={detail.imageAlt ?? "Снимок страницы, сделанный агентом"}/>}
     {detail.videoUrl && <div className="action-screenshot">
       <video src={detail.videoUrl} controls preload="metadata" aria-label="Видео, сгенерированное агентом"/>
     </div>}
@@ -736,7 +764,7 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
             <span className="action-icon"><Icon size={13}/></span>
             <span className="action-label">{label}</span>
             {action.target && <code className="action-target" title={action.target}>{action.target}</code>}
-            {thumbUrl && <img className="action-thumb" src={thumbUrl} alt={action.name === "image.generate" ? "Сгенерированное изображение" : "Снимок страницы"} loading="lazy"/>}
+            {thumbUrl && <ActionThumb src={thumbUrl} alt={action.name === "image.generate" ? "Сгенерированное изображение" : "Снимок страницы"}/>}
             <span className="action-status">
               {action.status === "running"
                 ? <LoaderCircle size={12} className="agent-spin"/>

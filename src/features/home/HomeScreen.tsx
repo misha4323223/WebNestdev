@@ -101,9 +101,9 @@ const tierLabels:Record<TemplateTier,string>={free:"Старт",pro:"Плюс",t
  * блоге: по названию и теме карточку выбирают быстрее, чем по строке оглавления.
  */
 const guideLinks = [
-  { href: "/blog/what-you-can-build", title: "Возможности NestDev: от идеи до готового сайта", note: "Какие сайты собираются и что нужно для публикации", cover: "/blog/build.webp", tag: "Обзор", time: "5 мин" },
-  { href: "/blog/publish-and-domain", title: "Публикация проекта", note: "Релизы, история версий и подключение адреса", cover: "/blog/publish.webp", tag: "Публикация", time: "4 мин" },
-  { href: "/blog/connectors", title: "Интеграции: подключение сервисов и инструментов", note: "Git, облака, домены, базы и сервисы приложения", cover: "/blog/connectors.webp", tag: "Интеграции", time: "5 мин" },
+  { href: "/blog/what-you-can-build", title: "Что можно создавать в NestDev: от сайтов до игр и приложений", note: "Сайты, игры, 2D- и 3D-проекты, frontend и backend", cover: "/blog/build.webp", tag: "Обзор", time: "6 мин" },
+  { href: "/blog/publish-and-domain", title: "Как опубликовать проект и подключить свой домен", note: "Релизы, история версий и подключение адреса", cover: "/blog/publish.webp", tag: "Публикация", time: "6 мин" },
+  { href: "/blog/connectors", title: "Интеграции в NestDev: подключение внешних сервисов", note: "Git, облака, домены, базы и сервисы приложения", cover: "/blog/connectors.webp", tag: "Интеграции", time: "6 мин" },
 ];
 
 function templateTier(template:Template):TemplateTier{
@@ -507,7 +507,8 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           <div className="home-bridge" aria-hidden="true"/>
 
           <div className="home-composer-wrap">
-            <form className="home-composer" onSubmit={submit}>
+            {/* has-text включает золотую рамку, как только в поле появилась идея. */}
+            <form className={"home-composer"+(idea.trim()?" has-text":"")} onSubmit={submit}>
               <div className="home-composer-field">
                 <label className="home-composer-label" htmlFor="home-idea">Опишите идею</label>
                 <textarea id="home-idea" value={idea} onChange={e=>setIdea(e.target.value)} rows={2} placeholder="Например: магазин керамики с каталогом, оплатой и доставкой"/>

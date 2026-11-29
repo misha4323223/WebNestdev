@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as loginByEmail, register as registerByEmail, requestPasswordReset, resendVerification, verifyEmail as confirmEmail, type VkAuthStatus, type YandexAuthStatus } from "../../lib/auth-api";
-import { WebNestLogo } from "../../components/WebNestLogo";
+import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
 
@@ -267,7 +267,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
   return <main className="auth-screen">
     <section className="auth-card">
       <div className="auth-card-inner">
-        <div className="brand auth-brand"><span className="brand-mark"><WebNestLogo size={24} tone="light"/></span><span>NestDev</span></div>
+        <div className="brand auth-brand"><BrandWordmark size="lg"/></div>
         <div className="auth-heading">
           <span className="eyebrow">{resetToken ? "ВОССТАНОВЛЕНИЕ" : verificationToken ? "ПОДТВЕРЖДЕНИЕ" : resetSentTo || pendingEmail || forgotMode ? "ПОЧТА" : "АККАУНТ"}</span>
           <h1>{resetToken ? "Новый пароль" : verificationToken ? "Подтвердите почту" : resetSentTo || pendingEmail ? "Проверьте почту" : forgotMode ? "Восстановление пароля" : emailMode === "register" ? "Создайте аккаунт" : "Вход в аккаунт"}</h1>

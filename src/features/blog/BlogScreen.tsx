@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Clock } from "lucide-react";
-import { WebNestLogo } from "../../components/WebNestLogo";
+import { BrandWordmark } from "../../components/BrandWordmark";
 import { LEGAL_FOOTER_LINKS, SITE, SELLER, legalDoc, legalPath } from "../../lib/legal";
 import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
 
@@ -64,8 +64,7 @@ export function BlogScreen() {
   return <div className="legal-shell blog-shell">
     <header className="legal-top">
       <a className="legal-brand" {...linkProps(blogPath())} aria-label="Блог NestDev">
-        <span className="brand-mark"><WebNestLogo size={22} tone="light"/></span>
-        <span className="legal-brand-name">NestDev</span>
+        <BrandWordmark/>
         <span className="legal-brand-sep">/</span>
         <span className="legal-brand-section">Блог</span>
       </a>
@@ -85,9 +84,8 @@ export function BlogScreen() {
     <footer className="legal-footer">
       <div className="legal-footer-main">
         <div className="legal-footer-brand">
-          <span className="brand-mark"><WebNestLogo size={20} tone="light"/></span>
+          <BrandWordmark size="sm" alt=""/>
           <div>
-            <strong>{SITE.name}</strong>
             <span>Среда разработки с ИИ-агентом</span>
           </div>
         </div>
@@ -172,9 +170,12 @@ function BlogArticle({ post, linkProps }: {
       <h2 id="blog-related-title">Читайте также</h2>
       <div className="blog-related-grid">
         {related.map(item => <a key={item.slug} className="blog-related-card" {...linkProps(blogPath(item.slug))}>
-          <span className="blog-tag">{item.tag}</span>
-          <strong>{item.title}</strong>
-          <span className="blog-related-more">Читать <ArrowUpRight size={11}/></span>
+          <img src={item.cover} width="1392" height="752" alt="" loading="lazy"/>
+          <span className="blog-related-body">
+            <span className="blog-related-tag">{item.tag} · {item.minutes} мин</span>
+            <strong>{item.title}</strong>
+            <span className="blog-related-more">Читать <ArrowUpRight size={11}/></span>
+          </span>
         </a>)}
       </div>
     </section>

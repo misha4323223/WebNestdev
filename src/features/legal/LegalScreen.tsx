@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Cookie, FileText, Printer, ShieldCheck } from "lucide-react";
-import { WebNestLogo } from "../../components/WebNestLogo";
+import { BrandWordmark } from "../../components/BrandWordmark";
 import {
   LEGAL_DOCS,
   LEGAL_FOOTER_LINKS,
@@ -59,8 +59,7 @@ export function LegalScreen() {
   return <div className="legal-shell">
     <header className="legal-top">
       <a className="legal-brand" {...linkProps("/legal")} aria-label="Все документы NestDev">
-        <span className="brand-mark"><WebNestLogo size={22} tone="light"/></span>
-        <span className="legal-brand-name">NestDev</span>
+        <BrandWordmark/>
         <span className="legal-brand-sep">/</span>
         <span className="legal-brand-section">Документы</span>
       </a>
@@ -85,9 +84,8 @@ export function LegalScreen() {
     <footer className="legal-footer">
       <div className="legal-footer-main">
         <div className="legal-footer-brand">
-          <span className="brand-mark"><WebNestLogo size={20} tone="light"/></span>
+          <BrandWordmark size="sm" alt=""/>
           <div>
-            <strong>{SITE.name}</strong>
             <span>Среда разработки с ИИ-агентом</span>
           </div>
         </div>

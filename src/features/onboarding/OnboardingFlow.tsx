@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Layers3, Megaphone, MessageCircle, Palette, Rocket, Search, Send,
   ShoppingBag, Smartphone, Sparkles, Users, type LucideIcon,
 } from "lucide-react";
-import { WebNestLogo } from "../../components/WebNestLogo";
+import { BrandWordmark } from "../../components/BrandWordmark";
 import { realAccountEmail } from "../../lib/account-contact";
 import { saveOnboardingProfile, saveOnboardingSource, type OnboardingAnswers } from "../../lib/onboarding";
 
@@ -197,8 +197,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
     <form className="onboarding-card" onSubmit={submit}>
       <header className="onboarding-head">
         <div className="onboarding-brand">
-          <span className="onboarding-brand-mark"><WebNestLogo size={22} tone="light"/></span>
-          <span>NestDev</span>
+          <BrandWordmark size="sm"/>
         </div>
         {/* Пропуск появляется только после сохранения контактов: имя и почта не должны теряться. */}
         {profileSaved

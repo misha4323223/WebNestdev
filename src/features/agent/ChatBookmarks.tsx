@@ -29,14 +29,19 @@ export type ChatBookmark = { index: number; text: string };
 /** Десять запросов на одну точку: рельса остаётся читаемой, сколько бы их ни было. */
 const GROUP_SIZE = 10;
 
-/** В подсказке должен быть текст пользователя, а не markdown: разметку убираем, строки склеиваем. */
-function preview(text: string) {
-  return text
+/**
+ * В подсказке должен быть текст пользователя, а не markdown: разметку убираем, строки склеиваем.
+ * `limit` нужен окошкам с прокруткой: в них текста больше, чем в короткой подсказке.
+ * `limit = 0` — не обрезать вовсе (подсказка на десктопе прокручивается целиком).
+ */
+function preview(text: string, limit = 240) {
+  const plain = text
     .replace(/```[\s\S]*?```/g, " … ")
     .replace(/[`*_>#[\]]/g, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 240);
+    .trim();
+  if (!limit || plain.length <= limit) return plain;
+  return plain.slice(0, limit).trimEnd() + "…";
 }
 
 type Mark = { index: number; ratio: number; top: number };
@@ -254,6 +259,15 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
   if (items.length < 2) return null;
 
   const textOf = (index: number) => itemsRef.current.find(item => item.index === index)?.text ?? "";
+  // «28/53»: какой по счёту это запрос пользователя и сколько их всего в переписке. Для группы
+  // показывается диапазон её запросов: видно и место в чате, и сколько их в одной точке.
+  const ordinalOf = (index: number) => itemsRef.current.findIndex(item => item.index === index) + 1;
+  const countOf = (group: RailGroup) => {
+    const first = ordinalOf(group.members[0].index);
+    if (group.members.length === 1) return first + "/" + items.length;
+    const last = ordinalOf(group.members[group.members.length - 1].index);
+    return first + "–" + last + "/" + items.length;
+  };
   const groups = buildGroups(marks, compact);
   // Группа, в которой сейчас читают: она раскрыта и без клика, чтобы на рельсе было видно место
   // внутри десятка. Клик важнее позиции, пока не случился уход.
@@ -296,17 +310,19 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
       >
         <i aria-hidden="true"/>
         {compact && picked === member.index && <span className="chat-bookmark-label" aria-hidden="true" onPointerDown={event => event.stopPropagation()}>
-          {preview(textOf(member.index))}
+          {preview(textOf(member.index), 900)}
         </span>}
         {hovered === key && !compact && <span className="chat-bookmark-tip" role="tooltip">
-          <strong>Ваш запрос</strong>
-          {preview(textOf(member.index))}
+          <strong>{ordinalOf(member.index)}/{items.length} · ваш запрос</strong>
+          {preview(textOf(member.index), 0)}
         </span>}
       </button>;
     });
   };
 
-  return <div className="chat-bookmarks" ref={railRef} aria-label="Прокрутка и закладки переписки" role="navigation"
+  // Пока открыт мини-заголовок, рельса отдаёт жест браузеру: иначе её touch-action:none
+  // запрещал бы прокрутку текста внутри окошка.
+  return <div className={"chat-bookmarks" + (picked !== null ? " is-picking" : "")} ref={railRef} aria-label="Прокрутка и закладки переписки" role="navigation"
     onPointerDown={railPointerDown}
     // Курсор ушёл с рельсы — раскрытая кликом группа собирается обратно. На телефоне «уход»
     // наступает прокруткой, поэтому исчезновение пальца здесь ничего не закрывает.
@@ -339,11 +355,11 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
       >
         <i aria-hidden="true"/>
         {compact && picked === lead.index && <span className="chat-bookmark-label" aria-hidden="true" onPointerDown={event => event.stopPropagation()}>
-          {preview(textOf(lead.index))}
+          {preview(textOf(lead.index), 900)}
         </span>}
         {hovered === group.key && !compact && <span className="chat-bookmark-tip" role="tooltip">
-          <strong>{grouped ? "Группа · " + group.members.length + " запросов" : "Ваш запрос"}</strong>
-          {preview(textOf(lead.index))}
+          <strong>{countOf(group)}{grouped ? " · " + group.members.length + " запросов" : " · ваш запрос"}</strong>
+          {preview(textOf(lead.index), 0)}
           {grouped && <em>Нажмите, чтобы раскрыть группу</em>}
         </span>}
       </button>;
