@@ -155,6 +155,14 @@ score), иначе запрос про одну функцию вытягива�
 Откат — `AGENT_REPO_MAP=0` и пересоздание контейнера; кэш `.webnestdev/repo-index.json`
 можно удалить, он пересоберётся.
 
+На `node-2` своего `.env` нет: 29.11.2026, 11:47 UTC флаг добавлен прямо в
+`/home/ubuntu/webnestdev/src/runtime.env` (резервная копия `runtime.env.bak-20261129-1147`).
+`deploy/scripts/node2-sync.sh` env-файлы не перезаписывает — он закрепляет только
+`WEBNESTDEV_IMAGE` и `CUSTOM_DOMAINS_ENABLED`, поэтому значение переживает выкатки. Проверка
+на второй ноде та же: `printenv AGENT_REPO_MAP` = `1` и строка `[agent] …` в логе старта.
+Промт уже содержит подсказку `Use repo.map/repo.find for task-specific orientation`
+(`server/src/agent/context-builder.ts`), отдельная правка промта не нужна.
+
 При выключенном флаге:
 
 - `context-retrieval.ts` идёт старым лексическим путём;

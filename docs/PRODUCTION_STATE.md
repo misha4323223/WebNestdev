@@ -1684,3 +1684,14 @@ over SSH» снова упал: нода выключена.
 Baseline/canary выбора файлов снят (1 412 файлов, top-8): лексика recall 1.00 / MRR 0.50, карта
 recall 1.00 / MRR 0.95 (`docs/AI_REPO_MAP.md`, §10). Описательный русский запрос без
 идентификатора не находит английский путь ни там, ни там — ограничение записано в §9.
+
+**29.11.2026, 11:47 UTC — `node-2` включена и получила `AGENT_REPO_MAP=1`.**
+Пользователь включил вторую ноду 29.11.2026 около 11:45 UTC: контейнеры `node2-runner`,
+`src-webnestdev-server-1`, `src-docker-broker-1` и `src-caddy-1` поднялись, `/api/ready` отвечал
+`build=5fa6e97d8fbe…` (старый образ), Gluster смонтирован, таймеры `webnestdev-storage.timer` и
+`webnestdev-sandbox-ownership.timer` — active. Роли PostgreSQL прежние: `node-1` — primary
+(`pg_is_in_recovery()=f`), `node-2` — streaming standby (`async`), поэтому включение безопасно.
+У `node-2` нет `.env`, поэтому флаг добавлен в `/home/ubuntu/webnestdev/src/runtime.env`
+(резервная копия `runtime.env.bak-20261129-1147`): `deploy/scripts/node2-sync.sh` env-файлы не
+перезаписывает, он закрепляет только `WEBNESTDEV_IMAGE` и `CUSTOM_DOMAINS_ENABLED`.
+Выкатка на обе ноды запущена пушем этого коммита; результат проверки — в следующей записи.
