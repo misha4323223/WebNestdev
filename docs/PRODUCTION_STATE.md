@@ -1695,3 +1695,25 @@ recall 1.00 / MRR 0.95 (`docs/AI_REPO_MAP.md`, §10). Описательный �
 (резервная копия `runtime.env.bak-20261129-1147`): `deploy/scripts/node2-sync.sh` env-файлы не
 перезаписывает, он закрепляет только `WEBNESTDEV_IMAGE` и `CUSTOM_DOMAINS_ENABLED`.
 Выкатка на обе ноды запущена пушем этого коммита; результат проверки — в следующей записи.
+
+**29.11.2026, 12:00 UTC — выкатка `e3e93d7` на обе ноды: `AGENT_REPO_MAP=1` на `node-2` подтверждён.**
+CI (`46259055918`) и production-ci (`46259055903`) — success, workflow `deploy` (`46259056012`) —
+success. Впервые прошёл и шаг «Deploy to node-2 over SSH»: нода включена, ssh через `node-1` работает.
+`node-1` пересоздан в 11:56:17 UTC, `node-2` — около 11:59 UTC; обе на образе
+`ghcr.io/misha4323223/webnestdev:sha-e3e93d7c89ae`, `/api/ready` на обеих отдаёт
+`build=e3e93d7c89ae0db3bbe1b663735657a542ab4729`. На `node-2` в контейнере
+`AGENT_REPO_MAP=1` и в логе старта строка
+`[agent] экспериментальные возможности включены: AGENT_REPO_MAP`; `WEBNESTDEV_IMAGE` закреплён в
+`runtime.env` и `node2.env`, Gluster — 3 монтирования, репликация `10.0.0.5|streaming|async`.
+Флаг переживает выкатки: `node2-sync.sh` env-файлы не перезаписывает.
+
+**29.11.2026, 12:05 UTC — отказ тарифа в ручной `project.verify` больше не держит запуск.**
+Продолжение того же класса ошибки, что и `ac5444b`: отказ по тарифу, пришедший **результатом**
+`project.verify`/`browser.runtime`, а не исключением из авто-проверки, ставил
+`verificationPending=true`. После финального ответа модель снова получала «проверка не пройдена» и
+могла дойти до «предела попыток проверки». Теперь такой результат распознаётся
+`verificationBlockerFromOutput`: проверка помечается «недоступна», `verificationPending` сбрасывается,
+модели уходит `blockedVerificationNotice`, к финальному ответу добавляется причина. Успешная ручная
+проверка, наоборот, снимает пометку (`verificationBlocked=null`).
+Проверки: 23 точечных теста (`verification-blocker`, `plan-work-guard`, `tool-catalog`, `repo-tools`) —
+pass, `tsc -p server/tsconfig.json --noEmit` — exit 0. Выкатка на обе ноды — этим коммитом.

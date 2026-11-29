@@ -871,11 +871,23 @@ export class AgentRuntime {
             }
 
             if(call.name==="project.verify"||call.name==="browser.runtime"){
+              // Ручная проверка тоже может упереться в тариф: инструмент возвращает отказ
+              // результатом, а не исключением. Это не повод просить модель «исправить» —
+              // иначе запуск снова дёргал её после финального ответа и падал по пределу попыток.
+              const manualBlocker=verificationBlockerFromOutput(output);
               if((output as {ok?:boolean}).ok===true){
                 verificationPending=false;
                 consecutiveVerifyFailures=0;
+                verificationBlocked=null;
                 setWorkingCheck(working,"проверка","пройдена");
                 setWorkingCheck(working,call.name==="browser.runtime"?"браузер":"страница",call.name==="browser.runtime"?"пройден":"доступна");
+              }else if(manualBlocker){
+                verificationBlocked=manualBlocker;
+                verificationPending=false;
+                lastVerificationFailure=manualBlocker.reason;
+                setWorkingCheck(working,"проверка","недоступна");
+                setWorkingCheck(working,call.name==="browser.runtime"?"браузер":"страница","недоступна");
+                messages.push({role:"system",content:blockedVerificationNotice(manualBlocker)});
               }else{
                 verificationPending=true;
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
