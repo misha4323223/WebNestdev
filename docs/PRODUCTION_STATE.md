@@ -1717,3 +1717,10 @@ success. Впервые прошёл и шаг «Deploy to node-2 over SSH»: н
 проверка, наоборот, снимает пометку (`verificationBlocked=null`).
 Проверки: 23 точечных теста (`verification-blocker`, `plan-work-guard`, `tool-catalog`, `repo-tools`) —
 pass, `tsc -p server/tsconfig.json --noEmit` — exit 0. Выкатка на обе ноды — этим коммитом.
+
+**29.11.2026, 12:15 UTC — `42f6a87` выкачен на обе ноды.**
+`deploy` (`46260375897`), CI (`46260376061`) и production-ci (`46260375919`) — success. `node-1`
+в 12:11 UTC и `node-2` в 12:14 UTC пересозданы на образе `sha-42f6a87bb99a`, `/api/ready` на обеих
+отдаёт `build=42f6a87bb99a2a4eee56ba4d6eadc5016f5e96d9`. На обеих нодах `AGENT_REPO_MAP=1` и строка
+`[agent] экспериментальные возможности включены: AGENT_REPO_MAP`; на `node-2` `WEBNESTDEV_IMAGE`
+закреплён на новом образе, то есть флаг и версия переживают пересоздание контейнера.
