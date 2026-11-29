@@ -75,6 +75,24 @@ export class FunctionBuildError extends Error {
   }
 }
 
+/**
+ * `require` для ESM-бандла.
+ *
+ * Старые CommonJS-пакеты (`pg` и подобные) вызывают `require("events")`, `require("net")`
+ * изнутри себя. esbuild бандлит их в ESM и заменяет такой `require` своим шимом, который в
+ * чистом ESM не находит `require` и бросает «Dynamic require of "events" is not supported»
+ * ещё при загрузке модуля — до открытия соединения с базой. Шим сначала смотрит на
+ * `typeof require`, поэтому `require` в глобальной области возвращает ему настоящий Node-резолв:
+ * встроенные модули он отдаёт сам, а `node_modules` не читает (в контейнере функции смонтирован
+ * только сам бандл). Именно поэтому пакет остаётся собранным внутрь, а не внешним.
+ *
+ * Баннер не объявляет `require` в области модуля: тогда обработчик, который сам пишет
+ * `const require = createRequire(...)`, не получит второе объявление с тем же именем.
+ */
+const REQUIRE_BANNER =
+  'import { createRequire as __nestdevCreateRequire } from "node:module";\n' +
+  "globalThis.require = __nestdevCreateRequire(import.meta.url);\n";
+
 function sha256(value: Buffer | string) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -144,6 +162,8 @@ export async function buildFunctions(input: BuildFunctionsInput): Promise<Functi
         legalComments: "none",
         logLevel: "silent",
         ...(input.nodePaths?.length ? { nodePaths: input.nodePaths } : {}),
+        // CJS-пакеты внутри бандла получают настоящий `require` (см. REQUIRE_BANNER).
+        banner: { js: REQUIRE_BANNER },
         // Нативный мост pg не является обязательным; без него pg работает на чистом JS.
         external: ["pg-native"],
       });

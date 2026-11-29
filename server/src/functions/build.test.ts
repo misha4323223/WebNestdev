@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
+import { pathToFileURL } from "node:url";
 import { buildFunctions, FunctionBuildError } from "./build.js";
 import { parseFunctionManifest } from "./manifest.js";
 
@@ -109,6 +112,51 @@ test("отказывает обработчику за пределами про
       () => buildFunctions({ root, outDir: path.join(root, "release"), manifest }),
       (error: unknown) => error instanceof FunctionBuildError && /пределы проекта/.test(error.message),
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CJS-пакет в бандле находит встроенные модули Node в ESM-рантайме", async () => {
+  const run = promisify(execFile);
+  const root = await mkdtemp(path.join(os.tmpdir(), "functions-build-cjs-"));
+  const pkg = path.join(root, "node_modules", "legacy-cjs");
+  await mkdir(path.join(root, "functions"), { recursive: true });
+  await mkdir(pkg, { recursive: true });
+  // Так ведёт себя pg: старый CJS-пакет зовёт require() встроенного модуля. esbuild оставляет
+  // в ESM-бандле шим, и без настоящего require он падал загрузкой «Dynamic require of "events"».
+  await writeFile(path.join(pkg, "package.json"), JSON.stringify({ name: "legacy-cjs", version: "1.0.0", main: "index.js" }));
+  await writeFile(path.join(pkg, "index.js"), 'const which = "events".split("").join("");\nmodule.exports = { EventEmitter: require(which).EventEmitter };\n');
+  await writeFile(
+    path.join(root, "functions", "legacy.ts"),
+    'import { EventEmitter } from "legacy-cjs";\nexport async function handler() { return new EventEmitter() instanceof EventEmitter ? "emitter" : "missing"; }\n',
+  );
+  await writeFile(
+    path.join(root, "nestdev.functions.json"),
+    JSON.stringify({
+      version: 1,
+      runtime: "node",
+      functions: [{ name: "legacy", path: "/api/legacy", methods: ["GET"], handler: "functions/legacy.ts#handler" }],
+    }),
+  );
+  try {
+    const manifest = parseFunctionManifest(JSON.parse(await readFile(path.join(root, "nestdev.functions.json"), "utf8")));
+    const out = path.join(root, "release");
+    await buildFunctions({ root, outDir: out, manifest });
+    const file = path.join(out, "legacy", "index.mjs");
+    const code = await readFile(file, "utf8");
+    // Механизм на месте: без объявленного require шим снова начнёт падать.
+    assert.match(code, /__require\(/);
+    assert.match(code, /createRequire as __nestdevCreateRequire/);
+    // Тот же запуск, что в контейнере функции: чистый ESM, read-only и только этот файл.
+    const { stdout } = await run(process.execPath, [
+      "--permission",
+      "--allow-fs-read=" + file,
+      "--input-type=module",
+      "-e",
+      "const m = await import(" + JSON.stringify(pathToFileURL(file).href) + "); console.log(await m.handler());",
+    ]);
+    assert.equal(stdout.trim(), "emitter");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
