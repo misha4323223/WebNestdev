@@ -4072,17 +4072,18 @@ button,textarea{font:inherit}button{color:inherit}
 .home-section-head h2{margin:6px 0 0;font-size:22px;letter-spacing:-.035em;font-weight:600;color:#ecebe6}
 .home-section-note{max-width:240px;color:#747c76;font-size:10px;line-height:1.5}
 .home-starters{width:min(980px,100%);margin:12px auto 30px}
-/* Заголовок стоит над кнопками по центру их ряда: слева он читался как подпись колонки. */
+/* Заголовок стоит по центру полки, над рядом кнопок — там же, где заголовок шапки. */
 .starter-dock-head{display:flex;align-items:flex-end;justify-content:center;gap:12px;width:100%;margin:0 2px 9px}
 .starter-dock-head h2{margin:0;font-size:16px;line-height:1.1;letter-spacing:-.025em;font-weight:600;color:#ecebe6;text-align:center}
-/* Фильтры-чипы над полкой: выбранный — светлая тёплая плашка с тёмным текстом, как
-   активный пункт списка стартов. На телефоне строка прокручивается вбок. */
-.starter-filters{display:flex;gap:6px;width:max-content;max-width:100%;margin:0 0 10px;padding:1px 2px 3px;overflow-x:auto;scrollbar-width:none}
+/* Фильтры-чипы над полкой: крупные, с латунной кромкой и мягким светом сверху, выбранный —
+   тёплая плашка с тёмным текстом. На телефоне строка прокручивается вбок. */
+.starter-filters{display:flex;gap:8px;width:max-content;max-width:100%;margin:0 0 12px;padding:1px 2px 4px;overflow-x:auto;scrollbar-width:none}
 .starter-filters::-webkit-scrollbar{display:none}
-.starter-filter{flex:none;height:29px;padding:0 12px;border:1px solid rgba(204,195,178,.18);border-radius:999px;background:#11151a;color:#9aa1a8;font-size:10.5px;font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;transition:border-color .16s ease,background .16s ease,color .16s ease}
-.starter-filter:hover{border-color:rgba(216,178,122,.36);background:#161b20;color:#e7e7e3}
-.starter-filter.is-active{border-color:#dcd6c8;background:#dcd6c8;color:#12161a;font-weight:650}
-.starter-filter.is-active:hover{background:#e7e2d6;border-color:#e7e2d6;color:#12161a}
+.starter-filter{flex:none;display:inline-flex;align-items:center;height:38px;padding:0 18px;border:1px solid rgba(204,195,178,.2);border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.008)),#10141a;color:#a6adb4;font-size:12px;font-weight:500;letter-spacing:.004em;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 6px 14px -12px rgba(0,0,0,.9);transition:border-color .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+.starter-filter:hover{border-color:rgba(216,178,122,.44);background:linear-gradient(180deg,rgba(216,178,122,.12),rgba(216,178,122,.02)),#151a20;color:#f1ece2;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 20px -14px rgba(0,0,0,.95)}
+.starter-filter:focus-visible{outline:2px solid rgba(216,178,122,.55);outline-offset:2px}
+.starter-filter.is-active{border-color:rgba(240,224,196,.62);background:linear-gradient(180deg,#eddebf,#cfae7e);color:#191510;font-weight:650;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 10px 22px -12px rgba(216,178,122,.6)}
+.starter-filter.is-active:hover{border-color:#f2e4c9;background:linear-gradient(180deg,#f4e7cd,#d9bb8d);color:#191510;transform:translateY(-1px)}
 /* Полка карточек: одна прокручиваемая строка с превью. Шаблон выбирают глазами, поэтому
    картинка занимает почти всю карточку, а подпись остаётся одной строкой. */
 .starter-gallery{display:grid;grid-auto-flow:column;grid-auto-columns:196px;gap:10px;padding:2px 2px 7px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 34px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 34px),transparent 100%)}
@@ -4258,10 +4259,10 @@ button,textarea{font:inherit}button{color:inherit}
   .home-submit{width:40px;height:40px;padding:0;border-radius:10px}
   .home-submit span{display:none}
   .home-starters{margin-top:10px;margin-bottom:24px}
-  .starter-dock-head{margin-bottom:8px}
+  .starter-dock-head{margin-bottom:0}
   .starter-dock-head h2{font-size:15px}
-  .starter-filters{margin-bottom:9px}
-  .starter-filter{height:27px;padding:0 10px;font-size:10px}
+  .starter-filters{margin-bottom:10px}
+  .starter-filter{height:33px;padding:0 14px;font-size:11px}
   .starter-gallery{grid-auto-columns:168px;gap:7px}
   .starter-card{padding:6px 6px 8px;border-radius:11px}
   .starter-card-foot{margin-top:7px;gap:5px}
@@ -4605,9 +4606,10 @@ button,textarea{font:inherit}button{color:inherit}
 /* Колонка жёстко равна ширине плиты: обёртка полки со стрелками не должна растягивать
    ряд по содержимому, иначе карточки уезжают за правый край панели. */
 .home-starters{order:1;width:min(980px,100%);max-width:100%;min-width:0;margin:12px auto 30px;padding:0 2px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-/* Заголовок центрируется над рядом кнопок: колонка ровно по ширине кнопок. */
-.starter-dock{display:grid;gap:8px;grid-template-columns:minmax(0,max-content);max-width:100%;justify-items:start}
-.starter-dock-head{margin:0 2px}
+/* Заголовок и кнопки стоят по центру полки, а не колонкой у левого края: так подпись
+   оказывается ровно под заголовком шапки, над своим рядом кнопок. */
+.starter-dock{display:grid;gap:9px;grid-template-columns:minmax(0,1fr);max-width:100%;justify-items:center}
+.starter-dock-head{margin:0 2px 0}
 .starter-dock .starter-filters{margin:0}
 
 /* Ответвление — тонкий рукав у правого края экрана: он выходит из-под шапки и спускается
@@ -4673,6 +4675,9 @@ button,textarea{font:inherit}button{color:inherit}
      идеи, только теперь между ними стоят шаблоны. */
   .home-deck{grid-template-columns:minmax(0,1fr) var(--branch);margin-bottom:44px}
   .home-starters{grid-column:1;grid-row:1;align-self:start;width:100%;margin:0;padding:24px 34px 30px}
+  /* Колонка контента уже шапки на ширину рукава, поэтому подпись сдвигаем на неё:
+     её центр совпадает с центром заголовка «От идеи – в живой продукт». */
+  .starter-dock{padding-left:var(--branch)}
   .home-bridge{grid-column:2;grid-row:1;align-self:stretch;height:auto}
   .home-composer-wrap{grid-column:1/-1;grid-row:2;justify-self:end;margin:0}
 }
@@ -4756,6 +4761,10 @@ button,textarea{font:inherit}button{color:inherit}
   .home-deck{position:relative;grid-template-columns:minmax(0,1fr);border:1px solid rgba(216,178,122,.24);border-top:0;border-radius:0 0 18px 18px;margin-bottom:14px}
   /* Порядок как на десктопе: шаблоны с категориями, под ними поле идеи. */
   .home-starters{order:0;padding:14px 12px 16px}
+  /* На узком экране ряд кнопок длиннее плиты: он прокручивается от левого края,
+     а не центрируется с обрезанным началом. */
+  .starter-dock{justify-items:stretch}
+  .starter-dock .starter-filters{width:100%}
   .home-composer-wrap{order:0;width:100%;padding:0 12px 14px}
   .home-composer{border-radius:13px;border-color:rgba(216,178,122,.28)}
   /* Верхняя кромка поля на десктопе обрывается под рукавом; на телефоне рукава
