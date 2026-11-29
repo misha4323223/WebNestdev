@@ -66,7 +66,7 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
       {sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
     </button>
     <button className="brand brand-home" onClick={onHome} title="На главную" aria-label="NestDev — на главную">
-      <img className="brand-wordmark" src="/brand/nestdev-wordmark.webp" width="808" height="140" alt="" decoding="async"/>
+      <img className="brand-wordmark" src="/brand/nestdev-wordmark.webp" width="562" height="96" alt="" decoding="async"/>
     </button>
 
     <div className="topbar-trail">
