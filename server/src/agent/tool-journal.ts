@@ -73,7 +73,8 @@ export function describeRead(output: unknown): { path: string; range: string; hi
   return { path, range, hint: oneLine(hint, MAX_HINT_CHARS) };
 }
 
-function targetOf(args: Record<string, unknown>) {
+function targetOf(args: Record<string, unknown> | undefined) {
+  if (!args) return "";
   for (const key of ["path", "command", "to", "url", "route", "query"]) {
     const value = args[key];
     if (typeof value === "string" && value.trim()) return oneLine(value, 80);
@@ -107,7 +108,7 @@ function failed(output: unknown) {
  * Одна запись в журнал по результату вызова. Чтение даёт путь, диапазон и сигнатуры; неуспешный
  * вызов — строку «что и почему»; любой вызов обновляет «последнее действие».
  */
-export function journalToolResult(memory: WorkingMemory, name: string, args: Record<string, unknown>, output: unknown) {
+export function journalToolResult(memory: WorkingMemory, name: string, args: Record<string, unknown> | undefined, output: unknown) {
   setWorkingMoment(memory, oneLine(name + " " + targetOf(args), MAX_MOMENT_CHARS));
   if (name === "fs.read") {
     const read = describeRead(output);
@@ -123,7 +124,7 @@ export function journalToolResult(memory: WorkingMemory, name: string, args: Rec
 }
 
 /** Исключение инструмента — тоже «не получилось», и модель не должна повторять тот же вызов. */
-export function journalToolError(memory: WorkingMemory, name: string, args: Record<string, unknown>, message: string) {
+export function journalToolError(memory: WorkingMemory, name: string, args: Record<string, unknown> | undefined, message: string) {
   setWorkingMoment(memory, oneLine(name + " " + targetOf(args), MAX_MOMENT_CHARS));
   recordWorkingFailure(memory, {
     action: oneLine(name + " " + targetOf(args), MAX_MOMENT_CHARS),

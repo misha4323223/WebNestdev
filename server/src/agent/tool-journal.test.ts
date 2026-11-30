@@ -55,6 +55,14 @@ test("повторное чтение заменяет запись, а стар
   assert.equal(working.reads[0].path, "src/file10.ts");
 });
 
+test("вызов без аргументов не ломает журнал", () => {
+  const working = memory();
+  journalToolResult(working, "fs.read", undefined, { path: "src/a.ts", content: "export const a = 1;" });
+  journalToolError(working, "terminal.exec", undefined, "нет доступа");
+  assert.equal(working.reads[0].path, "src/a.ts");
+  assert.equal(working.failures[0].action, "terminal.exec");
+});
+
 test("блок состояния показывает журнал и держит общий предел", () => {
   const working = memory();
   journalToolResult(working, "fs.read", { path: "src/App.tsx" }, { path: "src/App.tsx", content: "export function App() {}\n", totalLines: 10, lineStart: 1, lineEnd: 10 });
