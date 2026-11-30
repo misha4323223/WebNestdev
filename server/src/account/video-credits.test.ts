@@ -17,12 +17,12 @@ const {
 } = await import("./video-credits.js");
 const { getCreditBudget } = await import("./usage-store.js");
 
-test("ставка по умолчанию — безубыток Seedance 2 Mini (13 кредитов за секунду)", () => {
-  assert.equal(DEFAULT_VIDEO_CREDITS_PER_SECOND, 13);
-  assert.equal(videoCreditsPerSecond(), 13);
-  // 5 секунд × 13 = 65 кредитов ≈ 12,9 ₽ — ровно себестоимость ролика.
-  assert.equal(videoCreditsFor("pro", 5), 65);
-  assert.equal(videoCreditsFor("team", 10), 130);
+test("ставка по умолчанию — 26 кредитов за секунду (26 ₽ за пятисекундный ролик)", () => {
+  assert.equal(DEFAULT_VIDEO_CREDITS_PER_SECOND, 26);
+  assert.equal(videoCreditsPerSecond(), 26);
+  // 5 секунд × 26 = 130 кредитов ≈ 25,7 ₽ — ровно себестоимость ролика за 26 ₽.
+  assert.equal(videoCreditsFor("pro", 5), 130);
+  assert.equal(videoCreditsFor("team", 10), 260);
 });
 
 test("на бесплатном тарифе видео кредиты не тратит", async () => {
@@ -46,8 +46,8 @@ test("списание за ролик попадает в тот же бюдж�
   const userId = "video-credits-" + randomUUID();
   const before = await getCreditBudget(userId, "pro");
   const charged = await chargeVideoCredits({ userId, plan: "pro", projectId: "project-1", durationSeconds: 5 });
-  assert.equal(charged, 65);
+  assert.equal(charged, 130);
   const after = await getCreditBudget(userId, "pro");
-  assert.equal(after.used - before.used, 65);
-  assert.equal((await videoCreditCheck(userId, "pro", 5)).remaining, before.remaining - 65);
+  assert.equal(after.used - before.used, 130);
+  assert.equal((await videoCreditCheck(userId, "pro", 5)).remaining, before.remaining - 130);
 });

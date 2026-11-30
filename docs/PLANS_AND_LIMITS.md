@@ -46,11 +46,11 @@ images there are limited by the daily counter only.
 
 Video (`video.generate`) has no daily quota of its own: the admin enables it with `PLATFORM_VIDEO_*`,
 and the practical limits are credits, the storage quota and one concurrent generation. A clip costs
-credits per second from the same monthly budget as agent runs — 13 credits per second by default
-(a 5-second clip is 65 credits), charged only after a successful upload. The rate is a setting
-(`PLATFORM_VIDEO_CREDITS_PER_SECOND`, `creditsPerSecond` in `POST /api/admin/ai/video`) and must be
-raised when a more expensive video model is chosen: 13 is the break-even of Seedance 2 Mini at
-2.56 ₽/s, while Kling 3.0 at 10 ₽/s needs 51 credits per second to avoid a loss.
+credits per second from the same monthly budget as agent runs — 26 credits per second by default
+(a 5-second clip is 130 credits ≈ 25.7 ₽), charged only after a successful upload. The rate is a
+setting (`PLATFORM_VIDEO_CREDITS_PER_SECOND`, `creditsPerSecond` in `POST /api/admin/ai/video`); 26
+is the cost of the working model at 5.2 ₽/s, so a cheaper model can go lower, while a more
+expensive one must be raised — Kling 3.0 at 10 ₽/s needs 51 credits per second to avoid a loss.
 
 The tier capabilities are a separate matrix in `server/src/account/entitlements.ts`, not a
 rewording of `features`. Static hosting is open on every plan. Serverless functions start on

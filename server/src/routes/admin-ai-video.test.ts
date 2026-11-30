@@ -144,7 +144,7 @@ test("ставка кредитов за секунду сохраняется �
     payload: { creditsPerSecond: 0 },
   });
   assert.equal(reset.statusCode, 200);
-  assert.equal(reset.json().video.creditsPerSecond, 13, "0 возвращает безубыток модели по умолчанию");
+  assert.equal(reset.json().video.creditsPerSecond, 26, "0 возвращает ставку по умолчанию");
 
   const negative = await app.inject({
     method: "POST",
@@ -199,7 +199,7 @@ test("список моделей берёт сохранённые адрес �
   assert.equal(catalogCalls.at(-1)?.apiKey, "new-key");
 });
 
-test("выбор известной модели сам поднимает ставку до безубытка", async () => {
+test("ставка одна для всех моделей: выбор модели её не меняет", async () => {
   const saved = await app.inject({
     method: "POST",
     url: "/api/admin/ai/video",
@@ -207,17 +207,17 @@ test("выбор известной модели сам поднимает ст�
     payload: { model: "bytedance/seedance-2" },
   });
   assert.equal(saved.statusCode, 200);
-  assert.equal(saved.json().video.creditsPerSecond, 65, "12,82 ₽/с требует 65 кредитов за секунду");
+  assert.equal(saved.json().video.creditsPerSecond, 26, "дорогая модель не поднимает общую ставку");
 
-  const higher = await app.inject({
+  const manual = await app.inject({
     method: "POST",
     url: "/api/admin/ai/video",
     headers: auth,
     payload: { creditsPerSecond: 90, model: "bytedance/seedance-2-mini" },
   });
-  assert.equal(higher.json().video.creditsPerSecond, 90, "выставленную вручную ставку выше безубытка не понижаем");
+  assert.equal(manual.json().video.creditsPerSecond, 90, "выставленная вручную ставка сохраняется");
 
-  await app.inject({ method: "POST", url: "/api/admin/ai/video", headers: auth, payload: { creditsPerSecond: 13 } });
+  await app.inject({ method: "POST", url: "/api/admin/ai/video", headers: auth, payload: { creditsPerSecond: 0 } });
 });
 
 test("некорректный адрес и одновременный ключ с очисткой отклоняются", async () => {

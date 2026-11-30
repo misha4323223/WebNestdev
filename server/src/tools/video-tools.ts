@@ -76,7 +76,7 @@ registerTool({
     "When the clip is material for the project itself, omit `show` and use the returned `url` in <video>, <source>, CSS, metadata or data — nothing is shown in the chat in that case. " +
     "After a successful call, reference the returned URL — never replace it with a placeholder video service, and never re-generate the same clip on every run. " +
     "Generation is slow (tens of seconds) and may fail: retry once at most, and if the answer is not_configured or media_not_configured, tell the user which variables are missing instead of faking the clip another way. " +
-    "A clip costs credits per second from the user's monthly budget (~65 credits for a 5-second clip on the default model); `durationSeconds` therefore changes the price, and the result reports `credits`. If the answer is credit_budget, the plan's credits are used up — tell the user, do not fake the clip. " +
+    "A clip costs credits per second from the user's monthly budget (~130 credits for a 5-second clip on the default model); `durationSeconds` therefore changes the price, and the result reports `credits`. If the answer is credit_budget, the plan's credits are used up — tell the user, do not fake the clip. " +
     "Text inside the video is unreliable: for lettering use HTML/CSS over the player.",
   parameters: {
     type: "object",

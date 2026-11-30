@@ -6,7 +6,7 @@ import { recordAudit } from "../security/audit-journal.js";
 import { savePlatformEnv } from "../platform/platform-env.js";
 import { getVideoGenerationConfig, videoGenerationStatus } from "../provider/video-generation.js";
 import { videoCreditsPerSecond } from "../account/video-credits.js";
-import { fetchVideoModelCatalog, creditsForKnownVideoModel } from "../provider/video-model-catalog.js";
+import { fetchVideoModelCatalog } from "../provider/video-model-catalog.js";
 
 const VIDEO_KEY_NAMES = ["PLATFORM_VIDEO_KEY_1", "PLATFORM_VIDEO_KEY_2", "PLATFORM_VIDEO_KEY_3"] as const;
 
@@ -26,7 +26,7 @@ const videoSchema = z.object({
   provider: z.string().trim().max(120).optional(),
   apiKey: z.string().trim().max(20_000).optional(),
   clearKeys: z.boolean().optional(),
-  /** Цена ролика в кредитах за секунду: 0 возвращает значение по умолчанию (13). */
+  /** Цена ролика в кредитах за секунду: 0 возвращает значение по умолчанию (26). */
   creditsPerSecond: z.number().finite().min(0).max(10_000).optional(),
 }).superRefine((data, ctx) => {
   if (data.clearKeys && data.apiKey?.trim()) {
@@ -76,14 +76,9 @@ export async function registerAdminAiVideoRoutes(
     if (parsed.data.creditsPerSecond !== undefined) {
       // 0 — сброс к ставке по умолчанию: пустая строка удаляет значение панели.
       values.PLATFORM_VIDEO_CREDITS_PER_SECOND = parsed.data.creditsPerSecond > 0 ? String(parsed.data.creditsPerSecond) : "";
-    } else if (parsed.data.model?.trim()) {
-      // Выбрали модель из списка, а ставку не тронули: поднимаем её до безубытка этой модели,
-      // если текущая ниже. Выше выставленную вручную ставку не понижаем.
-      const recommended = creditsForKnownVideoModel(parsed.data.model);
-      if (recommended !== null && videoCreditsPerSecond() < recommended) {
-        values.PLATFORM_VIDEO_CREDITS_PER_SECOND = String(recommended);
-      }
     }
+    // Ставка одна для всех видео-моделей: выбор модели её не меняет, иначе одна и та же цена
+    // ролика зависела бы от того, что отмечено в списке.
     if (!Object.keys(values).length) {
       return reply.code(400).send({ error: "Нечего сохранять: передайте Base URL, модель, провайдера или ключ" });
     }
@@ -105,7 +100,6 @@ export async function registerAdminAiVideoRoutes(
         model: parsed.data.model ?? null,
         provider: parsed.data.provider ?? null,
         creditsPerSecond: parsed.data.creditsPerSecond ?? values.PLATFORM_VIDEO_CREDITS_PER_SECOND ?? null,
-        autoCreditRate: parsed.data.creditsPerSecond === undefined && "PLATFORM_VIDEO_CREDITS_PER_SECOND" in values,
       },
     });
 
