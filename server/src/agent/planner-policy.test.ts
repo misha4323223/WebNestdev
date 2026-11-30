@@ -76,6 +76,19 @@ test("eslint и prettier не считаются чтением: они испо
   }
 });
 
+test("чтение в терминале не считается изменением проекта и не запускает проверку", async () => {
+  const { mutatesProject } = await import("./planner-policy.js");
+  for (const command of ["ls -la", "cat package.json", "grep -rn preview src", "git status --short", "npm ls"]) {
+    assert.equal(mutatesProject("terminal.exec", { command }), false, command + " must not trigger verification");
+  }
+  // Всё, что не доказано как чтение, по-прежнему проверяется: команда может писать файлы.
+  for (const command of ["npm run build", "npm test", "node server/index.js", "touch src/app.ts"]) {
+    assert.equal(mutatesProject("terminal.exec", { command }), true, command + " must trigger verification");
+  }
+  assert.equal(mutatesProject("fs.write", { path: "src/app.ts" }), true);
+  assert.equal(mutatesProject("fs.read", { path: "src/app.ts" }), false);
+});
+
 test("project.memory is read-only except the explicit write action", () => {
   for (const action of ["read", "skeleton", "diff", undefined]) {
     assert.equal(changesSomething("project.memory", action ? { action } : {}), false, String(action) + " must be allowed");

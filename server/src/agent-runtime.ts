@@ -33,7 +33,7 @@ import { analyzeChangedFiles } from "./qa/diff-analyzer.js";
 import { parseChangedSource, type ParsedChange } from "./qa/change-parser.js";
 import { finalizeRunChanges } from "./changes/changes-service.js";
 import { commitSubject } from "./changes/commit-subject.js";
-import { changesSomething, MUTATING_TOOLS } from "./agent/planner-policy.js";
+import { changesSomething, mutatesProject } from "./agent/planner-policy.js";
 
 /** Planner policy, mutation set and inspection command checks live in agent/planner-policy.ts. */
 export { changesSomething } from "./agent/planner-policy.js";
@@ -71,6 +71,8 @@ import { createFreeModelRoute } from "./provider/free-model.js";
 import { cacheHitRate } from "./provider/prompt-caching.js";
 import { getSandbox } from "./sandbox-manager.js";
 import { readBuildScript } from "./preview/static-plan.js";
+import { missingDependencies } from "./preview/dependencies.js";
+import { checkPlanCanBuildProject, type PlanWorkGuardRefusal } from "./agent/plan-work-guard.js";
 import { findExpoApps } from "./expo/expo-detect.js";
 import { mobileBuildIntent } from "./expo/mobile-build-intent.js";
 import { recordRunUsage } from "./account/usage-store.js";
@@ -84,14 +86,28 @@ import { beginRun,endRun } from "./agent/active-runs.js";
  * а проверка, которая спрашивает не о том. Раньше такие падения считались отказом проверки и
  * останавливали запуск на третьем файле статического сайта.
  */
-async function projectBuildCommand(projectId:string,userId:string){
+type ProjectBuildPlan={command:string;needsInstall:boolean;refusal:PlanWorkGuardRefusal|null};
+
+async function projectBuildPlan(projectId:string,userId:string):Promise<ProjectBuildPlan>{
+  let root:string;
+  let command:string;
   try{
     const config=await getSandbox(projectId,userId);
-    return verificationBuildCommand(await readBuildScript(config.root));
+    root=config.root;
+    command=verificationBuildCommand(await readBuildScript(root));
   }catch{
     // Тип проекта неизвестен — ведём себя как раньше, а не пропускаем сборку молча.
-    return "npm run build";
+    return {command:"npm run build",needsInstall:false,refusal:null};
   }
+  if(!command)return {command,needsInstall:false,refusal:null};
+  // Guard внутри `terminal.exec` отказал бы уже вызовом: пользователь увидел бы «сборка не
+  // прошла», а модель — шаг, который нельзя исправить правкой. Причина известна заранее.
+  const plan=await checkPlanCanBuildProject({root,userId,command}).catch(()=>null);
+  if(plan&&!plan.allowed)return {command,needsInstall:false,refusal:plan};
+  // Зависимости — до сборки: у только что созданного проекта `node_modules` ещё нет, и первый
+  // `npm run build` падал на отсутствующем пакете вместо настоящей ошибки проекта.
+  const missing=await missingDependencies(root).catch(()=>null);
+  return {command,needsInstall:Boolean(missing&&missing.length),refusal:null};
 }
 
 export class AgentRuntime {
@@ -431,11 +447,21 @@ export class AgentRuntime {
           return true;
         };
         const failRun=()=>({verified:false as const,blocker});
-        const buildCommand=await projectBuildCommand(request.projectId,request.userId);
-        // Typecheck → build → tests → preview → HTTP → browser. Tests come after a successful
+        const build=await projectBuildPlan(request.projectId,request.userId);
+        // Отказ тарифа известен до запуска: сборка не попадает в проверку вовсе, а причина
+        // остаётся в итоговом ответе. Вызов инструмента дал бы то же самое, но выглядел бы как
+        // упавшая сборка и стоил бы шага.
+        const buildCommand=build.refusal?"":build.command;
+        if(build.refusal){
+          blocker=build.refusal;
+          setWorkingCheck(working,"проверка","недоступна");
+          setWorkingCheck(working,"сборка","недоступна");
+        }
+        // Typecheck → install → build → tests → preview → HTTP → browser. Tests come after a successful
         // build so a missing dependency does not produce a second, less useful failure log.
         const verifyCalls=[
           ...(checkTypeScript?[{id:randomUUID(),name:"project.check",arguments:{typecheck:true,lint:false}}]:[]),
+          ...(build.needsInstall?[{id:randomUUID(),name:"npm.install",arguments:{}}]:[]),
           ...(buildCommand?[{id:randomUUID(),name:"terminal.exec",arguments:{command:buildCommand}}]:[]),
           ...(testRunner?[{id:randomUUID(),name:"project.test",arguments:{changed:[...changedFiles]}}]:[]),
           {id:randomUUID(),name:"preview.start",arguments:{}},
@@ -478,6 +504,18 @@ export class AgentRuntime {
                 return failRun();
               }
               setWorkingCheck(working,"TypeScript",(output as {configured?:boolean}).configured===false?"не настроена":"пройдена");
+            }
+            if(verifyCall.name==="npm.install"){
+              if(!commandSucceeded(output)){
+                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
+                if(!noteBlocker(output,"зависимости")){
+                  setWorkingCheck(working,"проверка","ошибка");
+                  setWorkingCheck(working,"зависимости","ошибка");
+                }
+                skipRemaining(verifyCall.id,lastVerificationFailure||"зависимости не установились");
+                return failRun();
+              }
+              setWorkingCheck(working,"зависимости","установлены");
             }
             if(verifyCall.name==="terminal.exec"){
               qa.build=commandSucceeded(output);
@@ -902,7 +940,7 @@ export class AgentRuntime {
               }
             }
 
-            if(MUTATING_TOOLS.has(call.name)){
+            if(mutatesProject(call.name,call.arguments)){
               mutationSucceeded=true;
               browserRuntimeRequired=browserRuntimeRequired||shouldRunBrowserRuntime(call.name,call.arguments);
               verificationRoutes.add(routeFromMutation(call.name,call.arguments));

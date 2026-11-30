@@ -49,8 +49,34 @@ const DEV_SERVER_COMMAND = new RegExp(
   "i",
 );
 
+/**
+ * Сборка статического фронтенда. Проект с Vite-фронтендом в корне и сервером в отдельном
+ * каталоге (`server/`, `api/`) профиль считает серверным, и без этого правила отказ получал и
+ * корневой `npm run build`, который собирает только статику и запуска сервера не требует.
+ */
+const FRONTEND_BUILD_COMMAND = new RegExp(
+  [
+    String.raw`(?:^|[;&|]\s*|\s)(?:vite|astro|parcel|react-scripts|rollup|esbuild|webpack|ng)\s+(?:build|generate)\b`,
+    String.raw`(?:^|[;&|]\s*|\s)(?:npx|bunx|npm\s+exec|pnpm\s+exec|yarn\s+exec)\s+(?:vite|astro|parcel|react-scripts|rollup|esbuild|webpack|ng)\s+(?:build|generate)\b`,
+    String.raw`(?:^|[;&|]\s*|\s)(?:[^\s]*\/)?node_modules\/\.bin\/(?:vite|astro|parcel|react-scripts|rollup|esbuild|webpack|ng)\s+(?:build|generate)\b`,
+  ].join("|"),
+  "i",
+);
+/** Скрипт сборки, который поднимает или собирает сервер: такой проект остаётся под запретом. */
+const SERVER_BUILD_SCRIPT = /\b(next|nuxt|remix|node|tsx|ts-node|nodemon|uvicorn|gunicorn|fastapi|flask|python3?)\b/i;
+
 export function isServerBuildCommand(command: string) {
   return SERVER_COMMAND.test(command);
+}
+
+export function isFrontendBuildCommand(command: string) {
+  return FRONTEND_BUILD_COMMAND.test(command);
+}
+
+/** Корневой `scripts.build` собирает только фронтенд: рядом лежащий сервер он не трогает. */
+function isFrontendBuildScript(script: string | null) {
+  if (!script || SERVER_BUILD_SCRIPT.test(script)) return false;
+  return FRONTEND_BUILD_COMMAND.test(script);
 }
 
 export function isDevServerCommand(command: string) {
@@ -96,6 +122,16 @@ export async function checkPlanCanBuildProject(input: {
   }
   const profile = await readDeploymentProfile(input.root).catch(() => null);
   if (!profile || profile.projectType.backend !== "server") return { allowed: true };
+  // Сервер лежит отдельным каталогом, а корень собирает статику: такая сборка разрешена, сервер
+  // на этом тарифе всё равно не запустить. Если сервер в корне или его собирает тот же скрипт,
+  // запрет остаётся.
+  if (
+    profile.projectType.serverDir &&
+    profile.projectType.serverDir !== "." &&
+    (isFrontendBuildCommand(input.command) || isFrontendBuildScript(profile.projectType.buildCommand))
+  ) {
+    return { allowed: true };
+  }
   return {
     allowed: false,
     code: "PLAN_FEATURE_REQUIRED",

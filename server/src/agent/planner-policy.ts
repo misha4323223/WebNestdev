@@ -45,7 +45,11 @@ const PLANNER_CONDITIONAL_TOOLS = new Set([
   "design.theme",
 ]);
 
-/** Tools that change the project or platform even when their input looks harmless. */
+/**
+ * Tools that change the project or platform even when their input looks harmless.
+ * `terminal.exec` is here because a command *may* write; what it actually does is decided by
+ * `mutatesProject` from the command text, so an inspection command is not treated as a change.
+ */
 export const MUTATING_TOOLS = new Set([
   "fs.write", "fs.edit", "fs.rename", "fs.delete",
   "terminal.exec", "terminal.start", "terminal.stop",
@@ -133,6 +137,23 @@ function isReadOnlyCommand(command: string) {
   if (head === "diff") return !args.some(arg => /^(-o|--output)/.test(arg));
   if (head === "tree") return !args.some(arg => /^(-o|--output)/.test(arg));
   return READ_ONLY_COMMANDS.has(head);
+}
+
+/**
+ * Нужна ли после вызова автоматическая проверка проекта.
+ *
+ * `terminal.exec` есть в `MUTATING_TOOLS`, потому что команда может менять проект, но чтение
+ * (`ls`, `cat`, `git status`, `npm ls`) не меняет ничего. Пока любой такой вызов считался
+ * изменением, агент после каждого взгляда в проект запускал проверку целиком — typecheck,
+ * `npm run build`, тесты и preview. Разбор команды тот же, что у планировщика: изменением
+ * остаётся всё, что не доказано как чтение.
+ */
+export function mutatesProject(name: string, input: unknown): boolean {
+  if (name === "terminal.exec") {
+    const command = (input as { command?: unknown } | null)?.command;
+    return typeof command !== "string" || !isReadOnlyCommand(command);
+  }
+  return MUTATING_TOOLS.has(name);
 }
 
 /**

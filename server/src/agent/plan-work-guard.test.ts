@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -56,6 +56,50 @@ test("на тарифе без контейнера агент не подним
     if (!result.allowed) assert.match(result.reason, /preview\.start/);
     const build = await checkPlanCanBuildProject({ root, userId: "missing-user", command: "npm run build" });
     assert.equal(build.allowed, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Vite-фронтенд с сервером в отдельном каталоге собирается на тарифе без контейнера", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plan-guard-frontend-"));
+  try {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "site", scripts: { build: "vite build", dev: "vite" }, dependencies: { vite: "5.0.0" } }),
+    );
+    await mkdir(path.join(root, "server"), { recursive: true });
+    await writeFile(
+      path.join(root, "server", "package.json"),
+      JSON.stringify({ name: "api", scripts: { start: "node index.js" }, dependencies: { express: "4.19.2" } }),
+    );
+    const { checkPlanCanBuildProject } = await import("./plan-work-guard.js");
+    for (const command of ["npm run build", "npx vite build", "./node_modules/.bin/vite build"]) {
+      const result = await checkPlanCanBuildProject({ root, userId: "missing-user", command });
+      assert.equal(result.allowed, true, command + " собирает только фронтенд и разрешён");
+    }
+    const dev = await checkPlanCanBuildProject({ root, userId: "missing-user", command: "npm run dev" });
+    assert.equal(dev.allowed, false, "dev-сервер на этом тарифе по-прежнему недоступен");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("сборка, которая собирает и сервер, остаётся под запретом", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plan-guard-frontend-server-"));
+  try {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ name: "site", scripts: { build: "vite build && node server/index.js" }, dependencies: { vite: "5.0.0" } }),
+    );
+    await mkdir(path.join(root, "server"), { recursive: true });
+    await writeFile(
+      path.join(root, "server", "package.json"),
+      JSON.stringify({ name: "api", scripts: { start: "node index.js" }, dependencies: { express: "4.19.2" } }),
+    );
+    const { checkPlanCanBuildProject } = await import("./plan-work-guard.js");
+    const result = await checkPlanCanBuildProject({ root, userId: "missing-user", command: "npm run build" });
+    assert.equal(result.allowed, false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
