@@ -1,7 +1,7 @@
 import { QueueFullError, QueueTimeoutError, createLimiter, positiveInt, type LimiterStats, type Slot } from "../concurrency.js";
 import { noteSandboxQueueFull, noteSandboxWaitTimedOut } from "./queue-counters.js";
 import { accountPlanFor } from "../billing/store.js";
-import { addSandboxSeconds, assertSandboxBudget, concurrentSandboxLimitFor } from "../account/resource-quota.js";
+import { concurrentSandboxLimitFor } from "../account/resource-quota.js";
 import { sandboxMemoryMb } from "./config.js";
 import { reserveSandboxMemory, sandboxMemoryStats, type SandboxMemoryReservation } from "./memory-budget.js";
 
@@ -113,10 +113,6 @@ async function acquireSlot(limiter: ReturnType<typeof createLimiter>, signal?: A
  * Runs one sandbox command under the host limit and, when the owner is known, under the account's
  * own limit. Places are released on success, on failure and on a timeout (the release lives in
  * `finally`, because a leaked place would stop the host from ever running another command).
- *
- * Время контейнера списывается в квоту аккаунта после команды: это и есть «CPU-минуты» тарифа.
- * Проверка бюджета стоит до очереди — аккаунт с исчерпанным лимитом получает объяснение сразу, а
- * не ждёт три минуты в очереди, чтобы потом узнать то же самое.
  */
 export async function withSandboxSlot<T>(
   work: () => Promise<T>,
@@ -130,14 +126,13 @@ export async function withSandboxSlot<T>(
   const signal = looksLikeSignal ? (options as AbortSignal) : (options as SandboxSlotOptions).signal;
   const userId = looksLikeSignal ? undefined : (options as SandboxSlotOptions).userId;
   const memoryMb = looksLikeSignal ? undefined : (options as SandboxSlotOptions).memoryMb;
-  if (!userId) return runUnderHost(work, signal, undefined, memoryMb);
+  if (!userId) return runUnderHost(work, signal, memoryMb);
 
   const plan = await accountPlanFor(userId);
-  await assertSandboxBudget(userId, plan);
   const limit = concurrentSandboxLimitFor(plan);
   const slot: Slot | null = limit > 0 ? await acquireSlot(accountGate(userId, limit).limiter, signal) : null;
   try {
-    return await runUnderHost(work, signal, userId, memoryMb);
+    return await runUnderHost(work, signal, memoryMb);
   } finally {
     slot?.release();
   }
@@ -146,11 +141,9 @@ export async function withSandboxSlot<T>(
 async function runUnderHost<T>(
   work: () => Promise<T>,
   signal?: AbortSignal,
-  userId?: string,
   memoryMb?: number,
 ): Promise<T> {
   const slot: Slot = await acquireSlot(hostLimiter, signal);
-  const startedAt = Date.now();
   // Память занимается после места и отпускается раньше него: если места не дождались, ожидание
   // памяти не должно держать место хоста. Бюджет общий с долгими заданиями (memory-budget.ts):
   // иначе четыре задания по 1 ГБ рядом с двумя командами давали 6 ГБ потолков на 2.7 ГБ машины.
@@ -169,14 +162,5 @@ async function runUnderHost<T>(
   } finally {
     memory.release();
     slot.release();
-    if (userId) {
-      // Списание после освобождения места: сбой учёта не должен задерживать следующий контейнер,
-      // поэтому ошибка только логируется — команда уже выполнена.
-      await addSandboxSeconds(userId, Math.max(1, Math.round((Date.now() - startedAt) / 1000))).catch(error => {
-        console.warn(
-          "[quota] не удалось списать время песочницы: " + (error instanceof Error ? error.message : String(error)),
-        );
-      });
-    }
   }
 }

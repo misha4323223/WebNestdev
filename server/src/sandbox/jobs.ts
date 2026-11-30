@@ -9,7 +9,6 @@ import { tailLogLines } from "../preview/log-lines.js";
 import { memoryLimitMb, reserveSandboxMemory, type SandboxMemoryReservation } from "./memory-budget.js";
 import { positiveInt, QueueTimeoutError } from "../concurrency.js";
 import { secretEnvMaskMounts } from "./secret-mask.js";
-import { assertSandboxJobBudget, chargeSandboxJob } from "./job-quota.js";
 import type { SandboxConfig } from "./sandbox-types.js";
 
 /**
@@ -91,9 +90,6 @@ function forgetJob(record: JobRecord) {
   clearTimeout(record.timer);
   jobs.delete(record.name);
   record.releaseMemory();
-  // Секунды жизни контейнера задания — те же «CPU-минуты» тарифа, что у обычной команды.
-  // Списание не ждём: команда уже выполнена, и сбой учёта не должен влиять на ответ.
-  void chargeSandboxJob(record.userId, record.startedAt);
 }
 
 async function removeContainer(record: JobRecord) {
@@ -171,10 +167,6 @@ export async function startSandboxJob(
     );
   }
 
-  // Бюджет минут проверяется до запуска контейнера и до резервации памяти: исчерпанный лимит
-  // получает объяснение сразу, а не держит память полчаса. Только проверка, без очереди —
-  // фоновое задание не должно заставлять обычные команды аккаунта ждать своего конца.
-  await assertSandboxJobBudget(userId);
   await openProjectForSandbox(config.root);
   const host=await resolveSandboxHost(config.node||nodeId());
   const masks = await secretEnvMaskMounts(config);

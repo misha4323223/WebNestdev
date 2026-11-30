@@ -66,7 +66,9 @@ this matrix is the panel's own terminal (`POST /api/projects/:id/terminal`); the
 otherwise the agent could not build or verify a static site or a function. Those tools refuse a
 build/start command for a project whose deployment profile is a permanent server on a plan without
 container preview: otherwise «Плюс» would spend a build on something it cannot run. Tests, linters,
-installs and static builds are not refused. Static preview remains available on every plan; a
+installs and static builds are not refused. A static frontend build in the root (`vite build`, or a
+root `npm run build` whose script builds only the frontend) stays allowed when the server lives in a
+separate directory such as `server/`: that build does not include the server. Static preview remains available on every plan; a
 container is never started for an account that is not allowed one. The API checks the
 same rule as the UI and returns HTTP 403 `PLAN_FEATURE_REQUIRED` with `feature` and `requiredPlan`.
 The architecture and phased serverless plan are in [PLAN_TIERS_SERVERLESS.md](PLAN_TIERS_SERVERLESS.md).
@@ -186,14 +188,11 @@ Plans also bound what one account can take from the single VM, independently of 
 
 | | Старт (free) | Плюс (pro) | Премиум (team) |
 |---|---|---|---|
-| Sandbox container minutes per UTC day | 120 | 600 | 1 800 |
 | Concurrent sandbox containers per account | 1 | 1 | 1 |
 
-Sandbox minutes are the wall-clock life of command containers (agent `terminal.exec`, package installs,
-builds, preview builds), stored per user/day as `sandboxSeconds` in `usage_counters`. A container is
-charged at least one second. When the budget is used up, the next command fails with HTTP 429
-`SANDBOX_QUOTA_EXCEEDED` and a message naming the used minutes, the reset time (00:00 UTC) and support.
-Concurrent containers are **one per account on every plan**: the agent runs one at a time anyway, so a
+There is **no daily sandbox-minutes budget**: container lifetime (agent `terminal.exec`, package
+installs, builds, preview builds) is not limited per account and no `SANDBOX_QUOTA_EXCEEDED` refusal
+exists. Concurrent containers are **one per account on every plan**: the agent runs one at a time anyway, so a
 parallel build only takes a host slot without speeding anything up. The per-account queue is separate
 from the host ceiling `SANDBOX_MAX_CONCURRENT`: a second container of the same account waits without
 taking a host place, so another account is not slowed down. `SANDBOX_MAX_PER_USER` overrides the number
