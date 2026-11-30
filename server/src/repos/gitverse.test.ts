@@ -32,11 +32,13 @@ test("GitVerse: токен проверяется через /user и уходи
 });
 
 test("GitVerse: репозитории приводятся к общему виду", async () => {
-  stubFetch(() => reply([
+  const calls = stubFetch(() => reply([
     { id: 7, name: "site", full_name: "team/site", default_branch: "main", html_url: "https://gitverse.ru/team/site", clone_url: "https://gitverse.ru/team/site.git", owner: { login: "team" }, private: true },
   ]));
   try {
     const repositories = await gitverse.listRepositories("token");
+    // Список не должен просить `sort` и `per_page` больше 50: GitVerse отвечает на это 400.
+    assert.match(calls[0].url, /\/user\/repos\?page=1&per_page=50$/);
     assert.deepEqual(repositories, [{
       id: "team/site",
       owner: "team",
@@ -47,6 +49,19 @@ test("GitVerse: репозитории приводятся к общему ви
       cloneUrl: "https://gitverse.ru/team/site.git",
       isPrivate: true,
     }]);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("GitVerse: полная страница из 50 репозиториев читает следующую", async () => {
+  const fullPage = Array.from({ length: 50 }, (_, index) => ({ name: "repo-" + index, full_name: "team/repo-" + index }));
+  const calls = stubFetch(call => call.url.includes("page=1")
+    ? reply(fullPage)
+    : reply([{ name: "last", full_name: "team/last" }]));
+  try {
+    const repositories = await gitverse.listRepositories("token");
+    assert.equal(repositories.length, 51);
+    assert.equal(calls.length, 2);
+    assert.match(calls[1].url, /page=2&per_page=50$/);
   } finally { globalThis.fetch = realFetch; }
 });
 

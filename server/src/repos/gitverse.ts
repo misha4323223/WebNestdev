@@ -25,7 +25,7 @@ async function request(token: string, pathname: string, init: RequestInit = {}) 
   const body = await response.text();
   if (!response.ok) {
     if (response.status === 401) throw new Error("GitVerse не принял токен: проверьте, что он скопирован целиком и не истёк");
-    throw new Error("GitVerse API вернул " + response.status + ": " + body.slice(0, 500));
+    throw new Error("GitVerse API вернул " + response.status + " (" + pathname + "): " + body.slice(0, 500));
   }
   return body ? JSON.parse(body) as unknown : null;
 }
@@ -140,9 +140,16 @@ export const gitverse: RepoProvider = {
     return login;
   },
   async listRepositories(token) {
-    const data = await request(token, "/user/repos?per_page=100&sort=updated") as RawRepository[] | { repositories?: RawRepository[] };
-    const list = Array.isArray(data) ? data : data?.repositories ?? [];
-    return list.map(toSummary).filter(repository => repository.fullName);
+    // `/user/repos` принимает только `page` и `per_page` (максимум 50). `sort` и `per_page=100`
+    // GitVerse отклоняет с 400 VALIDATION_ERROR, поэтому список идёт страницами по 50.
+    const repositories: RepoSummary[] = [];
+    for (let page = 1; page <= 5; page++) {
+      const data = await request(token, "/user/repos?page=" + page + "&per_page=50") as RawRepository[] | { repositories?: RawRepository[] };
+      const list = Array.isArray(data) ? data : data?.repositories ?? [];
+      repositories.push(...list.map(toSummary).filter(repository => repository.fullName));
+      if (list.length < 50) break;
+    }
+    return repositories;
   },
   async getRepository(token, id) {
     const [owner, name] = id.split("/");
