@@ -658,6 +658,32 @@ services:
       # переменные: без этой строки AGENT_REPO_MAP=1 в .env на ВМ до сервера не доходил бы.
       # Пусто или 0 — прежний путь: обход проекта и лексический подбор файлов, без индекса.
       AGENT_REPO_MAP: ${AGENT_REPO_MAP:-}
+      # Контекст и шаги. Compose передаёт в контейнер только перечисленные переменные, поэтому
+      # лимиты из .env на ВМ без этих строк до сервера не доходят. Пусто — значение по умолчанию
+      # в context-budget.ts (250k/80 платно, 120k/80 бесплатно, 20×2 шагов).
+      AGENT_CONTEXT_TOKENS_PAID: ${AGENT_CONTEXT_TOKENS_PAID:-}
+      AGENT_CONTEXT_TOKENS_FREE: ${AGENT_CONTEXT_TOKENS_FREE:-}
+      AGENT_CONTEXT_MAX_MESSAGES_PAID: ${AGENT_CONTEXT_MAX_MESSAGES_PAID:-}
+      AGENT_CONTEXT_MAX_MESSAGES_FREE: ${AGENT_CONTEXT_MAX_MESSAGES_FREE:-}
+      AGENT_CONTEXT_OUTPUT_RESERVE: ${AGENT_CONTEXT_OUTPUT_RESERVE:-}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-}
+      AGENT_MAX_STEP_WINDOWS: ${AGENT_MAX_STEP_WINDOWS:-}
+      AGENT_SOFT_STEP_RATIO: ${AGENT_SOFT_STEP_RATIO:-}
+      # Экспериментальные возможности (docs/AI_AGENT_CAPABILITY_PLAN.md). Пусто — выключено:
+      # каждую включаем отдельно и откатываем нулём без выкатки.
+      AGENT_TEST_RUNNER: ${AGENT_TEST_RUNNER:-}
+      AGENT_ARCH_MEMORY: ${AGENT_ARCH_MEMORY:-}
+      AGENT_MILESTONES: ${AGENT_MILESTONES:-}
+      AGENT_REVIEWER: ${AGENT_REVIEWER:-}
+      AGENT_MULTI_WRITER: ${AGENT_MULTI_WRITER:-}
+      AGENT_MODEL_ROUTER: ${AGENT_MODEL_ROUTER:-}
+      # Предохранители и журнал работы. Включены по умолчанию, `0` выключает без выкатки:
+      # сброс кэша чтения для вырезанных результатов, подсказка ближайшего фрагмента в fs.edit,
+      # журнал сделанного в рабочей памяти и сокращённый системный промт.
+      AGENT_READ_CACHE_TRIM_RESET: ${AGENT_READ_CACHE_TRIM_RESET:-1}
+      AGENT_EDIT_HINT: ${AGENT_EDIT_HINT:-1}
+      AGENT_WORK_JOURNAL: ${AGENT_WORK_JOURNAL:-1}
+      AGENT_PROMPT_SLIM: ${AGENT_PROMPT_SLIM:-1}
       # Сколько контейнеров-команд (install/build/git/терминал) стартует одновременно — это и
       # есть настоящий лимит памяти хоста: SANDBOX_MEMORY на контейнер. И на аккаунт не больше
       # одного прогона. На 2 ГБ ВМ хватает 2, на 8 ГБ — 4 и больше (docs/PRODUCTION_DEPLOYMENT.md).

@@ -13,6 +13,9 @@ import { assertNotSecretProjectPath, isSecretProjectPath } from "../secrets/secr
 import { IGNORED_PROJECT_DIRS } from "../project-ignore.js";
 import { getRepoIndex, invalidateRepoIndex } from "../agent/repo-index/build.js";
 import { resolveSearchScope } from "../agent/repo-index/query.js";
+import { CACHED_READ_PREVIEW_CHARS, invalidateReadCache, readCacheGet, readCacheKey, rememberRead } from "./read-cache.js";
+import { editMissHint } from "./edit-hint.js";
+import { agentSafetySwitch } from "../agent/features.js";
 
 /**
  * Сервер пишет от root, а команды проекта выполняются в контейнере от uid 1000: созданные
@@ -33,45 +36,10 @@ const READ_LINE_MAX = 400;
 const EDIT_DIFF_MAX_CHARS = 5000;
 
 /**
- * A file read twice in one run is usually the same file: the first read is still in the history.
- * Returning a short marker and a preview keeps the second copy out of the context, while `fresh`
- * gives the model the full text when it really needs it again. The cache is per run and per
- * path/window, invalidated by every write, edit, rename or delete.
+ * Повторное чтение неизменённого файла в запуске отдаёт маркер, а не вторую копию текста.
+ * Сам кэш живёт в `read-cache.ts`: его сбрасывает и правка файла, и обрезка контекста — иначе
+ * маркер остался бы без текста в истории.
  */
-type ReadCacheEntry={
-  hash:string;
-  preview:string;
-  totalChars:number;
-  /** Фактическая длина окна до обрезки preview: по ней видно, попал ли весь ответ в кэш. */
-  fullChars:number;
-  offset?:number;
-  limit?:number;
-  lineStart?:number;
-  lineEnd?:number;
-  totalLines?:number;
-  nextLineStart?:number;
-  truncated:boolean;
-  nextOffset?:number;
-};
-const readCache=new Map<string,ReadCacheEntry>();
-const READ_CACHE_ENTRIES=192;
-const CACHED_READ_PREVIEW_CHARS=800;
-
-function cachePath(value:string){return path.normalize(value).replace(/^\.\//,"").replace(/\\/g,"/");}
-function cacheKey(projectId:string,runId:string,file:string,window:string){return projectId+"\u0000"+runId+"\u0000"+cachePath(file)+"\u0000"+window;}
-function invalidateReadCache(projectId:string,runId:string,file:string){
-  const prefix=projectId+"\u0000"+runId+"\u0000"+cachePath(file)+"\u0000";
-  for(const key of readCache.keys())if(key.startsWith(prefix))readCache.delete(key);
-}
-function rememberRead(key:string,entry:ReadCacheEntry){
-  readCache.delete(key);
-  readCache.set(key,entry);
-  while(readCache.size>READ_CACHE_ENTRIES){
-    const oldest=readCache.keys().next().value;
-    if(oldest===undefined)break;
-    readCache.delete(oldest);
-  }
-}
 
 function countOccurrences(text:string,needle:string){
   if(!needle)return 0;
@@ -166,8 +134,8 @@ registerTool({
       const charLimited = window.length > READ_MAX_CHARS;
       if (charLimited) window = window.slice(0, READ_MAX_CHARS);
       const truncated = lineEnd < totalLines;
-      const key = cacheKey(context.projectId, context.runId, value.path, "lines:" + lineStart + ":" + lineLimit);
-      const cached = readCache.get(key);
+      const key = readCacheKey(context.projectId, context.runId, value.path, "lines:" + lineStart + ":" + lineLimit);
+      const cached = readCacheGet(key);
       if (!value.fresh && cached?.hash === hash) {
         return {
           path: value.path,
@@ -218,8 +186,8 @@ registerTool({
     const limit = Math.min(READ_MAX_CHARS, Math.max(1, Math.floor(Number(value.limit) || READ_WINDOW_CHARS)));
     const window = content.slice(offset, offset + limit);
     const truncated = offset + window.length < content.length;
-    const key = cacheKey(context.projectId, context.runId, value.path, "chars:" + offset + ":" + limit);
-    const cached = readCache.get(key);
+    const key = readCacheKey(context.projectId, context.runId, value.path, "chars:" + offset + ":" + limit);
+    const cached = readCacheGet(key);
     if (!value.fresh && cached?.hash === hash) {
       return {
         path: value.path,
@@ -310,7 +278,10 @@ registerTool({
     const before = bytes.toString("utf8");
     const occurrences = countOccurrences(before, value.oldText);
     if (!occurrences) {
-      throw new Error("oldText не найден в файле — прочитай актуальное содержимое через fs.read и повтори правку");
+      // Файл уже прочитан этим вызовом, поэтому похожий фрагмент с номерами строк дешевле, чем
+      // ещё один шаг на перечитывание: чаще всего модель ошиблась только в отступах.
+      const hint = agentSafetySwitch("AGENT_EDIT_HINT") ? editMissHint(before, value.oldText) : "";
+      throw new Error("oldText не найден в файле — прочитай актуальное содержимое через fs.read и повтори правку" + hint);
     }
     if (occurrences > 1 && value.replaceAll !== true) {
       throw new Error("oldText встречается " + occurrences + " раз — уточни фрагмент или передай replaceAll:true");

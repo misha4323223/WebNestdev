@@ -13,6 +13,7 @@ import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
 import { attachToolScreenshot } from "./agent/tool-screenshots.js";
 import { runBudgetedStep,type StepBudget } from "./agent/step-runner.js";
 import { createWorkingMemory,recordWorkingChange,setWorkingCheck,setWorkingPlan,withWorkingState } from "./agent/working-memory.js";
+import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
 import { reviewChanges,reviewFeedback } from "./agent/reviewer.js";
 import type { EventSink } from "./agent/types.js";
@@ -27,7 +28,7 @@ import { resolveReasoning } from "./agent/reasoning-policy.js";
 import { agentStepLimit,contextBudgetTokensFor,contextMaxMessagesFor,boundToolOutput,DEFAULT_CHARS_PER_TOKEN } from "./agent/context-budget.js";
 import { contextTrimLogLine } from "./agent/context-trim-log.js";
 import { createProgressDetector,softStepLimit,softStepNotice,stepLimitAnswer,stepLimitNotice } from "./agent/step-guard.js";
-import { agentFeatureEnabled } from "./agent/features.js";
+import { agentFeatureEnabled,agentSafetySwitch } from "./agent/features.js";
 import { planQaScenario } from "./qa/scenario-planner.js";
 import { analyzeChangedFiles } from "./qa/diff-analyzer.js";
 import { parseChangedSource, type ParsedChange } from "./qa/change-parser.js";
@@ -252,7 +253,7 @@ export class AgentRuntime {
       // («ты тут?») не превращается в продолжение старой команды. При `resume` её быть не должно:
       // там пользователь как раз просит продолжить.
       const cleanHistory=request.resume?history:closeInterruptedTurns(history);
-      let messages:ChatMessage[]=buildInitialMessages(cleanHistory,projectContext+"\n\nTASK-RELEVANT SOURCE FILES\n"+relevantFiles,mode,planning,systemPromptFor(toolNames));
+      let messages:ChatMessage[]=buildInitialMessages(cleanHistory,projectContext+"\n\nTASK-RELEVANT SOURCE FILES\n"+relevantFiles,mode,planning,systemPromptFor(toolNames,task));
       // Переключатель поиска в интернете живёт в панели ввода, поэтому модель узнаёт о нём из
       // заметки, а инструменты проверяют тот же флаг сами (web-tools.ts). Выключенный поиск —
       // не повод выдумывать факты, а повод попросить пользователя включить кнопку.
@@ -855,6 +856,10 @@ export class AgentRuntime {
             // Обновление дописывается в конец, а не заменяет прежний системный блок: замена в
             // середине промпта ломает кэш-префикс DeepSeek и заставляет заново обрабатывать всю
             // историю. Актуальный список в конце важнее старого, а начало остаётся стабильным.
+            // Журнал запуска: чтения, неудачи и последнее действие — из результата инструмента, без
+            // обращения к модели. Он и есть то, что переживает обрезку контекста.
+            if(agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolResult(working,call.name,call.arguments,output);
+
             if(call.name==="note.remember"){
               const stored=(output as {notes?:unknown}).notes;
               const added=(output as {added?:unknown}).added===true;
@@ -959,6 +964,7 @@ export class AgentRuntime {
             await finishTool(call,{error:message});
             messages.push({role:"tool",content:JSON.stringify({error:message}),tool_call_id:call.id});
             noteToolFailure(call,true);
+            if(agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolError(working,call.name,call.arguments,message);
           }
         }
 

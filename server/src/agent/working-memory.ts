@@ -24,6 +24,12 @@ export type WorkingMemory = {
   planFromPreviousRun: boolean;
   changed: Map<string, string>;
   checks: string[];
+  /** Что уже выяснено чтением: путь, диапазон и сигнатуры (не перечитывать без причины). */
+  reads: WorkingRead[];
+  /** Что пробовали и не получилось — чтобы не повторять тот же вызов. */
+  failures: WorkingFailure[];
+  /** Последнее действие запуска: на чём остановились. */
+  moment?: string;
   /**
    * Последний измеренный размер промпта. Запуск узнаёт его от провайдера только после шага,
    * поэтому здесь лежит значение предыдущего шага: модель видит запас до обрыва заранее, а не
@@ -32,13 +38,23 @@ export type WorkingMemory = {
   context?: { tokens: number; budgetTokens: number };
 };
 
+export type WorkingRead = { path: string; range: string; hint: string };
+export type WorkingFailure = { action: string; reason: string };
+
 export const WORKING_STATE_PREFIX = "[ТЕКУЩЕЕ СОСТОЯНИЕ]";
 const MAX_OBJECTIVE_CHARS = 1_200;
 const MAX_PLAN_ITEMS = 24;
 const MAX_PLAN_TITLE_CHARS = 140;
 const MAX_CHANGED_PATHS = 12;
 const MAX_CHECK_LINES = 8;
-const MAX_STATE_CHARS = 6_000;
+/** Последние чтения и неудачи: список короткий, но именно он удерживает факты после обрезки. */
+const MAX_READS = 8;
+const MAX_FAILURES = 5;
+/**
+ * Блок уезжает в каждом шаге, но стоит в конце и заменяется, поэтому расширение до 10 тыс. знаков
+ * не ломает кэш префикса: это ~2,8 тыс. токенов на шаг, дешевле одного лишнего перечитывания.
+ */
+const MAX_STATE_CHARS = 10_000;
 
 const STATUS_LABEL: Record<PlanState["items"][number]["status"], string> = {
   done: "готово",
@@ -55,6 +71,8 @@ export function createWorkingMemory(objective: string, plan?: PlanState, priorRe
     planFromPreviousRun: false,
     changed: new Map(),
     checks: [],
+    reads: [],
+    failures: [],
   };
 }
 
@@ -78,6 +96,31 @@ export function recordWorkingChange(memory: WorkingMemory, path: string, summary
     if (oldest === undefined) break;
     memory.changed.delete(oldest);
   }
+}
+
+/**
+ * Прочитанный файл — факт, который переживает обрезку. Повтор того же пути заменяет запись, а не
+ * добавляет вторую: важен последний диапазон, а не история чтений.
+ */
+export function recordWorkingRead(memory: WorkingMemory, read: WorkingRead) {
+  const value = read.path.replace(/^\.\//, "").trim();
+  if (!value) return;
+  memory.reads = [{ ...read, path: value }, ...memory.reads.filter(item => item.path !== value)].slice(0, MAX_READS);
+}
+
+/** «Не получилось» — второй по важности факт после цели: он запрещает повторять тот же вызов. */
+export function recordWorkingFailure(memory: WorkingMemory, failure: WorkingFailure) {
+  const action = failure.action.trim();
+  const reason = failure.reason.trim();
+  if (!action || !reason) return;
+  const line = { action, reason };
+  memory.failures = [line, ...memory.failures.filter(item => item.action !== action || item.reason !== reason)].slice(0, MAX_FAILURES);
+}
+
+/** Где остановились: последний вызов важнее любого пересказа начала работы. */
+export function setWorkingMoment(memory: WorkingMemory, moment: string) {
+  const value = moment.trim();
+  if (value) memory.moment = value;
 }
 
 /** A successful check is a fact for every following step; a repeated one replaces itself. */
@@ -151,6 +194,15 @@ export function workingStateText(memory: WorkingMemory) {
     for (const [path, summary] of memory.changed) lines.push("- " + path + (summary ? " — " + summary : ""));
   }
   if (memory.checks.length) lines.push("Уже проверено: " + memory.checks.join("; "));
+  if (memory.reads.length) {
+    lines.push("Прочитано (факты не перечитывай без причины):");
+    for (const read of memory.reads) lines.push("- " + read.path + " — " + read.range + (read.hint ? ": " + read.hint : ""));
+  }
+  if (memory.failures.length) {
+    lines.push("Не получилось (не повторяй то же самое):");
+    for (const failure of memory.failures) lines.push("- " + failure.action + " → " + failure.reason);
+  }
+  if (memory.moment) lines.push("Последнее действие: " + memory.moment);
   if (memory.context && memory.context.budgetTokens > 0) {
     const total = Math.max(1, Math.round(memory.context.budgetTokens));
     const used = Math.min(total, Math.max(0, Math.round(memory.context.tokens)));

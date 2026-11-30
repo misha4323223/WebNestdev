@@ -22,6 +22,18 @@ export type AgentFeatureSnapshot = Record<AgentFeature, boolean>;
 export type AgentEnv = Record<string, string | undefined>;
 
 const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
+const FALSE_VALUES = new Set(["0", "false", "no", "off"]);
+
+/**
+ * Предохранитель, который включён по умолчанию: он не меняет поведение модели, а убирает известную
+ * ошибку (маркер кэша без текста в истории, ошибка fs.edit без подсказки). Выключается явным
+ * нулём — так его можно снять без выкатки, если понадобится сравнить поведение.
+ */
+export function agentSafetySwitch(name: string, env: AgentEnv = process.env): boolean {
+  const raw = env[name];
+  if (typeof raw !== "string" || !raw.trim()) return true;
+  return !FALSE_VALUES.has(raw.trim().toLowerCase());
+}
 
 /** A missing or non-true value keeps the experimental path off. */
 export function agentFeatureEnabled(feature: AgentFeature, env: AgentEnv = process.env): boolean {

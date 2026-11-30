@@ -9,12 +9,51 @@ import { promptCacheKey } from "../provider/prompt-caching.js";
 import type { AgentContext } from "./types.js";
 import { createReasoningBlock, reasoningBlockTitle } from "./reasoning-blocks.js";
 import { collectInlineImages, describeImages, dropInlineImages, isImageRejection, markModelTextOnly, withImageDescription } from "./attachments.js";
+import { agentSafetySwitch } from "./features.js";
+import { forgetReadPaths } from "../tools/read-cache.js";
 
 export type StepUsage={promptTokens:number;completionTokens:number;cachedPromptTokens:number;cacheWritePromptTokens:number;estimated:boolean};
 export type StepResult={text:string;reasoning:string;calls:ProviderToolCall[];usage:StepUsage;/** Идентичность live-блока: по ней история получает тот же узел, а не второй. */reasoningBlock?:{id:string;startedAt:string}};
 
 /** Rough fallback for providers that do not report streaming usage. */
 const estimateTokensOfText=(text:string)=>Math.max(1,Math.ceil(text.length/4));
+
+/**
+ * Пути `fs.read`, чей результат обрезка выбросила или сократила.
+ *
+ * Кэш чтения отдаёт повтору маркер и 800 символов начала — это экономит контекст, пока первый
+ * ответ ещё в истории. После обрезки этого текста в истории нет, и маркер заставляет модель
+ * петлять: она видит `cached:true` и не видит содержимого. Рантайм сбрасывает кэш по этим путям,
+ * и повторное чтение снова полноценное.
+ */
+export function trimmedReadPaths(before: ChatMessage[], after: ChatMessage[]): string[] {
+  const paths = new Map<string, string>();
+  for (const message of before) {
+    if (message.role !== "assistant") continue;
+    for (const call of message.tool_calls ?? []) {
+      if (call.name !== "fs.read") continue;
+      const value = call.arguments?.path;
+      // Один и тот же файл приходит как `./src/App.tsx` и `src/App.tsx` — кэш живёт по одному пути.
+      if (typeof value === "string" && value.trim()) {
+        paths.set(call.id, value.trim().replace(/^\.\//, "").replace(/\\/g, "/"));
+      }
+    }
+  }
+  if (!paths.size) return [];
+  const contentBefore = new Map<string, string>();
+  const contentAfter = new Map<string, string>();
+  for (const message of before) if (message.role === "tool") contentBefore.set(message.tool_call_id, message.content);
+  for (const message of after) if (message.role === "tool") contentAfter.set(message.tool_call_id, message.content);
+  const touched = new Set<string>();
+  for (const [id, file] of paths) {
+    const previous = contentBefore.get(id);
+    // Результата не было и до обрезки (вызов без ответа) — сбрасывать нечего.
+    if (previous === undefined) continue;
+    const current = contentAfter.get(id);
+    if (current === undefined || current.length < previous.length) touched.add(file);
+  }
+  return [...touched];
+}
 
 export async function runAgentStep(provider:Provider,messages:ChatMessage[],model:string,context:AgentContext):Promise<StepResult>{
   let text="";let reasoning="";const calls:ProviderToolCall[]=[];let reported:StepUsage|null=null;
@@ -122,7 +161,15 @@ export async function runBudgetedStep(
   let current:StepBudget={...budget};
   const overheadChars=toolDefinitionChars(context.toolNames);
   const trim=(list:ChatMessage[],keepRecent?:number)=>trimMessagesToBudget(list,{budgetTokens:current.budgetTokens,charsPerToken:current.charsPerToken,maxMessages:current.maxMessages,overheadChars,...(keepRecent?{keepRecent}:{})});
+  /** Массив, который пришёл до обрезки: по нему видно, чьи результаты вырезаны. */
+  const incoming=messages;
+  const forgetTrimmedReads=(preparedMessages:ChatMessage[])=>{
+    if(!agentSafetySwitch("AGENT_READ_CACHE_TRIM_RESET"))return;
+    const touched=trimmedReadPaths(incoming,preparedMessages);
+    if(touched.length)forgetReadPaths(context.request.projectId,context.runId,touched);
+  };
   let prepared=trim(messages);
+  forgetTrimmedReads(prepared.messages);
   // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
@@ -141,6 +188,7 @@ export async function runBudgetedStep(
     console.error("[agent] главная модель не приняла изображение ("+reason+"), повторяю шаг без картинок и с описанием");
     const description=await describeImages(images,context.signal?{signal:context.signal}:{});
     prepared=trim(withImageDescription(dropInlineImages(prepared.messages),description));
+    forgetTrimmedReads(prepared.messages);
     // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
@@ -206,6 +254,7 @@ export async function runBudgetedStep(
         current.budgetTokens=Math.max(4_000,Math.min(Math.floor(current.budgetTokens/2),Math.floor((error.limitTokens??current.budgetTokens)*0.7)));
       }
       prepared=trim(prepared.messages,tooMany?undefined:4);
+      forgetTrimmedReads(prepared.messages);
       // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});

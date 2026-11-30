@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEPLOYMENT_RULES, SYSTEM_PROMPT } from "./message-builder.js";
+import { DEPLOYMENT_RULES, SEO_RULES, SYSTEM_PROMPT } from "./message-builder.js";
 import { MOBILE_TOOL_RULES } from "./expo-tool-rules.js";
 import { systemPromptFor } from "./prompt-assembly.js";
+import { ENGINEERING_RULES } from "./engineering-rules.js";
 import { selectToolNames } from "./tool-catalog.js";
 
 test("без групп промт не требует их инструментов", () => {
@@ -35,6 +36,27 @@ test("мобильная группа включает только свои п�
   assert.ok(prompt.includes(MOBILE_TOOL_RULES));
   assert.match(prompt, /expo\.build/);
   assert.ok(!prompt.includes(DEPLOYMENT_RULES));
+});
+
+test("инженерные правила есть в каждом запуске, SEO — только с публичными страницами", () => {
+  const developer = systemPromptFor(["fs.read", "fs.edit", "terminal.exec"]);
+  assert.ok(developer.includes(ENGINEERING_RULES), "дисциплина нужна всегда");
+  assert.ok(!developer.includes(SEO_RULES), "на правке кнопки SEO-блок не нужен");
+  assert.ok(systemPromptFor(["fs.read"], "сделай лендинг для студии").includes(SEO_RULES), "задача про публичные страницы возвращает блок");
+  assert.ok(!systemPromptFor(["fs.read"], "поправь кнопку в кабинете").includes(SEO_RULES), "внутренняя правка — без SEO");
+  assert.ok(systemPromptFor(["fs.read", "deploy.status"], "продолжай").includes(SEO_RULES), "деплой публичного сайта его тоже требует");
+  assert.match(systemPromptFor(["fs.read"]), /HOW A SENIOR ENGINEER WORKS/);
+});
+
+test("AGENT_PROMPT_SLIM=0 возвращает SEO-блок без выкатки", () => {
+  const previous = process.env.AGENT_PROMPT_SLIM;
+  process.env.AGENT_PROMPT_SLIM = "0";
+  try {
+    assert.ok(systemPromptFor(["fs.read"]).includes(SEO_RULES));
+  } finally {
+    if (previous === undefined) delete process.env.AGENT_PROMPT_SLIM;
+    else process.env.AGENT_PROMPT_SLIM = previous;
+  }
 });
 
 test("SYSTEM_PROMPT остаётся полным для тестов и совместимости", () => {
