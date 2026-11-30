@@ -4,6 +4,7 @@ import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { getTable, ydbQuery } from "../storage/ydb.js";
 import { getUserProfile } from "../account/profile-store.js";
+import { getOnboardingAnswers } from "../account/onboarding-answers-store.js";
 import { accountPlanFor, getSubscriptionRecord, isSubscriptionLive } from "../billing/store.js";
 
 /**
@@ -405,6 +406,9 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     // Контакты знакомства вместе с ответом «откуда узнали»: админке не нужен отдельный запрос,
     // а источник — единственное поле профиля, которое она читает ради аналитики.
     const profile = await getUserProfile(params.id).catch(() => null);
+    // Ответы на вопросы знакомства — рядом с контактами: карточка показывает, кто перед нами
+    // и что человек собирался строить, без перехода на общий экран «Знакомство».
+    const quiz = await getOnboardingAnswers(params.id).catch(() => null);
     // Тариф и его срок — часть карточки: без них строка «Тариф» пустая, а выдача на день
     // выглядит так же, как её отсутствие.
     const plan = await accountPlanFor(params.id);
@@ -433,6 +437,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
           completedAt: profile.completedAt,
           updatedAt: profile.updatedAt,
         } : null,
+        quiz,
       },
       projects: projectRows.map(row => ({
         id: String(row.id),

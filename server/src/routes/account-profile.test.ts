@@ -68,6 +68,26 @@ test("источник и согласие сохраняются точечно
   assert.deepEqual(contact.json(), { email: "", loginEmail: "client@nestdev.ru" });
 });
 
+/** Ответы знакомства нужны админке, а не только агенту: они должны оставаться в базе. */
+test("ответы знакомства сохраняются по одному и пустой запрос отклоняется", async () => {
+  const empty = await request("POST", "/api/account/onboarding-answers", {});
+  assert.equal(empty.statusCode, 400);
+
+  const role = await request("POST", "/api/account/onboarding-answers", { role: "Студент" });
+  assert.equal(role.statusCode, 200, role.body);
+  assert.equal((role.json() as { answers: { role: string } }).answers.role, "Студент");
+
+  const level = await request("POST", "/api/account/onboarding-answers", { level: "Первый проект" });
+  assert.equal(level.statusCode, 200);
+  const answers = (level.json() as { answers: { role: string; level: string } }).answers;
+  assert.equal(answers.role, "Студент", "следующий ответ не стирает предыдущий");
+  assert.equal(answers.level, "Первый проект");
+
+  const read = await request("GET", "/api/account/onboarding-answers");
+  assert.equal(read.statusCode, 200);
+  assert.equal((read.json() as { answers: { level: string } }).answers.level, "Первый проект");
+});
+
 test.after(async () => {
   await app.close();
   await rm(dir, { recursive: true, force: true });

@@ -43,6 +43,37 @@ export type OnboardingAnswers = {
   projectName: string;
 };
 
+/**
+ * Ответы на вопросы знакомства — отдельно от контактов. Интерфейс присылает их порциями: выбранный
+ * вариант сразу уходит на сервер, поэтому ответы остаются в базе, даже если человек закроет форму,
+ * не создав проект. Раньше они жили только в запросе к агенту и не сохранялись.
+ */
+export type OnboardingAnswersInput = {
+  role?: string;
+  level?: string;
+  build?: string;
+  goal?: string;
+  idea?: string;
+  projectName?: string;
+  source?: string;
+};
+
+export type OnboardingQuizAnswers = Required<Omit<OnboardingAnswersInput, "source">> & {
+  source: string;
+  userId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function saveOnboardingAnswers(input: OnboardingAnswersInput): Promise<OnboardingQuizAnswers> {
+  const data = await apiJson<{ answers: OnboardingQuizAnswers }>("/api/account/onboarding-answers", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return data.answers;
+}
+
 export async function saveOnboardingProfile(input: OnboardingProfileInput): Promise<OnboardingProfile> {
   const data = await apiJson<{ profile: OnboardingProfile }>("/api/account/onboarding", {
     method: "POST",

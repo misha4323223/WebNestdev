@@ -6,7 +6,10 @@ import {
 } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { realAccountEmail } from "../../lib/account-contact";
-import { saveOnboardingProfile, saveOnboardingSource, type OnboardingAnswers } from "../../lib/onboarding";
+import {
+  saveOnboardingAnswers, saveOnboardingProfile, saveOnboardingSource,
+  type OnboardingAnswers as ProjectKickoff, type OnboardingAnswersInput,
+} from "../../lib/onboarding";
 
 /**
  * Знакомство после входа: контакты для связи, пять коротких вопросов и название проекта.
@@ -112,7 +115,7 @@ function validEmail(value: string) {
 export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
   accountEmail: string;
   /** Создаёт проект с ответами знакомства и открывает рабочую область. */
-  onStart: (answers: OnboardingAnswers) => Promise<void>;
+  onStart: (answers: ProjectKickoff) => Promise<void>;
   /** Закрывает знакомство: контакты к этому моменту уже сохранены. */
   onSkip: () => void;
 }) {
@@ -137,8 +140,15 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
   const canSaveContact = name.trim().length >= 2 && (!email.trim() || validEmail(email));
   const canSubscribe = Boolean(email.trim());
 
+  /**
+   * Выбор варианта сразу уходит на сервер: ответы нужны админке, а не только агенту, и не должны
+   * теряться, если человек закроет форму на следующем вопросе. Ошибка сохранения не мешает идти
+   * дальше — она лишь говорит, что ответ не записан.
+   */
   function choose(key: AnswerKey, label: string) {
     setAnswers(current => ({ ...current, [key]: label }));
+    void saveOnboardingAnswers({ [key]: label } as OnboardingAnswersInput)
+      .catch(() => setError("Ответ не сохранился — проверьте соединение и попробуйте ещё раз"));
   }
 
   /** Контакты уходят на сервер сразу: почта остаётся у нас, даже если человек уйдёт с вопросов. */
@@ -172,6 +182,17 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
     try {
       // Источник сохраняется отдельно: он не нужен агенту, но нужен рассылке и аналитике.
       await saveOnboardingSource(answers.source ?? "Другое");
+      // Последний шаг дописывает идею и название проекта к уже сохранённым ответам. Неудача не
+      // отменяет создание проекта: контакты и выборы вариантов к этому моменту уже в базе.
+      await saveOnboardingAnswers({
+        role: answers.role,
+        level: answers.level,
+        build: answers.build,
+        goal: answers.goal,
+        source: answers.source ?? "Другое",
+        idea: idea.trim(),
+        projectName: projectName.trim() || "Новый проект",
+      }).catch(() => undefined);
       await onStart({
         role: answers.role ?? "Другое",
         level: answers.level ?? "Немного практики",

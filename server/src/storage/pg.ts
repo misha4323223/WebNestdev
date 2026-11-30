@@ -607,6 +607,23 @@ export async function initializeStorage(): Promise<void> {
     // Профили, созданные до вопроса «откуда узнали», получают пустой источник.
     await pool.query(`ALTER TABLE ${tbl("user_profiles")} ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT ''`);
 
+    // Ответы на вопросы знакомства (роль, опыт, задача, цель, идея). Отдельная таблица, а не
+    // колонки user_profiles: её читает админка, а контакты — поддержка и рассылка. Строка
+    // обновляется по одному ответу, поэтому дата знакомства хранится отдельно от правки.
+    await pool.query(`CREATE TABLE IF NOT EXISTS ${tbl("onboarding_answers")} (
+      user_id TEXT NOT NULL PRIMARY KEY,
+      role TEXT NOT NULL DEFAULT '',
+      level TEXT NOT NULL DEFAULT '',
+      build TEXT NOT NULL DEFAULT '',
+      goal TEXT NOT NULL DEFAULT '',
+      idea TEXT NOT NULL DEFAULT '',
+      project_name TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS idx_${getTable("onboarding_answers")}_updated ON ${tbl("onboarding_answers")} (updated_at)`);
+
     await pool.query(`CREATE TABLE IF NOT EXISTS ${tbl("usage_events")} (
       user_id TEXT NOT NULL,
       usage_date TEXT NOT NULL,

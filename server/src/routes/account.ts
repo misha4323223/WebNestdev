@@ -7,6 +7,7 @@ import { findVkIdentityByUserId } from "../auth/vk-account-store.js";
 import { findPhoneByUserId, formatPhone } from "../auth/phone-store.js";
 import { getUserPreferences, saveUserPreferences, type UserPreferences } from "../account/account-store.js";
 import { getUserProfile, saveUserProfile, updateUserProfile } from "../account/profile-store.js";
+import { getOnboardingAnswers, saveOnboardingAnswers } from "../account/onboarding-answers-store.js";
 import { FREE_PLAN, PLAN_CATALOG, balanceFor, limitsForPlan, subscriptionFor, type BillingSubscription } from "../account/plans.js";
 import { entitlementsFor, type PlanEntitlements } from "../account/entitlements.js";
 import { getBillingHistory, getCostSnapshot, getCreditBudget, getTokenBudget, getUsageSnapshot } from "../account/usage-store.js";
@@ -59,6 +60,20 @@ const profilePatchSchema = z.object({
   source: z.string().trim().max(80).optional(),
 }).strict();
 
+/**
+ * Один ответ из вопросов знакомства. Все поля необязательны: интерфейс присылает их по одному,
+ * как только человек выбрал вариант, поэтому пустой запрос отклоняется, а поля не стираются.
+ */
+const onboardingAnswersSchema = z.object({
+  role: z.string().trim().max(80).optional(),
+  level: z.string().trim().max(80).optional(),
+  build: z.string().trim().max(80).optional(),
+  goal: z.string().trim().max(80).optional(),
+  idea: z.string().trim().max(2000).optional(),
+  projectName: z.string().trim().max(120).optional(),
+  source: z.string().trim().max(80).optional(),
+}).strict();
+
 export async function registerAccountRoutes(app: FastifyInstance) {
   app.get("/api/account/settings", async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
@@ -106,6 +121,23 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply); if (!user) return;
     const body = onboardingSchema.parse(request.body);
     return { profile: await saveUserProfile(user.id, body) };
+  });
+  /**
+   * Ответы на вопросы знакомства. Пишутся теми же порциями, какими их показывает форма:
+   * выбор варианта — один запрос, последний шаг — идея и название проекта. Так ответы
+   * остаются на сервере, даже если человек закроет форму, не создав проект.
+   */
+  app.post("/api/account/onboarding-answers", async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    const body = onboardingAnswersSchema.parse(request.body ?? {});
+    if (!Object.keys(body).length) {
+      return reply.code(400).send({ error: "Нет ответов для сохранения" });
+    }
+    return { answers: await saveOnboardingAnswers(user.id, body) };
+  });
+  app.get("/api/account/onboarding-answers", async (request, reply) => {
+    const user = await requireUser(request, reply); if (!user) return;
+    return { answers: await getOnboardingAnswers(user.id) };
   });
   /**
    * Правка контактов и согласий после знакомства. Согласие на рекламу можно и дать, и отозвать:
