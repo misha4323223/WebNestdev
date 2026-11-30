@@ -31,6 +31,15 @@ test("частичное совпадение всё равно даёт под�
   assert.ok(nearest.startLine >= 3 && nearest.startLine <= 5);
 });
 
+test("промах в одной строке тоже получает подсказку", () => {
+  const simple = "function a() {\n  return 1;\n}\n";
+  const nearest = nearestFragment(simple, "  return 2;");
+  assert.ok(nearest, "строка с другой цифрой — всё ещё ближайший фрагмент");
+  assert.equal(nearest.startLine, 1, "окно с контекстом вокруг найденной строки");
+  assert.ok(nearest.score >= 0.6);
+  assert.match(nearest.snippet, /return 1;/);
+});
+
 test("совсем другой фрагмент подсказки не получает", () => {
   assert.equal(nearestFragment(file, "export async function main() {\n  await run();\n}"), null);
   assert.equal(nearestFragment("", "что-то"), null);
