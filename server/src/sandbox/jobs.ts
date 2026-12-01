@@ -21,7 +21,7 @@ import type { SandboxConfig } from "./sandbox-types.js";
  * и с теми же масками секретных файлов, что и обычная команда.
  *
  * Контейнер живёт не вечно: у задания есть предельный срок (`SANDBOX_JOB_MAX_MS`, 30 минут) и
- * лимит одновременных заданий (`SANDBOX_MAX_JOBS`, 4 на хост; два на проект). Иначе «долгая
+ * лимит одновременных заданий (`SANDBOX_MAX_JOBS` на хост, по умолчанию 4; одно на аккаунт). Иначе «долгая
  * команда» стала бы способом оставить память занятой навсегда. Состояние живёт в памяти сервера:
  * после перезапуска задание не продолжается, а контейнеры прошлого запуска убираются на старте.
  */
@@ -59,10 +59,23 @@ function jobLimit() {
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 4;
 }
 
-function perProjectLimit() {
-  const raw = Number(process.env.SANDBOX_JOBS_PER_PROJECT);
-  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 2;
+/**
+ * Сколько долгих заданий может идти у одного аккаунта. По умолчанию одно: задание всегда держит
+ * потолок 1024 МБ из бюджета 2048 МБ, поэтому второе задание того же человека занимало бы весь
+ * бюджет и оставляло без памяти обычные команды — его собственные и чужие.
+ */
+function perAccountLimit() {
+  const raw = Number(process.env.SANDBOX_JOBS_PER_ACCOUNT);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1;
 }
+
+/**
+ * Задание не влезло в лимит — это временное ограничение, а не ошибка проекта. Агент не должен
+ * из-за него заканчивать работу: остальную часть задачи можно делать сейчас, а команду повторить
+ * позже, когда место освободится.
+ */
+const TEMPORARY_LIMIT_NOTE =
+  "Это временное ограничение, а не ошибка проекта: продолжите другую часть задачи и повторите terminal.start позже.";
 
 /** Предельный срок задания: после него контейнер снимается, даже если команда ещё работает. */
 export function sandboxJobMaxMs() {
@@ -113,7 +126,7 @@ async function stopInternal(record: JobRecord) {
  * Пределы берутся те же, что проверяет `startSandboxJob` — одна правка не должна разъезжаться с другой.
  */
 export function sandboxJobCounts() {
-  return { running: jobs.size, limit: jobLimit(), perProjectLimit: perProjectLimit() };
+  return { running: jobs.size, limit: jobLimit(), perAccountLimit: perAccountLimit() };
 }
 
 /** Активные задания проекта: по ним видно, что уже запущено, и можно остановить нужное. */
@@ -156,14 +169,15 @@ export async function startSandboxJob(
   const active = [...jobs.values()];
   if (active.length >= jobLimit()) {
     throw new Error(
-      "На этом хосте уже работают " + jobLimit() + " долгих заданий. Дождитесь завершения одного из них " +
-      "или остановите ненужное через terminal.stop.",
+      "На этом хосте уже работают " + jobLimit() + " долгих заданий. Дождитесь завершения одного из них: " +
+      "отсюда видны и останавливаются только задания этого проекта (terminal.jobs, terminal.stop). " + TEMPORARY_LIMIT_NOTE,
     );
   }
-  if (active.filter(record => record.projectId === config.projectId).length >= perProjectLimit()) {
+  if (active.filter(record => record.userId === userId).length >= perAccountLimit()) {
     throw new Error(
-      "У проекта уже " + perProjectLimit() + " долгих задания. Прочитайте вывод через terminal.tail " +
-      "или остановите одно через terminal.stop, прежде чем запускать ещё.",
+      "У аккаунта уже работает долгое задание. Если оно в этом проекте, найдите его через " +
+      "terminal.jobs, прочитайте вывод через terminal.tail или остановите через terminal.stop; " +
+      "задание другого проекта отсюда не видно и завершится само. " + TEMPORARY_LIMIT_NOTE,
     );
   }
 
@@ -198,8 +212,8 @@ export async function startSandboxJob(
   } catch (error) {
     if (error instanceof QueueTimeoutError) {
       throw new Error(
-        "Сейчас нет свободной памяти под ещё одно долгое задание. Дождитесь завершения текущего " +
-        "или остановите ненужное через terminal.stop.",
+        "Сейчас нет свободной памяти под ещё одно долгое задание. Дождитесь завершения текущего; " +
+        "своё задание этого проекта можно остановить через terminal.stop. " + TEMPORARY_LIMIT_NOTE,
       );
     }
     throw error;

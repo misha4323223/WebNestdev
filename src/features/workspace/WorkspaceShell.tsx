@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { LayoutShell } from "../layout/LayoutShell";
 import { PreviewPanel } from "../preview/PreviewPanel";
+import { previewPanelDrawer, readPreviewCollapsed, writePreviewCollapsed } from "../preview/preview-panel-state";
 import { conversationMemoryKey, useWorkspace } from "./useWorkspace";
 import { WorkspaceNav,type WorkspaceView } from "./WorkspaceNav";
 import { WorkspaceContent } from "./WorkspaceContent";
@@ -83,6 +84,9 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   // On a phone the preview is a drawer that slides over the workspace, opened from the top bar.
   const [previewOpen,setPreviewOpen]=useState(false);
   const [previewRunning,setPreviewRunning]=useState(false);
+  // На десктопе правая колонка скрывается и раскрывается кнопкой в шапке — как колонка слева
+  // на телефоне. Выбор запоминается: место под чат обычно нужно дольше одной сессии.
+  const [previewCollapsed,setPreviewCollapsed]=useState(readPreviewCollapsed);
   // Every finished run bumps this: the preview panel re-reads the status and reloads the
   // frame, so the app the agent just changed is what the user sees, without a restart.
   const [previewReload,setPreviewReload]=useState(0);
@@ -104,11 +108,29 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     setPreviewOpen(false);
   },[]);
   const togglePreview=useCallback(()=>{
-    setPreviewOpen(value=>{
-      if(value)previewAutoAllowed.current=false;
-      return !value;
+    if(previewPanelDrawer()){
+      setPreviewOpen(value=>{
+        if(value)previewAutoAllowed.current=false;
+        return !value;
+      });
+      return;
+    }
+    setPreviewCollapsed(value=>{
+      const next=!value;
+      writePreviewCollapsed(next);
+      if(next)previewAutoAllowed.current=false;
+      return next;
     });
   },[]);
+  // Крестик в самой панели прячет её тем же способом: на телефоне закрывает шторку, на десктопе
+  // сворачивает колонку. Остальные закрытия (настройки, «Изменения») колонку не трогают: из них
+  // человек возвращается туда же, где работал.
+  const hidePreview=useCallback(()=>{
+    if(previewPanelDrawer()){closePreview();return}
+    previewAutoAllowed.current=false;
+    setPreviewCollapsed(true);
+    writePreviewCollapsed(true);
+  },[closePreview]);
   // preview.start из агента открывает панель и просит её перечитать статус. На телефоне это
   // шторка поверх чата, на десктопе — уже видимая колонка; в обоих случаях кадр появляется сам.
   const previewStarted=useCallback(()=>{
@@ -118,6 +140,8 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     if(!previewAutoAllowed.current||previewAutoShown.current)return;
     previewAutoShown.current=true;
     setPreviewOpen(true);
+    // Скрытую колонку запуск предпросмотра раскрывает сам: иначе кадр появился бы за краем экрана.
+    setPreviewCollapsed(value=>{if(value)writePreviewCollapsed(false);return false});
   },[]);
   // Новый запуск агента снова разрешает один автоматический показ. Внутри запуска закрытие
   // остаётся флагом: повторные preview.start не перекрывают экран.
@@ -206,8 +230,8 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
 
   // Пока проект просыпается, панели не монтируются: файлы, терминал и предпросмотр всё равно
   // получили бы 409, а панель агента открыла бы сокет на полупустой каталог.
-  return <LayoutShell projectId={projectId} projectName={projectName} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewOpen} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
-    <main className="main">
+  return <LayoutShell projectId={projectId} projectName={projectName} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewOpen||!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
+    <main className={"main"+(previewCollapsed?" preview-collapsed":"")}>
       <div className="workspace-main">
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">
           <Suspense fallback={<div className="app-loading"><NestLoader size={42} label="Загружаем настройки"/></div>}>
@@ -215,7 +239,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
           </Suspense>
         </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning}/></>}
       </div>
-      {!waking&&<PreviewPanel projectId={projectId} reloadToken={previewReload} open={previewOpen} onClose={closePreview} onRunningChange={setPreviewRunning}/>}
+      {!waking&&<PreviewPanel projectId={projectId} reloadToken={previewReload} open={previewOpen} onClose={closePreview} onHide={hidePreview} onRunningChange={setPreviewRunning}/>}
       {deployOpen&&<Suspense fallback={<div className="app-loading"><NestLoader size={42} label="Загружаем мастер развёртывания"/></div>}>
         <DeploymentWizard
           projectId={projectId}

@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { ChatMessage } from "../types.js";
 import { lines } from "./stream-lines.js";
 import { ProviderHttpError,parseRetryAfterHeader } from "./provider-errors.js";
+import { createToolNameCodec,encodeToolDefinitions,toolNamesFromDefinitions } from "./wire-tool-names.js";
+import { refusalShape } from "./provider-refusals.js";
+import { recordProviderRequest } from "./provider-telemetry.js";
 import { providerTimeouts,ProviderTimeoutError,withIdleTimeout } from "./provider-timeouts.js";
 import type { Provider,ProviderChunk,ProviderStreamOptions,ProviderToolCall } from "./provider-types.js";
 import { DsmlTextFilter } from "./dsml-tool-calls.js";
@@ -216,7 +219,7 @@ export function reasoningPassbackSupported(baseUrl:string,model:string){
   return id.includes("deepseek")||baseUrl.trim().toLowerCase().includes("deepseek.com");
 }
 
-export function toWireMessages(messages:ChatMessage[],options?:{reasoningPassthrough?:boolean}):WireMessage[]{
+export function toWireMessages(messages:ChatMessage[],options?:{reasoningPassthrough?:boolean;toolNames?:ReturnType<typeof createToolNameCodec>}):WireMessage[]{
   return messages.map(message=>{
     if(message.role==="assistant"){
       // Only a DeepSeek thinking request gets the field, and it is always present there: once a
@@ -233,11 +236,13 @@ export function toWireMessages(messages:ChatMessage[],options?:{reasoningPassthr
       role:"assistant",
       content:message.content,
       ...reasoning,
+      // Имя вызова в истории тоже уезжает на провод: строгий провайдер проверяет не только
+      // `tools[].function.name`, но и имена в предыдущих шагах, и точка в них — тот же отказ.
       tool_calls:message.tool_calls.map(call=>({
         id:call.id,
         type:"function",
         function:{
-          name:call.name,
+          name:options?.toolNames?.encode(call.name)??call.name,
           arguments:JSON.stringify(call.arguments??{})
         }
       }))
@@ -275,7 +280,11 @@ export class OpenAICompatibleProvider implements Provider{
     // явные точки. Разметка не меняет обычные сообщения и не отправляется шлюзам, которые
     // такого формата не знают (prompt-caching.ts).
     const cachePolicy=promptCachePolicy(normBase,model);
-    const wireOptions={reasoningPassthrough:reasoningPassbackSupported(normBase,model)};
+    // Имена инструментов переводятся в безопасный алфавит на границе сети: часть провайдеров
+    // отвергает точку в `function.name`, а внутри приложения эти имена остаются прежними.
+    const toolNames=createToolNameCodec(toolNamesFromDefinitions(tools));
+    const wireTools=encodeToolDefinitions(tools,toolNames);
+    const wireOptions={reasoningPassthrough:reasoningPassbackSupported(normBase,model),toolNames};
     const wire=cachePolicy.mode==="explicit"
       ? withPromptCacheControl(toWireMessages(messages,wireOptions))
       : toWireMessages(messages,wireOptions);
@@ -322,10 +331,13 @@ export class OpenAICompatibleProvider implements Provider{
     const effort=reasoningEffort(options);
     const key=probeKey(normBase,model);
     const upstreamFields=upstreamRequestFields(options);
-    const payload=(withReasoning:boolean)=>({model,messages:wire,tools,stream:true,...cacheFields,...upstreamFields,...(withReasoning&&effort?{reasoning_effort:effort}:{})});
+    const payload=(withReasoning:boolean)=>({model,messages:wire,tools:wireTools,stream:true,...cacheFields,...upstreamFields,...(withReasoning&&effort?{reasoning_effort:effort}:{})});
     // Мысли нужны пользователю, но не настолько, чтобы сломать запуск: шлюз, отвечающий на просьбу
     // о рассуждении отказом формы (400/422), получает тот же запрос без неё — и запоминается, чтобы
     // следующие шаги запуска не платили за это двумя запросами каждый.
+    // Маршрут для метрик: выбранный upstream или auto — то же имя, что в логе и в админке.
+    const routeName=options?.upstream?.only?.[0]??"auto";
+    const requestStartedAt=Date.now();
     const askReasoning=Boolean(effort)&&reasoningProbes.get(key)?.accepted!==false;
     let withReasoning=askReasoning;
     let response=await sendWithTimeout(payload(withReasoning));
@@ -338,13 +350,31 @@ export class OpenAICompatibleProvider implements Provider{
     // Принятое поле — тоже наблюдение: по нему индикатор в настройках отличает «шлюз понимает
     // глубину» от «ещё не проверяли». Отсутствие рассуждений в ответе сохраняет статус `silent`.
     if(response.ok&&withReasoning)recordProbe(key,{accepted:true});
+    if(response.ok){
+      recordProviderRequest({route:routeName,model,outcome:"ok",latencyMs:Date.now()-requestStartedAt});
+    }
     if(!response.ok){
       const detail=await response.text().catch(()=>"");
       // Типизированная ошибка: переполнение контекста рантайм умеет лечить повтором с меньшим
       // контекстом, остальные коды объясняются пользователю по-человечески (provider-errors.ts).
       // Подсказка Retry-After едет вместе с ошибкой: по ней шаг решает, сколько подождать, прежде
       // чем повторить запрос, вместо того чтобы падать на лимите частоты (provider-retry.ts).
-      throw new ProviderHttpError(response.status,detail,parseRetryAfterHeader(response.headers.get("retry-after")));
+      const error=new ProviderHttpError(response.status,detail,parseRetryAfterHeader(response.headers.get("retry-after")));
+      const shape=refusalShape(error.detail);
+      // Итог маршрута считается здесь, до переключения: по этим числам видно, кто отказал и почему.
+      // Это только коды, имена и времена — содержимого запроса в метриках нет.
+      recordProviderRequest({
+        route:routeName,
+        model,
+        outcome:error.code==="BAD_REQUEST"?(shape==="unknown"?"refused":"refused-shape")
+          :error.code==="RATE_LIMIT"?"rate"
+            :error.code==="AUTH"?"auth"
+              :"unavailable",
+        latencyMs:Date.now()-requestStartedAt,
+        shape,
+        detail:error.upstreamDetail??error.detail,
+      });
+      throw error;
     }
     if(!response.body)throw new Error("Провайдер не вернул поток данных");
 
@@ -421,8 +451,10 @@ export class OpenAICompatibleProvider implements Provider{
     // both the parsed field and the raw DSML tail. Dedupe by name and arguments, not by id,
     // because the recovered call gets a new local id.
     const seen=new Set<string>();
-    for(const call of [...pending.values(),...recovered]){
-      delete (call as any).__raw;
+    for(const raw of [...pending.values(),...recovered]){
+      delete (raw as any).__raw;
+      // Модель вернула имя на проводе (`fs_grep`) — приложение ждёт исходное (`fs.grep`).
+      const call={...raw,name:toolNames.decode(raw.name)};
       const key=call.name+"|"+JSON.stringify(call.arguments??{});
       if(seen.has(key))continue;
       seen.add(key);

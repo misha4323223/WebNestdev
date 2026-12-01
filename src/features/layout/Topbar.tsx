@@ -83,8 +83,9 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
     </div>
 
     <div className="topbar-actions">
-      {/* Only on a phone, where the preview is a drawer and needs a way in and out. */}
-      <button className={"icon-button preview-toggle"+(previewOpen?" active":"")} onClick={onPreviewToggle} aria-expanded={previewOpen} aria-controls="preview-panel" aria-label="Предпросмотр проекта" title="Предпросмотр проекта">
+      {/* Кнопка предпросмотра есть на любой ширине: на телефоне она открывает и закрывает шторку,
+          на десктопе — скрывает и раскрывает правую колонку. */}
+      <button className={"icon-button preview-toggle"+(previewOpen?" active":"")} onClick={onPreviewToggle} aria-expanded={previewOpen} aria-controls="preview-panel" aria-label={previewOpen?"Скрыть предпросмотр":"Показать предпросмотр"} title={previewOpen?"Скрыть предпросмотр":"Показать предпросмотр"}>
         <Monitor size={16}/>
         {previewRunning&&<span className="preview-toggle-dot" aria-hidden="true"/>}
       </button>

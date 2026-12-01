@@ -73,6 +73,9 @@ services:
       # слотов (4 × 1024 = 4096 МБ) больше всей машины.
       SANDBOX_MAX_CONCURRENT: "4"
       SANDBOX_MEMORY_BUDGET_MB: "2048"
+      # Как на node-1: два задания по 1024 МБ занимают бюджет целиком, поэтому 2 — честный
+      # потолок, а не обещание четырёх (docs/SANDBOX_CAPACITY.md, раздел 4).
+      SANDBOX_MAX_JOBS: "2"
     extra_hosts:
       - "host.docker.internal:10.0.0.5"
 

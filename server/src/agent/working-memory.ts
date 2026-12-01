@@ -1,5 +1,7 @@
 import type { ChatMessage, PlanState } from "../types.js";
 import { clip } from "./context-budget.js";
+import { renderChapters } from "./history-chapters.js";
+import type { ChapterStore } from "./history-chapters.js";
 import { milestoneStateLines } from "./orchestrator/milestones.js";
 
 /**
@@ -28,6 +30,12 @@ export type WorkingMemory = {
   reads: WorkingRead[];
   /** Что пробовали и не получилось — чтобы не повторять тот же вызов. */
   failures: WorkingFailure[];
+  /**
+   * Факты из истории, которая уже вышла из окна: просьбы, выводы, действия. Собираются из
+   * оригиналов при каждом срезе и живут здесь, потому что заметка на месте среза помнит только
+   * последний срез.
+   */
+  chapters?: ChapterStore;
   /** Последнее действие запуска: на чём остановились. */
   moment?: string;
   /**
@@ -194,6 +202,8 @@ export function workingStateText(memory: WorkingMemory) {
     for (const [path, summary] of memory.changed) lines.push("- " + path + (summary ? " — " + summary : ""));
   }
   if (memory.checks.length) lines.push("Уже проверено: " + memory.checks.join("; "));
+  const chapters = renderChapters(memory.chapters);
+  if (chapters) lines.push(chapters);
   if (memory.reads.length) {
     lines.push("Прочитано (факты не перечитывай без причины):");
     for (const read of memory.reads) lines.push("- " + read.path + " — " + read.range + (read.hint ? ": " + read.hint : ""));

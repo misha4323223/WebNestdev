@@ -56,7 +56,7 @@ function crossOriginAddress(address:string){
   try{return new URL(address,window.location.origin).origin!==window.location.origin}catch{return false}
 }
 
-export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onRunningChange}:{projectId:string;reloadToken?:number;open?:boolean;onClose?:()=>void;onRunningChange?:(running:boolean)=>void}){
+export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,onRunningChange}:{projectId:string;reloadToken?:number;open?:boolean;onClose?:()=>void;onHide?:()=>void;onRunningChange?:(running:boolean)=>void}){
   const [preview,setPreview]=useState<PreviewState>({running:false});
   const [face,setFace]=useState<Face>("preview");
   const [logs,setLogs]=useState("");
@@ -340,7 +340,7 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onRunni
           <Hint label="Зачем предпросмотр">Так сайт увидят посетители.</Hint>
         </div>
       </div>
-      <button className="icon-button preview-close" onClick={onClose} title="Скрыть панель" aria-label="Скрыть панель"><X size={15}/></button>
+      <button className="icon-button preview-close" onClick={onHide??onClose} title="Скрыть панель" aria-label="Скрыть панель"><X size={15}/></button>
       <div className="preview-actions">
         <div className="preview-flip" role="tablist" aria-label="Переключить превью и логи">
           <button role="tab" aria-selected={face==="preview"} className={face==="preview"?"active":""} onClick={()=>setFace("preview")}><Monitor size={13}/> Превью</button>

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   PLATFORM_BUSY_CODE,
   PLATFORM_PAUSED_MESSAGE,
-  PLATFORM_PAUSED_REMINDER,
   WAIT_ACTIVITIES,
   startWaitActivity,
   waitActivityAt,
@@ -30,10 +29,6 @@ test("перегрузка сообщается как пауза: срок, а�
   assert.match(PLATFORM_PAUSED_MESSAGE, /пауза, а не ошибка/);
   assert.match(PLATFORM_PAUSED_MESSAGE, /сохранён/);
   assert.doesNotMatch(PLATFORM_PAUSED_MESSAGE, /очеред|попробуйте позже/i);
-
-  assert.match(PLATFORM_PAUSED_REMINDER, /всё ещё перегружена/);
-  assert.match(PLATFORM_PAUSED_REMINDER, /продолжится автоматически/);
-  assert.doesNotMatch(PLATFORM_PAUSED_REMINDER, /ошибк/i);
 });
 
 test("первое состояние уходит сразу, а остановка прекращает поток", async () => {

@@ -13,6 +13,8 @@ import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
 import { attachToolScreenshot } from "./agent/tool-screenshots.js";
 import { runBudgetedStep,type StepBudget } from "./agent/step-runner.js";
 import { createWorkingMemory,recordWorkingChange,setWorkingCheck,setWorkingPlan,withWorkingState } from "./agent/working-memory.js";
+import { mergeChapters } from "./agent/history-chapters.js";
+import { threadGuardNotice } from "./agent/thread-guard.js";
 import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
 import { reviewChanges,reviewFeedback } from "./agent/reviewer.js";
@@ -81,6 +83,7 @@ import { mobileBuildIntent } from "./expo/mobile-build-intent.js";
 import { recordRunUsage } from "./account/usage-store.js";
 import { creditsForUsage, mainCreditRates, type CreditRates } from "./account/credits.js";
 import { beginRun,endRun } from "./agent/active-runs.js";
+import { recordContextTrim,recordRunFailure,recordRunStarted } from "./provider/provider-telemetry.js";
 
 
 /**
@@ -118,6 +121,8 @@ export class AgentRuntime {
     const runId=randomUUID(); emit({type:"run.started",runId});
     // The idle sweeper must not stop this project's preview while the run is still working.
     beginRun(request.projectId,request.conversationId);
+    // Знаменатель доли упавших запусков за окно: без него алерт видел бы только числитель.
+    recordRunStarted();
     const usageTotals={promptTokens:0,completionTokens:0,cachedPromptTokens:0,cacheWritePromptTokens:0,estimated:false};
     let usageModel="";
     let usageModelId="nestdev";
@@ -676,6 +681,11 @@ export class AgentRuntime {
         // Replacing it here (rather than appending another copy) keeps the prompt prefix stable and
         // the tail small; `trimMessagesToBudget` never drops or shrinks a system message.
         messages=withWorkingState(messages,working);
+        // Страж нити: если цель запуска выпала из промпта (будущая правка окна, необычный срез),
+        // она возвращается короткой заметкой в хвост. Проверка дословная, поэтому на здоровом
+        // промпте ничего не добавляется и кэш-префикс не меняется.
+        const threadNotice=threadGuardNotice(working.objective,messages);
+        if(threadNotice&&!messages.some(message=>message.content===threadNotice))messages.push({role:"system",content:threadNotice});
         const stepReasoning=resolveReasoning({
           requested:requestedReasoning,
           step:step+1,
@@ -689,6 +699,9 @@ export class AgentRuntime {
         const context={runId,request,emit,signal,step:step+1,toolNames:stepLimitReached?[]:toolNames,model,reasoning:stepReasoning,scout};
         const stepStartedAt=new Date().toISOString();
         const stepRun=await runBudgetedStep(provider,messages,model,context,budget,{
+          // Главы собираются из оригиналов выброшенных сообщений: заметка на месте среза живёт
+          // до следующего среза, а эти факты остаются в рабочей памяти до конца запуска.
+          onCut:cut=>{working.chapters=mergeChapters(working.chapters,cut);},
           // Шаг и размер контекста идут в панель: видно, что запуск работает и сколько занято.
           // То же число попадает в рабочую память — на следующем шаге модель уже знает остаток
           // и заранее выбирает grep/outline вместо чтения файлов целиком.
@@ -702,8 +715,12 @@ export class AgentRuntime {
             // нельзя ответить, режет токен-бюджет или счёт сообщений, — а от этого зависит, что
             // настраивать: charsPerToken или maxMessages. Поэтому «до» пишется и тогда, когда
             // ничего не резали: так видно, сколько оставалось до предела.
-            if(step===0||prepared.compacted||prepared.dropped)
-              console.log("[context] "+contextTrimLogLine(step+1,prepared.report));
+            if(step===0||prepared.compacted||prepared.dropped){
+              const trim=prepared.report;
+              console.log("[context] "+contextTrimLogLine(step+1,trim));
+              // Причина среза в метриках: по ней видно, режет ли шаг размер промпта или число сообщений.
+              if(trim.overTokens||trim.overCount)recordContextTrim(trim.overTokens&&trim.overCount?"both":trim.overTokens?"tokens":"count");
+            }
           },
         });
         messages=stepRun.messages;
@@ -1136,6 +1153,8 @@ export class AgentRuntime {
       // `code` lets the panel explain the failure (context size, provider key, rate limit) instead of
       // repeating a sentence the model wrote.
       const code=error&&typeof error==="object"&&"code" in error&&typeof (error as {code?:unknown}).code==="string"?(error as {code:string}).code:undefined;
+      // Счётчик для эксплуатации: по нему видно, каких отказов стало больше, не дожидаясь жалоб.
+      recordRunFailure(code??"unknown");
       emit({type:"run.failed",runId,error:error instanceof Error?error.message:String(error),...(code?{code}:{})});
     }
     finally{

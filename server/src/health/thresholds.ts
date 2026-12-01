@@ -18,7 +18,19 @@ export const HEALTH_THRESHOLDS = {
   haStatusMaxAgeSeconds: 60,
 } as const;
 
-export type HealthCheckId = "disk" | "memory" | "swap" | "archive" | "backup" | "replication" | "standby" | "controller";
+export type HealthCheckId =
+  | "disk"
+  | "memory"
+  | "swap"
+  | "archive"
+  | "backup"
+  | "replication"
+  | "standby"
+  | "controller"
+  /** Доля отказов маршрутов ИИ за окно; считается в health/provider-checks.ts. */
+  | "provider"
+  /** Доля упавших запусков агента за окно. */
+  | "runs";
 export type HealthUnit = "percent" | "count" | "hours" | "bytes";
 
 export type HealthCheck = {

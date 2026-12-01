@@ -1,5 +1,7 @@
 import { OpenAICompatibleProvider } from "./openai-compatible-provider.js";
 import { ProviderHttpError } from "./provider-errors.js";
+import { refusalLabel,refusalShape } from "./provider-refusals.js";
+import { recordProviderFailover } from "./provider-telemetry.js";
 import { providerRetryDecision } from "./provider-retry.js";
 import type { Provider, ProviderChunk, ProviderStreamOptions, UpstreamProviderRequest } from "./provider-types.js";
 
@@ -49,6 +51,12 @@ const AUTH_COOLDOWN_MS = 10 * 60_000;
 const RATE_COOLDOWN_MS = 60_000;
 const UNAVAILABLE_COOLDOWN_MS = 30_000;
 const BAD_REQUEST_COOLDOWN_MS = 5 * 60_000;
+/**
+ * Отказ формы — не поломка маршрута: он принял бы другой запрос. Пять минут паузы за
+ * неподходящее имя инструмента отнимали рабочий маршрут у всех последующих шагов, а после
+ * исправления формы он снова годен. Минута — достаточно, чтобы не долбить его на каждом шаге.
+ */
+const SHAPE_COOLDOWN_MS = 60_000;
 const MIN_RATE_COOLDOWN_MS = 5_000;
 
 /**
@@ -74,6 +82,9 @@ function failureKind(error: unknown): FailureKind | null {
 
 function cooldownFor(kind: FailureKind, error: unknown) {
   if (kind === "auth") return AUTH_COOLDOWN_MS;
+  if (kind === "bad-request" && error instanceof ProviderHttpError && refusalShape(error.detail) !== "unknown") {
+    return SHAPE_COOLDOWN_MS;
+  }
   if (kind === "bad-request") return BAD_REQUEST_COOLDOWN_MS;
   if (kind === "unavailable") return UNAVAILABLE_COOLDOWN_MS;
   const asked = error instanceof ProviderHttpError ? error.retryAfterMs : undefined;
@@ -150,11 +161,17 @@ export class FailoverProvider implements Provider {
   private coolDown(endpoint: FailoverEndpoint, kind: FailureKind, error: unknown) {
     const wait = cooldownFor(kind, error);
     this.state.cooldowns.set(endpoint.id, this.now() + wait);
+    recordProviderFailover(endpoint.label);
+    const shape = error instanceof ProviderHttpError ? refusalShape(error.detail) : "unknown";
     const reason = kind === "auth" ? "ключ отклонён"
       : kind === "rate" ? "лимит частоты"
-        : kind === "bad-request" ? "запрос отклонён"
+        : kind === "bad-request" ? (shape === "unknown" ? "запрос отклонён" : "форма запроса отклонена: " + refusalLabel(shape))
           : "модель недоступна";
     this.log("[provider] " + endpoint.label + ": " + reason + ", пауза " + Math.round(wait / 1000) + " с");
+    // Причина провайдера — отдельной строкой: без неё разбор отказа превращается в угадывание.
+    if (kind === "bad-request" && error instanceof ProviderHttpError) {
+      this.log("[provider] " + endpoint.label + ": причина — " + (error.upstreamDetail ?? error.detail));
+    }
   }
 
   async *stream(

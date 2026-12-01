@@ -90,6 +90,14 @@ export class ProviderHttpError extends Error {
   readonly code: ProviderErrorCode;
   readonly status: number;
   readonly detail: string;
+  /**
+   * Причина отказа словами провайдера, если шлюз её прислал (`error.metadata.raw`).
+   *
+   * Раньше панель и лог показывали только `{"code":"BAD_REQUEST","message":"Некорректный
+   * запрос"}` — по такому тексту нельзя ни починить, ни объяснить. Теперь настоящая причина
+   * (`invalid name: "fs.grep"`) читается из тела и ставится в начало сообщения.
+   */
+  readonly upstreamDetail?: string;
   readonly inputTokens?: number;
   readonly limitTokens?: number;
   /** The `messages` cap the gateway stated, when it refused on the length of the array. */
@@ -103,11 +111,13 @@ export class ProviderHttpError extends Error {
       : code === "TOO_MANY_MESSAGES" ? { limitMessages: parseMaxMessages(body) }
       : {};
     const detail = body.trim().replace(/\s+/g, " ").slice(0, 500);
-    super(describeProviderError(status, code, numbers, detail));
+    const upstreamDetail = parseUpstreamDetail(body);
+    super(describeProviderError(status, code, numbers, detail, upstreamDetail));
     this.name = "ProviderHttpError";
     this.code = code;
     this.status = status;
     this.detail = detail;
+    this.upstreamDetail = upstreamDetail;
     this.inputTokens = numbers.inputTokens;
     this.limitTokens = numbers.limitTokens;
     this.limitMessages = numbers.limitMessages;
@@ -116,7 +126,24 @@ export class ProviderHttpError extends Error {
   }
 }
 
-export function describeProviderError(status: number, code: ProviderErrorCode, numbers: ProviderErrorNumbers, detail: string) {
+/**
+ * Причина отказа из тела: `{"error":{"code":"BAD_REQUEST","metadata":{"raw":"Validation: Function
+ * at index 0 has an invalid name: \"fs.grep\""}}}`. Обрезается по длине и без переводов строк —
+ * это строка для лога и для панели, а не дамп ответа.
+ */
+export function parseUpstreamDetail(body: string): string | undefined {
+  try {
+    const parsed = JSON.parse(body) as { error?: { metadata?: { raw?: unknown } } } | null;
+    const raw = parsed?.error?.metadata?.raw;
+    if (typeof raw !== "string") return undefined;
+    const text = raw.trim().replace(/\s+/g, " ");
+    return text ? text.slice(0, 300) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function describeProviderError(status: number, code: ProviderErrorCode, numbers: ProviderErrorNumbers, detail: string, upstreamDetail?: string) {
   const size = numbers.inputTokens && numbers.limitTokens
     ? `: ${numbers.inputTokens} токенов при лимите модели ${numbers.limitTokens}`
     : "";
@@ -132,7 +159,10 @@ export function describeProviderError(status: number, code: ProviderErrorCode, n
     case "UNAVAILABLE":
       return "Провайдер недоступен (HTTP " + status + "). Это на его стороне — повторите запуск через минуту.";
     default:
-      return "Провайдер отклонил запрос (HTTP " + status + ")" + (detail ? ": " + detail : ".");
+      // Настоящая причина важнее общего «Некорректный запрос»: по ней видно, что именно не
+      // подошло (имя инструмента, картинка, поле), и её можно починить, а не пересказывать.
+      return "Провайдер отклонил запрос (HTTP " + status + ")" +
+        (upstreamDetail ? ": " + upstreamDetail : detail ? ": " + detail : ".");
   }
 }
 

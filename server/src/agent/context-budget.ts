@@ -52,10 +52,26 @@ export const MIN_MAX_MESSAGES = 8;
 /** Room kept for the leading system block and the note that explains a cut. */
 const COUNT_HEADROOM = 5;
 /**
+ * Насколько ниже предела уходит окно, когда режет именно счёт сообщений.
+ *
+ * Сдвиг на одно сообщение за шаг — худший случай для кэша провайдера: он кэширует префикс,
+ * и переезд начала истории обнуляет всё, что после него, на каждом шаге. Пакетный срез
+ * освобождает место сразу на несколько шагов: пока окно растёт, начало истории и текст запроса
+ * остаются байт-в-байт прежними, и кэш снова попадает почти целиком. Плата за это — несколько
+ * старых сообщений уходят раньше, чем строго необходимо; их факты уже в заметке и главах.
+ */
+const COUNT_CUT_BATCH = 8;
+/**
  * Верхний предел заметки о сокращённой истории. Разделы внутри ограничены своими квотами, а это —
  * страховка: заметка уезжает в каждый следующий запрос, поэтому она не имеет права расти бесконечно.
  */
 export const CUT_NOTE_CHARS = 4200;
+/**
+ * Начало заметки о срезе. По нему заметка узнаётся и заменяется, а не копится: каждая старая
+ * заметка — это системное сообщение, которое нельзя выбросить, то есть навсегда занятый слот
+ * под 80-сообщенным пределом и лишние знаки в самом начале истории.
+ */
+export const CUT_NOTE_PREFIX = "[СРЕЗ ИСТОРИИ]";
 /**
  * A user message may carry a pasted file; its own cap keeps that from eating the whole budget.
  *
@@ -141,7 +157,15 @@ export type ContextBudgetReport = {
   /** Which limits the arriving prompt was over; both false when it already fit. */
   overTokens: boolean;
   overCount: boolean;
+  /** Дословные факты выброшенных сообщений; есть только когда что-то действительно выброшено. */
+  cut?: CutChapter;
 };
+
+/**
+ * Материал выброшенной истории — дословно и без пересказа. Заметка на месте среза живёт до
+ * следующего среза, а этот набор забирают главы рабочей памяти и держат факты весь запуск.
+ */
+export type CutChapter = { requests: string[]; answers: string[]; actions: string[]; tools: string[] };
 
 /** The count form of the same refusal: the provider refused this many messages, whatever their size. */
 export type MessageCountLimit = { messages: number; maxMessages: number };
@@ -568,6 +592,21 @@ function fitSection(entries: string[], quota: number, keepFirst: boolean): strin
   return first ? [first, ...kept] : kept;
 }
 
+/**
+ * Тот же материал, что и в заметке, но без квот и без текста заметки: главы сами решают, сколько
+ * записей держать. Ни одна запись здесь не строится из другой записи — только из оригиналов.
+ */
+function cutChapter(collector: CutCollector): CutChapter {
+  return {
+    requests: requestDigest(collector.requests),
+    answers: newest(collector.answers, DIGEST_MAX_ANSWERS),
+    actions: [...new Set(newest(collector.actions, DIGEST_MAX_ACTIONS))],
+    tools: newest(collector.toolDigests, DIGEST_MAX_TOOLS).map(item =>
+      item.name + (item.target ? " " + item.target : "") + " → " + item.detail,
+    ),
+  };
+}
+
 function cutNote(collector: CutCollector, dropped: number) {
   const parts = ["ранние шаги сокращены до лимита контекста: выброшено сообщений — " + dropped];
   const requests = fitSection(requestDigest(collector.requests), DIGEST_REQUESTS_QUOTA, true);
@@ -595,7 +634,7 @@ function cutNote(collector: CutCollector, dropped: number) {
         ") — сначала смотри блок ТЕКУЩЕЕ СОСТОЯНИЕ, а если нужного факта нет, прочитай файл, повтори команду или открой сохранённый результат через chat.history",
     );
   }
-  const note = "[" + parts.join(". ") + "]";
+  const note = CUT_NOTE_PREFIX + " " + parts.join(". ") + "]";
   return note.length > CUT_NOTE_CHARS ? note.slice(0, CUT_NOTE_CHARS) + "…]" : note;
 }
 
@@ -633,7 +672,7 @@ export function foldableUserMessages(messages: ChatMessage[], keepRecent: number
  */
 export function trimMessagesToBudget(
   messages: ChatMessage[],
-  options: { budgetTokens: number; charsPerToken?: number; keepRecent?: number; overheadChars?: number; maxMessages?: number },
+  options: { budgetTokens: number; charsPerToken?: number; keepRecent?: number; overheadChars?: number; maxMessages?: number; replaceCutNotes?: boolean },
 ): { messages: ChatMessage[]; report: ContextBudgetReport } {
   const charsPerToken = options.charsPerToken ?? DEFAULT_CHARS_PER_TOKEN;
   const budgetTokens = options.budgetTokens;
@@ -687,7 +726,7 @@ export function trimMessagesToBudget(
     }
     return {
       messages: working,
-      report: { chars: promptChars(), overheadChars, estimatedTokens: Math.ceil(promptChars() / charsPerToken), budgetTokens, messages: working.length, maxMessages, compacted, dropped, beforeChars, beforeMessages, charsPerToken, overTokens: arrivedOverTokens, overCount: arrivedOverCount },
+      report: { chars: promptChars(), overheadChars, estimatedTokens: Math.ceil(promptChars() / charsPerToken), budgetTokens, messages: working.length, maxMessages, compacted, dropped, beforeChars, beforeMessages, charsPerToken, overTokens: arrivedOverTokens, overCount: arrivedOverCount, ...(dropped ? { cut: cutChapter(cut) } : {}) },
     };
   };
 
@@ -740,8 +779,14 @@ export function trimMessagesToBudget(
   for (let i = Math.max(0, working.length - keepRecent); i < working.length; i++) protectedIndexes.add(i);
   const groups = groupMessages(working);
   const remove = new Set<ChatMessage>();
+  // Цель по числу сообщений: предел минус место под заметку и пакет на несколько шагов вперёд.
+  // Пакет включается только тогда, когда режет счёт, а не токены: иначе мы бы выбрасывали
+  // историю, которая ещё помещается по размеру.
+  const countTarget = arrivedOverCount
+    ? Math.max(keepRecent + 1, maxMessages - (noteWritten ? 0 : 1) - COUNT_CUT_BATCH)
+    : 0;
   for (const group of groups) {
-    if (!overBudget()) break;
+    if (!overBudget() && working.length <= countTarget) break;
     const indexes = group.messages.map((_, offset) => group.index + offset);
     if (indexes.some(index => protectedIndexes.has(index))) continue;
     if (group.messages.some(message => message.role === "user" || message.role === "system")) continue;
@@ -802,6 +847,12 @@ export function trimMessagesToBudget(
   // would keep an outdated count and lose the summaries of exactly those results. It goes after the
   // system messages, so the prompt and the project context always stay first.
   if (dropped) {
+    // Вызывающий подтвердил, что факты среза уходят в главы рабочей памяти: тогда прежняя
+    // заметка заменяется. Без этого заметки остаются, как раньше: терять факты нельзя.
+    if (options.replaceCutNotes) {
+      working = working.filter(message => !(message.role === "system" && message.content.startsWith(CUT_NOTE_PREFIX)));
+      totalChars = messageChars(working);
+    }
     const note = cutNote(cut, dropped);
     let insertAt = 0;
     while (insertAt < working.length && working[insertAt].role === "system") insertAt++;

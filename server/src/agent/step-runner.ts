@@ -2,6 +2,7 @@ import type { ChatMessage } from "../types.js";
 import type { Provider,ProviderToolCall } from "../provider.js";
 import { getToolDefinitionsFor } from "../tool-registry.js";
 import { ContextBudgetError,MIN_MAX_MESSAGES,calibrateCharsPerToken,estimateTokens,trimMessagesToBudget } from "./context-budget.js";
+import type { CutChapter } from "./context-budget.js";
 import type { ContextBudgetReport } from "./context-budget.js";
 import { ProviderHttpError,describeProviderFailure } from "../provider/provider-errors.js";
 import { providerRetryPolicy,withProviderRetry } from "../provider/provider-retry.js";
@@ -156,11 +157,15 @@ export async function runBudgetedStep(
   model:string,
   context:AgentContext,
   budget:StepBudget,
-  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number;compacted:number;dropped:number;report:ContextBudgetReport})=>void}={},
+  hooks:{onPrepared?:(prepared:{tokens:number;budgetTokens:number;compacted:number;dropped:number;report:ContextBudgetReport})=>void;onCut?:(cut:CutChapter)=>void}={},
 ):Promise<BudgetedStep>{
   let current:StepBudget={...budget};
   const overheadChars=toolDefinitionChars(context.toolNames);
-  const trim=(list:ChatMessage[],keepRecent?:number)=>trimMessagesToBudget(list,{budgetTokens:current.budgetTokens,charsPerToken:current.charsPerToken,maxMessages:current.maxMessages,overheadChars,...(keepRecent?{keepRecent}:{})});
+  const trim=(list:ChatMessage[],keepRecent?:number)=>trimMessagesToBudget(list,{budgetTokens:current.budgetTokens,charsPerToken:current.charsPerToken,maxMessages:current.maxMessages,overheadChars,...(keepRecent?{keepRecent}:{}),
+    // Заметку о срезе можно заменить только если получатель забирает её факты в главы.
+    replaceCutNotes:Boolean(hooks.onCut)});
+  /** Факты выброшенной истории уходят в главы рабочей памяти сразу, а не только в заметку. */
+  const noteCut=(report:ContextBudgetReport)=>{if(report.cut)hooks.onCut?.(report.cut);};
   /** Массив, который пришёл до обрезки: по нему видно, чьи результаты вырезаны. */
   const incoming=messages;
   const forgetTrimmedReads=(preparedMessages:ChatMessage[])=>{
@@ -170,6 +175,7 @@ export async function runBudgetedStep(
   };
   let prepared=trim(messages);
   forgetTrimmedReads(prepared.messages);
+  noteCut(prepared.report);
   // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
@@ -189,6 +195,7 @@ export async function runBudgetedStep(
     const description=await describeImages(images,context.signal?{signal:context.signal}:{});
     prepared=trim(withImageDescription(dropInlineImages(prepared.messages),description));
     forgetTrimmedReads(prepared.messages);
+    noteCut(prepared.report);
     // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});
@@ -255,6 +262,7 @@ export async function runBudgetedStep(
       }
       prepared=trim(prepared.messages,tooMany?undefined:4);
       forgetTrimmedReads(prepared.messages);
+      noteCut(prepared.report);
       // Сколько сообщений пришлось сжать и выбросить — такая же часть наблюдения, как токены:
   // без неё не отличить «шаг большой» от «история не помещается и её режут каждый шаг».
   hooks.onPrepared?.({tokens:prepared.report.estimatedTokens,budgetTokens:current.budgetTokens,compacted:prepared.report.compacted,dropped:prepared.report.dropped,report:prepared.report});

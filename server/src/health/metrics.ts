@@ -4,6 +4,7 @@ import { sandboxQueueStats } from "../sandbox/sandbox-limiter.js";
 import { sandboxJobCounts } from "../sandbox/jobs.js";
 import { sandboxMemoryStats } from "../sandbox/memory-budget.js";
 import { sandboxQueueRejections } from "../sandbox/queue-counters.js";
+import { renderProviderMetrics } from "../provider/provider-telemetry.js";
 
 /**
  * Метрики для Prometheus без клиентской библиотеки: формат текстовый и стабильный, а лишняя
@@ -69,6 +70,9 @@ export function renderPrometheusMetrics(input: MetricsInput): string {
       ["queue_full", rejections.queueFull],
       ["wait_timeout", rejections.waitTimedOut],
     ]),
+    // Маршруты ИИ: ответы, задержка до первого байта, отказы по причине, падения запусков и срезы
+    // контекста. Без этого блока об отказах провайдеров узнавали из жалоб пользователей.
+    ...renderProviderMetrics(),
   ];
   return lines.join("\n") + "\n";
 }

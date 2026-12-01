@@ -16,6 +16,7 @@ import path from "node:path";
 import { diskStatus, memoryStatus } from "./host-metrics.js";
 import { buildHealthChecks, HEALTH_THRESHOLDS, type HealthCheck } from "./thresholds.js";
 import { collectHaChecks } from "./ha.js";
+import { providerHealthChecks } from "./provider-checks.js";
 import { archiveErrorsLastHour } from "../storage/archive-health.js";
 import { objectStoreConfigFromEnv, s3ObjectStore } from "../storage/object-store.js";
 import { readManifest } from "../storage/postgres-backup.js";
@@ -230,6 +231,9 @@ export async function collectHealthChecks(now = Date.now()): Promise<HealthCheck
     // HA-проверки добавляются отдельно: в обычном dev-режиме файлов нет, и список
     // остаётся прежним. В HA-развёртывании снимки пишет failover-контроллер.
     ...haChecks,
+    // ИИ-путь: доля отказов маршрута и доля упавших запусков за последние минуты. Без этой
+    // проверки об отказах провайдеров узнавали только из жалоб.
+    ...providerHealthChecks(now),
   ];
 }
 

@@ -18,6 +18,8 @@ import { listPlatformModels, platformModelProviderConfig, type PlatformModelPlan
 import { getPlatformProviderConfig, type PlatformProviderConfig } from "./platform-provider.js";
 import { createProvider } from "./index.js";
 import { ProviderHttpError } from "./provider-errors.js";
+import { refusalLabel,refusalShape } from "./provider-refusals.js";
+import { recordProviderFailover } from "./provider-telemetry.js";
 import { providerRetryDecision } from "./provider-retry.js";
 import type { Provider, ProviderChunk, ProviderStreamOptions } from "./provider-types.js";
 
@@ -123,6 +125,8 @@ const AUTH_COOLDOWN_MS = 10 * 60_000;
 const RATE_COOLDOWN_MS = 60_000;
 const UNAVAILABLE_COOLDOWN_MS = 30_000;
 const BAD_REQUEST_COOLDOWN_MS = 5 * 60_000;
+/** Отказ формы лечится правкой запроса, а не сменой модели: пауза короткая, причина — в лог. */
+const SHAPE_COOLDOWN_MS = 60_000;
 const MIN_RATE_COOLDOWN_MS = 5_000;
 
 /**
@@ -145,17 +149,23 @@ function failureKind(error: unknown): FailureKind | null {
 
 function cooldownFor(kind: FailureKind, error: unknown) {
   if (kind === "auth") return AUTH_COOLDOWN_MS;
+  if (kind === "bad-request" && error instanceof ProviderHttpError && refusalShape(error.detail) !== "unknown") {
+    return SHAPE_COOLDOWN_MS;
+  }
   if (kind === "bad-request") return BAD_REQUEST_COOLDOWN_MS;
   if (kind === "unavailable") return UNAVAILABLE_COOLDOWN_MS;
   const asked = error instanceof ProviderHttpError ? error.retryAfterMs : undefined;
   return Math.max(MIN_RATE_COOLDOWN_MS, asked && asked > 0 ? asked : RATE_COOLDOWN_MS);
 }
 
-function failureLabel(kind: FailureKind) {
+function failureLabel(kind: FailureKind, error?: unknown) {
+  if (kind === "bad-request") {
+    const shape = error instanceof ProviderHttpError ? refusalShape(error.detail) : "unknown";
+    return shape === "unknown" ? "запрос отклонён" : "форма запроса отклонена: " + refusalLabel(shape);
+  }
   return kind === "auth" ? "ключ отклонён"
     : kind === "rate" ? "лимит частоты"
-      : kind === "bad-request" ? "запрос отклонён"
-        : "модель недоступна";
+      : "модель недоступна";
 }
 
 export type ModelChainProviderOptions = {
@@ -239,7 +249,11 @@ export class ModelChainProvider implements Provider {
         lastError = error;
         const wait = cooldownFor(kind, error);
         this.cooldowns.set(entry.id, this.now() + wait);
-        this.log("[chain] " + entry.name + ": " + failureLabel(kind) + ", пауза " + Math.round(wait / 1000) + " с");
+        recordProviderFailover(entry.name);
+        this.log("[chain] " + entry.name + ": " + failureLabel(kind, error) + ", пауза " + Math.round(wait / 1000) + " с");
+        if (kind === "bad-request" && error instanceof ProviderHttpError) {
+          this.log("[chain] " + entry.name + ": причина — " + (error.upstreamDetail ?? error.detail));
+        }
       }
     }
 

@@ -64,6 +64,9 @@ button,textarea{font:inherit}button{color:inherit}
 /* Настройки и публикация занимают всю ширину: колонка слева закрывается, а вернуться
    можно кнопкой «К работе» внутри самих настроек. На телефоне шторка и так выезжает поверх. */
 @media(min-width:651px){.app-shell.sidebar-hidden .sidebar{display:none}}
+/* Правая колонка на десктопе скрывается кнопкой в шапке тем же способом: места становится
+   больше у рабочей области, а панель возвращается той же кнопкой. */
+@media(min-width:901px){.main.preview-collapsed .preview{display:none}}
 .section-label,.eyebrow{font-size:9px;letter-spacing:.09em;color:#69717c;font-weight:700}/* Низ колонки проекта остаётся на месте и при длинном списке чатов: тариф, поддержка и аккаунт
    не уезжают вниз вместе с перепиской. */
 .sidebar-footer{position:sticky;bottom:0;z-index:3;margin-top:auto;padding:10px 4px;border-top:1px solid var(--line-warm-soft);background:#0d0f13}
@@ -461,8 +464,9 @@ button,textarea{font:inherit}button{color:inherit}
 .preview{width:390px;flex:none;border-left:1px solid var(--edge);background:#0d0f13;display:flex;flex-direction:column}.preview-head{height:65px;border-bottom:1px solid var(--edge);padding:13px 15px;display:flex;align-items:center;justify-content:space-between}.preview-head strong{display:block;font-size:12px;margin-top:3px}.preview-status{font-size:9px;color:#707782;display:flex;align-items:center;gap:6px}.preview-empty{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:7px;color:#777f89;max-width:210px}.preview-empty strong{font-size:11px;color:#aeb4bd}.preview-empty span{font-size:10px;line-height:1.5}.preview-icon{width:40px;height:40px;border:1px solid var(--line-warm);background:#14171c;border-radius:9px;display:grid;place-items:center;margin-bottom:4px}
 .mobile-only{display:none}
 /* Правая панель на телефоне — тот же предпросмотр, но выезжает поверх рабочей области.
-   Кнопка в шапке открывает и закрывает его, затемнение и Escape тоже закрывают. */
-.preview-toggle{display:none;position:relative}
+   Кнопка в шапке открывает и закрывает его, затемнение и Escape тоже закрывают. На десктопе
+   та же кнопка скрывает и раскрывает колонку, поэтому она видна на любой ширине. */
+.preview-toggle{display:flex;position:relative}
 .preview-toggle.active,.preview-toggle:hover{background:#171a20;border-color:var(--line-warm);color:#e8eaed}
 .preview-toggle-dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:#b18c4c;box-shadow:0 0 0 2px #0e1014}
 .preview-grabber{display:none;flex:none;justify-content:center;padding:8px 0 0}

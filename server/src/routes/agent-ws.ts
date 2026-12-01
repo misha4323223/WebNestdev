@@ -12,7 +12,7 @@ import { getPlatformModelForPlan } from "../platform/platform-models.js";
 import { AccountBusyError,runQueueStats,runWithRunSlot } from "../agent/run-limiter.js";
 import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
-import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, PLATFORM_PAUSED_REMINDER, startWaitActivity } from "../agent/wait-activity.js";
+import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";
 
 const messageSchema=z.discriminatedUnion("role",[
   z.object({role:z.literal("user"),content:z.string().max(100000)}),
@@ -203,9 +203,9 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         // когда сама работа зависла. `question.asked` — ожидание ответа человека, его не трогаем.
         let lastRuntimeEvent=Date.now();
         let waitingForAnswer=false;
-        // Сколько раз запуск сообщал о паузе: первое сообщение обещает «около 2 минут», дальше —
-        // честное «всё ещё жду», без обещаний и без слова «ошибка».
-        let pauseNotices=0;
+        // Пауза объясняется один раз за запуск: повтор напоминал бы человеку о перегрузке и давал
+        // повод остановить работу, которая и так продолжится сама.
+        let pauseNotified=false;
         // Строка подготовки, пока запуск ждёт свободное место; снимается первым же событием работы.
         let stopWaitActivity:(()=>void)|null=null;
         const stopWait=()=>{stopWaitActivity?.();stopWaitActivity=null;};
@@ -258,8 +258,9 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
               // отметку жизни: watchdog не должен снять запуск, который честно ждёт места.
               stopWait();
               lastRuntimeEvent=Date.now();
-              pauseNotices++;
-              safeSend({type:"run.paused",message:pauseNotices===1?PLATFORM_PAUSED_MESSAGE:PLATFORM_PAUSED_REMINDER});
+              if(pauseNotified)return;
+              pauseNotified=true;
+              safeSend({type:"run.paused",message:PLATFORM_PAUSED_MESSAGE});
             },
             onLeaseLost:()=>{
               // Аренду перехватил другой процесс: продолжать нельзя, иначе два агента пишут в
