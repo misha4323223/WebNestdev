@@ -24,6 +24,20 @@ Yandex KMS` (понедельник 04:23 UTC; `rotate` при остатке �
 проходят редакцию значений сохранённых секретов. Production работает в
 `WEBNESTDEV_WORKSPACE_MODE=local`, `OWNER_ROUTING=1`; проекты на локальных каталогах.
 
+**01.12.2026, 21:30 UTC — выкатка `50a50b1` и память песочниц по факту:** build и «Deploy over
+SSH» (`node-1`) прошли, образ `sha-50a50b1fb881`, `/api/ready` → `build=50a50b1fb881…`; шаг
+«Deploy to node-2 over SSH» по-прежнему падает по SSH-таймауту (нода выключена). На node-1:
+`SANDBOX_MEMORY_MODE=measured` (стартовая доля 512 МБ, списание по замеренному пику),
+`webnestdev-sandbox.slice` с `MemoryMax=2048M` и `MemorySwapMax=0`, контейнеры команд и заданий
+в нём (`SANDBOX_CGROUP_PARENT`), `SANDBOX_MAX_JOBS=2`. Живой замер: проба из образа дала
+`samples=2 peakMb=171` по контейнеру с 150 МБ; три контейнера по 800 МБ упёрлись в потолок slice
+(`memory.peak=2147483648`, `oom_kill 1`, `constraint=CONSTRAINT_MEMCG`, убит `gvisor_sentry`),
+PostgreSQL принимает соединения. Брокер после выкатки остался на прежнем образе и не пропускал
+`--cgroup-parent`; пересоздан вручную, в `vm-deploy.sh` добавлена проверка
+`ensure_services_on_image`. На node-2 — `reserved` до установки slice. Источник —
+`deploy/node*/docker-compose.override.yml`, разбор и цифры — [`SANDBOX_CAPACITY.md`](SANDBOX_CAPACITY.md),
+раздел 5.
+
 **25.11.2026, 22:02 UTC — лимиты песочниц на обеих нодах:** `SANDBOX_MAX_CONCURRENT=4`
 (было 2) и явный `SANDBOX_MEMORY_BUDGET_MB=2048` (без него бюджет считался бы как 4 × 1024 =
 4096 МБ, больше всей машины). Потолок контейнера выбирается по классу команды: читающие

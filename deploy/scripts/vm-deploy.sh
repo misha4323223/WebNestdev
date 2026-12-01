@@ -1594,6 +1594,32 @@ stop_legacy_postgres(){
 #
 # Ошибка обновления runner'а не откатывает уже поднятый сервис: API рабочий, а runner —
 # отдельный процесс, и его состояние видно в логе выкатки.
+# Все сервисы платформы должны работать на выкаченном образе.
+#
+# `up -d` пересоздаёт только те сервисы, чьё описание изменилось. На живом узле 01.12.2026 это
+# оставило брокер на прежнем образе, когда сервер уже был новым: сервер начал передавать флаг,
+# которого старый брокер не знает, и ни одна команда песочницы не запустилась при зелёной
+# выкатке. Проверка ловит такую рассинхронизацию и лечит её пересозданием нужного сервиса.
+ensure_services_on_image(){
+  local expected="$1" repo name image skew=""
+  [ -n "$expected" ] || return 0
+  repo="${expected%%:*}"
+  while read -r name image; do
+    [ -n "$name" ] || continue
+    # Сервисы на своих образах (Caddy) не наши: сверяется только образ платформы.
+    case "$image" in
+      "$repo"|"$repo":*|"$repo"@*) ;;
+      *) continue ;;
+    esac
+    [ "$image" = "$expected" ] || skew="$skew $name"
+  done < <(docker compose "${COMPOSE_FILES[@]}" ps --format '{{.Service}} {{.Image}}' 2>/dev/null || true)
+  [ -n "$skew" ] || return 0
+  log "сервисы не на выкаченном образе:$skew — пересоздаю"
+  run docker compose "${COMPOSE_FILES[@]}" up -d --no-build --force-recreate $skew || {
+    log "пересоздать не удалось:$skew"; return 1; }
+  return 0
+}
+
 update_runner_version(){
   if [ -z "$IMAGE_REF" ]; then
     log "runner: версия выкатки неизвестна — не обновляю"
@@ -2649,6 +2675,7 @@ case "$MODE" in
     ensure_sandbox_image
     ensure_functions_network || { log "выкатка не принята: сеть функций не создана"; exit 3; }
     run docker compose "${COMPOSE_FILES[@]}" up -d --no-build "${COMPOSE_NO_DEPS[@]}" $(services_to_start)
+    ensure_services_on_image "$IMAGE_REF" || log "выкатка: сервис остался не на $IMAGE_REF — проверьте docker compose ps"
     stop_legacy_postgres
     reload_caddy
     install_caddy_reload_timer
