@@ -8,6 +8,7 @@ import {
   PREVIEW_RUNTIME_RULES,
   SCOUT_RULES,
   SEO_RULES,
+  VERIFICATION_STOP_RULES,
 } from "./message-builder.js";
 import { ENGINEERING_RULES } from "./engineering-rules.js";
 import { agentSafetySwitch } from "./features.js";
@@ -51,13 +52,16 @@ export function systemPromptFor(toolNames: readonly string[], task = ""): string
   let deploy = false;
   let expo = false;
   let browser = false;
+  let waive = false;
   for (const name of toolNames) {
     if (name.startsWith("deploy.")) deploy = true;
     else if (name.startsWith("expo.")) expo = true;
+    else if (name === "verification.waive") waive = true;
     else if (BROWSER_CHECK_TOOLS.has(name)) browser = true;
   }
   const seoRules = !agentSafetySwitch("AGENT_PROMPT_SLIM") || deploy || wantsPublicPages(task);
   return CORE_PROMPT +
+    (waive ? VERIFICATION_STOP_RULES : "") +
     ENGINEERING_RULES +
     (expo ? MOBILE_TOOL_RULES : "") +
     (deploy ? DEPLOYMENT_RULES : "") +

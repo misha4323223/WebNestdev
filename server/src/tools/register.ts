@@ -18,6 +18,7 @@ import "./preview-tools.js";
 import "./browser-tools.js";
 import "./screenshot-tools.js";
 import "./verification-tools.js";
+import "./verification-waive.js";
 import "./check-tools.js";
 import "./perf-tools.js";
 import "./asset-tools.js";

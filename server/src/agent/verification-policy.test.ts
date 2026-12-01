@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandSucceeded,countVerificationFailure,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./verification-policy.js";
 
 test("routeFromMutation maps common Next.js page files to concrete smoke-test routes", () => {
   assert.equal(routeFromMutation("fs.write", { path: "pages/index.tsx" }), "/");
@@ -52,6 +52,15 @@ test("only a claim that the task is finished, or a failed explicit check, counts
   assert.equal(count, 2);
   count = countVerificationFailure(count, "finish");
   assert.equal(count, MAX_VERIFICATION_ATTEMPTS);
+});
+
+test("a claim of completion gets one reminder, then the answer is delivered unverified", () => {
+  // The reported run: the answer was already written, the web pipeline could not verify a change in
+  // another app, and three rounds ended in `run.failed`, where the answer disappeared. One reminder
+  // is enough to ask for a fix; after it the answer belongs to the user with an honest note.
+  assert.equal(finishGateDecision(1), "nudge");
+  assert.equal(finishGateDecision(2), "finish-unverified");
+  assert.equal(finishGateDecision(MAX_VERIFICATION_ATTEMPTS), "finish-unverified");
 });
 
 test("a project without a build script is not asked to build", () => {

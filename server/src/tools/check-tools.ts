@@ -1,7 +1,7 @@
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { getSandbox } from "../sandbox-manager.js";
-import { readFileInside } from "../sandbox/path-guard.js";
+import { readFileInside, resolveInsideSandbox } from "../sandbox/path-guard.js";
 import { runInSandbox } from "../sandbox-worker.js";
 import { registerTool } from "../tool-registry.js";
 
@@ -101,13 +101,14 @@ export async function resolveChecks(root: string, packageJson: PackageJson | nul
 registerTool({
   name: "project.check",
   description:
-    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime.",
+    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, dir?:string, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. `dir` checks a nested app by its own package.json and tsconfig (for example `mobile`): the web Preview does not build that app, so this is how its types are actually checked. It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime.",
   parameters: {
     type: "object",
     additionalProperties: false,
     properties: {
       typecheck: { type: "boolean", description: "Проверить TypeScript; по умолчанию true" },
       lint: { type: "boolean", description: "Запустить npm run lint, если скрипт объявлен; по умолчанию false" },
+      dir: { type: "string", description: "Каталог отдельного приложения внутри проекта (например mobile); по умолчанию корень проекта" },
       timeoutMs: { type: "number", description: "Предел одной проверки в миллисекундах, по умолчанию 180000" },
     },
   },
@@ -115,6 +116,7 @@ registerTool({
     const value = (input && typeof input === "object" ? input : {}) as {
       typecheck?: unknown;
       lint?: unknown;
+      dir?: unknown;
       timeoutMs?: unknown;
     };
     const want = {
@@ -127,13 +129,23 @@ registerTool({
       : CHECK_TIMEOUT_MS;
 
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const packageJson = await readPackage(sandbox.root);
-    const { checks, skipped } = await resolveChecks(sandbox.root, packageJson, want);
+    const requestedDir = typeof value.dir === "string" ? value.dir.trim() : "";
+    // Отдельное приложение проверяется своим package.json и своим tsconfig: корень проекта для
+    // него — чужой каталог, и его typecheck говорит не о том файле, который правили.
+    const root = requestedDir && requestedDir !== "."
+      ? await resolveInsideSandbox(sandbox.root, path.join(sandbox.root, requestedDir))
+      : sandbox.root;
+    if (root !== sandbox.root) {
+      const info = await lstat(root).catch(() => null);
+      if (!info?.isDirectory()) throw new Error("каталог «" + requestedDir + "» не найден в проекте");
+    }
+    const packageJson = await readPackage(root);
+    const { checks, skipped } = await resolveChecks(root, packageJson, want);
     const outcomes: CheckOutcome[] = [...skipped];
 
     for (const check of checks) {
       try {
-        const result = await runInSandbox(sandbox, check.command, sandbox.root, {
+        const result = await runInSandbox(sandbox, check.command, root, {
           signal: context.signal,
           maskSecretEnvFiles: true,
           timeoutMs,
@@ -166,6 +178,7 @@ registerTool({
     return {
       ok: !failed,
       configured,
+      ...(root !== sandbox.root ? { directory: requestedDir } : {}),
       checks: outcomes,
       ...(failed
         ? {

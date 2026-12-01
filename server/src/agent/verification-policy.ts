@@ -22,6 +22,28 @@ export function countVerificationFailure(current: number, source: VerificationFa
   return source === "auto" ? current : current + 1;
 }
 
+/**
+ * Сколько раз запуск просит модель подтвердить работу, которую проверка не пропустила.
+ *
+ * Одна пересправка. Дальше ответ уже написан и принадлежит пользователю: повторять требование
+ * бессмысленно (модели нечего исправить или она не может), а прежний предел в три круга заканчивал
+ * запуск ошибкой `run.failed`, в которой написанный ответ терялся целиком. Причина непроверенной
+ * работы при этом уходит в пометку рядом с ответом, а не в логи.
+ */
+export const MAX_VERIFICATION_NUDGES = 1;
+
+/** Что делать с ответом, который модель дала при непройденной проверке. */
+export type FinishGateDecision = "nudge" | "finish-unverified";
+
+/**
+ * Решение по счётчику неудач «модель объявила задачу готовой»: один раз просим исправить, затем
+ * отдаём ответ с пометкой. Отдельная функция, чтобы поведение гейта проверялось тестом, а не
+ * только чтением ветки рантайма.
+ */
+export function finishGateDecision(countAfterCounting: number): FinishGateDecision {
+  return countAfterCounting > MAX_VERIFICATION_NUDGES ? "finish-unverified" : "nudge";
+}
+
 /** Короткая причина последнего отказа — чтобы сообщение об остановке говорило, на чём именно. */
 export function verificationFailureSummary(output: unknown) {
   if (typeof output !== "object" || output === null) return "";

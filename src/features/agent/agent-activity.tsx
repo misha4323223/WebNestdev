@@ -76,6 +76,7 @@ const TOOL_ICONS: Record<string, ActionDescriptor> = {
   "preview.start": { icon: Rocket, label: "Запускает превью" },
   "preview.stop": { icon: PowerOff, label: "Останавливает превью" },
   "project.verify": { icon: ShieldCheck, label: "Проверяет доступность" },
+  "verification.waive": { icon: ShieldCheck, label: "Помечает работу непроверенной" },
   "browser.open": { icon: Globe, label: "Открывает страницу" },
   "browser.inspect": { icon: ScanSearch, label: "Разбирает HTML" },
   "browser.runtime": { icon: MonitorCheck, label: "Проверяет в Chromium" },

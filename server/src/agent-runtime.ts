@@ -63,8 +63,10 @@ function platformModelUnavailable(message:string){
   return error;
 }
 
-import { commandSucceeded,countVerificationFailure,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./agent/verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./agent/verification-policy.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
+import { separateChangeScope,separateScopeNotice,separateScopeReason,type SeparateChangeScope } from "./agent/verification-scope.js";
+import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
 import { createModelChainProvider } from "./provider/model-chain.js";
 import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platform/platform-models.js";
@@ -356,6 +358,10 @@ export class AgentRuntime {
       let verificationPending=false;
       // Проверка, которую нельзя пройти на этом тарифе: она не считается неудачей модели.
       let verificationBlocked:VerificationBlocker|null=null;
+      // Причина, которую пользователь увидит рядом с ответом, если работа осталась непроверенной:
+      // явный отказ модели, область проверки вне веб-корня или остановка после одной пересправки.
+      // У отказа тарифа своя пометка, поэтому он сюда не пишется.
+      let unverifiedReason="";
       let scenarioPending=false;
       // The plan is what the user watches during a long run, so it is tracked per run.
       let planSeen=Boolean(activeSavedPlan?.items.length);
@@ -435,7 +441,13 @@ export class AgentRuntime {
         }
       };
 
-      const runVerification=async (browserRuntime:boolean,routes:string[],checkTypeScript=false)=>{
+      type VerificationOutcome={verified:true}|{verified:false;blocker:VerificationBlocker|null;separate?:SeparateChangeScope};
+      const runVerification=async (browserRuntime:boolean,routes:string[],checkTypeScript=false):Promise<VerificationOutcome>=>{
+        // Где лежит изменение: веб-корень проверяется конвейером, а отдельное приложение (Expo в
+        // подкаталоге) этот конвейер не собирает вовсе. Раньше такая правка считалась проваленной
+        // проверкой, и запуск трижды просил «исправить сборку» чужого корня.
+        const scope=separateChangeScope(changedFiles,expoApps);
+        if(scope)return {verified:false as const,blocker:null,separate:scope};
         let blocker:VerificationBlocker|null=null;
         // Отказ тарифа отмечается как «недоступна», а не «ошибка»: сборка не падала, запускать её
         // просто нельзя. Возвращаемое значение говорит вызывающему, повторять ли проверку.
@@ -614,8 +626,8 @@ export class AgentRuntime {
         // Пользователь должен видеть, что работа сохранена, но не проверена запуском: без пометки
         // ответ читался бы как полностью проверенный, а причина отказа оставалась бы только в логах.
         const answer=trimmed
-          ? (verificationBlocked?withBlockedVerificationNote(trimmed,verificationBlocked):trimmed)
-          : verificationBlocked?withBlockedVerificationNote("",verificationBlocked):"Модель не вернула ответ.";
+          ? (verificationBlocked?withBlockedVerificationNote(trimmed,verificationBlocked):unverifiedReason?withUnverifiedNote(trimmed,unverifiedReason):trimmed)
+          : verificationBlocked?withBlockedVerificationNote("",verificationBlocked):unverifiedReason?withUnverifiedNote("",unverifiedReason):"Модель не вернула ответ.";
         if(!trimmed)emit({type:"message.delta",runId,delta:answer});
         await persist([{role:"assistant",content:answer,...(details.reasoning?{reasoning:details.reasoning}:{}),...(details.reasoningBlocks?{reasoningBlocks:details.reasoningBlocks}:{})}]);
         // Изменения записываются в историю проекта только теперь: работа уже проверена или
@@ -727,19 +739,36 @@ export class AgentRuntime {
         if(!result.calls.length){
           if(verificationPending||scenarioPending){
             // Модель объявила задачу готовой, а проверка не прошла — вот это и есть неудачная попытка.
-            if(verificationPending)consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"finish");
-            if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures,"finish");
-            if(verificationPending&&consecutiveVerifyFailures>=MAX_VERIFICATION_ATTEMPTS){
-              throw new Error("Проверка не прошла несколько раз подряд — достигнут предел попыток проверки"+(lastVerificationFailure?": "+lastVerificationFailure:""));
+            let finishUnverified=false;
+            if(verificationPending){
+              consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"finish");
+              // Явная остановка: одна пересправка, затем ответ доставляется с пометкой. Ответ уже
+              // написан и принадлежит пользователю; прежний предел в три круга заканчивал запуск
+              // ошибкой, в которой этот ответ терялся целиком.
+              if(finishGateDecision(consecutiveVerifyFailures)==="finish-unverified"){
+                verificationPending=false;
+                scenarioPending=false;
+                unverifiedReason=lastVerificationFailure||"автоматическая проверка не прошла";
+                setWorkingCheck(working,"проверка","не проверена");
+                finishUnverified=true;
+              }
             }
-            if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
-            messages.push({
-              role:"system",
-              content:scenarioPending
-              ? "The user-visible change passed build, preview, SSR and browser smoke verification, but Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
-              : "The requested change is not verified yet. Do not finish the task. Inspect the latest verification diagnostic, make the smallest necessary fix, and run the verification again. A successful tool call is not sufficient proof of completion.",
+            if(!finishUnverified){
+              if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures,"finish");
+              if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
+              messages.push({
+                role:"system",
+                content:scenarioPending
+                ? "The user-visible change passed build, preview, SSR and browser smoke verification, but Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
+                : "The requested change is not verified yet. Do not finish the task. Inspect the latest verification diagnostic, make the smallest necessary fix, and run the verification again. If the remaining gap genuinely cannot be verified here — the changed app is not the one Preview builds, or the check needs network, a device or a user action the sandbox does not have — call verification.waive with the exact reason, then finish. A successful tool call is not sufficient proof of completion.",
+              });
+              continue;
+            }
+            await finishRun(result.text,{
+              ...(result.reasoning?{reasoning:result.reasoning}:{}),
+              ...(reasoningBlocks?{reasoningBlocks}:{}),
             });
-            continue;
+            return;
           }
 
           // Reviewer runs only after verification has passed, on a clean context and with the real
@@ -860,6 +889,24 @@ export class AgentRuntime {
             // обращения к модели. Он и есть то, что переживает обрезку контекста.
             if(agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolResult(working,call.name,call.arguments,output);
 
+            // Явный отказ от проверки — законный выход, а не «неудача»: гейт закрывается, запуск
+            // заканчивается ответом, а причина уходит в пометку рядом с ответом, а не в логи.
+            if(call.name==="verification.waive"&&(output as {ok?:boolean}).ok===true){
+              const reason=typeof call.arguments.reason==="string"?call.arguments.reason.trim():"";
+              unverifiedReason=reason||unverifiedReason;
+              verificationPending=false;
+              verificationBlocked=null;
+              scenarioPending=false;
+              consecutiveVerifyFailures=0;
+              consecutiveScenarioFailures=0;
+              setWorkingCheck(working,"проверка","не проверена");
+              messages.push({role:"system",content:verificationWaivedNotice(reason)});
+            }
+
+            // Проверка отдельного приложения своим каталогом — это настоящая проверка: пометка
+            // «не проверено» больше не нужна, даже если веб-конвейер его не собирает.
+            if(call.name==="project.check"&&(output as {ok?:boolean}).ok===true&&typeof call.arguments.dir==="string"&&call.arguments.dir.trim())unverifiedReason="";
+
             if(call.name==="note.remember"){
               const stored=(output as {notes?:unknown}).notes;
               const added=(output as {added?:unknown}).added===true;
@@ -927,6 +974,7 @@ export class AgentRuntime {
                 verificationPending=false;
                 consecutiveVerifyFailures=0;
                 verificationBlocked=null;
+                unverifiedReason="";
                 setWorkingCheck(working,"проверка","пройдена");
                 setWorkingCheck(working,call.name==="browser.runtime"?"браузер":"страница",call.name==="browser.runtime"?"пройден":"доступна");
               }else if(manualBlocker){
@@ -970,12 +1018,15 @@ export class AgentRuntime {
 
         if(mutationSucceeded){
           verificationPending=true;
+          // Новая правка — новая область: прежняя пометка «не проверено» к ней не относится.
+          unverifiedReason="";
           const checkTypeScript=[...changedFiles].some(file=>/\.(ts|tsx|mts|cts)$/i.test(file));
           const verification=await runVerification(browserCheckEnabled&&browserRuntimeRequired,[...verificationRoutes],checkTypeScript);
           if(verification.verified){
             consecutiveVerifyFailures=0;
             verificationPending=false;
             verificationBlocked=null;
+            unverifiedReason="";
             if(browserCheckEnabled&&browserRuntimeRequired){
               scenarioPending=true;
               consecutiveScenarioFailures=0;
@@ -1020,9 +1071,20 @@ export class AgentRuntime {
             consecutiveVerifyFailures=0;
             verificationPending=false;
             verificationBlocked=verification.blocker;
+            unverifiedReason="";
             scenarioPending=false;
             setWorkingCheck(working,"проверка","недоступна");
             messages.push({role:"system",content:blockedVerificationNotice(verification.blocker)});
+          }else if(verification.separate){
+            // Правка в отдельном приложении: веб-конвейер его не собирает. Это не провал и не
+            // повод просить модель «исправить сборку» — проверять нужно своим каталогом.
+            consecutiveVerifyFailures=0;
+            verificationPending=false;
+            verificationBlocked=null;
+            scenarioPending=false;
+            unverifiedReason=separateScopeReason(verification.separate);
+            setWorkingCheck(working,"проверка","не применима");
+            messages.push({role:"system",content:separateScopeNotice(verification.separate)});
           }else{
             // Диагностика, а не отказ: модель ещё не видела её и продолжает собирать проект.
             consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"auto");

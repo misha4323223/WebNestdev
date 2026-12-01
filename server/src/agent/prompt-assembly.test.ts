@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEPLOYMENT_RULES, SEO_RULES, SYSTEM_PROMPT } from "./message-builder.js";
+import { DEPLOYMENT_RULES, SEO_RULES, SYSTEM_PROMPT, VERIFICATION_STOP_RULES } from "./message-builder.js";
 import { MOBILE_TOOL_RULES } from "./expo-tool-rules.js";
 import { systemPromptFor } from "./prompt-assembly.js";
 import { ENGINEERING_RULES } from "./engineering-rules.js";
@@ -14,6 +14,13 @@ test("без групп промт не требует их инструмент
   assert.ok(!prompt.includes(MOBILE_TOOL_RULES));
   assert.ok(!prompt.includes("FINAL SCREENSHOT IN CHAT"), "без Chromium нет правила о финальном кадре");
   assert.match(prompt, /publication panel/, "правило публикации не зависит от каталога");
+});
+
+test("правило выхода из проверки приходит только с verification.waive", () => {
+  // Планировщик инструмента не получает: правило про отказ от проверки ему только мешает.
+  assert.match(systemPromptFor(["fs.read", "verification.waive"]), /VERIFICATION HAS TWO LEGAL EXITS/);
+  assert.ok(!systemPromptFor(["fs.read"]).includes(VERIFICATION_STOP_RULES));
+  assert.ok(SYSTEM_PROMPT.includes(VERIFICATION_STOP_RULES));
 });
 
 test("браузерная проверка включает правило финального скриншота", () => {

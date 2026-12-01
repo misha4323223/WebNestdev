@@ -29,6 +29,7 @@ const TOOL_TITLES: Record<string, string> = {
   "image.inspect": "проверка изображения",
   "project.check": "проверка TypeScript",
   "project.verify": "проверка приложения",
+  "verification.waive": "пометка «не проверено»",
   "browser.runtime": "проверка в браузере",
   "browser.scenario": "сценарий в браузере",
   "preview.start": "запуск превью",
