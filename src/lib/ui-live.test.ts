@@ -41,4 +41,20 @@ describe("live ui calls", () => {
     calls = removeLiveUiCall(calls, "call-2");
     expect(flattenLiveUi(calls)).toEqual([choice]);
   });
+
+  it("повторённый блок остаётся в одном экземпляре, даже если пришёл другим вызовом", () => {
+    let calls = upsertLiveUiCall([], "call-1", [{ ...table, id: "first" }]);
+    calls = upsertLiveUiCall(calls, "call-2", [{ ...table, id: "second" }]);
+    expect(flattenLiveUi(calls)).toHaveLength(1);
+  });
+
+  it("из двух списков выбора виден последний", () => {
+    const nextChoice: UiBlock = {
+      type: "choice",
+      title: "Что делаем дальше",
+      options: [{ label: "Опубликовать", prompt: "Опубликуй сайт" }],
+    };
+    const calls = upsertLiveUiCall(upsertLiveUiCall([], "call-1", [choice]), "call-2", [nextChoice]);
+    expect(flattenLiveUi(calls)).toEqual([nextChoice]);
+  });
 });

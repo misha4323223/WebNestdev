@@ -376,6 +376,17 @@ button,textarea{font:inherit}button{color:inherit}
 .thinking-step-body{padding:0 2px 7px 0}
 .thinking-step-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:0;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
 .thinking-step-children{margin:5px 0 0 10px;padding-left:8px;border-left:1px solid #332b22}
+/* Промежуточный итог: текст, после которого запуск продолжился. По умолчанию свёрнут и подписан,
+   чтобы два «готово» подряд не читались как два разных результата одной задачи. */
+.message-interim{margin:0 0 2px}
+.message-interim-head{display:inline-flex;align-items:center;gap:6px;padding:1px 3px 1px 0;border:0;background:transparent;color:#c0b9ac;font-size:11.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;text-align:left}
+.message-interim-head:hover{color:#d9d7d2}
+.message-interim-toggle{display:grid;place-items:center;color:#8e7f66;transition:transform .18s ease}
+.message-interim.is-open .message-interim-toggle{transform:rotate(180deg)}
+.message-interim-body{position:relative;max-height:88px;overflow:hidden}
+.message-interim.is-open .message-interim-body{max-height:none;overflow:visible}
+/* Растворение вместо фона: цвет переписки бывает разным, маска от него не зависит. */
+.message-interim:not(.is-open) .message-interim-body{-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent);mask-image:linear-gradient(180deg,#000 52%,transparent)}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}

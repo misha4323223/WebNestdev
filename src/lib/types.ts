@@ -1,3 +1,5 @@
+import type { UiBlock } from "./ui-blocks";
+
 /** Один узел дерева размышлений; `parentId` уже сохраняется для будущих субагентов. */
 export type ReasoningBlock={
   id:string;
@@ -14,6 +16,8 @@ export type ReasoningBlock={
 export type ChatMessage={
   role:"user"|"assistant"|"tool";
   content:string;
+  /** Блоки ui.render, переданные готовому ответу в этом сеансе; после перезагрузки их даёт история. */
+  uiBlocks?:UiBlock[];
   /** What the model thought before answering; kept in the history and shown on demand. */
   reasoning?:string;
   /** Структурированные шаги: старые чаты приходят только с плоским `reasoning`. */

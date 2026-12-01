@@ -12,6 +12,9 @@ import { buildReasoningTraces } from "./reasoning-trace";
 import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
 import { parseUiBlocks } from "../../lib/ui-blocks";
+import { handOverUiBlocks } from "../../lib/ui-handover";
+import { interimAnswerIndexes } from "../../lib/interim-answers";
+import { InterimAnswer } from "./InterimAnswer";
 import { UiBlocks } from "./ui/UiBlocks";
 import { CheckpointCard } from "./CheckpointCard";
 import { checkpointCardsByMessage,type CheckpointNotice } from "./checkpoint-cards";
@@ -386,6 +389,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Интерактивные блоки текущего запуска, по одному слоту на вызов ui.render. После
   // перезагрузки их заменяет chatUiByMessage: сохранённые вызовы лежат в истории.
   const [liveUi,setLiveUi]=useState<LiveUiCall[]>([]);
+  // Тот же ряд для обработчика `run.completed`: там накопленные блоки нужны вне обновления состояния.
+  const liveUiRef=useRef<LiveUiCall[]>([]);
+  // Раскрытые промежуточные итоги: по умолчанию они свёрнуты, раскрытие живёт до смены чата.
+  const [expandedInterim,setExpandedInterim]=useState<Set<number>>(new Set());
   const [panels,setPanels]=useState<PanelState>(readPanelState);
   // Действия живут в доке под полем ввода: открытость — его собственное состояние, а не
   // запомненное свёрнутое состояние панели.
@@ -514,6 +521,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   function updateMessages(updater:(current:ChatMessage[])=>ChatMessage[]){
     messagesRef.current=updater(messagesRef.current);
     setMessages(messagesRef.current);
+  }
+
+  /** Живой ряд интерфейса и его копия для обработчика завершения: оба меняются одним действием. */
+  function updateLiveUi(updater:(current:LiveUiCall[])=>LiveUiCall[]){
+    liveUiRef.current=updater(liveUiRef.current);
+    setLiveUi(liveUiRef.current);
   }
 
   /**
@@ -762,7 +775,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     actionsRef.current=[];setActions([]);
     // Картинки прошлого разговора к новому не относятся: их место заняла загруженная история.
     setLiveImages([]);
-    setLiveUi([]);
+    updateLiveUi(()=>[]);
+    setExpandedInterim(new Set());
     setPlan(readPlan(conversationId));
     // Другой чат — своё окно планирования: у нового проекта оно открыто, у начатого — нет.
     const storedPlanning=readPlanning(conversationId);
@@ -998,7 +1012,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Прошлая карточка остаётся под своим ответом: точка истории не должна исчезать от
     // того, что человек начал следующую задачу.
     // Интерфейс прошлого запуска не должен выглядеть частью нового ответа.
-    setLiveUi([]);
+    updateLiveUi(()=>[]);
     // Отправленное сообщение и ответ на него — то, что хочется видеть, даже если до этого
     // переписка была отлистана вверх.
     pinnedToEndRef.current=true;
@@ -1161,7 +1175,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // Каждый вызов занимает свой слот: второй ui.render дополняет первый, а не затирает его.
         if(name==="ui.render"){
           const blocks=parseUiBlocks(event.input);
-          if(blocks)setLiveUi(current=>upsertLiveUiCall(current,id,blocks));
+          if(blocks)updateLiveUi(current=>upsertLiveUiCall(current,id,blocks));
         }
         // Publishing the plan already updates the plan card, so it is not repeated here.
         if(name!=="plan.update")updateActions(current=>{
@@ -1178,7 +1192,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // без нажатия «Обновить».
         if(event.name==="preview.start"&&!failed)onPreviewStarted?.();
         // Невалидный ui.render убирает только свои блоки; успешный соседний вызов остаётся.
-        if(event.name==="ui.render"&&failed)setLiveUi(current=>removeLiveUiCall(current,id));
+        if(event.name==="ui.render"&&failed)updateLiveUi(current=>removeLiveUiCall(current,id));
         // Картинка, нарисованная по просьбе пользователя, видна сразу: результата инструмента
         // в списке сообщений ещё нет — он появится только в сохранённой истории.
         if((event.name==="image.generate"||event.name==="video.generate")&&output&&typeof output==="object"){
@@ -1261,7 +1275,18 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         }));
         setRollbackTarget(null);
       }
-      if(event.type==="run.completed"){pendingStepRef.current=false;completedRef.current=true;contextCompactionsRef.current=0;endRun(socket,{drain:true});onChanged();refreshReasoningSupport()}
+      if(event.type==="run.completed"){
+        pendingStepRef.current=false;completedRef.current=true;contextCompactionsRef.current=0;
+        // Карточки запуска переезжают в готовый ответ: живой ряд не должен висеть отдельной
+        // строкой под текстом до следующего сообщения. Если ответа агента нет, им некуда
+        // переехать, и они остаются в живом ряду.
+        const blocks=flattenLiveUi(liveUiRef.current);
+        if(blocks.length&&lastAssistantIndex(messagesRef.current)>=0){
+          updateMessages(current=>handOverUiBlocks(current,blocks));
+          updateLiveUi(()=>[]);
+        }
+        endRun(socket,{drain:true});onChanged();refreshReasoningSupport()
+      }
       if(event.type==="run.failed"){
         // Переполнение контекста — не ответ пользователю, а внутренняя деталь запуска. Сервер
         // уже сокращает старые шаги; панель повторяет запуск сама, чтобы человек видел работу,
@@ -1754,6 +1779,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const chatUi=useMemo(()=>chatUiByMessage(messages),[messages]);
   // Несколько ui.render в одном ходе дополняют друг друга: flatten сохраняет порядок вызовов.
   const liveUiBlocks=useMemo(()=>flattenLiveUi(liveUi),[liveUi]);
+  // Ответ, после которого тот же ход сказал ещё один, — промежуточный итог: он сворачивается,
+  // чтобы два «готово» подряд не выглядели как два разных результата одной задачи.
+  const interimAnswers=useMemo(()=>interimAnswerIndexes(visibleMessages),[visibleMessages]);
   // Служебный автозапуск (шаблон, импорт, знакомство) остаётся в истории для модели, но человек
   // видит только смысл — идею проекта или короткую подпись. В закладки такие сообщения не идут:
   // это не запросы пользователя, и метка на каждый автозапуск только путала бы навигацию.
@@ -1873,10 +1901,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           ? (m.reasoning?.trim()?m.reasoning:m.reasoningBlocks?.[0]?.text)
           : undefined;
         const hasReasoning=m.role==="assistant"&&Boolean(reasoningText?.trim());
-        const uiBlocks=chatUi.get(m)??[];
+        const uiBlocks=[...(chatUi.get(m)??[]),...(m.uiBlocks??[])];
         // Карточки хранятся по индексу в полной истории, а здесь список без tool-сообщений:
         // находим исходную позицию по самому объекту сообщения.
         const checkpoint=checkpointNotices.get(messages.indexOf(m));
+        // Итог, после которого запуск продолжился: его текст виден свёрнутым и подписанным.
+        const interim=m.role==="assistant"&&interimAnswers.has(i);
         // Пустой ход ассистента состоял только из вызова инструмента (или из размышления,
         // которое в планировании не показывается): после вопросов такие облака в чате не нужны.
         // Исключение — якорь сгруппированных размышлений: он должен быть виден, даже если текст
@@ -1911,9 +1941,19 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
               ? <MessageThinking text="" running={trace.running} steps={trace.steps}/>
               : m.role==="assistant"&&(reasoningText||live)&&!coveredReasoning.has(i)&&<MessageThinking text={reasoningText??""} running={live}/>}
             {m.role==="assistant"
-              ? <div className="message-text markdown" onClick={openMarkdownLink}>{m.content
-                  ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{m.content}</Markdown>
-                  : ""}</div>
+              ? interim
+                ? <InterimAnswer
+                    open={expandedInterim.has(i)}
+                    onToggle={()=>setExpandedInterim(current=>{
+                      const next=new Set(current);
+                      if(next.has(i))next.delete(i);else next.add(i);
+                      return next;
+                    })}
+                    onClick={openMarkdownLink}
+                  ><Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{m.content}</Markdown></InterimAnswer>
+                : <div className="message-text markdown" onClick={openMarkdownLink}>{m.content
+                    ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{m.content}</Markdown>
+                    : ""}</div>
               : userText?<div className="message-text">{userText}</div>:null}
             {/* Вложение пользователя — картинкой, а не именем файла. */}
             {uploadedImages.length>0&&<div className="message-images message-uploads">
@@ -1946,10 +1986,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
                 {copiedMessage===i?<Check size={12}/>:<Copy size={12}/>}
                 <span>{copiedMessage===i?"Скопировано":"Копировать"}</span>
               </button>
-              <button className="message-action" onClick={()=>void answerToTasks(i,m.content)} disabled={tasksMessage!==null} title="Добавить список из ответа в TASKS.md — агент прочитает его по запросу">
+              {/* Промежуточный итог — не результат: переносить из него список дел в TASKS.md нельзя. */}
+              {!interim&&<button className="message-action" onClick={()=>void answerToTasks(i,m.content)} disabled={tasksMessage!==null} title="Добавить список из ответа в TASKS.md — агент прочитает его по запросу">
                 <ListPlus size={12}/>
                 <span>{tasksMessage===i?"Добавляю…":"В задачи"}</span>
-              </button>
+              </button>}
             </div>}
             {checkpoint&&<div className="message-checkpoint">
               <CheckpointCard
