@@ -35,7 +35,7 @@ test("каждая настройка агента из кода названа 
 
 test("новые предохранители включены по умолчанию, но отключаются нулём", () => {
   const compose = readFileSync(composePath, "utf8");
-  for (const name of ["AGENT_READ_CACHE_TRIM_RESET", "AGENT_EDIT_HINT", "AGENT_WORK_JOURNAL", "AGENT_PROMPT_SLIM"]) {
+  for (const name of ["AGENT_READ_CACHE_TRIM_RESET", "AGENT_EDIT_HINT", "AGENT_WORK_JOURNAL", "AGENT_PROMPT_SLIM", "AGENT_GIT_HOST_HINT"]) {
     assert.match(compose, new RegExp(name + ": \\$\\{" + name + ":-1\\}"), name + " включён по умолчанию");
   }
 });

@@ -11,6 +11,7 @@ import { uploadMediaBuffer } from "../media/media-upload.js";
 import { loadProjectSecretFiles } from "../secrets/project-secrets.js";
 import { askUser } from "../questions/pending-questions.js";
 import { assertPublicUrl, requestPage, WebReadError } from "../web/read-url.js";
+import { gitHostHint } from "../net/git-host-hint.js";
 import {
   approvalQuestion,
   APPROVAL_OPTIONS,
@@ -204,6 +205,9 @@ registerTool({
     } catch (error) {
       return refusal(error);
     }
+    // История репозитория стоит дороже любого другого ответа API: подсказка появляется в момент,
+    // когда модель тянет полный JSON, и стоит только в этом ответе, а не в каждом шаге промта.
+    const hint = gitHostHint(checked.url);
 
     let secret: string | undefined;
     if (parsed.auth) {
@@ -283,6 +287,7 @@ registerTool({
         body,
         truncated: response.oversized,
         ...(parsed.auth ? { usedSecret: parsed.auth.variable } : {}),
+        ...(hint ? { hint } : {}),
         ...(response.status >= 300 && response.status < 400
           ? { note: "Это редирект: адрес назначения в headers.location не запрашивался, проверьте его отдельно, если он нужен." }
           : {}),
@@ -303,6 +308,7 @@ registerTool({
           " с: " +
           reason +
           ". Проверьте адрес и доступность API, а не сеть песочницы — запрос идёт с сервера.",
+        ...(hint ? { hint } : {}),
       };
     } finally {
       slot.release();

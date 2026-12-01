@@ -684,6 +684,7 @@ services:
       AGENT_EDIT_HINT: ${AGENT_EDIT_HINT:-1}
       AGENT_WORK_JOURNAL: ${AGENT_WORK_JOURNAL:-1}
       AGENT_PROMPT_SLIM: ${AGENT_PROMPT_SLIM:-1}
+      AGENT_GIT_HOST_HINT: ${AGENT_GIT_HOST_HINT:-1}
       # Сколько контейнеров-команд (install/build/git/терминал) стартует одновременно — это и
       # есть настоящий лимит памяти хоста: SANDBOX_MEMORY на контейнер. И на аккаунт не больше
       # одного прогона. На 2 ГБ ВМ хватает 2, на 8 ГБ — 4 и больше (docs/PRODUCTION_DEPLOYMENT.md).
