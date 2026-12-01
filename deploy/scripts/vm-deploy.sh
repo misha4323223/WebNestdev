@@ -1383,6 +1383,55 @@ ensure_runsc(){
   return 0
 }
 
+# Потолок памяти контейнеров песочницы на уровне ядра.
+#
+# Бюджет памяти (`SANDBOX_MEMORY_BUDGET_MB`) решает, сколько контейнеров запускать, но не мешает
+# уже запущенному вырасти: замер идёт раз в пять секунд, и между замерами сборка занимает свой
+# гигабайт. Если сумма потолков больше памяти хоста, OOM killer ядра выбирает жертву по всей
+# машине — и ею может стать PostgreSQL. Slice ограничивает все контейнеры команд и заданий
+# вместе: при упоре в MemoryMax ядро убивает процесс внутри slice, то есть контейнер.
+#
+# Юнит описывает slice, но не запускает его: cgroup создаёт Docker, когда в него попадает первый
+# контейнер (сервер передаёт `--cgroup-parent` из SANDBOX_CGROUP_PARENT). Поэтому проверяется не
+# `is-active`, а применённый потолок: после `daemon-reload` systemd знает значение из файла.
+install_sandbox_slice(){
+  local slice="webnestdev-sandbox.slice"
+  local limit_mb="${SANDBOX_SLICE_MEMORY_MB:-2048}"
+  case "$limit_mb" in
+    ""|*[!0-9]*|0) log "slice: неверный SANDBOX_SLICE_MEMORY_MB=$limit_mb"; return 1 ;;
+  esac
+  if [ "$limit_mb" -lt 256 ] || [ "$limit_mb" -gt 16384 ]; then
+    log "slice: SANDBOX_SLICE_MEMORY_MB=$limit_mb вне разумных пределов (256..16384)"; return 1
+  fi
+  local unit="[Unit]
+Description=Memory ceiling for WebNestDev sandbox containers
+Before=slices.target
+
+[Slice]
+MemoryAccounting=yes
+MemoryMax=${limit_mb}M
+MemorySwapMax=0
+"
+  if [ "$(id -u)" = "0" ]; then
+    printf '%s' "$unit" > "/etc/systemd/system/$slice" || return 1
+    systemctl daemon-reload || return 1
+  else
+    printf '%s' "$unit" | sudo -n tee "/etc/systemd/system/$slice" >/dev/null || return 1
+    sudo -n systemctl daemon-reload || return 1
+  fi
+  local applied
+  if [ "$(id -u)" = "0" ]; then
+    applied=$(systemctl show -p MemoryMax --value "$slice" 2>/dev/null || true)
+  else
+    applied=$(sudo -n systemctl show -p MemoryMax --value "$slice" 2>/dev/null || true)
+  fi
+  if [ "$applied" != "$((limit_mb * 1024 * 1024))" ]; then
+    log "slice: $slice не применил MemoryMax=${limit_mb}M (получено: ${applied:-пусто})"
+    return 1
+  fi
+  return 0
+}
+
 validate_caddyfile(){
   local file="$1"
   if [ "$DRY_RUN" = "1" ]; then
@@ -1565,7 +1614,9 @@ update_runner_version(){
     log "runner: скрипт обновления не передан — runner остаётся на прежней сборке"
     return 0
   fi
-  IMAGE_REF="$IMAGE_REF" DRY_RUN="$DRY_RUN" bash "$script" || rc=$?
+  # cgroup-родитель передаётся и runner'у: он создаёт контейнеры на этом же хосте, и они
+  # должны попадать в тот же slice с MemoryMax. Slice к этому моменту уже установлен.
+  IMAGE_REF="$IMAGE_REF" DRY_RUN="$DRY_RUN" SANDBOX_CGROUP_PARENT="${SANDBOX_CGROUP_PARENT:-webnestdev-sandbox.slice}" bash "$script" || rc=$?
   [ "$owned" = "1" ] && rm -f "$script"
   if [ "$rc" -ne 0 ]; then
     log "runner не обновился (код $rc) — сервис выкачен, но runner остался на прежней сборке"
@@ -2588,6 +2639,9 @@ case "$MODE" in
     # deploy присылает установщик и запускает его через sudo -n. Ошибка здесь не должна оставить
     # новый сервер с неработающими контейнерами; старый стек при этом не переключается.
     ensure_runsc || { log "выкатка не принята: runtime runsc недоступен"; exit 3; }
+    # Общий cgroup-потолок песочниц — до `up -d`: сервер стартует с SANDBOX_CGROUP_PARENT, и без
+    # slice ни одна команда не запустится. Ошибка здесь не должна переключать версию.
+    install_sandbox_slice || { log "выкатка не принята: slice песочниц не установлен"; exit 3; }
     install_app_secrets
     migrate_sandboxes
     # Образ песочницы скачивается до запуска сервера: проверка монтирования на старте идёт с
@@ -2653,6 +2707,9 @@ case "$MODE" in
     # счёл бы его «уже поднятым» и не тронул. Конфигурацию берём ту, что лежит на ВМ: ремонт не
     # приносит новых файлов.
     ensure_functions_network || log "ремонт: сеть функций не создана — вызовы функций могут не стартовать"
+    # Slice мог исчезнуть вместе с ручной правкой хоста: без него сервер с SANDBOX_CGROUP_PARENT
+    # не запустит ни одной команды, поэтому ремонт ставит его заново.
+    install_sandbox_slice || { log "ремонт: slice песочниц не установлен"; exit 3; }
     run docker compose "${COMPOSE_FILES[@]}" up -d --no-build --force-recreate "${COMPOSE_NO_DEPS[@]}" $(services_to_start)
     stop_legacy_postgres
     update_runner_version

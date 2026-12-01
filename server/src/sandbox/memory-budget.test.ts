@@ -54,7 +54,7 @@ test("потолок контейнера читается из docker-стро�
 });
 
 test("две резервации по 1 ГБ занимают бюджет, третья ждёт и получает память после освобождения", async () => {
-  await withEnv({ SANDBOX_MEMORY_MB: "1024", SANDBOX_MAX_CONCURRENT: "2" }, async () => {
+  await withEnv({ SANDBOX_MEMORY_MB: "1024", SANDBOX_MAX_CONCURRENT: "2", SANDBOX_MEMORY_MODE: "reserved" }, async () => {
     const first = await reserveSandboxMemory(1024);
     const second = await reserveSandboxMemory(1024);
     assert.deepEqual(sandboxMemoryStats(), { limitMb: 2048, usedMb: 2048, waiting: 0 });
@@ -81,7 +81,7 @@ test("две резервации по 1 ГБ занимают бюджет, т�
 });
 
 test("резервация больше бюджета занимает его целиком и не блокирует сама себя", async () => {
-  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024" }, async () => {
+  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024", SANDBOX_MEMORY_MODE: "reserved" }, async () => {
     const big = await reserveSandboxMemory(4096);
     assert.equal(sandboxMemoryStats().usedMb, 1024);
     const waiting = reserveSandboxMemory(512, { waitMs: 30 });
@@ -92,7 +92,7 @@ test("резервация больше бюджета занимает его �
 });
 
 test("ожидание памяти заканчивается по таймауту и не оставляет занятого места", async () => {
-  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024" }, async () => {
+  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024", SANDBOX_MEMORY_MODE: "reserved" }, async () => {
     const held = await reserveSandboxMemory(1024);
     await assert.rejects(
       reserveSandboxMemory(1024, { waitMs: 30, label: "Песочница" }),
@@ -104,7 +104,7 @@ test("ожидание памяти заканчивается по таймау
 });
 
 test("команда песочницы занимает память на время работы и отпускает её", async () => {
-  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024" }, async () => {
+  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024", SANDBOX_MEMORY_MODE: "reserved" }, async () => {
     resetSandboxLimiters();
     let release!: () => void;
     const holding = new Promise<void>(resolve => { release = resolve; });
@@ -124,8 +124,45 @@ test("команда песочницы занимает память на вр�
   });
 });
 
+test("по факту: до замера — стартовая доля, после — пик с запасом, разница возвращается", async () => {
+  await withEnv({ SANDBOX_MEMORY_MODE: "measured", SANDBOX_MEMORY_BUDGET_MB: "2048" }, async () => {
+    const reservation = await reserveSandboxMemory(1024, { ceilingMb: 1024 });
+    assert.equal(reservation.sizeMb, 512, "до первого замера занимается стартовая доля, а не гигабайт");
+    assert.equal(sandboxMemoryStats().usedMb, 512);
+    assert.equal(reservation.settle(300), 390, "пик 300 МБ с запасом — 390 МБ");
+    assert.equal(sandboxMemoryStats().usedMb, 390, "бюджет уточнён по факту");
+    reservation.release();
+    assert.equal(sandboxMemoryStats().usedMb, 0);
+  });
+});
+
+test("по факту: без выборок остаётся стартовая доля, выше потолка списание не идёт", async () => {
+  await withEnv({ SANDBOX_MEMORY_MODE: "measured", SANDBOX_MEMORY_BUDGET_MB: "2048" }, async () => {
+    const short = await reserveSandboxMemory(1024, { ceilingMb: 1024 });
+    assert.equal(short.settle(null), 512, "короткая команда платит стартовую долю");
+    short.release();
+
+    const heavy = await reserveSandboxMemory(1024, { ceilingMb: 1024 });
+    assert.equal(heavy.settle(2000), 1024, "выше потолка контейнера списание не идёт");
+    heavy.release();
+    assert.equal(sandboxMemoryStats().usedMb, 0);
+  });
+});
+
+test("точка после освобождения не возвращает память и не меняет бюджет дважды", async () => {
+  await withEnv({ SANDBOX_MEMORY_MODE: "measured", SANDBOX_MEMORY_BUDGET_MB: "2048" }, async () => {
+    const reservation = await reserveSandboxMemory(1024, { ceilingMb: 1024 });
+    reservation.release();
+    assert.equal(sandboxMemoryStats().usedMb, 0);
+    assert.equal(reservation.settle(300), 512, "после освобождения списание не применяется");
+    assert.equal(sandboxMemoryStats().usedMb, 0);
+    reservation.release();
+    assert.equal(sandboxMemoryStats().usedMb, 0, "двойное освобождение ничего не ломает");
+  });
+});
+
 test("отмена запуска снимает ожидание памяти", async () => {
-  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024" }, async () => {
+  await withEnv({ SANDBOX_MEMORY_BUDGET_MB: "1024", SANDBOX_MEMORY_MODE: "reserved" }, async () => {
     const held = await reserveSandboxMemory(1024);
     const controller = new AbortController();
     const waiting = reserveSandboxMemory(1024, { signal: controller.signal, waitMs: 5000 });

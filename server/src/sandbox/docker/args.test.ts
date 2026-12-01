@@ -11,6 +11,7 @@ const options: DockerSandboxOptions = {
   network: "none",
   maxOutput: 200_000,
   runtime: "docker",
+  cgroupParent: "",
 };
 
 /**
@@ -45,6 +46,20 @@ test("runsc добавляется флагом Docker и не появляет�
   const runsc = dockerRunArgs(config, config.root, { ...options, runtime: "runsc" }, "npm test", "none");
   assert.ok(runsc.includes("--runtime=runsc"), runsc.join(" "));
   assert.equal(runsc[runsc.indexOf("--runtime=runsc") - 1], "--init", "рантайм применяется к контейнеру, а не к команде");
+});
+
+test("cgroup-родитель песочниц добавляется только когда он задан оператором", () => {
+  const config = { projectId: "p1", root: "/root/p1", memoryMb: 256, cpuLimit: 1, timeoutMs: 1000 };
+  const plain = dockerRunArgs(config, config.root, options, "git status", "none");
+  assert.equal(plain.includes("--cgroup-parent"), false, "без slice контейнер остаётся в cgroup демона");
+  const sliced = dockerRunArgs(
+    config,
+    config.root,
+    { ...options, cgroupParent: "webnestdev-sandbox.slice" },
+    "git status",
+    "none",
+  );
+  assert.equal(sliced[sliced.indexOf("--cgroup-parent") + 1], "webnestdev-sandbox.slice", sliced.join(" "));
 });
 
 test("git в контейнере не спотыкается о владельца репозитория", () => {

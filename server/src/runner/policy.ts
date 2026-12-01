@@ -200,6 +200,15 @@ function assertRun(args: string[]) {
       case "--runtime":
         if (value !== "runsc") reject("Разрешён только runtime runsc");
         break;
+      // cgroup-родитель — не свободный выбор клиента: только тот slice, который включил оператор
+      // на этом узле и который установлен выкаткой вместе с MemoryMax. Иначе это способ
+      // положить контейнер в чужую cgroup с другими лимитами.
+      case "--cgroup-parent": {
+        const allowed = (process.env.SANDBOX_CGROUP_PARENT ?? "").trim();
+        if (!allowed || value !== allowed) reject("Разрешён только --cgroup-parent из SANDBOX_CGROUP_PARENT");
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.slice$/.test(value)) reject("Недопустимое имя cgroup-родителя");
+        break;
+      }
       case "-v":
       case "--volume":
         mounts.push(value);

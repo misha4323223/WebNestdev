@@ -282,7 +282,9 @@ elif [ -n "$RUNNER_SCRIPT_SRC" ] && [ -f "$RUNNER_SCRIPT_SRC" ]; then
 fi
 
 if [ -n "$runner_script" ] && [ "$DRY_RUN" != "1" ]; then
-  IMAGE_REF="$IMAGE_REF" bash "$runner_script" || {
+  # node-1 к этому моменту уже выкачена vm-deploy, и slice песочниц установлен: runner должен
+  # попадать в тот же cgroup-потолок, иначе его контейнеры идут мимо MemoryMax.
+  IMAGE_REF="$IMAGE_REF" SANDBOX_CGROUP_PARENT="webnestdev-sandbox.slice" bash "$runner_script" || {
     log "runner на node-1 не обновился — выкатка не завершена"
     exit 1
   }

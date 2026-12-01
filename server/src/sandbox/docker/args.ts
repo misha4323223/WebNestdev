@@ -41,7 +41,11 @@ export function dockerRunArgs(
   // В production gVisor обязателен; флаг добавляется ко всем контейнерам команд и заданий, а
   // политика брокера разрешает только тот Runtime, который назван в BROKER_RUNTIME.
   const runtimeArgs = options.runtime==="runsc"?["--runtime=runsc"]:[];
-  return ["run",...(mode.detached?["-d"]:["--rm"]),"--init",...runtimeArgs,...(name?["--name",name]:[]),...labels,"--network",network,"--cap-drop","ALL","--security-opt","no-new-privileges:true","--cpus",options.cpus,"--memory",options.memory,"--pids-limit",options.pids,"--read-only","--tmpfs","/tmp:rw,nosuid,size=256m","--user","1000:1000","-v",workspaceMountSource(config)+":/workspace",...extraMounts,"-w","/workspace"+suffix,"-e","HOME=/tmp",
+  // Общий cgroup-потолок песочниц (sandbox/config.ts): при упоре в него ядро убивает процесс
+  // внутри slice, то есть контейнер, а не PostgreSQL на хосте. Пустое значение — прежняя cgroup
+  // демона; политики (runner и брокер) разрешают только значение из окружения.
+  const cgroupArgs = options.cgroupParent?["--cgroup-parent",options.cgroupParent]:[];
+  return ["run",...(mode.detached?["-d"]:["--rm"]),"--init",...runtimeArgs,...cgroupArgs,...(name?["--name",name]:[]),...labels,"--network",network,"--cap-drop","ALL","--security-opt","no-new-privileges:true","--cpus",options.cpus,"--memory",options.memory,"--pids-limit",options.pids,"--read-only","--tmpfs","/tmp:rw,nosuid,size=256m","--user","1000:1000","-v",workspaceMountSource(config)+":/workspace",...extraMounts,"-w","/workspace"+suffix,"-e","HOME=/tmp",
     // Кэш npm по умолчанию живёт в $HOME/.npm, то есть в /tmp — а это tmpfs на 256 МБ. На дереве
     // из нескольких сотен пакетов он переполняется, и npm умирает посреди установки
     // (`Exit handler never called!`, `ENOTEMPTY`), оставляя node_modules без `.bin`. Кэш на диске

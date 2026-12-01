@@ -14,6 +14,7 @@
  *   BROKER_PREVIEW_CACHE_ROOT — локальный кэш node_modules (только в /workspace/node_modules);
  *   BROKER_IMAGE       — единственный образ, который разрешено запускать;
  *   BROKER_RUNTIME      — единственный разрешённый HostConfig.Runtime (docker|runsc);
+ *   BROKER_SANDBOX_SLICE — единственный разрешённый HostConfig.CgroupParent (пусто — ни один);
  *   PREVIEW_NETWORK    — явно заданная сеть предпросмотра (если имя не кончается на preview);
  *   BROKER_SOCKET_MODE — права на сокет (по умолчанию 0660);
  *   BROKER_SOCKET_GID  — группа сокета, чтобы сервер мог ходить в него не от root.
@@ -32,6 +33,13 @@ const previewCacheRoot = path.posix.resolve(process.env.BROKER_PREVIEW_CACHE_ROO
 const hostingSitesRoot = path.posix.resolve(process.env.BROKER_HOSTING_SITES_ROOT?.trim() || "/var/lib/webnestdev/sites");
 const image = (process.env.BROKER_IMAGE?.trim() || process.env.SANDBOX_IMAGE?.trim() || "node:26-bookworm");
 const previewNetwork = process.env.PREVIEW_NETWORK?.trim() || "";
+// Общий cgroup-потолок песочниц (см. server/src/sandbox/config.ts). Пустое значение — обычная
+// cgroup демона: старый узел и разработка работают как раньше.
+const sandboxSlice = process.env.BROKER_SANDBOX_SLICE?.trim() || "";
+if (sandboxSlice && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.slice$/.test(sandboxSlice)) {
+  console.error("[broker] BROKER_SANDBOX_SLICE должен быть именем systemd-slice, например webnestdev-sandbox.slice");
+  process.exit(1);
+}
 const functionsNetwork = process.env.FUNCTIONS_DOCKER_NETWORK?.trim() || "webnestdev-functions";
 if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(functionsNetwork)) {
   console.error("[broker] FUNCTIONS_DOCKER_NETWORK должен быть именем Docker-сети");
@@ -84,6 +92,7 @@ const policy = {
   // Сеть serverless-функций создаётся выкаткой отдельно. Она не входит в compose-проект,
   // поэтому разрешаем ровно одно имя из окружения, а не шаблон по суффиксу.
   isFunctionsNetwork: name => name === functionsNetwork,
+  sandboxSlice,
 };
 
 const socketDir = path.dirname(socketPath);

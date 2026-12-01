@@ -10,6 +10,7 @@ import { egressProxyEnv } from "./egress/config.js";
 import { sandboxNetwork } from "./egress/network.js";
 import { proxyUrlForNetwork } from "./egress/proxy-address.js";
 import type { DockerCommandResult } from "./sandbox/docker/types.js";
+import { trackContainerMemory } from "./sandbox/memory-measure.js";
 
 export type { DockerCommandResult };
 
@@ -58,6 +59,9 @@ export async function runDockerSandbox(config: SandboxConfig, command: string, c
     ? { ...(runOptions.env ?? {}), ...egressProxyEnv(process.env, proxyUrl) }
     : runOptions.env ?? {};
   const args = dockerRunArgs(config, cwd, options, command, network, name, extraMounts, {}, env);
+  // Замер пика для бюджета памяти (sandbox/memory-mode.ts): проба открыта лимитером на это же
+  // выполнение. Вне пробы (удалённый runner, предпросмотр) вызов ничего не делает.
+  trackContainerMemory(name);
   return new Promise((resolve, reject) => {
     const child = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let stdout = "", stderr = "", truncated = false;

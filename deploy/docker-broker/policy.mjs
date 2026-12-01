@@ -58,7 +58,7 @@ const HOST_KEYS = new Set([
 
 /** Поля, которые обязаны быть пустыми: с ними контейнер выходит за пределы песочницы. */
 const FORBIDDEN_HOST_FIELDS = [
-  "PidMode", "IpcMode", "UTSMode", "UsernsMode", "CgroupnsMode", "CgroupParent",
+  "PidMode", "IpcMode", "UTSMode", "UsernsMode", "CgroupnsMode",
   "VolumesFrom", "Links", "ExtraHosts", "Dns", "DnsOptions", "DnsSearch", "Sysctls", "Ulimits",
   "GroupAdd", "MaskedPaths", "ReadonlyPaths", "Isolation", "CpusetCpus", "CpusetMems",
   "Devices", "DeviceRequests", "DeviceCgroupRules", "CpuRealtimeRuntime", "CpuRealtimePeriod",
@@ -419,6 +419,17 @@ export function validateCreate(body, policy) {
   }
   for (const key of FORBIDDEN_HOST_FIELDS) {
     if (!UNSET(host[key])) return fail("Поле HostConfig." + key + " запрещено");
+  }
+  // cgroup-родитель песочниц: только явно включённый оператором slice и ничего больше.
+  // Пустое значение (обычный docker run) разрешено — это cgroup демона, поведение до slice.
+  // Непустое обязано совпасть с BROKER_SANDBOX_SLICE: иначе клиент мог бы положить контейнер
+  // в любую cgroup хоста с другими лимитами или без них.
+  const cgroupParent = host.CgroupParent ?? "";
+  if (!EMPTY(cgroupParent)) {
+    const slice = String(policy.sandboxSlice ?? "");
+    if (!slice || cgroupParent !== slice) {
+      return fail("CgroupParent " + String(cgroupParent) + " запрещён: разрешён только " + (slice || "(не задан)"));
+    }
   }
   if (!EMPTY(host.PortBindings) || host.PublishAllPorts) {
     return fail("Публикация портов на хост запрещена");

@@ -115,6 +115,9 @@ services:
       # Единственный Runtime, который политика разрешает в create. В production это runsc;
       # значение должно совпадать с SANDBOX_RUNTIME сервера, иначе политика отклонит create.
       BROKER_RUNTIME: ${SANDBOX_RUNTIME:-runsc}
+      # Единственный HostConfig.CgroupParent, который политика пропускает в create. Должен
+      # совпадать с SANDBOX_CGROUP_PARENT сервера, иначе create получит отказ.
+      BROKER_SANDBOX_SLICE: ${SANDBOX_CGROUP_PARENT:-}
       # Явно заданная сеть предпросмотра: имя может не кончаться на `preview`, и тогда правило
       # по суффиксу её не узнает. Пустое значение — правило по имени (как в preview-network.ts).
       PREVIEW_NETWORK: ${PREVIEW_NETWORK:-}
@@ -570,6 +573,14 @@ services:
       SANDBOX_CPUS: 1
       SANDBOX_PIDS_LIMIT: 128
       SANDBOX_NETWORK: none
+      # Учёт памяти контейнеров команд и заданий. `measured` — старт 512 МБ, после работы списание
+      # max(256, пик × 1.3) в пределах потолка `--memory` (см. server/src/sandbox/memory-mode.ts);
+      # `reserved` — прежний резерв по потолку, одной переменной без выкатки нового кода.
+      SANDBOX_MEMORY_MODE: ${SANDBOX_MEMORY_MODE:-measured}
+      # Общий cgroup-родитель песочниц. Slice с MemoryMax ставит выкатка (vm-deploy.sh): при упоре
+      # в него ядро убивает sandbox-контейнер, а не PostgreSQL. Пусто — прежняя cgroup демона;
+      # на нодах значение задаётся в override и должно совпадать с BROKER_SANDBOX_SLICE.
+      SANDBOX_CGROUP_PARENT: ${SANDBOX_CGROUP_PARENT:-}
       # Предпросмотр: auto — статическая сборка, когда проект собирается, иначе dev-сервер
       # в контейнере. container — прежнее поведение, static — без контейнера предпросмотра
       # вообще (см. docs/PRODUCTION_DEPLOYMENT.md).

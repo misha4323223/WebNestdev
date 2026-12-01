@@ -7,6 +7,7 @@ import { nodeId } from "../nodes/identity.js";
 import type { DockerCliResult } from "./docker/types.js";
 import { tailLogLines } from "../preview/log-lines.js";
 import { memoryLimitMb, reserveSandboxMemory, type SandboxMemoryReservation } from "./memory-budget.js";
+import { createMemoryProbe, type MemoryProbe } from "./memory-measure.js";
 import { positiveInt, QueueTimeoutError } from "../concurrency.js";
 import { secretEnvMaskMounts } from "./secret-mask.js";
 import type { SandboxConfig } from "./sandbox-types.js";
@@ -42,8 +43,10 @@ type JobRecord = {
   /** Учёт времени и освобождение памяти выполняются ровно один раз. */
   forgotten?: boolean;
   host: SandboxHost;
-  /** Возвращает память, занятую под контейнер задания на всё время его жизни. */
-  releaseMemory: () => void;
+  /** Память, занятая под контейнер задания на всё время его жизни. */
+  memory: SandboxMemoryReservation;
+  /** Замер пика задания: `docker run -d` живёт минутами, и пик уточняет списание. */
+  probe: MemoryProbe;
   /**
    * Что сделать после снятия контейнера. Задание пишет файлы в проект, но ответ агент получает
    * раньше: без этого хука размер проекта оставался старым до следующей правки и квота тарифа
@@ -60,9 +63,9 @@ function jobLimit() {
 }
 
 /**
- * Сколько долгих заданий может идти у одного аккаунта. По умолчанию одно: задание всегда держит
- * потолок 1024 МБ из бюджета 2048 МБ, поэтому второе задание того же человека занимало бы весь
- * бюджет и оставляло без памяти обычные команды — его собственные и чужие.
+ * Сколько долгих заданий может идти у одного аккаунта. По умолчанию одно: задание — самое долгое,
+ * что занимает память (до получаса), и его пик измеряется, а не известен заранее. Второе задание
+ * того же человека оставляло бы без памяти обычные команды — его собственные и чужие.
  */
 function perAccountLimit() {
   const raw = Number(process.env.SANDBOX_JOBS_PER_ACCOUNT);
@@ -102,7 +105,11 @@ function forgetJob(record: JobRecord) {
   record.forgotten = true;
   clearTimeout(record.timer);
   jobs.delete(record.name);
-  record.releaseMemory();
+  // Сначала останавливаем замер, потом уточняем бюджет: иначе таймер мог бы добавить выборку
+  // уже после освобождения и записать её в чужую (следующую) резервацию.
+  record.probe.stop();
+  record.memory.settle(record.probe.samples ? record.probe.peakMb : null);
+  record.memory.release();
 }
 
 async function removeContainer(record: JobRecord) {
@@ -201,6 +208,8 @@ export async function startSandboxJob(
   // командами на машине с 2.7 ГБ доступной памяти, и OOM убивал не обязательно виновника.
   // Замер 24.11.2026 (node-1/node-2): 3886 МБ всего, 2.7–2.9 ГБ доступно, база платформы
   // ~0.7 ГБ, поэтому бюджет по умолчанию — 2048 МБ потолков (2 × 1 ГБ).
+  // С `measured` занимается стартовая доля, а после задания бюджет уточняется по замеренному
+  // пику: задание, которое ело 300 МБ, больше не держит гигабайт до конца.
   const memoryMb = memoryLimitMb(dockerOptions(config).memory, config.memoryMb);
   let memory: SandboxMemoryReservation;
   try {
@@ -208,6 +217,7 @@ export async function startSandboxJob(
       ...(signal ? { signal } : {}),
       label: "Память песочницы",
       waitMs: positiveInt(process.env.SANDBOX_JOB_MEMORY_WAIT_MS, 60_000),
+      ceilingMb: memoryMb,
     });
   } catch (error) {
     if (error instanceof QueueTimeoutError) {
@@ -231,6 +241,9 @@ export async function startSandboxJob(
     throw new Error("Не удалось запустить долгую команду" + (detail ? ": " + detail : ""));
   }
 
+  // Контейнер уже запущен: имя известно, и пик памяти теперь можно мерить, пока задание живо.
+  const probe = createMemoryProbe();
+  probe.track(name);
   const record: JobRecord = {
     name,
     projectId: config.projectId,
@@ -240,7 +253,8 @@ export async function startSandboxJob(
     startedAt: Date.now(),
     timer: setTimeout(() => { void stopInternal(record); }, sandboxJobMaxMs()),
     host,
-    releaseMemory: () => memory.release(),
+    memory,
+    probe,
     ...(onExit ? { onExit } : {}),
   };
   record.timer.unref?.();

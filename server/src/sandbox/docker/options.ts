@@ -1,4 +1,4 @@
-import { sandboxImage, sandboxRuntime } from "../config.js";
+import { sandboxCgroupParent, sandboxImage, sandboxRuntime } from "../config.js";
 import type { SandboxConfig } from "../sandbox-types.js";
 import type { DockerSandboxOptions } from "./types.js";
 
@@ -19,6 +19,8 @@ export function dockerOptions(config:SandboxConfig, memoryOverrideMb?:number):Do
     pids:process.env.SANDBOX_PIDS_LIMIT??"128",
     network:process.env.SANDBOX_NETWORK??"none",
     maxOutput:Number(process.env.TOOL_COMMAND_MAX_OUTPUT??200000),
-    runtime:sandboxRuntime()
+    runtime:sandboxRuntime(),
+    // Общий cgroup-потолок песочниц: пусто — контейнер в cgroup демона (разработка, старые узлы).
+    cgroupParent:sandboxCgroupParent()
   };
 }

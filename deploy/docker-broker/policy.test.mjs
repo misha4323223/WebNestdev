@@ -23,6 +23,7 @@ const policy = {
   realpath: value => value,
   isPreviewNetwork: name => name === "webnestdev-preview",
   isFunctionsNetwork: name => name === "webnestdev-functions",
+  sandboxSlice: "webnestdev-sandbox.slice",
 };
 
 function createBody(overrides = {}) {
@@ -189,6 +190,16 @@ test("Runtime runsc разрешён только когда он включён
   // Пустой Runtime — это runc по умолчанию у Docker; при включённом gVisor он обходил бы runsc.
   assert.equal(validateCreate(createBody(), { ...policy, runtime: "runsc" }).ok, false, "runsc обязан быть указан явно");
   assert.equal(validateCreate(withHost({ Runtime: "" }), { ...policy, runtime: "runsc" }).ok, false);
+});
+
+test("CgroupParent разрешён только для включённого slice песочниц", () => {
+  assert.deepEqual(validateCreate(withHost({ CgroupParent: "webnestdev-sandbox.slice" }), policy), { ok: true });
+  assert.equal(validateCreate(withHost({ CgroupParent: "system.slice" }), policy).ok, false);
+  // Узел без slice (старое поведение) не принимает cgroup-родителя вовсе — только пустое.
+  assert.equal(
+    validateCreate(withHost({ CgroupParent: "webnestdev-sandbox.slice" }), { ...policy, sandboxSlice: "" }).ok,
+    false,
+  );
 });
 
 test("create с сетью предпросмотра и монтированием секретов проходит", () => {

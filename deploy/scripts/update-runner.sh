@@ -138,6 +138,13 @@ ensure_env(){
 ensure_env WEBNESTDEV_PREVIEW_CACHE_DIR "$cache_dir"
 ensure_env WEBNESTDEV_PREVIEW_CACHE_HOST_DIR "$cache_dir"
 ensure_env WEBNESTDEV_PREVIEW_CACHE_TTL_DAYS "${PREVIEW_CACHE_TTL_DAYS:-30}"
+# cgroup-родитель команд и заданий: тот же slice с MemoryMax, что у API. Runner создаёт
+# контейнеры на этом же хосте, и без него они шли бы мимо общего потолка — при упоре в память
+# ядро выбирало бы жертву по всей машине, а не внутри песочниц. Значение приходит из выкатки;
+# пустое — прежнее поведение (cgroup демона).
+if [ -n "${SANDBOX_CGROUP_PARENT:-}" ]; then
+  ensure_env SANDBOX_CGROUP_PARENT "$SANDBOX_CGROUP_PARENT"
+fi
 # Пилотные local-проекты: передаём список только когда он явно задан при пересоздании.
 # Пустое значение не добавляем, иначе оно навсегда закрепится в окружении runner'а.
 if [ "${WEBNESTDEV_WORKSPACE_MODE:-}" = "local" ]; then

@@ -31,6 +31,18 @@ test("без потолка команды действует общий SANDBOX
   });
 });
 
+test("cgroup-родитель берётся из окружения, а опечатка останавливает запуск", () => {
+  withEnv({ SANDBOX_CGROUP_PARENT: "webnestdev-sandbox.slice" }, () => {
+    assert.equal(dockerOptions(config).cgroupParent, "webnestdev-sandbox.slice");
+  });
+  withEnv({ SANDBOX_CGROUP_PARENT: undefined }, () => {
+    assert.equal(dockerOptions(config).cgroupParent, "");
+  });
+  withEnv({ SANDBOX_CGROUP_PARENT: "host.slice/../x" }, () => {
+    assert.throws(() => dockerOptions(config), /SANDBOX_CGROUP_PARENT/);
+  });
+});
+
 test("потолок команды перекрывает общий SANDBOX_MEMORY", () => {
   // Это и есть production-случай: в .env стоит SANDBOX_MEMORY=1g, и без приоритета лёгкая команда
   // получала бы полный гигабайт, а бюджет считал бы 256 МБ.

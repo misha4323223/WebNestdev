@@ -2,8 +2,10 @@ import { QueueFullError, QueueTimeoutError, createLimiter, positiveInt, type Lim
 import { noteSandboxQueueFull, noteSandboxWaitTimedOut } from "./queue-counters.js";
 import { accountPlanFor } from "../billing/store.js";
 import { concurrentSandboxLimitFor } from "../account/resource-quota.js";
-import { sandboxMemoryMb } from "./config.js";
+import { sandboxCgroupParent, sandboxMemoryMb } from "./config.js";
 import { reserveSandboxMemory, sandboxMemoryStats, type SandboxMemoryReservation } from "./memory-budget.js";
+import { createMemoryProbe, withMemoryProbe } from "./memory-measure.js";
+import { describeSandboxMemoryMode } from "./memory-mode.js";
 
 /**
  * How many sandbox command containers this host starts at the same time.
@@ -85,7 +87,8 @@ export function describeSandboxLimiter() {
   return "контейнеров песочницы параллельно: " + stats.limit + ", очередь: " + stats.queueLimit +
     ", ожидание до " + Math.round(positiveInt(process.env.SANDBOX_QUEUE_TIMEOUT_MS, 180_000) / 1000) + " с" +
     "; на аккаунт: " + (perUser === "0" ? "без ограничения" : perUser || "по тарифу (1–3)") +
-    "; память контейнеров (команды и долгие задания): до " + memory.limitMb + " МБ";
+    "; память контейнеров (команды и долгие задания): до " + memory.limitMb + " МБ, " + describeSandboxMemoryMode() +
+    "; cgroup песочниц: " + (sandboxCgroupParent() || "демона (slice не задан)");
 }
 
 export type SandboxSlotOptions = {
@@ -147,19 +150,29 @@ async function runUnderHost<T>(
   // Память занимается после места и отпускается раньше него: если места не дождались, ожидание
   // памяти не должно держать место хоста. Бюджет общий с долгими заданиями (memory-budget.ts):
   // иначе четыре задания по 1 ГБ рядом с двумя командами давали 6 ГБ потолков на 2.7 ГБ машины.
+  // `memoryMb` — потолок `--memory` этого контейнера: от него считается и стартовая доля, и
+  // верхняя граница списания по замеру (`memory-mode.ts`).
+  const ceilingMb = memoryMb ?? sandboxMemoryMb();
   let memory: SandboxMemoryReservation | null = null;
   try {
-    memory = await reserveSandboxMemory(memoryMb ?? sandboxMemoryMb(), {
+    memory = await reserveSandboxMemory(ceilingMb, {
       ...(signal ? { signal } : {}),
       label: "Песочница",
+      ceilingMb,
     });
   } catch (error) {
     slot.release();
     throw error;
   }
+  // Замер живёт в этой же асинхронной работе: `runDockerSandbox` сообщает пробе имя контейнера,
+  // а бюджет уточняется по пику после команды. Без выборок (короткая команда, удалённый runner)
+  // остаётся стартовая доля — она и есть консервативная оценка.
+  const probe = createMemoryProbe();
   try {
-    return await work();
+    return await withMemoryProbe(probe, work);
   } finally {
+    probe.stop();
+    memory.settle(probe.samples ? probe.peakMb : null);
     memory.release();
     slot.release();
   }
