@@ -41,8 +41,22 @@ node-2 через `vm-deploy.sh` не проходит. Проверено на�
 `/api/ready` → `ok:true`, `build=bc62ccb7bf7b6…`, `pg_is_in_recovery()=f`, с node-1
 `pg_stat_replication` → `17/main streaming async`, лаг 0; node-2 не тронута (standby, swap 4095,
 slice `MemoryMax=2147483648`, `MemorySwapMax=0`). Файл другого размера шаг не пересоздаёт — это
-решение хоста, а не выкатки. В рабочем дереве (не закоммичено): `vm-deploy.sh`,
-`node2-sync.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `docs/PRODUCTION_STATE.md`.
+решение хоста, а не выкатки. Закоммичено `9dfc643` и выкачено пушем `8bea6cd` в `main`: GH Actions
+собрал `sha-8bea6cd34379` и раскатал его на обе ноды. **Проверено после выкатки, 10:20 UTC:**
+`/api/ready` на обеих нодах и публичный `https://nestdev.ru` отдают `build=8bea6cd34379be09…`
+(NLB — 200), на обеих нодах `sha-8bea6cd34379` у сервера, брокера и runner'а; `fstab` — ровно
+одна строка `/swapfile` (дубля выкатка не добавила), `/swapfile` на node-1 сохранил mtime
+`10:00:09 UTC`, то есть в `MODE=image` шаг прошёл идемпотентно и файл не трогал; `swapon --show` —
+`/swapfile 4G` на обеих нодах; node-1 `pswpout 498450 / pswpin 174445` (утром было 490565/155038 —
+swap действительно вытесняет и возвращает страницы), node-2 — 0/0 при 0 занято; в `dmesg` node-1
+последние `oom-kill` от 01.12.2026 20:26 и 21:17 UTC, за обе выкатки сегодня новых нет; node-1 —
+primary, с неё `17/main streaming`, лаг 0, node-2 — standby; slice на обеих нодах
+`MemoryMax=2147483648`, `memory.swap.max=0`. Живой запуск в slice после выкатки: контейнер
+`--runtime runsc --memory 256m --cgroup-parent=webnestdev-sandbox.slice` работает (`MemTotal:
+262144 kB` внутри), его cgroup — `…/webnestdev-sandbox.slice/docker-<id>.scope`; свой предел
+`memory.swap.max` у него — дефолт Docker (2 × memory), но счёт swap идёт по иерархии, так что
+предел slice (`0`) остаётся действующим; вытеснение именно песочницы в swap живьём не
+форсировалось (это уже OOM-тест, а не проверка шага).
 
 **02.12.2026, 09:47 UTC — swap на node-2, которого там не было:** `/proc/swaps` был пуст,
 `vm.swappiness=60`, ни файла, ни строки в `fstab` — не по решению, а потому что cloud-образ swap
