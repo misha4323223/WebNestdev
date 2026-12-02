@@ -242,15 +242,20 @@ function xmlDecode(value: string) {
     .replace(/&amp;/g, "&");
 }
 
+/** Объект под префиксом: ключ, размер и время записи в хранилище (по нему считается retention). */
+export type StoredObject = { key: string; size: number; lastModified: Date | null };
+
 /**
- * Список ключей под префиксом. Нужен только уборке: удалять по известному имени можно и
- * без него, но старые snapshot'ы и объекты без строки в БД иначе остаются навсегда.
+ * Список объектов под префиксом. Нужен только уборке: удалять по известному имени можно и
+ * без него, но старые snapshot'ы, PITR-сегменты и объекты без строки в БД иначе остаются
+ * навсегда. Дата берётся у хранилища, а не у локального файла: после переезда ноды mtime
+ * ничего не значит.
  */
-async function listObjectKeys(config: ObjectStoreConfig, prefix: string, deps: Deps = {}): Promise<string[]> {
+async function listObjectsWithMeta(config: ObjectStoreConfig, prefix: string, deps: Deps = {}): Promise<StoredObject[]> {
   const { host, origin } = endpointParts(config.endpoint, envValue(process.env, "PLATFORM_S3_ALLOW_HTTP") === "1");
   const path = "/" + awsEncode(config.bucket);
   let token = "";
-  const keys: string[] = [];
+  const entries: StoredObject[] = [];
   for (let page = 0; page < LIST_MAX_PAGES; page++) {
     const query: Record<string, string> = {
       "list-type": "2",
@@ -298,14 +303,37 @@ async function listObjectKeys(config: ObjectStoreConfig, prefix: string, deps: D
     let match: RegExpExecArray | null;
     while ((match = objectPattern.exec(text)) !== null) {
       const key = /<Key>([\s\S]*?)<\/Key>/.exec(match[1]);
-      if (key) keys.push(xmlDecode(key[1]));
+      if (!key) continue;
+      const size = /<Size>(\d+)<\/Size>/.exec(match[1]);
+      const modified = /<LastModified>([^<]+)<\/LastModified>/.exec(match[1]);
+      const when = modified ? new Date(modified[1].trim()) : null;
+      entries.push({
+        key: xmlDecode(key[1]),
+        size: size ? Number(size[1]) : 0,
+        lastModified: when && !Number.isNaN(when.getTime()) ? when : null,
+      });
     }
     const truncated = /<IsTruncated>true<\/IsTruncated>/i.test(text);
     const next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(text);
     token = truncated && next ? next[1].trim() : "";
     if (!truncated || !token) break;
   }
-  return keys;
+  return entries;
+}
+
+/**
+ * Объекты под префиксом с датами — для retention PITR-архива и дампов.
+ *
+ * Отдельная экспортируемая функция, а не метод `ObjectStore`: тип клиента расширять нельзя без
+ * правки всех тестовых двойников, а нужна эта выборка только скрипту уборки.
+ */
+export async function listStoredObjects(
+  prefix: string,
+  config: ObjectStoreConfig | null = objectStoreConfigFromEnv(),
+  deps: Deps = {},
+): Promise<StoredObject[] | null> {
+  if (!config) return null;
+  return listObjectsWithMeta(config, prefix, deps);
 }
 
 /**
@@ -483,15 +511,15 @@ export function s3ObjectStore(config: ObjectStoreConfig | null = objectStoreConf
       if (!clean || clean.split("/").some(segment => segment === "." || segment === "..")) {
         throw new Error("Некорректный префикс объекта: " + prefix);
       }
-      const keys = await listObjectKeys(config, clean + "/", deps);
-      for (const key of keys) {
-        const response = await signedRequest(config, "DELETE", key, {
+      const entries = await listObjectsWithMeta(config, clean + "/", deps);
+      for (const entry of entries) {
+        const response = await signedRequest(config, "DELETE", entry.key, {
           payloadHash: EMPTY_SHA256,
           timeoutMs: READ_TIMEOUT_MS,
         }, deps);
         if (!response.ok && response.status !== 404) throw await s3Error(response, "удалить");
       }
-      return keys.length;
+      return entries.length;
     },
   };
 }

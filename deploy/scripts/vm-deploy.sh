@@ -1608,17 +1608,15 @@ services_to_start(){
 # Ротация логов хоста.
 #
 # Логи — единственное, что можно удалять по возрасту без риска для данных: это не проекты.
-# journald без настроек занимает до 10% диска (на 19 ГБ node-2 — почти 2 ГБ), а glusterd
-# пишет свои логи вообще без ротации. На 10.11.2026: /var/log/journal — 313 МБ,
-# /var/log/glusterfs — 186 МБ. Сначала предел в конфиге (иначе журнал отрастёт снова), потом
+# journald без настроек занимает до 10% диска (на 19 ГБ node-2 — почти 2 ГБ). На 10.11.2026:
+# /var/log/journal — 313 МБ. Сначала предел в конфиге (иначе журнал отрастёт снова), потом
 # разовая уборка: после первого запуска новые записи уже не выходят за предел.
 #
 # Ошибка ротации не отменяет выкатку: место на диске — состояние хоста, а не собранной версии.
 JOURNAL_MAX_MB="${JOURNAL_MAX_MB:-200}"
-GLUSTER_LOG_MB="${GLUSTER_LOG_MB:-50}"
 housekeeping(){
   if [ "$DRY_RUN" = "1" ]; then
-    log "dry-run: journald до ${JOURNAL_MAX_MB} МБ, glusterfs — по ${GLUSTER_LOG_MB} МБ; ничего не меняю"
+    log "dry-run: journald до ${JOURNAL_MAX_MB} МБ; ничего не меняю"
     return 0
   fi
   if ! sudo -n true 2>/dev/null; then
@@ -1639,20 +1637,13 @@ housekeeping(){
       log "journald не перезапустился — новый предел применится при следующем старте"
   fi
   sudo -n journalctl --vacuum-size="${JOURNAL_MAX_MB}M" >/dev/null 2>&1 || true
-  # glusterd своей ротации не имеет: файл переживает выкатки и действует на весь узел.
-  if [ -d /var/log/glusterfs ]; then
-    sudo -n tee /etc/logrotate.d/glusterfs >/dev/null 2>&1 <<EOF || true
-/var/log/glusterfs/*.log {
-  size ${GLUSTER_LOG_MB}M
-  rotate 2
-  compress
-  missingok
-  notifempty
-  copytruncate
-}
-EOF
-    sudo -n logrotate -f /etc/logrotate.d/glusterfs >/dev/null 2>&1 || \
-      log "logrotate для glusterfs не отработал"
+  # Логи glusterd ротирует пакетный /etc/logrotate.d/glusterfs-common (daily, rotate 7,
+  # copytruncate + HUP). Свой файл на тот же glob /var/log/glusterfs/*.log ломал logrotate
+  # целиком: «duplicate log entry for /var/log/glusterfs/cli.log», и служба уходила в FAILURE
+  # (02.12.2026). Он был не нужен: логи gluster на обеих нодах — единицы мегабайт.
+  if [ -f /etc/logrotate.d/glusterfs ]; then
+    sudo -n rm -f /etc/logrotate.d/glusterfs 2>/dev/null && \
+      log "убрал дубликат /etc/logrotate.d/glusterfs (пакетный glusterfs-common ротирует те же логи)"
   fi
   local after
   after=$(sudo -n du -shx /var/log 2>/dev/null | cut -f1 || true)

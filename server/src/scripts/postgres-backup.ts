@@ -19,7 +19,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { objectStoreConfigFromEnv, s3ObjectStore } from "../storage/object-store.js";
+import { listStoredObjects, objectStoreConfigFromEnv, s3ObjectStore } from "../storage/object-store.js";
 import { checkBackup, putBackup, readBackup, readManifest } from "../storage/postgres-backup.js";
 
 const USAGE = [
@@ -31,6 +31,8 @@ const USAGE = [
   "postgres-backup put-object --key <ключ>   (stdin → S3)",
   "postgres-backup get-object --key <ключ>   (S3 → stdout)",
   "postgres-backup head-object --key <ключ>",
+  "postgres-backup list-objects --prefix <префикс>   (ключи, размеры, даты)",
+  "postgres-backup delete-object --key <ключ>       (PITR и дампы; retention)",
 ].join("\n");
 
 function flag(name: string) {
@@ -67,16 +69,21 @@ function store() {
  * Отдельная проверка нужна потому, что эти команды вызываются из shell-скрипта выкатки и
  * принимают имя объекта снаружи: ключ `../` увёл бы загрузку в чужой каталог бакета.
  */
-function pitrObjectKey(): string {
+function storeObjectKey(roots: string[]): string {
   const key = required("--key").replace(/^\/+/, "");
   if (!/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(key) || key.split("/").includes("..")) {
     throw new Error("некорректный ключ объекта: " + key);
   }
   const prefix = objectStoreConfigFromEnv()?.prefix ?? "webnestdev";
-  if (!key.startsWith(prefix + "/pitr/")) {
-    throw new Error("ключ PITR должен начинаться с " + prefix + "/pitr/");
+  // Разрешены только наши разделы: чужие объекты бакета уборка трогать не должна.
+  if (!roots.some(root => key.startsWith(prefix + "/" + root + "/"))) {
+    throw new Error("ключ должен начинаться с " + prefix + "/{" + roots.join("|") + "}/");
   }
   return key;
+}
+
+function pitrObjectKey(): string {
+  return storeObjectKey(["pitr"]);
 }
 
 async function main() {
@@ -164,6 +171,39 @@ async function main() {
       const key = pitrObjectKey();
       const head = await store().head(key);
       console.log(JSON.stringify({ ok: true, exists: Boolean(head), bytes: head?.size ?? 0 }));
+      return;
+    }
+    // Листинг нужен retention: без дат невозможно отличить старый WAL от нужного последнему
+    // base backup, а удалять по догадке — это сломанный PITR, который узнают при восстановлении.
+    case "list-objects": {
+      const base = objectStoreConfigFromEnv()?.prefix;
+      if (!base) {
+        throw new Error("объектное хранилище не настроено: нет PLATFORM_S3_BUCKET/ключей");
+      }
+      const prefix = required("--prefix").replace(/^\/+/, "").replace(/\/+$/, "");
+      if (!prefix.startsWith(base + "/") || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(prefix)) {
+        throw new Error("префикс должен начинаться с " + base + "/");
+      }
+      const items = await listStoredObjects(prefix);
+      if (!items) throw new Error("объектное хранилище не настроено: нет PLATFORM_S3_BUCKET/ключей");
+      console.log(JSON.stringify({
+        ok: true,
+        prefix,
+        objects: items.length,
+        bytes: items.reduce((sum, item) => sum + item.size, 0),
+        items: items.map(item => ({
+          key: item.key,
+          bytes: item.size,
+          lastModified: item.lastModified ? item.lastModified.toISOString() : null,
+        })),
+      }));
+      return;
+    }
+    case "delete-object": {
+      // Дампы лежат в backups/, а не в pitr/: для их retention корень расширяется, но не шире.
+      const key = storeObjectKey(["pitr", "backups"]);
+      await store().remove(key);
+      console.log(JSON.stringify({ ok: true, key }));
       return;
     }
     default:

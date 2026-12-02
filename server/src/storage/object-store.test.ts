@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   describeObjectStore,
+  listStoredObjects,
   objectPathFor,
   objectStoreConfigFromEnv,
   projectArchiveKey,
@@ -140,6 +141,29 @@ test("сводка бакета складывает объекты и чест�
     bytes: 10,
     truncated: true,
   });
+});
+
+test("листинг для retention отдаёт ключ, размер и дату хранилища", async () => {
+  const config = objectStoreConfigFromEnv(FULL_ENV);
+  const fakeFetch = (async () =>
+    new Response(
+      "<ListBucketResult><IsTruncated>false</IsTruncated>" +
+        "<Contents><Key>webnestdev/pitr/wal/000000010000000000000001</Key><Size>16777216</Size>" +
+        "<LastModified>2026-11-22T03:00:00.000Z</LastModified></Contents>" +
+        "<Contents><Key>webnestdev/pitr/wal/index.txt</Key><Size>64</Size></Contents>" +
+        "</ListBucketResult>",
+      { status: 200 },
+    )) as unknown as typeof fetch;
+
+  const items = await listStoredObjects("webnestdev/pitr/wal", config, { fetch: fakeFetch });
+  assert.deepEqual(items?.map(item => ({ key: item.key, size: item.size })), [
+    { key: "webnestdev/pitr/wal/000000010000000000000001", size: 16777216 },
+    { key: "webnestdev/pitr/wal/index.txt", size: 64 },
+  ]);
+  assert.equal(items?.[0].lastModified?.toISOString(), "2026-11-22T03:00:00.000Z");
+  // Объект без даты остаётся null: retention по нему ничего не решает.
+  assert.equal(items?.[1].lastModified, null);
+  assert.equal(await listStoredObjects("webnestdev/pitr/wal", null), null);
 });
 
 test("removePrefix удаляет все объекты проекта, включая снапшоты и старые ключи", async () => {

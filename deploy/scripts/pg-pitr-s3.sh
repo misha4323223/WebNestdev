@@ -28,6 +28,8 @@
 #   MODE=sync    выгрузить новое (по умолчанию, вызывается таймером)
 #   MODE=promote переключить stable.txt на latest.txt после выдержки (по умолчанию 7 дней)
 #   MODE=status  что уже выгружено и что ждёт
+#   MODE=prune   retention: убрать из бакета WAL и base backup старше окна (PRUNE_APPLY=1 — удалять,
+#                по умолчанию только показывает). Подробнее — у функции prune().
 set -Eeuo pipefail
 
 MODE="${1:-${MODE:-sync}}"
@@ -36,6 +38,9 @@ BACKUP_DIR="${BACKUP_DIR:-/var/lib/postgresql/basebackup}"
 STATE="${STATE:-/var/lib/postgresql/pitr-uploaded.txt}"
 KEEP_BUNDLES="${KEEP_BUNDLES:-2}"
 STABLE_PROMOTE_DAYS="${STABLE_PROMOTE_DAYS:-7}"
+PITR_WAL_DAYS="${PITR_WAL_DAYS:-8}"
+PITR_BASEBACKUP_DAYS="${PITR_BASEBACKUP_DAYS:-7}"
+PRUNE_APPLY="${PRUNE_APPLY:-0}"
 SERVICE_LABEL="com.docker.compose.service=webnestdev-server"
 CLI="node server/dist/scripts/postgres-backup.js"
 
@@ -198,6 +203,129 @@ promote() {
   log "stable переключён: ${stable:--} -> $target; latest остаётся $latest; старый объект остаётся в S3"
 }
 
+#
+# Retention бакета: без него WAL копится без предела (02.12.2026: 1008 МБ за 10 дней при базе
+# 40 МБ, ~100 МБ/день навсегда).
+#
+# Правила, которые нельзя нарушать:
+#   - объект, на который смотрит latest.txt или stable.txt, не удаляется никогда;
+#   - WAL старше окна удаляется только когда окно WAL длиннее окна base backup (по умолчанию
+#     8 и 7 дней): иначе у самой старой оставленной копии обрежется цепочка и restore из неё
+#     станет невозможен;
+#   - index.txt переписывается после удаления: восстановление ходит по нему, а не по листингу;
+#   - PRUNE_APPLY=0 — только показать, что удалилось бы.
+#
+# Дата берётся у хранилища (LastModified), а не у локального файла: после switchover архив на
+# новой ноде — копия, и mtime там ничего не значит.
+prune() {
+  local cid prefix
+  cid=$(container)
+  [ -n "$cid" ] || fail "контейнер сервера не найден — S3-клиента нет"
+  CID="$cid"
+  prefix=$(s3_prefix)
+  if [ "$PITR_WAL_DAYS" -le "$PITR_BASEBACKUP_DAYS" ]; then
+    fail "окно WAL ($PITR_WAL_DAYS дн.) должно быть больше окна base backup ($PITR_BASEBACKUP_DAYS дн.)"
+  fi
+  if [ "$PRUNE_APPLY" != 1 ]; then
+    log "режим показа: ничего не удаляю (PRUNE_APPLY=1 — удалить)"
+  fi
+
+  local now cutoff_wal cutoff_backup latest stable
+  now=$(date -u +%s)
+  cutoff_wal=$((now - PITR_WAL_DAYS * 86400))
+  cutoff_backup=$((now - PITR_BASEBACKUP_DAYS * 86400))
+  latest=$(remote_text "$prefix/pitr/basebackup/latest.txt")
+  stable=$(remote_text "$prefix/pitr/basebackup/stable.txt")
+
+  # Списки снимаются целиком до удаления и проверяются: ошибка листинга не должна выглядеть
+  # как «удалять нечего», иначе retention молча не работает.
+  local backups wal deleted_list key size modified when name
+  local removed=0 freed=0
+  backups=$(mktemp) ; wal=$(mktemp) ; deleted_list=$(mktemp)
+
+  if ! list_remote "$prefix/pitr/basebackup/" > "$backups"; then
+    rm -f "$backups" "$wal" "$deleted_list"
+    fail "не удалось перечислить $prefix/pitr/basebackup/"
+  fi
+  if ! list_remote "$prefix/pitr/wal/" > "$wal"; then
+    rm -f "$backups" "$wal" "$deleted_list"
+    fail "не удалось перечислить $prefix/pitr/wal/"
+  fi
+
+  while IFS=$'\t' read -r key size modified; do
+    [ -n "$key" ] || continue
+    case "$key" in *.tar.gz) ;; *) continue ;; esac
+    name=$(basename "$key")
+    name="${name%.tar.gz}"
+    if [ "$name" = "$latest" ] || [ "$name" = "$stable" ]; then
+      log "оставляю $name: на неё смотрит latest/stable"
+      continue
+    fi
+    when=$(epoch_of "$modified")
+    # Без даты в листинге объект остаётся: удалять по «нулевому» времени — значит удалять вслепую.
+    if [ "$when" -lt 0 ]; then log "у $key нет даты в листинге — оставляю"; continue; fi
+    [ "$when" -ge "$cutoff_backup" ] && continue
+    if [ "$PRUNE_APPLY" = 1 ]; then
+      cli delete-object --key "$key" >/dev/null || { rm -f "$backups" "$wal" "$deleted_list"; fail "не удалился $key"; }
+      removed=$((removed + 1)); freed=$((freed + ${size:-0}))
+      log "удалён $key ($(( ${size:-0} / 1048576 )) МБ)"
+    else
+      log "показал бы к удалению: $key ($(( ${size:-0} / 1048576 )) МБ)"
+    fi
+  done < "$backups"
+
+  while IFS=$'\t' read -r key size modified; do
+    [ -n "$key" ] || continue
+    case "$key" in */index.txt) continue ;; esac
+    when=$(epoch_of "$modified")
+    if [ "$when" -lt 0 ]; then log "у $key нет даты в листинге — оставляю"; continue; fi
+    [ "$when" -ge "$cutoff_wal" ] && continue
+    if [ "$PRUNE_APPLY" = 1 ]; then
+      cli delete-object --key "$key" >/dev/null || { rm -f "$backups" "$wal" "$deleted_list"; fail "не удалился $key"; }
+      basename "$key" >> "$deleted_list"
+      removed=$((removed + 1)); freed=$((freed + ${size:-0}))
+    else
+      log "показал бы к удалению: $key ($(( ${size:-0} / 1048576 )) МБ)"
+    fi
+  done < "$wal"
+
+  # index.txt — единственный список сегментов для восстановления. Если оставить в нём удалённые
+  # имена, restore-s3 будет требовать объекты, которых больше нет.
+  if [ "$PRUNE_APPLY" = 1 ] && [ -s "$deleted_list" ]; then
+    local index
+    index=$(mktemp)
+    cli get-object --key "$prefix/pitr/wal/index.txt" > "$index" 2>/dev/null || : > "$index"
+    if [ -s "$index" ]; then
+      grep -vxF -f "$deleted_list" "$index" > "$index.next" || true
+      cli_stdin put-object --key "$prefix/pitr/wal/index.txt" < "$index.next" >/dev/null
+      log "index.txt сокращён на $(wc -l < "$deleted_list") сегментов"
+      rm -f "$index.next"
+    fi
+    rm -f "$index"
+  fi
+  rm -f "$backups" "$wal" "$deleted_list"
+
+  if [ "$PRUNE_APPLY" = 1 ]; then
+    log "удалено объектов: $removed, освобождено $((freed / 1048576)) МБ"
+  else
+    log "показано к удалению объектов: $removed"
+  fi
+}
+
+# Секунды из ISO-даты хранилища; -1, если даты нет или она не разобралась.
+epoch_of() {
+  [ -n "${1:-}" ] || { printf '%s' -1; return 0; }
+  date -u -d "$1" +%s 2>/dev/null || printf '%s' -1
+}
+
+# Ключ, размер и дата объектов под префиксом — по одной строке на объект.
+list_remote() {
+  cli list-objects --prefix "$1" | python3 -c 'import json,sys
+items = json.load(sys.stdin)["items"]
+for item in items:
+    print("%s\t%d\t%s" % (item["key"], item["bytes"], item["lastModified"] or ""))'
+}
+
 status() {
   if [ -r "$STATE" ]; then
     echo "state: $(wc -l < "$STATE") сегментов выгружено"
@@ -222,6 +350,7 @@ status() {
 case "$MODE" in
   sync) sync ;;
   promote) promote ;;
+  prune) prune ;;
   status) status ;;
-  *) log "неизвестный MODE=$MODE (sync, promote, status)"; exit 2 ;;
+  *) log "неизвестный MODE=$MODE (sync, promote, prune, status)"; exit 2 ;;
 esac

@@ -1810,3 +1810,37 @@ pass, `tsc -p server/tsconfig.json --noEmit` — exit 0. Выкатка на о�
 отдаёт `build=42f6a87bb99a2a4eee56ba4d6eadc5016f5e96d9`. На обеих нодах `AGENT_REPO_MAP=1` и строка
 `[agent] экспериментальные возможности включены: AGENT_REPO_MAP`; на `node-2` `WEBNESTDEV_IMAGE`
 закреплён на новом образе, то есть флаг и версия переживают пересоздание контейнера.
+
+**02.12.2026, 11:05–11:45 UTC — уборка по read-only аудиту: logrotate, старые каталоги PostgreSQL, retention бакета.**
+Аудит 08:54–09:10 UTC не менял ничего; по его итогам убрано только то, что не является данными.
+
+*logrotate.* Причина падения `logrotate.service` с 01.12 — не пакет, а наш собственный файл:
+`housekeeping()` в `vm-deploy.sh` писал `/etc/logrotate.d/glusterfs` на тот же glob
+`/var/log/glusterfs/*.log`, что и пакетный `glusterfs-common`, и logrotate отказывался целиком
+(«duplicate log entry for /var/log/glusterfs/cli.log»). Файл ставился и на `node-2` — `node2-sync.sh`
+запускает тот же `housekeeping` в `MODE=housekeeping`. Логи gluster на обеих нодах — 9.6 и 1.6 МБ,
+пакетной ротации (daily, rotate 7, copytruncate + HUP) хватает, поэтому свой файл убран из скрипта, а
+на нодах удалён; `logrotate -f /etc/logrotate.conf` — exit 0 на обеих, служба больше не в failed.
+`/var/log`: `node-1` 574 → 402 МБ, `node-2` 312 → 252 МБ. `auth.log` (62 МБ) ротирован штатно.
+
+*Каталоги `pre-*` после миграций HA.* Оставлено по одной копии на ноду — самая свежая `main` и самая
+свежая `client`: `node-1` — `main.pre-ha-20261117T213827Z` и `client.pre-client-db-20261118T152243Z`;
+`node-2` — `main.pre-ha-20261117T213944Z` и `client.pre-client-db-20261118T152424Z`. Остальные десять
+на каждой ноде удалены. `/var/lib/postgresql`: `node-1` 2.3 → 1.5 ГБ, `node-2` 1.9 → 0.89 ГБ.
+Кластеры не перезапускались: `pg_lsclusters` — `main`/`client` online на `node-1` и `online,recovery`
+на `node-2`, репликация не прерывалась.
+
+*Прочее.* `docker image prune -f` — 0 Б: два тега `sha-` на каждой ноде это осознанное «текущая +
+предыдущая» версия, а `<none>` на `node-2` держится контейнером. База `webnestdev_legacy_staging`
+(24 МБ) удалена: подключений не было, таблицы `webnestdev_*` с нулевыми счётчиками активности.
+
+*Retention бакета — единственный неограниченный рост (1008 МБ `pitr/wal` за 10 дней при базе 40 МБ,
+~100 МБ/день).* S3-клиент умел только `put/get/head`, поэтому добавлены `list-objects` (ключ, размер,
+дата хранилища) и `delete-object` (корни `<prefix>/pitr/` и `<prefix>/backups/`), а в `pg-pitr-s3.sh` —
+`MODE=prune`: `PITR_WAL_DAYS=8`, `PITR_BASEBACKUP_DAYS=7`, по умолчанию `PRUNE_APPLY=0` (только
+показать). Объект, на который смотрит `latest.txt` или `stable.txt`, не удаляется никогда; окно WAL
+обязано быть длиннее окна копий, иначе у самой старой оставленной копии обрежется цепочка; после
+удаления переписывается `index.txt` (восстановление ходит по нему); объект без даты в листинге
+остаётся. Проверки: `bash -n`, `tsc -p server/tsconfig.json --noEmit` — 0, 9 точечных тестов
+(`object-store`, `postgres-backup`) — pass. Выкатка на обе ноды запущена пушем этого коммита;
+результат и первая уборка — в следующей записи.
