@@ -136,6 +136,37 @@ Unit=webnestdev-pg-pitr-s3.service
 [Install]
 WantedBy=timers.target
 UNIT
+  # S3-архив без уборки растёт без предела (02.12.2026: 1008 МБ WAL за 10 дней при базе 40 МБ).
+  # Уборка идёт раз в неделю после воскресного base backup: сначала WAL и старые копии, затем
+  # дампы. PRUNE_APPLY=1 здесь, а не в скрипте, — ручной запуск по умолчанию только показывает.
+  cat > /etc/systemd/system/webnestdev-pg-pitr-s3-prune.service <<UNIT
+[Unit]
+Description=WebNestDev PITR archive retention in S3
+After=postgresql@${PG_VERSION}-main.service
+Wants=postgresql@${PG_VERSION}-main.service
+
+[Service]
+Type=oneshot
+Environment=PRUNE_APPLY=1
+Environment=PITR_WAL_DAYS=8
+Environment=PITR_BASEBACKUP_DAYS=7
+Environment=DUMP_KEEP_DAYS=14
+ExecStart=/usr/local/sbin/webnestdev-pg-pitr-s3 prune
+ExecStart=/usr/local/sbin/webnestdev-pg-pitr-s3 prune-dumps
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-pitr-s3-prune.timer <<UNIT
+[Unit]
+Description=Weekly WebNestDev PITR archive retention in S3
+
+[Timer]
+OnCalendar=Sun 06:00
+Persistent=true
+RandomizedDelaySec=20m
+Unit=webnestdev-pg-pitr-s3-prune.service
+
+[Install]
+WantedBy=timers.target
+UNIT
   cat > /etc/systemd/system/webnestdev-pg-wal-prune.service <<UNIT
 [Unit]
 Description=WebNestDev PostgreSQL WAL archive retention
@@ -159,7 +190,7 @@ Unit=webnestdev-pg-wal-prune.service
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now webnestdev-pg-basebackup.timer webnestdev-pg-wal-prune.timer webnestdev-pg-pitr-s3.timer
+  systemctl enable --now webnestdev-pg-basebackup.timer webnestdev-pg-wal-prune.timer webnestdev-pg-pitr-s3.timer webnestdev-pg-pitr-s3-prune.timer
 }
 
 setup() {

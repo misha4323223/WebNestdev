@@ -30,6 +30,7 @@
 #   MODE=status  что уже выгружено и что ждёт
 #   MODE=prune   retention: убрать из бакета WAL и base backup старше окна (PRUNE_APPLY=1 — удалять,
 #                по умолчанию только показывает). Подробнее — у функции prune().
+#   MODE=prune-dumps  то же для дампов: DUMP_KEEP_DAYS=14, latest.json не трогается.
 set -Eeuo pipefail
 
 MODE="${1:-${MODE:-sync}}"
@@ -240,7 +241,7 @@ prune() {
   # Списки снимаются целиком до удаления и проверяются: ошибка листинга не должна выглядеть
   # как «удалять нечего», иначе retention молча не работает.
   local backups wal deleted_list key size modified when name
-  local removed=0 freed=0
+  local removed=0 freed=0 oldest_kept=0
   backups=$(mktemp) ; wal=$(mktemp) ; deleted_list=$(mktemp)
 
   if ! list_remote "$prefix/pitr/basebackup/" > "$backups"; then
@@ -257,22 +258,39 @@ prune() {
     case "$key" in *.tar.gz) ;; *) continue ;; esac
     name=$(basename "$key")
     name="${name%.tar.gz}"
-    if [ "$name" = "$latest" ] || [ "$name" = "$stable" ]; then
-      log "оставляю $name: на неё смотрит latest/stable"
-      continue
-    fi
     when=$(epoch_of "$modified")
     # Без даты в листинге объект остаётся: удалять по «нулевому» времени — значит удалять вслепую.
     if [ "$when" -lt 0 ]; then log "у $key нет даты в листинге — оставляю"; continue; fi
-    [ "$when" -ge "$cutoff_backup" ] && continue
+    if [ "$name" = "$latest" ] || [ "$name" = "$stable" ]; then
+      log "оставляю $name: на неё смотрит latest/stable"
+      if [ "$oldest_kept" = 0 ] || [ "$when" -lt "$oldest_kept" ]; then oldest_kept=$when; fi
+      continue
+    fi
+    if [ "$when" -ge "$cutoff_backup" ]; then
+      if [ "$oldest_kept" = 0 ] || [ "$when" -lt "$oldest_kept" ]; then oldest_kept=$when; fi
+      continue
+    fi
     if [ "$PRUNE_APPLY" = 1 ]; then
       cli delete-object --key "$key" >/dev/null || { rm -f "$backups" "$wal" "$deleted_list"; fail "не удалился $key"; }
       removed=$((removed + 1)); freed=$((freed + ${size:-0}))
       log "удалён $key ($(( ${size:-0} / 1048576 )) МБ)"
     else
+      removed=$((removed + 1)); freed=$((freed + ${size:-0}))
       log "показал бы к удалению: $key ($(( ${size:-0} / 1048576 )) МБ)"
     fi
   done < "$backups"
+
+  # Окно WAL не может быть короче самой старой оставленной копии: иначе у неё обрежется
+  # цепочка и restore из неё станет невозможен — именно так 02.12.2026 stable от 17.11 (15 дней)
+  # оказался бы без WAL при окне 8 дней. Сужаем окно до этой копии (с запасом 1 день на время
+  # самого бэкапа) и говорим об этом вслух: значит, stable давно не продвигали.
+  if [ "$oldest_kept" -gt 0 ]; then
+    local guard=$((oldest_kept - 86400))
+    if [ "$guard" -lt "$cutoff_wal" ]; then
+      cutoff_wal=$guard
+      log "окно WAL сужено до $(date -u -d "@$guard" +%F) — его держит самая старая оставленная копия ($(date -u -d "@$oldest_kept" +%F))"
+    fi
+  fi
 
   while IFS=$'\t' read -r key size modified; do
     [ -n "$key" ] || continue
@@ -285,6 +303,7 @@ prune() {
       basename "$key" >> "$deleted_list"
       removed=$((removed + 1)); freed=$((freed + ${size:-0}))
     else
+      removed=$((removed + 1)); freed=$((freed + ${size:-0}))
       log "показал бы к удалению: $key ($(( ${size:-0} / 1048576 )) МБ)"
     fi
   done < "$wal"
@@ -308,7 +327,7 @@ prune() {
   if [ "$PRUNE_APPLY" = 1 ]; then
     log "удалено объектов: $removed, освобождено $((freed / 1048576)) МБ"
   else
-    log "показано к удалению объектов: $removed"
+    log "показано к удалению объектов: $removed, это $((freed / 1048576)) МБ"
   fi
 }
 
@@ -316,6 +335,49 @@ prune() {
 epoch_of() {
   [ -n "${1:-}" ] || { printf '%s' -1; return 0; }
   date -u -d "$1" +%s 2>/dev/null || printf '%s' -1
+}
+
+#
+# Дампы: по одному в день, лежат вечно (02.12.2026: 32 файла, 155 МБ за месяц). Растут медленнее
+# WAL (7 МБ/день), но так же ничем не ограничены — держим окно DUMP_KEEP_DAYS (14 дней).
+#
+# Удаляются только *.dump: latest.json — указатель для check/restore, и его трогать нельзя.
+# Дамп новее окна не удаляется, поэтому указатель всегда смотрит на существующий файл.
+prune_dumps() {
+  local cid prefix
+  cid=$(container)
+  [ -n "$cid" ] || fail "контейнер сервера не найден — S3-клиента нет"
+  CID="$cid"
+  prefix=$(s3_prefix)
+  local keep_days="${DUMP_KEEP_DAYS:-14}" now cutoff list
+  now=$(date -u +%s)
+  cutoff=$((now - keep_days * 86400))
+  list=$(mktemp)
+  if ! list_remote "$prefix/backups/postgres/" > "$list"; then
+    rm -f "$list"
+    fail "не удалось перечислить $prefix/backups/postgres/"
+  fi
+  local key size modified when removed=0 freed=0
+  while IFS=$'\t' read -r key size modified; do
+    [ -n "$key" ] || continue
+    case "$key" in *.dump) ;; *) continue ;; esac
+    when=$(epoch_of "$modified")
+    if [ "$when" -lt 0 ]; then log "у $key нет даты в листинге — оставляю"; continue; fi
+    [ "$when" -ge "$cutoff" ] && continue
+    removed=$((removed + 1)); freed=$((freed + ${size:-0}))
+    if [ "${PRUNE_APPLY:-0}" = 1 ]; then
+      cli delete-object --key "$key" >/dev/null || { rm -f "$list"; fail "не удалился $key"; }
+      log "удалён $key ($(( ${size:-0} / 1048576 )) МБ)"
+    else
+      log "показал бы к удалению: $key ($(( ${size:-0} / 1048576 )) МБ)"
+    fi
+  done < "$list"
+  rm -f "$list"
+  if [ "${PRUNE_APPLY:-0}" = 1 ]; then
+    log "дампов удалено: $removed, освобождено $((freed / 1048576)) МБ (окно $keep_days дн.)"
+  else
+    log "показано к удалению дампов: $removed, это $((freed / 1048576)) МБ (окно $keep_days дн.); PRUNE_APPLY=1 — удалить"
+  fi
 }
 
 # Ключ, размер и дата объектов под префиксом — по одной строке на объект.
@@ -351,6 +413,7 @@ case "$MODE" in
   sync) sync ;;
   promote) promote ;;
   prune) prune ;;
+  prune-dumps) prune_dumps ;;
   status) status ;;
-  *) log "неизвестный MODE=$MODE (sync, promote, prune, status)"; exit 2 ;;
+  *) log "неизвестный MODE=$MODE (sync, promote, prune, prune-dumps, status)"; exit 2 ;;
 esac
