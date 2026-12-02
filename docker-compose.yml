@@ -316,6 +316,11 @@ services:
       # Кому доверять X-Forwarded-For. Адрес Caddy задан статически выше; контейнер предпросмотра
       # в эту сеть не входит, поэтому подменить адрес клиента он не может.
       WEBNESTDEV_TRUSTED_PROXIES: ${WEBNESTDEV_TRUSTED_PROXIES:-172.30.0.0/24}
+      # Кому, кроме loopback, отдавать внутренние ответы (/metrics, /api/sandbox/status).
+      # 172.30.0.1 — шлюз фиксированной сети compose: так выглядят запросы с самой ВМ через
+      # опубликованный порт (Docker подменяет источник на адрес моста). Публичный трафик
+      # приходит от контейнера Caddy (172.30.0.x), а не от шлюза, и остаётся закрытым.
+      METRICS_SCRAPE_ALLOW: ${METRICS_SCRAPE_ALLOW:-172.30.0.1}
       DATABASE_URL: postgres://${POSTGRES_USER:-webnestdev}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-webnestdev}
       # Yandex Cloud OAuth (optional)
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
