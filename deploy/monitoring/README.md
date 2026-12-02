@@ -44,15 +44,53 @@ curl -s http://10.0.0.4:9090/api/v1/targets | head -c 400
 На node-1 в `/api/v1/targets` должны быть видны оба задания: `webnestdev-node1` и (после
 запуска второй реплики) серия node-2, пришедшая через `remote_write`.
 
-## Чего не хватает
+## Проверка снаружи: `external-watch.sh`
 
-1. **Доставка алертов.** Правила считает Prometheus, отправляет Alertmanager. Здесь его нет:
-   нужен SMTP-доступ Postbox (логин и пароль — в секретах выкатки, в репозиторий не попадают).
-   Без Alertmanager алерты видны только на `/alerts` и никого не будят.
-2. **Внешний uptime.** Если упадёт целиком node-1, вместе с ней упадёт и Prometheus, и письма
-   из приложения. Нужен чек снаружи (любой сервис синтетических проверок) на
-   `https://nestdev.ru/api/ready` с уведомлением в Telegram или на почту. Это единственная
-   часть мониторинга, которую нельзя закрыть кодом в этом репозитории.
+Если упадёт вся node-1, вместе с ней умрут и Prometheus, и письма из приложения, поэтому
+второй контур живёт на node-2:
 
-Пока оба пункта не закрыты, мониторинг даёт графики и историю, но не гарантирует, что о
-сбое кто-то узнает ночью.
+| Файл | Куда | Назначение |
+|---|---|---|
+| `external-watch.sh` | `/usr/local/bin/` на node-2 | `curl` на `https://nestdev.ru/api/ready`; не 200 — письмо |
+| `webnestdev-external-watch.service` | `/etc/systemd/system/` на node-2 | `Type=oneshot`, `User=ubuntu` |
+| `webnestdev-external-watch.timer` | `/etc/systemd/system/` на node-2 | каждые 2 минуты |
+
+Установка (с node-2):
+
+```bash
+sudo install -m 0755 external-watch.sh /usr/local/bin/webnestdev-external-watch
+sudo install -m 0644 webnestdev-external-watch.service webnestdev-external-watch.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now webnestdev-external-watch.timer
+```
+
+Как устроено:
+
+- Скрипт читает тот же env-файл ноды, что и сервер (`/home/ubuntu/webnestdev/src/runtime.env`),
+  и берёт оттуда `ALERT_EMAIL`/`ADMIN_BOOTSTRAP_EMAIL` — второй копии адресов нет.
+- Письмо отправляет **код приложения** (`server/dist/mail/mailer.js`) в одноразовом контейнере из
+  уже скачанного образа: тот же путь, что у писем самого сервера. Свой SMTP через `curl` не
+  подходит — Postbox отвечает `Weird server reply` на `smtps` (проверено 02.12.2026, `curl 8.5`).
+- Антиспам: повтор не чаще `ALERT_REMINDER_HOURS` (по умолчанию 6 ч), о восстановлении — одно
+  письмо. Состояние — `~/.local/state/webnestdev-watch/external-watch.last`.
+- Значения из env-файла не печатаются: скрипт пишет только имена проверок и коды ответов.
+  Читает файл построчно, а не через `.`: в нём есть значения с пробелами, и исполнение
+  такого файла как shell-скрипта запускало куски значений как команды (проверено 02.12.2026).
+
+Проверка:
+
+```bash
+sudo systemctl start webnestdev-external-watch.service
+journalctl -u webnestdev-external-watch.service -n 2 --no-pager -o cat   # [watch] ... -> 200
+```
+
+Негативный прогон (шлёт тестовое письмо администратору):
+
+```bash
+WATCH_URL=https://nestdev.ru/api/does-not-exist WATCH_STATE_DIR=/tmp/wnt-test \
+  /usr/local/bin/webnestdev-external-watch
+```
+
+Ограничение: проверка идёт с node-2 наружу тем же DNS и через интернет, что и посетители, —
+это не независимый внешний наблюдатель. Если интернет пропал на обеих нодах, сторож промолчит.
+Полностью независимый чек — только платный сервис синтетических проверок.

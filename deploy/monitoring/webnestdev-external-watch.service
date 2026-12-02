@@ -1,0 +1,17 @@
+# Проверка nestdev.ru снаружи, со второй ноды. Ставится на node-2, а не на node-1:
+# на node-1 скрипт умер бы вместе с сервером, который он проверяет.
+#
+# Установка: deploy/monitoring/README.md, раздел «Проверка снаружи».
+[Unit]
+Description=Проверка снаружи: API и страница nestdev.ru
+Documentation=file:///home/ubuntu/webnestdev/src/deploy/monitoring/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+# env-файл читает сам скрипт: EnvironmentFile у systemd по-своему разбирает кавычки,
+# а значения POSTBOX_SA_KEY в runtime.env — многострочный JSON.
+ExecStart=/usr/local/bin/webnestdev-external-watch
+Nice=10

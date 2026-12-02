@@ -1,0 +1,13 @@
+# Таймер проверки снаружи. Каждые 2 минуты: чаще незачем (сбой длится минутами),
+# реже — письмо придёт позже, чем заметит человек.
+[Unit]
+Description=Проверка nestdev.ru снаружи каждые 2 минуты
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
