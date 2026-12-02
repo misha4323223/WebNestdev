@@ -199,6 +199,27 @@ test("скрейп со второй ноды разрешается явным 
     const internet = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "203.0.113.10" });
     assert.equal(internet.statusCode, 404);
 
+    // На node-2 Caddy проксирует в host-порт, и посетитель приходит с того же адреса
+    // docker-моста, что и скрейп (172.30.0.1). Заголовок прокси отличает их: без этой
+    // проверки /metrics и /api/sandbox/status отдавались всему интернету (02.12.2026).
+    process.env.METRICS_SCRAPE_ALLOW = "172.30.0.1";
+    const proxied = await app.inject({
+      method: "GET",
+      url: "/metrics",
+      remoteAddress: "172.30.0.1",
+      headers: { "x-forwarded-for": "203.0.113.10" },
+    });
+    assert.equal(proxied.statusCode, 404, "запрос через прокси не получает метрики даже с разрешённого адреса");
+    const proxiedStatus = await app.inject({
+      method: "GET",
+      url: "/api/sandbox/status",
+      remoteAddress: "172.30.0.1",
+      headers: { "x-real-ip": "203.0.113.10" },
+    });
+    assert.equal(proxiedStatus.statusCode, 404, "и диагностика песочницы тоже");
+    const directScrape = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "172.30.0.1" });
+    assert.equal(directScrape.statusCode, 200, "скрейп без заголовков прокси с разрешённого адреса проходит");
+
     process.env.METRICS_SCRAPE_ALLOW = "10.0.0.0/24";
     const subnet = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "10.0.0.42" });
     assert.equal(subnet.statusCode, 200, "CIDR-правило работает для адресов подсети");

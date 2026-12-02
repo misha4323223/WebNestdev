@@ -281,7 +281,20 @@ function mailInfo(){
  */
 function isInternalHealthRequest(request:FastifyRequest){
   const address=normalizeAddress(request.raw.socket.remoteAddress);
-  return address==="127.0.0.1"||address==="::1"||scrapeAddressAllowed(address);
+  if(address==="127.0.0.1"||address==="::1")return true;
+  // Прокси ходит в опубликованный порт с адреса docker-моста — на node-2 это 172.30.0.1,
+  // тот же адрес, с которого скрейпит Prometheus. Поэтому адрес из списка принимается только
+  // у запроса без заголовков прокси: скрейп их не ставит, а посетитель всегда приходит через
+  // Caddy с `X-Forwarded-For`. Иначе allowlist открывал бы `/metrics` и `/api/sandbox/status`
+  // всему интернету на той ноде, где Caddy проксирует в host-порт (проверено 02.12.2026:
+  // снаружи был 200, пока запрос шёл через node-2).
+  if(hasProxyHeaders(request))return false;
+  return scrapeAddressAllowed(address);
+}
+
+function hasProxyHeaders(request:FastifyRequest):boolean{
+  const headers=request.headers;
+  return headers["x-forwarded-for"]!==undefined||headers["x-real-ip"]!==undefined||headers["forwarded"]!==undefined;
 }
 
 /** IPv4 в целое число или `null`, если это не IPv4. */
