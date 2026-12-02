@@ -370,16 +370,28 @@ async function deleteProjectSizes(projectIds: string[]) {
 export async function refreshProjectSize(
   projectId: string,
   userId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; preserveLastWrite?: boolean } = {},
 ): Promise<number> {
   return withProjectLock(projectId, async () => {
     const cached = sizeCache.get(projectId);
     if (!options.force && cached && Date.now() - cached.at < sizeCacheTtlMs) {
       return cached.size;
     }
+    // "Не запись" вызывающие (сверка, snapshot) передают preserveLastWrite: размер обновляется,
+    // а таймер простоя остаётся прежним. Без этого snapshot каждые 15 минут делал бы проект
+    // «только что изменённым», и холодный ярус никогда бы не сработал.
+    const previous = options.preserveLastWrite ? await readProjectSize(projectId) : null;
     const sizeBytes = await measureProjectSize(projectId);
+    const measuredAt = new Date().toISOString();
     sizeCache.set(projectId, { at: Date.now(), size: sizeBytes });
-    await writeProjectSize(projectId, userId, sizeBytes, new Date().toISOString());
+    await writeProjectSize(
+      projectId,
+      userId,
+      sizeBytes,
+      measuredAt,
+      true,
+      options.preserveLastWrite ? (previous?.lastWriteAt ?? previous?.updatedAt ?? measuredAt) : measuredAt,
+    );
     return sizeBytes;
   });
 }
@@ -458,6 +470,18 @@ export async function assertWithinStorageLimit(userId: string, plan: PlanId): Pr
 /** Проверяет квоту хранилища тарифа аккаунта: подписка расширяет её без перезапуска. */
 export async function assertWithinCurrentPlan(userId: string): Promise<void> {
   await assertWithinStorageLimit(userId, await accountPlanFor(userId));
+}
+
+/**
+ * Замер размера после snapshot: snapshot — не запись пользователя, поэтому `last_write_at`
+ * не сдвигается. Холодный ярус считает простой именно по нему.
+ */
+export async function recordStorageMeasurement(
+  projectId: string,
+  userId: string,
+  options: { heavy?: boolean } = {},
+): Promise<void> {
+  await refreshProjectSize(projectId, userId, { force: options.heavy, preserveLastWrite: true });
 }
 
 /** Records a size change after a mutating tool. Cheap: one dir scan, cached briefly. */

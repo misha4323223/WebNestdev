@@ -38,7 +38,10 @@ ARCHIVE_DIR="${ARCHIVE_DIR:-/var/lib/postgresql/wal-archive}"
 BACKUP_DIR="${BACKUP_DIR:-/var/lib/postgresql/basebackup}"
 STATE="${STATE:-/var/lib/postgresql/pitr-uploaded.txt}"
 KEEP_BUNDLES="${KEEP_BUNDLES:-2}"
-STABLE_PROMOTE_DAYS="${STABLE_PROMOTE_DAYS:-7}"
+# 3 дня, а не 7: base backup снимается раз в неделю, поэтому 7-дневный карантин наступал
+# ровно к следующей копии и stable в итоге отставал на 1–2 недели (02.12.2026: stable 17.11
+# при latest 29.11). Карантин остаётся, но promote по-прежнему требует учебного restore.
+STABLE_PROMOTE_DAYS="${STABLE_PROMOTE_DAYS:-3}"
 PITR_WAL_DAYS="${PITR_WAL_DAYS:-8}"
 PITR_BASEBACKUP_DAYS="${PITR_BASEBACKUP_DAYS:-7}"
 PRUNE_APPLY="${PRUNE_APPLY:-0}"
@@ -162,6 +165,23 @@ sync() {
       rm -f "$old"
     done
   fi
+
+  # Догоняем копии, которых нет в бакете. Без этого пропуск одного запуска sync терял недельную
+  # копию навсегда: upload идёт по LATEST, а его каталог удаляется следующей копией (так 22.11.2026
+  # осталась только локально 20261122T071235Z, и promote был невозможен). Старше окна retention
+  # не воскрешаем: prune всё равно удалит такие объекты, и они бы загружались снова каждый запуск.
+  local tar name epoch age_days now_epoch
+  now_epoch=$(date -u +%s)
+  for tar in "$BACKUP_DIR"/*.tar.gz; do
+    [ -f "$tar" ] || continue
+    name=$(basename "$tar" .tar.gz)
+    epoch=$(ts_epoch "$name") || continue
+    age_days=$(( (now_epoch - epoch) / 86400 ))
+    [ "$age_days" -le "$PITR_BASEBACKUP_DAYS" ] || continue
+    if ! cli head-object --key "$PREFIX/pitr/basebackup/$name.tar.gz" | grep -q '"exists":true'; then
+      upload_file "$PREFIX/pitr/basebackup/$name.tar.gz" "$tar"
+    fi
+  done
 }
 
 # Переключение stable — отдельное действие. Автоматически по возрасту нельзя: возраст не
@@ -394,7 +414,7 @@ status() {
   else
     echo "state: 0 сегментов выгружено (файла $STATE ещё нет)"
   fi
-  echo "ждёт: $(find "$ARCHIVE_DIR" -maxdepth 1 -type f -name '0*' 2>/dev/null | wc -l) в архиве"
+  echo "в локальном архиве: $(find "$ARCHIVE_DIR" -maxdepth 1 -type f -name '0*' 2>/dev/null | wc -l) сегментов"
   local cid prefix latest stable
   cid=$(container)
   if [ -n "$cid" ]; then
@@ -402,8 +422,17 @@ status() {
     if prefix=$(s3_prefix 2>/dev/null); then
       latest=$(remote_text "$prefix/pitr/basebackup/latest.txt")
       stable=$(remote_text "$prefix/pitr/basebackup/stable.txt")
-      echo "s3 latest: ${latest:--}"
-      echo "s3 stable: ${stable:--}"
+      local pair ts
+      for pair in latest stable; do
+        if [ "$pair" = latest ]; then ts="$latest"; else ts="$stable"; fi
+        if [ -z "$ts" ]; then
+          echo "s3 $pair: -"
+        elif cli head-object --key "$prefix/pitr/basebackup/$ts.tar.gz" | grep -q '"exists":true'; then
+          echo "s3 $pair: $ts (объект есть)"
+        else
+          echo "s3 $pair: $ts (ОБЪЕКТА НЕТ)"
+        fi
+      done
       echo "s3 promote после: $STABLE_PROMOTE_DAYS дн."
     fi
   fi

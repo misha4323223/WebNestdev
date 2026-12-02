@@ -34,7 +34,7 @@
 # Переменные:
 #   PG_PORT=5433  DRILL_PORT=5544  DRILL_DIR=/var/lib/postgresql/pitr-drill
 #   RESTORE_TIME='2026-11-10 21:41:04.205539+00'  (обязательна для restore)
-#   KEEP_BACKUPS=2  WAL_KEEP_DAYS=21
+#   KEEP_BACKUPS=2  WAL_KEEP_DAYS=8  WAL_ARCHIVE_TIMEOUT_SECONDS=3600
 #
 # Код возврата: 0 — успех, 1 — ошибка, 2 — неверный MODE или параметры.
 set -Eeuo pipefail
@@ -49,7 +49,13 @@ BACKUP_DIR="${BACKUP_DIR:-/var/lib/postgresql/basebackup}"
 DRILL_DIR="${DRILL_DIR:-/var/lib/postgresql/pitr-drill}"
 DRILL_PORT="${DRILL_PORT:-5544}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-2}"
-WAL_KEEP_DAYS="${WAL_KEEP_DAYS:-21}"
+# 8 дней, а не 21: с archive_timeout=1 ч локальный архив растёт на ~380 МБ/сутки, и держать
+# его дольше окна S3 (8 дней) на диске 48 ГБ незачем. 8 дней всё равно перекрывают самую старую
+# base backup (7 дней), из которой вообще можно восстанавливаться.
+WAL_KEEP_DAYS="${WAL_KEEP_DAYS:-8}"
+# Без archive_timeout RPO равен времени заполнения 16 МБ WAL: 02.12.2026 сегмент не закрывался
+# 13 часов, хотя PITR считался включённым. 1 час — компромисс между RPO и объёмом архива.
+WAL_ARCHIVE_TIMEOUT_SECONDS="${WAL_ARCHIVE_TIMEOUT_SECONDS:-3600}"
 RESTORE_TIME="${RESTORE_TIME:-}"
 PG_CTL="/usr/lib/postgresql/${PG_VERSION}/bin/pg_ctl"
 SELF=/usr/local/sbin/webnestdev-pg-pitr
@@ -198,6 +204,7 @@ setup() {
   setup_units
   psql_at "ALTER SYSTEM SET archive_mode = 'on';" >/dev/null
   psql_at "ALTER SYSTEM SET archive_command = '$(archive_command)';" >/dev/null
+  psql_at "ALTER SYSTEM SET archive_timeout = '${WAL_ARCHIVE_TIMEOUT_SECONDS}s';" >/dev/null
   psql_at "select pg_reload_conf();" >/dev/null
   # archive_mode — параметр постмастера: reload его поднимет только если сегмент ещё не писался.
   # Перезапуск здесь не делается молча: его выполняет выкатка, а setup только сообщает факт.
@@ -255,6 +262,7 @@ prune() {
 
 status() {
   echo "archive_mode: $(psql_at 'show archive_mode;')"
+  echo "archive_timeout: $(psql_at 'show archive_timeout;')"
   echo "archive_command: $(psql_at 'show archive_command;')"
   psql_at "select 'archived='||archived_count||' failed='||failed_count||' last='||coalesce(last_archived_wal,'-') from pg_stat_archiver;"
   echo "wal_dir: $(du -sh "$ARCHIVE_DIR" 2>/dev/null | cut -f1) ($(find "$ARCHIVE_DIR" -maxdepth 1 -type f -name '0*' 2>/dev/null | wc -l) сегментов)"
@@ -368,11 +376,31 @@ restore_s3() {
   log "скачиваю $prefix/pitr/basebackup/$ts.tar.gz"
   s3_cli get-object --key "$prefix/pitr/basebackup/$ts.tar.gz" | tar -xzf - -C "$DRILL_DIR"
   s3_cli get-object --key "$prefix/pitr/wal/index.txt" > "$index"
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    s3_cli get-object --key "$prefix/pitr/wal/$name" > "$DRILL_DIR/pg_wal/$name"
+  # index.txt накапливает имена за всё время: после retention и смены timeline в нём остаются
+  # сегменты, которых в бакете уже нет (02.12.2026 drill падал на 0000000A0000000000000027).
+  # Для восстановления нужны только сегменты timeline из backup_label, начиная со START WAL
+  # LOCATION. Остальные имена — мусор индекса, их отсутствие восстановление не ломает.
+  local start_file timeline downloaded=0 raw name
+  start_file=$(sed -n 's/^START WAL LOCATION:.*(file \([0-9A-Fa-f]*\)).*/\1/p' "$DRILL_DIR/backup_label" 2>/dev/null | head -n 1)
+  [ -n "$start_file" ] || fail "в base backup нет backup_label со START WAL LOCATION"
+  start_file=$(printf '%s' "$start_file" | tr 'a-f' 'A-F')
+  timeline=${start_file:0:8}
+  while IFS= read -r raw; do
+    [ -n "$raw" ] || continue
+    # Только имена WAL-сегментов: в индексе может оказаться .backup-файл backup_label.
+    [[ "$raw" =~ ^[0-9A-Fa-f]{24}$ ]] || continue
+    name=$(printf '%s' "$raw" | tr 'a-f' 'A-F')
+    [ "${name:0:8}" = "$timeline" ] || continue
+    if [[ "$name" < "$start_file" ]]; then continue; fi
+    # </dev/null обязателен: без него `docker exec -i` съедает stdin цикла, и скачивается
+    # ровно один сегмент (проверено 02.12.2026 — drill «успел», но WAL брал из локального архива).
+    if ! s3_cli get-object --key "$prefix/pitr/wal/$raw" </dev/null > "$DRILL_DIR/pg_wal/$raw"; then
+      rm -f "$DRILL_DIR/pg_wal/$raw"
+      fail "не скачался нужный WAL-сегмент $raw (timeline $timeline)"
+    fi
+    downloaded=$((downloaded + 1))
   done < "$index"
-  log "скачано сегментов: $(wc -l < "$index")"
+  log "скачано сегментов: $downloaded (timeline $timeline, с $start_file)"
   rm -f "$index"
   chown -R postgres:postgres "$DRILL_DIR"
   start_drill "$RESTORE_TIME" "s3:$ts"

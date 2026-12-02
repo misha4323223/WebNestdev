@@ -123,6 +123,23 @@ test("the daily reconcile moves the measurement time but not the last write time
   assert.notEqual(touched?.lastWriteAt, written?.lastWriteAt, "запись в проект должна сдвигать таймер");
 });
 
+test("a snapshot measurement refreshes the size without moving the idle timer", async () => {
+  const userId = "user-" + randomUUID();
+  const id = "project-" + randomUUID();
+  await seedProject({ id, userId, name: "Снимок", bytes: 900 });
+  await quota.refreshProjectSize(id, userId, { force: true });
+  const written = (await quota.readProjectSizes(userId)).get(id);
+  assert.ok(written?.lastWriteAt, "запись в проект должна поставить время последней записи");
+
+  // Snapshot — не запись пользователя: размер пересчитывается, таймер простоя стоит.
+  await new Promise(resolve => setTimeout(resolve, 10));
+  await quota.recordStorageMeasurement(id, userId, { heavy: true });
+  const measured = (await quota.readProjectSizes(userId)).get(id);
+  assert.equal(measured?.sizeBytes, 900);
+  assert.equal(measured?.lastWriteAt, written?.lastWriteAt, "snapshot не должен обнулять таймер простоя");
+  assert.notEqual(measured?.updatedAt, written?.updatedAt, "время замера должно обновиться");
+});
+
 test("manual refresh measures only the account's projects and cleanups deleted rows", async () => {
   const userId = "user-" + randomUUID();
   const kept = "project-" + randomUUID();

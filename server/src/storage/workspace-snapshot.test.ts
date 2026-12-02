@@ -75,8 +75,18 @@ test("snapshot does not delete the workspace and restores it atomically", async 
     assert.ok(objects.has(snapshot.key));
     assert.ok(objects.has(snapshot.key + ".json"));
 
+    // Snapshot не является записью в проект: замер размера есть, а таймер простоя не сдвигается
+    // (иначе холодный ярус никогда не увидит проект простаивающим).
+    const sizesFile = path.join(data, "account", "storage-sizes.json");
+    const firstSize = JSON.parse(await readFile(sizesFile, "utf8")).projectSizes[projectId];
+    assert.ok(firstSize?.lastWriteAt, "snapshot должен записать размер и время записи");
+    await new Promise(resolve => setTimeout(resolve, 10));
+
     await writeFile(path.join(projectRoot, "index.ts"), "export const value = 2;\n");
     const second = await snapshotProject(projectId, "u1", { store });
+    const secondSize = JSON.parse(await readFile(sizesFile, "utf8")).projectSizes[projectId];
+    assert.equal(secondSize.lastWriteAt, firstSize.lastWriteAt, "snapshot не должен сдвигать время последней записи");
+    assert.notEqual(secondSize.updatedAt, firstSize.updatedAt, "время замера должно обновиться");
     assert.ok(second.key !== snapshot.key);
     assert.equal(objects.has(snapshot.key), false, "старый snapshot удаляется, чтобы не копить бакет");
     assert.equal(objects.has(snapshot.key + ".json"), false);

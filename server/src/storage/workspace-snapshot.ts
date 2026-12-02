@@ -9,7 +9,7 @@ import { nodeId } from "../nodes/identity.js";
 import { sandboxRootPath } from "../sandbox/config.js";
 import { getProject } from "../project-store.js";
 import { SANDBOX_GID, SANDBOX_UID } from "../sandbox/permissions.js";
-import { recordStorageMutation } from "../account/storage-quota.js";
+import { recordStorageMeasurement, recordStorageMutation } from "../account/storage-quota.js";
 import { ARCHIVE_EXCLUDES } from "./project-archive.js";
 import { restoreStagingPrefix, storageTempDir } from "./temp-paths.js";
 import { objectStoreConfigFromEnv, projectSnapshotKey, s3ObjectStore, type ObjectStore } from "./object-store.js";
@@ -138,13 +138,15 @@ export async function snapshotProject(
         await rm(manifestFile, { force: true }).catch(() => undefined);
       }
       await saveProjectSnapshotMeta(projectId, { key, at: createdAt, bytes });
+      // Это снимок, а не запись пользователя: замеряем размер, но не сдвигаем last_write_at.
+      // Иначе планировщик snapshot каждые 15 минут обнулял бы таймер простоя холодного яруса.
+      await recordStorageMeasurement(projectId, userId, { heavy: true }).catch(() => undefined);
       if (previousKey && previousKey !== key) {
         // Держим один горячий snapshot на проект: иначе каждый проход планировщика оставлял бы
         // в бакете оплачиваемый tar, который никто никогда не удалит.
         await store.remove(previousKey).catch(() => undefined);
         await store.remove(previousKey + ".json").catch(() => undefined);
       }
-      await recordStorageMutation(projectId, userId, { heavy: true }).catch(() => undefined);
       console.log("[storage] проект " + projectId + ": snapshot создан (" + bytes + " байт, " + sha256.slice(0, 12) + ")");
       return { key, bytes, sha256, createdAt };
     } finally {
