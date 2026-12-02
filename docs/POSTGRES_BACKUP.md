@@ -99,7 +99,8 @@ docker compose exec -T webnestdev-server node server/dist/scripts/postgres-backu
 | --- | --- | --- |
 | WAL-сегменты | `/var/lib/postgresql/wal-archive` | непрерывно, `archive_command` |
 | base backup | `/var/lib/postgresql/basebackup/<ГГГГММДДT…Z>` | воскресенье 04:30 UTC (`webnestdev-pg-basebackup.timer`) |
-| чистка WAL | там же | ежедневно 05:00 UTC, старше `WAL_KEEP_DAYS=21` (`webnestdev-pg-wal-prune.timer`) |
+| `archive_timeout` | — | **1 час**: сегмент закрывается, даже если не заполнился (RPO ≤1 ч) |
+| чистка WAL | там же | ежедневно 05:00 UTC, старше `WAL_KEEP_DAYS=8` (`webnestdev-pg-wal-prune.timer`) |
 
 Всё делает `deploy/scripts/pg-pitr.sh`, установленный как `/usr/local/sbin/webnestdev-pg-pitr`:
 
@@ -125,6 +126,9 @@ sudo /usr/local/sbin/webnestdev-pg-pitr stop
 - Учебный кластер восстанавливается с `archive_mode = off`. Иначе после promotion он пишет свои
   timeline-файлы в общий архив, и следующий restore падает на «requested timeline N is not a
   child of this server's history».
+- **`archive_timeout`**. До 02.12.2026 он был `0`: сегмент 16 МБ не закрывался 13 часов, и RPO
+  равнялся времени заполнения сегмента, а не часу. Теперь `archive_timeout=1h`; локальный архив
+  держится 8 дней (при ~380 МБ/сутки это ~3 ГБ вместо ~8 ГБ при 21 дне).
 - **`standby.sh` при rejoin перезаписывает `postgresql.auto.conf`** — `archive_mode` исчезает.
   После каждого rejoin или переезда primary: `webnestdev-pg-pitr setup` и проверка
   `show archive_mode` = `on`, иначе WAL просто не архивируется, а PITR молча деградирует.
@@ -134,6 +138,13 @@ sudo /usr/local/sbin/webnestdev-pg-pitr stop
 **Проверка 10.11.2026.** Base backup 88 МБ (4 с), WAL-сегменты по 16 МБ. Drill: две метки с
 разницей 3 с, `restore` на момент между ними — в восстановленной базе осталась только
 `before-target`, `webnestdev_projects` = 18, восстановление заняло 1–3 с.
+
+**Проверка 02.12.2026, 19:24 UTC (из S3, без локального архива).** Копия
+`20261129T043903Z`, `RESTORE_TIME='2026-12-01 12:00:00+00'`, `ARCHIVE_DIR=/tmp/empty-archive`.
+Скачано 10 сегментов текущей timeline, восстановление заняло 2 с, в логе
+`recovery stopping before commit of transaction 260189, time 2026-12-01 12:00:11.577833+00`,
+в восстановленной базе 60 сессий. После drill `stable` переключён с `20261117T213209Z` на
+`20261129T043903Z` (`promote`, 19:25 UTC).
 
 ## 6. Вывоз PITR-архива в S3
 
@@ -157,11 +168,19 @@ base backup выгружаются в бакет под `pitr/`:
 становится `latest`, но `restore-s3` по умолчанию берёт `stable` — предыдущую проверенную
 копию. `sync` не переключает `stable` сам: возраст копии не доказывает, что она целая.
 
+`sync` догоняет и локальные `*.tar.gz`, которых ещё нет в бакете: иначе пропуск одного запуска
+терял недельную копию навсегда (22.11.2026 так осталась только локально `20261122T071235Z`,
+и `stable` нельзя было продвинуть). `restore-s3` скачивает только сегменты timeline из
+`backup_label`, начиная со `START WAL LOCATION`: в `index.txt` после retention остаются имена
+удалённых объектов, и раньше drill падал на первом же таком (`0000000A0000000000000027`).
+
 Порядок ротации:
 
 1. новая копия уже лежит в S3 и доступна как `latest`;
-2. не раньше чем через `STABLE_PROMOTE_DAYS` (по умолчанию 7 дней) проверить её учебным
-   восстановлением: `restore-s3` с `S3_TS=<новая>`;
+2. не раньше чем через `STABLE_PROMOTE_DAYS` (по умолчанию **3 дня**) проверить её учебным
+   восстановлением: `restore-s3` с `S3_TS=<новая>`. Семь дней не работали: base backup снимается
+   раз в неделю, и карантин истекал ровно к следующей копии — `stable` отставал на 1–2 недели
+   (02.12.2026: `stable` 17.11 при `latest` 29.11);
 3. если проверка прошла — `webnestdev-pg-pitr-s3 promote` (если за неделю появилась ещё одна
    копия, укажи проверенную: `PROMOTE_TS=<ts>`); только тогда `stable` переключится, а старая
    копия останется в S3;
