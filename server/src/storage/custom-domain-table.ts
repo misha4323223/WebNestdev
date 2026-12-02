@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * DDL пользовательских доменов. Отдельный модуль, чтобы `pg.ts` не разрастался и чтобы
@@ -7,7 +7,7 @@ import type { Pool } from "pg";
  * `group_id` — один домен клиента вместе с `www`; лимит тарифа считается по группам.
  * `is_canonical` — единственный основной hostname на сайте.
  */
-export async function ensureCustomDomainTable(pool: Pool, table: string, sitesTable: string): Promise<void> {
+export async function ensureCustomDomainTable(pool: SqlQueryable, table: string, sitesTable: string): Promise<void> {
   const name = `"${table.replace(/"/g, '""')}"`;
   const sites = `"${sitesTable.replace(/"/g, '""')}"`;
   await pool.query(`CREATE TABLE IF NOT EXISTS ${name} (

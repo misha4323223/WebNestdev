@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * Журнал запусков предпросмотра за последние сутки.
@@ -11,7 +11,7 @@ import type { Pool } from "pg";
  * `started_at` — миллисекунды, как и остальные отметки времени в storage: PostgreSQL BIGINT не
  * теряет точность, а сравнение окна не зависит от часового пояса.
  */
-export async function ensurePreviewStartTable(pool: Pool, table: string): Promise<void> {
+export async function ensurePreviewStartTable(pool: SqlQueryable, table: string): Promise<void> {
   const name = `"${table.replace(/"/g, '""')}"`;
   await pool.query(`CREATE TABLE IF NOT EXISTS ${name} (
     id TEXT NOT NULL PRIMARY KEY,

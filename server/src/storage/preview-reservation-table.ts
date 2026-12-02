@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * Короткоживущая бронь на запуск container-preview.
@@ -10,7 +10,7 @@ import type { Pool } from "pg";
  * `reservation_id` — токен владельца: поздний `release` другого запуска того же проекта не
  * должен снять чужую бронь.
  */
-export async function ensurePreviewReservationTable(pool: Pool, table: string): Promise<void> {
+export async function ensurePreviewReservationTable(pool: SqlQueryable, table: string): Promise<void> {
   const name = `"${table.replace(/"/g, '""')}"`;
   await pool.query(`CREATE TABLE IF NOT EXISTS ${name} (
     project_id TEXT NOT NULL PRIMARY KEY,

@@ -18,6 +18,7 @@ import { describePreviewLimits } from "./preview/preview-limiter.js";
 import { describeRunLimiter } from "./agent/run-limiter.js";
 import { activeRunTotal } from "./agent/active-runs.js";
 import { beginShutdown } from "./lifecycle.js";
+import { installProcessGuards } from "./process-guards.js";
 import { releaseRunLeasesForNode } from "./agent/run-lease.js";
 import { describeContextBudget } from "./agent/context-budget.js";
 import { describeAgentFeatures } from "./agent/features.js";
@@ -164,6 +165,16 @@ await configureDockerEndpoint();
 // выглядели бы одним адресом и делили один счётчик попыток входа. Список прокси — из окружения,
 // по умолчанию только loopback (см. security/client-ip.ts).
 const app=Fastify({logger:true,bodyLimit:2_000_000,requestTimeout:120_000,trustProxy:trustProxyOption()});
+// Последний предохранитель ставится до первого фонового `void`-вызова: иначе один reject без
+// `.catch()` или throw в колбэке таймера убивает процесс на месте (Node 15+), не давая ни
+// `beginShutdown`, ни `onClose` с закрытием хранилища и heartbeat. Политика — аварийная
+// остановка, а не «продолжаем работать»: состояние после неизвестной ошибки не считается целым.
+installProcessGuards({
+  log: event => app.log.fatal(event, "аварийная остановка процесса"),
+  // Окно короче, чем у SIGTERM: ждать запуски агента после неизвестной ошибки не за чем, но
+  // дать закрыть соединения и дописать лог нужно.
+  shutdown: origin => { void shutdown(origin, { exitCode: 1, graceMs: 5_000 }); },
+});
 console.log("[security] " + describeTrustProxy());
 const production = process.env.NODE_ENV === "production";
 const configuredOrigins = process.env.WEBNESTDEV_ALLOWED_ORIGINS;
@@ -562,19 +573,21 @@ const shutdownGraceMs=(()=>{
   return Number.isFinite(value)&&value>=0?value:120_000;
 })();
 let shutdownPromise:Promise<void>|null=null;
-function shutdown(signal:string):Promise<void>{
+function shutdown(signal:string,options:{exitCode?:number;graceMs?:number}={}):Promise<void>{
   if(shutdownPromise)return shutdownPromise;
+  const exitCode=options.exitCode??0;
+  const graceMs=options.graceMs??shutdownGraceMs;
   shutdownPromise=(async()=>{
     if(!beginShutdown(signal))return;
-    console.log("[server] "+signal+": новых запусков не принимаю, жду активные до "+Math.round(shutdownGraceMs/1000)+" с");
-    const deadline=Date.now()+shutdownGraceMs;
+    console.log("[server] "+signal+": новых запусков не принимаю, жду активные до "+Math.round(graceMs/1000)+" с");
+    const deadline=Date.now()+graceMs;
     while(activeRunTotal()>0&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,250));
     const left=activeRunTotal();
     if(left>0)console.warn("[server] после ожидания осталось запусков: "+left+"; закрываю процесс");
     // app.close() перестаёт слушать порты и ждёт соединения; открытые WebSocket могут
     // держать его долго, поэтому выход ограничен вторым таймаутом.
     await Promise.race([app.close(),new Promise(resolve=>setTimeout(resolve,10_000))]);
-    process.exit(0);
+    process.exit(exitCode);
   })();
   return shutdownPromise;
 }

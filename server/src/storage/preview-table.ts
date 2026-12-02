@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * Реестр живых container-preview, общий для всех API-реплик.
@@ -10,7 +10,7 @@ import type { Pool } from "pg";
  * Static-preview сюда не попадает: его слушатель живёт в процессе конкретной API-реплики и
  * адрес `127.0.0.1` с другой машины ничего не значит.
  */
-export async function ensurePreviewTable(pool: Pool, table: string): Promise<void> {
+export async function ensurePreviewTable(pool: SqlQueryable, table: string): Promise<void> {
   const name = `"${table.replace(/"/g, '""')}"`;
   await pool.query(`CREATE TABLE IF NOT EXISTS ${name} (
     project_id TEXT NOT NULL PRIMARY KEY,

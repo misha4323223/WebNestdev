@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * Аренда запуска агента на аккаунт.
@@ -7,7 +7,7 @@ import type { Pool } from "pg";
  * пул из десяти коннектов закончится на десяти одновременных запусках. Вместо этого строка
  * продлевается heartbeat-ом, а после падения процесса истекает сама.
  */
-export async function ensureRunLeaseTable(pool: Pool, table: string): Promise<void> {
+export async function ensureRunLeaseTable(pool: SqlQueryable, table: string): Promise<void> {
   const name = `"${table.replace(/"/g, '""')}"`;
   await pool.query(`CREATE TABLE IF NOT EXISTS ${name} (
     user_id TEXT NOT NULL PRIMARY KEY,

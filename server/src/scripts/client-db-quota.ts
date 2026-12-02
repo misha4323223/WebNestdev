@@ -23,6 +23,18 @@ try {
         " байт" + (item.readOnly ? ", read-only" : ""),
     );
   }
+  // Сломанная база осталась в списке и должна быть видна: код выхода 1 сообщает об этом
+  // таймеру, но проход по остальным уже выполнен.
+  for (const failure of summary.failures) {
+    console.error("[client-db-quota] " + failure.accountId + ": ошибка — " + failure.error);
+  }
+  if (summary.failures.length > 0) {
+    console.error(
+      "[client-db-quota] ошибок: " + summary.failures.length + " из " + summary.checked +
+        "; остальные базы проверены",
+    );
+    process.exitCode = 1;
+  }
 } catch (error) {
   console.error("[client-db-quota] ошибка: " + (error instanceof Error ? error.message : String(error)));
   process.exitCode = 1;

@@ -1,6 +1,25 @@
+# Лимиты памяти и CPU для сервисов. Это потолки, а не резервы: в простое контейнеры едят
+# столько, сколько нужно, но один утёкший или пиковый процесс больше не может съесть всю машину
+# (2 vCPU, 3,8 ГБ) — OOM killer ядра убивает контейнер, а не системный PostgreSQL на хосте.
+# Ориентиры: API по замерам ~180 МБ в простое и ~517 МБ под нагрузкой (docs/SCALING_3000_PLAN.md),
+# песочницы уже ограничены slice `MemoryMax=2048M`. Сумма потолков больше RAM намеренно:
+# иначе любая из них стала бы резервом и половина памяти простаивала бы.
+#
+# Предел размера логов контейнеров. Docker по умолчанию пишет json-file без ротации, и такой
+# файл растёт, пока не кончится диск: раньше это лечили вручную (`mode=cleanup` в vm-deploy.sh
+# обнуляет логи). Якорь один на все сервисы: 50 МБ × 5 файлов — потолок 250 МБ на контейнер.
+# Песочницы и предпросмотры создаются через `docker run`, а не compose, и этот блок на них не
+# действует — их ограничивает только daemon.json на хосте.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:17-alpine
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-webnestdev}
       POSTGRES_USER: ${POSTGRES_USER:-webnestdev}
@@ -13,6 +32,10 @@ services:
     networks:
       - webnestdev
     restart: unless-stopped
+    # Контейнерная база в production не поднимается (`--no-deps`, на нодах системный кластер),
+    # но в локальном запуске она есть и не должна делить память с API без предела.
+    mem_limit: 512m
+    cpus: "1.0"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-webnestdev} -d ${POSTGRES_DB:-webnestdev}"]
       interval: 5s
@@ -31,6 +54,7 @@ services:
     # 2.11.8+ нужен для on_demand TLS без гонок и для корректного parse Caddyfile; digest
     # закреплён, чтобы выкатка не подменила образ незаметно. Обновлять вместе с deploy/scripts/vm-deploy.sh.
     image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    logging: *default-logging
     depends_on:
       - webnestdev-server
     environment:
@@ -80,6 +104,9 @@ services:
     networks:
       - webnestdev
     restart: unless-stopped
+    # Фронт лёгкий: TLS и проксирование, без сборок и агентов.
+    mem_limit: 128m
+    cpus: "0.5"
 
   #
   # Docker-брокер: единственный, кто видит настоящий docker.sock (docs/DOCKER_BROKER.md).
@@ -159,6 +186,9 @@ services:
       - ALL
     read_only: true
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 128m
+    cpus: "0.5"
 
   webnestdev-server:
     # Образ приходит из реестра при деплое (WEBNESTDEV_IMAGE задаёт GitHub Actions);
@@ -734,6 +764,11 @@ services:
       - webnestdev
       - webnestdev-preview
     restart: unless-stopped
+    logging: *default-logging
+    # Полтора ядра из двух: API не должен вытеснять PostgreSQL и Caddy при пике агента, но
+    # одно ядро резало бы четыре одновременных запуска (SANDBOX_MAX_CONCURRENT=4).
+    mem_limit: 1g
+    cpus: "1.5"
     # SIGTERM обрабатывается в server/src/index.ts: новые запуски агента не принимаются,
     # активные получают до 120 с, затем Fastify закрывается. Docker по умолчанию даёт
     # 10 секунд и убивает контейнер, поэтому окно остановки расширено: иначе дренаж не

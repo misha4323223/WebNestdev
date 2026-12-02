@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { SqlQueryable } from "./queryable.js";
 
 /**
  * Колонки фоновых заданий хостинга.
@@ -10,7 +10,7 @@ import type { Pool } from "pg";
  * Все `ADD COLUMN IF NOT EXISTS`: таблица создана в production раньше, и `CREATE TABLE
  * IF NOT EXISTS` не добавил бы новые поля.
  */
-export async function ensureBackgroundJobColumns(pool: Pool, tableName: string): Promise<void> {
+export async function ensureBackgroundJobColumns(pool: SqlQueryable, tableName: string): Promise<void> {
   const table = `"${tableName.replace(/"/g, '""')}"`;
   await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS site_id TEXT NOT NULL DEFAULT ''`);
   await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS release_id TEXT NOT NULL DEFAULT ''`);

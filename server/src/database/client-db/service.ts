@@ -282,20 +282,41 @@ export async function disconnectClientDatabase(input: { projectId: string; root:
   };
 }
 
+export type ClientDatabaseQuotaFailure = {
+  accountId: string;
+  /** Причина, как её отдал PostgreSQL: в журнал идёт текст, а не стек. */
+  error: string;
+};
+
 /**
  * Фоновая проверка квот: обходит учётную таблицу и приводит read-only в соответствие с тарифом.
  * Вызывается скриптом `client-db-quota.ts`; здесь остаётся только логика, без расписания.
+ *
+ * Одна сломанная база не отменяет проход. Раньше первый же сбой (03:15 — «permission denied for
+ * sequence orders_id_seq») обрывал цикл целиком, и квоты остальных арендаторов в ту ночь не
+ * обновлялись. Теперь ошибка попадает в `failures`, а следующие базы проверяются.
+ * `db` можно подставить в тесте: настоящий пул для этого не нужен.
  */
-export async function applyClientDatabaseQuotas(planFor: (accountId: string) => Promise<PlanId>) {
-  const config = requireConfig();
-  const db = adminExecutor(config);
+export async function applyClientDatabaseQuotas(
+  planFor: (accountId: string) => Promise<PlanId>,
+  deps: { db?: SqlExecutor } = {},
+) {
+  const db = deps.db ?? adminExecutor(requireConfig());
   const tenants = await listTenants(db);
   const results: Array<{ accountId: string; usedBytes: number; quotaBytes: number; readOnly: boolean }> = [];
+  const failures: ClientDatabaseQuotaFailure[] = [];
   for (const tenant of tenants) {
-    const plan = await planFor(tenant.accountId).catch(() => "free" as PlanId);
-    const quotaBytes = databaseLimitFor(plan);
-    const applied = await applyTenantQuota(db, tenant, quotaBytes);
-    results.push({ accountId: tenant.accountId, ...applied });
+    try {
+      const plan = await planFor(tenant.accountId).catch(() => "free" as PlanId);
+      const quotaBytes = databaseLimitFor(plan);
+      const applied = await applyTenantQuota(db, tenant, quotaBytes);
+      results.push({ accountId: tenant.accountId, ...applied });
+    } catch (error) {
+      failures.push({
+        accountId: tenant.accountId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
-  return { checked: results.length, results };
+  return { checked: tenants.length, results, failures };
 }

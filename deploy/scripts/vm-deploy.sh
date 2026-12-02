@@ -1530,6 +1530,132 @@ MemorySwapMax=0
   return 0
 }
 
+#
+# Предел размера логов Docker на хосте.
+#
+# Compose ограничивает только свои четыре сервиса (`x-logging` в docker-compose.yml), а песочницы
+# и предпросмотры создаются через `docker run` и наследуют только дефолт демона. Без него json-file
+# растёт до заполнения диска; `mode=cleanup` обнуляет уже написанное, но не останавливает рост.
+#
+# Файл дополняется, а не перезаписывается: там уже лежит `runtimes` от install-runsc.sh. При
+# реальном изменении Docker перезапускается — SIGHUP эти опции не перечитывает (docs.docker.com,
+# «Configuration reload behavior»), — и только тогда: повторная выкатка ничего не трогает.
+# Драйвер остаётся json-file: `docker logs` и обнуление через .LogPath должны работать по-прежнему.
+#
+# Значения — заведомо меньше, чем у сервисов: песочниц десятки, а живут они минуты.
+DOCKER_LOG_MAX_SIZE="${DOCKER_LOG_MAX_SIZE:-10m}"
+DOCKER_LOG_MAX_FILES="${DOCKER_LOG_MAX_FILES:-2}"
+DOCKER_DAEMON_CONFIG="${DOCKER_DAEMON_CONFIG:-/etc/docker/daemon.json}"
+ensure_docker_log_limits(){
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: проверил бы $DOCKER_DAEMON_CONFIG (log-driver=json-file, max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES)"
+    return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    log "логи Docker: docker не установлен — пропускаю"
+    return 0
+  fi
+  local sudo_cmd=""
+  if [ "$(id -u)" != "0" ]; then
+    # Без sudo конфиг демона не записать; это не повод валить выкатку.
+    if ! sudo -n true 2>/dev/null; then
+      log "логи Docker: нет sudo — предел не ставлю"
+      return 0
+    fi
+    sudo_cmd="sudo -n"
+  fi
+  local tmp status
+  tmp=$(mktemp)
+  # Через sudo: daemon.json бывает 0600, и обычный пользователь прочитал бы его как «битый».
+  status=$($sudo_cmd python3 - "$DOCKER_DAEMON_CONFIG" "$DOCKER_LOG_MAX_SIZE" "$DOCKER_LOG_MAX_FILES" "$tmp" <<'PY'
+import json, os, sys
+path, size, files, out = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+data = {}
+if os.path.exists(path) and os.path.getsize(path) > 0:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        print("invalid")
+        raise SystemExit(0)
+if not isinstance(data, dict):
+    print("invalid")
+    raise SystemExit(0)
+opts = data.get("log-opts")
+if not isinstance(opts, dict):
+    opts = {}
+if (data.get("log-driver") == "json-file"
+        and str(opts.get("max-size")) == size
+        and str(opts.get("max-file")) == str(files)):
+    print("same")
+    raise SystemExit(0)
+opts["max-size"] = size
+opts["max-file"] = str(files)
+data["log-driver"] = "json-file"
+data["log-opts"] = opts
+with open(out, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2, sort_keys=True)
+    fh.write("\n")
+print("changed")
+PY
+  ) || status="invalid"
+  case "$status" in
+    same)
+      log "логи Docker: предел уже стоит (max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES)"
+      rm -f "$tmp"
+      return 0
+      ;;
+    changed) ;;
+    *)
+      # Битый или нечитаемый JSON не правим: иначе Docker не поднимется после перезапуска.
+      log "логи Docker: $DOCKER_DAEMON_CONFIG не разобран как объект JSON — файл не трогаю"
+      rm -f "$tmp"
+      return 0
+      ;;
+  esac
+  # Новый файл проверяется до установки: dockerd --validate есть не во всех версиях, но если
+  # флаг распознан и конфигурация отвергнута — не ставим её вовсе.
+  if ! $sudo_cmd dockerd --validate --config-file "$tmp" >/dev/null 2>&1; then
+    if $sudo_cmd dockerd --help 2>&1 | grep -q -- '--validate'; then
+      log "логи Docker: dockerd отверг новую конфигурацию — файл не меняю"
+      rm -f "$tmp"
+      return 0
+    fi
+  fi
+  if [ -f "$DOCKER_DAEMON_CONFIG" ]; then
+    if ! $sudo_cmd cp -a "$DOCKER_DAEMON_CONFIG" "$DOCKER_DAEMON_CONFIG.bak.logs.$(date -u +%Y%m%dT%H%M%SZ)"; then
+      log "логи Docker: не смог сделать копию $DOCKER_DAEMON_CONFIG — файл не меняю"
+      rm -f "$tmp"
+      return 0
+    fi
+  fi
+  $sudo_cmd install -d -m 0755 "$(dirname "$DOCKER_DAEMON_CONFIG")" || { rm -f "$tmp"; return 0; }
+  if ! $sudo_cmd install -m 0644 "$tmp" "$DOCKER_DAEMON_CONFIG"; then
+    log "логи Docker: не смог записать $DOCKER_DAEMON_CONFIG"
+    rm -f "$tmp"
+    return 0
+  fi
+  rm -f "$tmp"
+  log "логи Docker: предел записан (max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES); перезапускаю Docker"
+  # Новые значения действуют только для контейнеров, созданных после перезапуска: старые
+  # продолжают писать в свои файлы, пока их не пересоздать (compose делает это при up).
+  if [ "$(id -u)" = "0" ]; then
+    systemctl restart docker || return 1
+  else
+    sudo -n systemctl restart docker || return 1
+  fi
+  local i
+  for i in $(seq 1 30); do
+    if docker info >/dev/null 2>&1; then
+      log "логи Docker: демон поднялся, предел действует для новых контейнеров"
+      return 0
+    fi
+    sleep 1
+  done
+  log "логи Docker: демон не поднялся за 30 с после перезапуска"
+  return 1
+}
+
 validate_caddyfile(){
   local file="$1"
   if [ "$DRY_RUN" = "1" ]; then
@@ -2765,6 +2891,10 @@ case "$MODE" in
     # `--pull=never`, и без образа /api/health показывал бы «image» до следующего перезапуска.
     ensure_sandbox_image
     ensure_functions_network || { log "выкатка не принята: сеть функций не создана"; exit 3; }
+    # Предел логов Docker для песочниц и предпросмотров — до `up -d`: новые контейнеры должны
+    # создаваться уже с ним. Перезапуск демона здесь же, поэтому делается только при изменении
+    # конфигурации; старые контейнеры всё равно пересоздаются этой выкаткой.
+    ensure_docker_log_limits || { log "выкатка не принята: Docker не поднялся после перезапуска"; exit 3; }
     run docker compose "${COMPOSE_FILES[@]}" up -d --no-build "${COMPOSE_NO_DEPS[@]}" $(services_to_start)
     ensure_services_on_image "$IMAGE_REF" || log "выкатка: сервис остался не на $IMAGE_REF — проверьте docker compose ps"
     stop_legacy_postgres
@@ -2792,6 +2922,7 @@ case "$MODE" in
     install_app_secrets
     ensure_sandbox_image
     ensure_functions_network || { log "выкатка не принята: сеть функций не создана"; exit 3; }
+    ensure_docker_log_limits || log "выкатка: предел логов Docker не применён"
     log "перезапускаю сервис systemd: $SYSTEMD_UNIT"
     run sudo systemctl restart "$SYSTEMD_UNIT"
     # Фронт с сертификатами — контейнер, а не systemd-юнит: в этом режиме его поднимает та же
@@ -2830,6 +2961,7 @@ case "$MODE" in
     # одной команды. Ремонт ставит и то, и другое заново.
     install_swap || { log "ремонт: swap не настроен"; exit 3; }
     install_sandbox_slice || { log "ремонт: slice песочниц не установлен"; exit 3; }
+    ensure_docker_log_limits || log "ремонт: предел логов Docker не применён"
     run docker compose "${COMPOSE_FILES[@]}" up -d --no-build --force-recreate "${COMPOSE_NO_DEPS[@]}" $(services_to_start)
     stop_legacy_postgres
     update_runner_version
