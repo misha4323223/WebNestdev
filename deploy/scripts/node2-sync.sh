@@ -531,6 +531,95 @@ vm.vfs_cache_pressure=50"
   return 0
 }
 
+#
+# Предел логов Docker на node-2. Тот же шаг, что делает vm-deploy на первой ноде: compose
+# ограничивает только свои сервисы, а песочницы и предпросмотры создаются через `docker run`
+# и наследуют лишь дефолт демона. node-2 не проходит через vm-deploy, поэтому шаг повторён
+# здесь; применяется он только при реальном изменении, потому что перезапускает Docker.
+DOCKER_LOG_MAX_SIZE="${DOCKER_LOG_MAX_SIZE:-10m}"
+DOCKER_LOG_MAX_FILES="${DOCKER_LOG_MAX_FILES:-2}"
+install_docker_log_limits_node2(){
+  local current merged
+  current=$(ssh2 "sudo -n cat /etc/docker/daemon.json 2>/dev/null" || true)
+  merged=$(printf '%s\n' "${current:-{\}}" | python3 - "$DOCKER_LOG_MAX_SIZE" "$DOCKER_LOG_MAX_FILES" <<'PY'
+import json, sys
+size, files = sys.argv[1], sys.argv[2]
+raw = sys.stdin.read().strip() or "{}"
+try:
+    data = json.loads(raw)
+except ValueError:
+    print("INVALID")
+    raise SystemExit(0)
+if not isinstance(data, dict):
+    print("INVALID")
+    raise SystemExit(0)
+opts = data.get("log-opts")
+if not isinstance(opts, dict):
+    opts = {}
+if (data.get("log-driver") == "json-file"
+        and str(opts.get("max-size")) == size
+        and str(opts.get("max-file")) == str(files)):
+    print("SAME")
+    raise SystemExit(0)
+opts["max-size"] = size
+opts["max-file"] = str(files)
+data["log-driver"] = "json-file"
+data["log-opts"] = opts
+print("CHANGED")
+print(json.dumps(data, indent=2, sort_keys=True))
+PY
+  ) || { log "логи Docker на node-2: daemon.json не прочитан — не трогаю"; return 0; }
+  case "$merged" in
+    SAME)
+      log "логи Docker на node-2: предел уже стоит (max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES)"
+      return 0
+      ;;
+    INVALID)
+      log "логи Docker на node-2: daemon.json не разобран как объект JSON — не трогаю"
+      return 0
+      ;;
+  esac
+  local json check=/tmp/webnestdev-daemon.json.check
+  json=$(printf '%s\n' "$merged" | tail -n +2)
+  if [ -z "$json" ]; then
+    log "логи Docker на node-2: пустой результат слияния — не трогаю"
+    return 0
+  fi
+  printf '%s\n' "$json" | ssh2_stdin "sudo -n tee $check >/dev/null" || {
+    log "логи Docker на node-2: не смог записать проверочный файл"; return 0;
+  }
+  if ! ssh2 "sudo -n dockerd --validate --config-file $check" >/dev/null 2>&1; then
+    if ssh2 "sudo -n dockerd --help 2>&1 | grep -q -- '--validate'"; then
+      log "логи Docker на node-2: dockerd отверг конфигурацию — не меняю"
+      ssh2 "sudo -n rm -f $check" || true
+      return 0
+    fi
+  fi
+  if ssh2 "sudo -n test -f /etc/docker/daemon.json"; then
+    ssh2 "sudo -n cp -a /etc/docker/daemon.json /etc/docker/daemon.json.bak.logs.$(date -u +%Y%m%dT%H%M%SZ)" || {
+      log "логи Docker на node-2: не смог сделать копию daemon.json — не меняю"
+      ssh2 "sudo -n rm -f $check" || true
+      return 0
+    }
+  fi
+  printf '%s\n' "$json" | ssh2_stdin "sudo -n tee /etc/docker/daemon.json >/dev/null" || {
+    log "логи Docker на node-2: не смог записать daemon.json"; return 0;
+  }
+  ssh2 "sudo -n rm -f $check" || true
+  log "логи Docker на node-2: предел записан; перезапускаю Docker"
+  ssh2 "sudo -n systemctl restart docker" || { log "логи Docker на node-2: Docker не перезапустился"; return 1; }
+  local i
+  for i in $(seq 1 30); do
+    if ssh2 "docker info >/dev/null 2>&1"; then
+      log "логи Docker на node-2: демон поднялся"
+      return 0
+    fi
+    sleep 1
+  done
+  log "логи Docker на node-2: демон не поднялся за 30 с"
+  return 1
+}
+
 # Swap и slice — до `up -d`: сервер стартует уже с SANDBOX_CGROUP_PARENT, и первая же команда
 # должна попасть в ограниченный cgroup, а не в корневой.
 if [ "$DRY_RUN" = "1" ]; then
@@ -538,6 +627,7 @@ if [ "$DRY_RUN" = "1" ]; then
 else
   install_swap_node2 || { log "swap на node-2 не настроен — выкатка не завершена"; exit 1; }
   install_sandbox_slice_node2 || { log "slice на node-2 не установлен — выкатка не завершена"; exit 1; }
+  install_docker_log_limits_node2 || { log "предел логов Docker на node-2 не применён — выкатка не завершена"; exit 1; }
 fi
 
 log "пересоздаю на node-2: $NODE2_SERVICES (включая Caddy, чтобы обновился и образ)"
