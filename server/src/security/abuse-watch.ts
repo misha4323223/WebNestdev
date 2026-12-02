@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { blockUser } from "../account/restriction-store.js";
 import { recordAudit } from "./audit-journal.js";
 import { getProject } from "../project-store.js";
+import { getUser } from "../auth/auth-store.js";
 
 /**
  * Детектор майнинга и «тяжёлых» контейнеров.
@@ -294,7 +295,11 @@ export function productionAbuseWatch(run: DockerRunner) {
     observe: observer,
     ownerOf: async projectId => {
       const project = await getProject(projectId);
-      return project ? { userId: project.userId, email: project.userId, name: project.name } : null;
+      if (!project) return null;
+      // В журнале и письмах нужен адрес, а не id: иначе разбор инцидента начинается с поиска
+      // пользователя по идентификатору. Ошибка чтения не отменяет блокировку — тогда остаётся id.
+      const user = await getUser(project.userId).catch(() => null);
+      return { userId: project.userId, email: user?.email ?? project.userId, name: project.name };
     },
     block: async ({ userId, reason }) => {
       await blockUser({ userId, reason, adminId: "system", adminLabel: "автоматическая проверка нагрузки" });

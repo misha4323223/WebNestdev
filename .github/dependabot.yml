@@ -1,0 +1,22 @@
+version: 2
+
+# Обновления зависимостей шли только вручную: Chromium и npm-пакеты старели без сигнала.
+# PR создаются раз в неделю и проходят обычные CI-проверки; группы уменьшают шум.
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3

@@ -16,7 +16,9 @@ jobs:
         with:
           node-version: 26
       - name: Install dependencies
-        run: npm install
+        # Только `npm ci`: сборка образа должна идти с тем же деревом, что и lock-файл,
+        # а не с молча обновлёнными версиями, как при `npm install`.
+        run: npm ci
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
       - name: Build server and web

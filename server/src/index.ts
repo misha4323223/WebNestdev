@@ -33,6 +33,7 @@ import { assertEncryptionConfigured } from "./storage/secret-crypto.js";
 import { describeTrustProxy, trustProxyOption } from "./security/client-ip.js";
 import { registerSameOriginGuard } from "./security/same-origin.js";
 import { registerSecurityHeaders } from "./security/headers.js";
+import { registerApiRateLimit } from "./security/api-rate-limit.js";
 import { describeSandboxPaths, describeSandboxRuntime, npmInstallTimeoutMs, sandboxRuntime } from "./sandbox/config.js";
 import { describeWorkspaceSettings } from "./sandbox/workspace-mode.js";
 import { dockerCliRunner, productionAbuseWatch } from "./security/abuse-watch.js";
@@ -436,6 +437,9 @@ app.setErrorHandler((error, request, reply) => {
 await app.register(cors,{origin: production || configuredOrigins ? allowedOrigins : true, credentials:true});
 await app.register(cookie);
 await app.register(websocket);
+// Общий лимит на адрес клиента: раньше неавторизованный флуд по /api/* упирался только в CPU.
+// Статика, health, ready и метрики не считаются; API_RATE_LIMIT_MAX=0 выключает без выкатки.
+await registerApiRateLimit(app);
 // CSRF: изменяющий запрос с чужого источника отклоняется. `SameSite=Lax` не помогает, когда
 // приложение пользователя открыто на поддомене предпросмотра — это тот же сайт. Запросы без
 // `Origin` (серверные вызовы, вебхуки оплаты) пропускаются: подделать cookie межсайтовая

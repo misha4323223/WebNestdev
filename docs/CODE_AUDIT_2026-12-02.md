@@ -358,6 +358,35 @@ sudo env PROMOTE_TS=20261129T043903Z /usr/local/sbin/webnestdev-pg-pitr-s3 promo
 3. **Reconcile чист.** Root-owned релиз `bmg/670169f8…` получил владельца 1000:1000, следующий
    проход: `reconcile sites=4 … orphans=5 errors=0`, каталог удалён.
 
+### Повторная проверка 02.12.2026, 21:15 UTC
+
+Аудит от 12:15 частично устарел: перед этой проверкой в коде уже были закрыты P1.1
+(`process-guards.ts` — аварийная остановка с логом и тестом), P1.2 (`mem_limit`/`cpus` в
+compose), P1.3 (`x-logging` → `max-size: 50m`, `max-file: 5`), P1.5 (ошибка квоты тенанта
+больше не обрывает проход), P1.6 (`storage/schema/runner.ts` + `migrations.ts`),
+P1.7 (`pool-config.ts`: `statement_timeout`, `idle_in_transaction_session_timeout`,
+`connectionTimeoutMillis`), P2.12 (`ErrorBoundary` снаружи `App`), P2.17
+(`/api/sandbox/status` отдаёт `404` снаружи), P2.19 (корневой `Dockerfile` удалён), P2.20
+(`npm ci` в CI), P0.10/`.env.example` (PostgreSQL, без YDB).
+
+Закрыто этой правкой:
+
+- **P1.4, лимит запросов.** `security/api-rate-limit.ts`: 1200 запросов/60 с на адрес
+  (после `trustProxy`), исключены health/ready/метрики/статика, `429` + `retryAfter`,
+  выключатель `API_RATE_LIMIT_MAX=0`. Тесты: `api-rate-limit.test.ts`.
+- **P1.8, внешний мониторинг.** На `node-1` работает `webnestdev-prometheus` (скрейп
+  обеих нод), внешний uptime — HetrixTools (`docs/ALERTS.md`); отдельный скрипт
+  `deploy/monitoring/external-watch.sh` шлёт письмо при недоступности.
+- **P2.14.** `productionAbuseWatch` пишет email пользователя в `targetLabel`, а не `userId`.
+- **P2.21.** Добавлен `.github/dependabot.yml` (npm + GitHub Actions, еженедельно).
+
+Итог по тестам: `npm test --workspace=server` — 2675 / 2664 pass / 0 fail / 11 skip;
+`tsc -p server/tsconfig.json --noEmit` — 0.
+
+Остались не блокирующие запуск пункты: TLS клиентской БД (запланирован отдельно),
+canary `AGENT_MILESTONES`, удаление/экспорт аккаунта, тесты фронтенда, линт сервера,
+дублирование JSON/PostgreSQL-сторов и заглушённые `catch`.
+
 ### Что осталось
 
 1. `AGENT_TEST_RUNNER`, `AGENT_REVIEWER`, `AGENT_ARCH_MEMORY` включены 02.12.2026, 20:30 UTC;
