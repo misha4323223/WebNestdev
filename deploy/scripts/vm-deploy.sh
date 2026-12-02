@@ -1564,22 +1564,24 @@ ensure_docker_log_limits(){
     fi
     sudo_cmd="sudo -n"
   fi
-  local tmp status
-  tmp=$(mktemp)
-  # Через sudo: daemon.json бывает 0600, и обычный пользователь прочитал бы его как «битый».
-  status=$($sudo_cmd python3 - "$DOCKER_DAEMON_CONFIG" "$DOCKER_LOG_MAX_SIZE" "$DOCKER_LOG_MAX_FILES" "$tmp" <<'PY'
+  local json status errfile
+  errfile=$(mktemp)
+  # Через sudo: daemon.json бывает 0600. JSON идёт в stdout, решение — в stderr. Временный
+  # файл для проверки создаёт уже root: fs.protected_regular не даёт root открыть на запись
+  # чужой файл в /tmp.
+  json=$($sudo_cmd python3 - "$DOCKER_DAEMON_CONFIG" "$DOCKER_LOG_MAX_SIZE" "$DOCKER_LOG_MAX_FILES" 2>"$errfile" <<'PY'
 import json, os, sys
-path, size, files, out = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+path, size, files = sys.argv[1], sys.argv[2], sys.argv[3]
 data = {}
 if os.path.exists(path) and os.path.getsize(path) > 0:
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
     except (OSError, ValueError):
-        print("invalid")
+        print("invalid", file=sys.stderr)
         raise SystemExit(0)
 if not isinstance(data, dict):
-    print("invalid")
+    print("invalid", file=sys.stderr)
     raise SystemExit(0)
 opts = data.get("log-opts")
 if not isinstance(opts, dict):
@@ -1587,55 +1589,60 @@ if not isinstance(opts, dict):
 if (data.get("log-driver") == "json-file"
         and str(opts.get("max-size")) == size
         and str(opts.get("max-file")) == str(files)):
-    print("same")
+    print("same", file=sys.stderr)
     raise SystemExit(0)
 opts["max-size"] = size
 opts["max-file"] = str(files)
 data["log-driver"] = "json-file"
 data["log-opts"] = opts
-with open(out, "w", encoding="utf-8") as fh:
-    json.dump(data, fh, indent=2, sort_keys=True)
-    fh.write("\n")
-print("changed")
+print("changed", file=sys.stderr)
+print(json.dumps(data, indent=2, sort_keys=True))
 PY
-  ) || status="invalid"
+  )
+  status=$(cat "$errfile" 2>/dev/null | tr -d '\r\n')
+  rm -f "$errfile"
   case "$status" in
     same)
       log "логи Docker: предел уже стоит (max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES)"
-      rm -f "$tmp"
       return 0
       ;;
     changed) ;;
     *)
       # Битый или нечитаемый JSON не правим: иначе Docker не поднимется после перезапуска.
       log "логи Docker: $DOCKER_DAEMON_CONFIG не разобран как объект JSON — файл не трогаю"
-      rm -f "$tmp"
       return 0
       ;;
   esac
+  local tmp
+  tmp=$($sudo_cmd mktemp) || { log "логи Docker: не смог создать временный файл"; return 0; }
+  if ! printf '%s\n' "$json" | $sudo_cmd tee "$tmp" >/dev/null; then
+    log "логи Docker: не смог записать временный файл"
+    $sudo_cmd rm -f "$tmp"
+    return 0
+  fi
   # Новый файл проверяется до установки: dockerd --validate есть не во всех версиях, но если
   # флаг распознан и конфигурация отвергнута — не ставим её вовсе.
   if ! $sudo_cmd dockerd --validate --config-file "$tmp" >/dev/null 2>&1; then
     if $sudo_cmd dockerd --help 2>&1 | grep -q -- '--validate'; then
       log "логи Docker: dockerd отверг новую конфигурацию — файл не меняю"
-      rm -f "$tmp"
+      $sudo_cmd rm -f "$tmp"
       return 0
     fi
   fi
   if [ -f "$DOCKER_DAEMON_CONFIG" ]; then
     if ! $sudo_cmd cp -a "$DOCKER_DAEMON_CONFIG" "$DOCKER_DAEMON_CONFIG.bak.logs.$(date -u +%Y%m%dT%H%M%SZ)"; then
       log "логи Docker: не смог сделать копию $DOCKER_DAEMON_CONFIG — файл не меняю"
-      rm -f "$tmp"
+      $sudo_cmd rm -f "$tmp"
       return 0
     fi
   fi
-  $sudo_cmd install -d -m 0755 "$(dirname "$DOCKER_DAEMON_CONFIG")" || { rm -f "$tmp"; return 0; }
+  $sudo_cmd install -d -m 0755 "$(dirname "$DOCKER_DAEMON_CONFIG")" || { $sudo_cmd rm -f "$tmp"; return 0; }
   if ! $sudo_cmd install -m 0644 "$tmp" "$DOCKER_DAEMON_CONFIG"; then
     log "логи Docker: не смог записать $DOCKER_DAEMON_CONFIG"
-    rm -f "$tmp"
+    $sudo_cmd rm -f "$tmp"
     return 0
   fi
-  rm -f "$tmp"
+  $sudo_cmd rm -f "$tmp"
   log "логи Docker: предел записан (max-size=$DOCKER_LOG_MAX_SIZE, max-file=$DOCKER_LOG_MAX_FILES); перезапускаю Docker"
   # Новые значения действуют только для контейнеров, созданных после перезапуска: старые
   # продолжают писать в свои файлы, пока их не пересоздать (compose делает это при up).
