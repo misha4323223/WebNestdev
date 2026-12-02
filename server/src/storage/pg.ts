@@ -4,6 +4,7 @@ import { acquireStorageInitLock } from "./init-lock.js";
 import type { SchemaContext } from "./queryable.js";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema/migrations.js";
 import { applyPendingMigrations, poolMigrationTarget } from "./schema/runner.js";
+import { poolConfigFromEnv } from "./pool-config.js";
 
 /**
  * PostgreSQL storage backend — API-совместим с прежним YDB-модулем.
@@ -260,7 +261,13 @@ export async function initializeStorage(): Promise<void> {
     if (!connectionString) {
       throw new Error("DATABASE_URL is required when WEBNESTDEV_STORAGE=postgres");
     }
-    pool = new Pool({ connectionString, max: 10 });
+    const settings = poolConfigFromEnv();
+    pool = new Pool({ connectionString, ...settings });
+    // Ошибка простаивающего соединения (перезапуск базы, обрыв сети) приходит событием:
+    // без обработчика Node завершает процесс.
+    pool.on("error", error => {
+      console.warn("[pg] простаивающее соединение закрылось с ошибкой: " + error.message);
+    });
     const test = await pool.query("SELECT 1");
     if (!test.rows.length) throw new Error("PostgreSQL connection failed");
 

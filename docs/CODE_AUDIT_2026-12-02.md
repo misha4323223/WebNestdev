@@ -168,6 +168,73 @@ SMS и донатов (`auth/auth-rate-limit.ts`, `routes/phone-auth.ts`, `route
   ключах; health показывает их состояние, но не заменяет проверку.
 - PITR: `stable` всё ещё от 17.11, окно WAL фактически 15 дней; restore-прогон и `promote` не сделаны.
 
+## Чек-лист проверок (обновлён 02.12.2026, 15:05 UTC)
+
+Тесты копятся по задачам и выполняются одним заходом после выкатки на ВМ. Отмечать здесь, а не в
+переписке: сессии не помнят прошлый разговор. Проверки, которые можно сделать без ВМ
+(точечные тесты, `tsc`, линтер), уже пройдены и указаны в каждой задаче.
+
+### Задача 1. Клиентская база на бесплатном тарифе
+
+Код:
+`src/features/database/ClientDatabaseCard.tsx` (кнопка подключения `disabled` на free, рядом
+«Посмотреть тарифы»), `server/src/account/plans.ts` (`databaseBytes: 0`),
+`server/src/database/client-db/service.ts` (403 `DATABASE_PLAN_REQUIRED`),
+`server/src/database/client-db/access.ts` (`UNLINKED_SEQUENCE_SQL` — привязанные к таблицам
+sequence не переносятся отдельно), `client-db-quota.ts` (код выхода 1 при сбоях).
+
+Уже пройдено: client-db `18/18`, `tsc -p server/tsconfig.json --noEmit` — 0, `tsc -b --noEmit`
+фронта — 0.
+
+Тесты после выкатки:
+- Кнопка на бесплатном тарифе видна и не кликается (`disabled`), рядом есть «Посмотреть тарифы»;
+  на платном тарифе подключение работает как раньше.
+- `POST /api/projects/:id/client-database` на бесплатном тарифе → 403 `DATABASE_PLAN_REQUIRED`,
+  живым аккаунтом без подписки (не только тестом).
+- Ночной проход на node-1: `sudo -n systemctl start webnestdev-client-db-quota.service`
+  завершается кодом 0, в выводе пусто в `failures`; повторный запуск не падает на `orders_id_seq`.
+- Для аккаунта `7fbd0efe-424c-4c9c-b47a-98fca71de97b` (`tenant_99c61efa1a0574d4`): владение
+  таблицами и привязанными sequence перешло суперпользователю, роль с `CONNECTION LIMIT 0`,
+  данные на месте (88 кБ); второй тенант `7ea09899…` не тронут (`read_only=f`, 128 МБ).
+- Общий `npm test` в `server` на живой ноде — 0 fail.
+
+### Задача 2. Пул PostgreSQL (сделано в коде, ждёт выкатки)
+
+Код: `server/src/storage/pool-config.ts` — размер и таймауты пула из env с проверкой значений;
+`server/src/storage/pg.ts` — пул создаётся с этими настройками и обработчиком `error`
+(ошибка простаивающего соединения больше не убивает процесс); `server/src/storage/schema/runner.ts`
+— миграции выполняются с `SET LOCAL statement_timeout = 0` (DDL не обрывается таймаутом API);
+`docker-compose.yml` — `PG_POOL_MAX` (20), `PG_STATEMENT_TIMEOUT_MS` (30000),
+`PG_IDLE_TX_TIMEOUT_MS` (15000). Значения по умолчанию: `max=20`, connect 5 с, idle 30 с,
+statement 30 с, idle-in-transaction 15 с, `application_name=webnestdev-api`.
+
+Уже пройдено: `node --import tsx --test src/storage/pool-config.test.ts
+src/storage/schema/runner.test.ts src/storage/pg.test.ts` — `19/19`; `tsc -p
+server/tsconfig.json --noEmit` — 0. Biome серверные файлы не проверяет (п. 15 аудита).
+
+Тесты после выкатки:
+- `statement_timeout` действует: `SELECT pg_sleep(35)` через пул/скрипт прерывается ошибкой
+  `canceling statement due to statement timeout`; следующее соединение из пула работает.
+- `idle_in_transaction_session_timeout`: транзакция, оставленная открытой без запросов, закрывается
+  сервером; пул не считает соединение занятым навсегда.
+- `connectionTimeoutMillis`: при исчерпанном пуле новый запрос падает с понятной ошибкой за ~5 с, а
+  не висит бесконечно.
+- Под нагрузкой: 10+ (`PG_POOL_MAX`) одновременных зависших запросов не оставляют API без базы —
+  `/api/ready` и обычные маршруты отвечают; после снятия нагрузки пул восстанавливается.
+- Занятость соединений: под нагрузкой 150 прогонов на ноду снять `totalCount`/`waitingCount` пула и
+  `pg_stat_activity` по `application_name=webnestdev-api`; очередь ожидания нулевая или короткая;
+  сверить число соединений с `max_connections` PostgreSQL (две ноды × 20 = 40) и зафиксировать p95
+  запроса до/после.
+- Миграции: после выкатки в журнале нет ошибок таймаута на DDL, схема на текущей версии на обеих
+  нодах.
+- Сервис после выкатки: `RestartCount=0`, процесс не падал на ошибке простаивающего соединения
+  (проверить после рестарта PostgreSQL/разрыва соединения, если такой случай будет).
+
+### Задача 3 и далее
+
+Следующее задание: его тесты добавляются сюда же отдельным разделом, чтобы ничего не потерялось
+до выкатки.
+
 ## Порядок работ
 
 1. Три однодневные правки: обработчики процесса, лимиты и ротация логов Docker, `mem_limit`.

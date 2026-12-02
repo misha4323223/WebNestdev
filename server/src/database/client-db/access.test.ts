@@ -3,7 +3,7 @@ import test from "node:test";
 import { setTenantAccess } from "./access.js";
 import { tenantNames } from "./sql.js";
 
-function fakeDb() {
+function fakeDb(relations: Array<{ relname: string; relkind: string }> = [{ relname: "\"tenant_x\".\"orders\"", relkind: "r" }]) {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   return {
     calls,
@@ -11,7 +11,7 @@ function fakeDb() {
       calls.push({ sql, values });
       if (sql.includes("current_database()")) return { rows: [{ name: "webnestdev" }] };
       if (sql.includes("FROM pg_class")) {
-        return { rows: [{ relname: "\"tenant_x\".\"orders\"", relkind: "r" }] };
+        return { rows: relations };
       }
       return { rows: [] };
     },
@@ -37,6 +37,25 @@ test("read-only отбирает владение схемой и объекта
   );
   assert.match(sql, /pg_terminate_backend/);
   assert.match(sql, /REVOKE \"[^\"]+\" FROM CURRENT_USER/, "временное членство снимается");
+});
+
+test("привязанная к таблице sequence не переносится отдельно: её переносит ALTER TABLE", async () => {
+  for (const readOnly of [true, false]) {
+    const db = fakeDb();
+    await setTenantAccess(db, tenantNames("user-1"), readOnly);
+    const relations = db.calls.find(call => call.sql.includes("FROM pg_class"));
+    assert.ok(relations, "список отношений запрашивается");
+    // PostgreSQL отвечает «cannot change owner of sequence … linked to table» на прямой перенос,
+    // поэтому такие sequence исключены в самом запросе, а не после ошибки.
+    assert.match(relations.sql, /FROM pg_depend/);
+    assert.match(relations.sql, /deptype = 'a'/);
+  }
+});
+
+test("самостоятельная sequence по-прежнему переносится отдельным оператором", async () => {
+  const db = fakeDb([{ relname: "\"tenant_x\".\"ticket_no\"", relkind: "S" }]);
+  await setTenantAccess(db, tenantNames("user-1"), false);
+  assert.ok(db.calls.some(call => /ALTER SEQUENCE \"tenant_x\"\.\"ticket_no\" OWNER TO/.test(call.sql)));
 });
 
 test("возврат квоты возвращает владение и права, не трогая владельца схемы", async () => {

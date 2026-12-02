@@ -33,6 +33,10 @@ export function poolMigrationTarget(pool: Pool): MigrationTarget {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        // У пула есть statement_timeout для запросов API, но DDL легитимно бывает долгим
+        // (CREATE INDEX, ALTER TABLE на большой таблице). SET LOCAL действует до конца
+        // транзакции и не задевает другие запросы, которые берут соединения из того же пула.
+        await client.query("SET LOCAL statement_timeout = 0");
         const result = await action(client);
         await client.query("COMMIT");
         return result;

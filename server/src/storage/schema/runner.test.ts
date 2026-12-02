@@ -4,6 +4,7 @@ import type { SchemaContext, SqlQueryable } from "../queryable.js";
 import {
   appliedVersions,
   applyPendingMigrations,
+  poolMigrationTarget,
   rollbackMigration,
   validateMigrations,
   type SchemaMigration,
@@ -101,6 +102,30 @@ test("ошибка up откатывает транзакцию и не запи
   assert.ok(target.events.includes("ROLLBACK"));
   assert.ok(!target.calls.some(call => call.sql.includes("INSERT INTO")));
   assert.ok(!target.calls.some(call => call.sql === "SELECT up_2"));
+});
+
+test("миграция снимает statement_timeout только в своей транзакции", async () => {
+  const queries: string[] = [];
+  let released = 0;
+  const client = {
+    query: async (sql: string) => {
+      queries.push(sql);
+      return { rows: [] };
+    },
+    release: () => {
+      released += 1;
+    },
+  };
+  const pool = { connect: async () => client } as unknown as Parameters<typeof poolMigrationTarget>[0];
+  const target = poolMigrationTarget(pool);
+
+  await target.transaction(async tx => {
+    await tx.query("SELECT long_ddl");
+  });
+
+  // SET LOCAL действует до COMMIT и возвращает пул в прежний режим, а соединение освобождается.
+  assert.deepEqual(queries, ["BEGIN", "SET LOCAL statement_timeout = 0", "SELECT long_ddl", "COMMIT"]);
+  assert.equal(released, 1);
 });
 
 test("реестр с дублем или нулевой версией — ошибка до обращения к базе", () => {

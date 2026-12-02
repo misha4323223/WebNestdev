@@ -19,16 +19,24 @@ import type { SqlExecutor } from "./provision.js";
  * работают. Схема остаётся за администратором — её нельзя удалить целиком.
  */
 
+// Sequence, привязанная к таблице (SERIAL/IDENTITY, в pg_depend deptype='a'), меняет владельца
+// только вместе с ней: прямой `ALTER SEQUENCE … OWNER TO` PostgreSQL отвергает с «cannot change
+// owner of sequence … linked to table». Поэтому такие sequence из списка исключены — их переносит
+// `ALTER TABLE`. Самостоятельные sequence (без зависимости) остаются и переносятся как раньше.
+const UNLINKED_SEQUENCE_SQL =
+  " AND NOT (c.relkind = 'S' AND EXISTS (SELECT 1 FROM pg_depend d " +
+  "WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid " +
+  "AND d.refclassid = 'pg_class'::regclass AND d.deptype = 'a'))";
 const RELATIONS_SQL =
   "SELECT c.oid::regclass::text AS relname, c.relkind " +
   "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
   "WHERE n.nspname = $1 AND c.relowner = $2::regrole " +
-  "AND c.relkind IN ('r','p','v','m','S','f')";
+  "AND c.relkind IN ('r','p','v','m','S','f')" + UNLINKED_SEQUENCE_SQL;
 const RELATIONS_BY_CURRENT_USER_SQL =
   "SELECT c.oid::regclass::text AS relname, c.relkind " +
   "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
   "WHERE n.nspname = $1 AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user) " +
-  "AND c.relkind IN ('r','p','v','m','S','f')";
+  "AND c.relkind IN ('r','p','v','m','S','f')" + UNLINKED_SEQUENCE_SQL;
 
 function alterOwnerSql(relkind: unknown, relname: unknown, owner: string): string | null {
   const relation = String(relname ?? "");

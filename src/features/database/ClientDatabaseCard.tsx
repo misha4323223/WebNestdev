@@ -129,7 +129,10 @@ export function ClientDatabaseCard({
         <span>Встроенная база входит в «Плюс» и «Премиум». На «Старте» можно подключить свою PostgreSQL через интеграции.</span>
       </div>
       <div className="client-db-actions">
-        <button type="button" className="send-button" onClick={onUpgrade}>Посмотреть тарифы <ArrowRight size={13}/></button>
+        {/* Кнопка на месте, но неактивна: на «Старте» встроенной базы нет, и нажатие не должно
+            выглядеть как возможное действие. */}
+        <button type="button" className="send-button client-db-connect" disabled title="Встроенная база входит в тарифы «Плюс» и «Премиум»">Подключить базу</button>
+        <button type="button" className="ghost-button" onClick={onUpgrade}>Посмотреть тарифы <ArrowRight size={13}/></button>
       </div>
     </>}
 
