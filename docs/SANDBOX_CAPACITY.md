@@ -15,8 +15,8 @@
 | Слоты команд | `SANDBOX_MAX_CONCURRENT` | `4` на ноду | сколько контейнеров `terminal.exec` живут одновременно |
 | Очередь аккаунта | `concurrentSandbox` (тариф) | `1` на всех тарифах | второй контейнер одного человека ждёт, не занимая место хоста |
 | Бюджет памяти | `SANDBOX_MEMORY_BUDGET_MB` | `2048` МБ | сумма **занятой** памяти команд и заданий: стартовая доля или замеренный пик (см. §5) |
-| Учёт памяти | `SANDBOX_MEMORY_MODE` | `measured` на node-1, `reserved` на node-2 | `measured` — старт 512 МБ и списание по пику; `reserved` — резерв по потолку `--memory` |
-| Потолок песочниц | `SANDBOX_CGROUP_PARENT` | `webnestdev-sandbox.slice` (node-1) | общий `MemoryMax` всех контейнеров команд и заданий: 2048 МБ |
+| Учёт памяти | `SANDBOX_MEMORY_MODE` | `measured` на обеих нодах | `measured` — старт 512 МБ и списание по пику; `reserved` — резерв по потолку `--memory` |
+| Потолок песочниц | `SANDBOX_CGROUP_PARENT` | `webnestdev-sandbox.slice` на обеих нодах | общий `MemoryMax` всех контейнеров команд и заданий: 2048 МБ |
 | Память команды | `SANDBOX_MEMORY` / класс команды | 1024 МБ, лёгкие — 256 МБ | потолок cgroup одного контейнера команды |
 | Память задания | `SANDBOX_MEMORY` | 1024 МБ всегда | потолок контейнера `terminal.start` |
 | Задания на ноду | `SANDBOX_MAX_JOBS` | `4` (по умолчанию) | сколько долгих заданий запускается одновременно |
@@ -225,9 +225,10 @@ systemctl show -p MemoryMax -p MemorySwapMax webnestdev-sandbox.slice
 # MemoryMax=2147483648  MemorySwapMax=0
 ```
 
-На node-2 slice пока не ставится: её выкатка (`node2-sync.sh`) поднимает compose напрямую, без
-`vm-deploy`. Пока там `SANDBOX_MEMORY_MODE=reserved` — прежний резерв по потолку. Включать
-`measured` на node-2 можно только вместе с установкой slice.
+На node-2 slice ставит её собственная выкатка: `node2-sync.sh` (`install_sandbox_slice_node2`)
+создаёт тот же unit до `up -d` и валит выкатку, если `MemoryMax` не применился. Runner node-2
+пересоздаётся с тем же `SANDBOX_CGROUP_PARENT` — без этого его контейнеры шли бы мимо
+`MemoryMax`. Обе ноды живут в `measured`; выключатель `SANDBOX_MEMORY_MODE=reserved` остаётся.
 
 ## 6. Как проверить самому
 

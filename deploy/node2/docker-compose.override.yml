@@ -73,17 +73,26 @@ services:
       # слотов (4 × 1024 = 4096 МБ) больше всей машины.
       SANDBOX_MAX_CONCURRENT: "4"
       SANDBOX_MEMORY_BUDGET_MB: "2048"
-      # Учёт по факту — только там, где есть общий cgroup-потолок песочниц. На node-2 его пока нет:
-      # выкатка второй ноды (node2-sync.sh) поднимает compose напрямую, без vm-deploy, и slice не
-      # ставит. С замеренным бюджетом сумма потолков контейнеров могла бы превысить память хоста,
-      # и OOM выбрал бы жертву по всей машине. Поэтому здесь прежний резерв по потолку; после
-      # того как node-2 будет ставить slice, значение станет "measured", как на node-1.
-      SANDBOX_MEMORY_MODE: "reserved"
+      # Учёт по факту, как на node-1: стартовая доля 512 МБ, после команды — замеренный пик × 1.3
+      # в пределах потолка контейнера. Включается только вместе с slice: его ставит выкатка
+      # (node2-sync.sh, `install_sandbox_slice_node2`) до `up -d`, поэтому потолок хоста
+      # действует с первой же команды.
+      SANDBOX_MEMORY_MODE: "measured"
+      # Общий cgroup-потолок песочниц на этой ноде. При упоре в MemoryMax ядро убивает
+      # sandbox-контейнер, а не PostgreSQL standby и не API.
+      SANDBOX_CGROUP_PARENT: "webnestdev-sandbox.slice"
       # Как на node-1: два задания по 1 ГБ занимали бюджет целиком, поэтому 2 — честный потолок
       # (docs/SANDBOX_CAPACITY.md, раздел 4).
       SANDBOX_MAX_JOBS: "2"
     extra_hosts:
       - "host.docker.internal:10.0.0.5"
+
+  docker-broker:
+    environment:
+      # То же значение, что SANDBOX_CGROUP_PARENT сервера: политика брокера пропускает в create
+      # только этот CgroupParent и отклоняет любой другой. Если значения разойдутся, ни одна
+      # команда на node-2 не запустится — поэтому они заданы одной парой.
+      BROKER_SANDBOX_SLICE: "webnestdev-sandbox.slice"
 
   caddy:
     depends_on: []

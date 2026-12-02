@@ -416,6 +416,44 @@ compose_cmd(){
   fi
 }
 
+# Тот же slice, что ставит vm-deploy на первой ноде: MemoryMax=<бюджет>M, MemorySwapMax=0.
+# node-2 не проходит через vm-deploy, поэтому шаг повторяется здесь: с measured бюджет мягкий,
+# и без общего потолка ядро выбирало бы жертву по всей машине вместо контейнера песочницы.
+install_sandbox_slice_node2(){
+  local slice="webnestdev-sandbox.slice"
+  local limit_mb="${SANDBOX_SLICE_MEMORY_MB:-2048}"
+  case "$limit_mb" in
+    ""|*[!0-9]*|0) log "slice: неверный SANDBOX_SLICE_MEMORY_MB=$limit_mb"; return 1 ;;
+  esac
+  if [ "$limit_mb" -lt 256 ] || [ "$limit_mb" -gt 16384 ]; then
+    log "slice: SANDBOX_SLICE_MEMORY_MB=$limit_mb вне разумных пределов (256..16384)"; return 1
+  fi
+  local applied
+  applied=$(ssh2 "sudo -n systemctl show -p MemoryMax --value '$slice' 2>/dev/null" || true)
+  if [ "$applied" = "$((limit_mb * 1024 * 1024))" ]; then
+    log "slice на node-2 уже с MemoryMax=${limit_mb}M"
+    return 0
+  fi
+  log "ставлю $slice на node-2 (MemoryMax=${limit_mb}M, MemorySwapMax=0)"
+  printf '[Unit]\nDescription=Memory ceiling for WebNestDev sandbox containers\nBefore=slices.target\n\n[Slice]\nMemoryAccounting=yes\nMemoryMax=%sM\nMemorySwapMax=0\n' "$limit_mb" \
+    | ssh2_stdin "sudo -n tee '/etc/systemd/system/$slice' >/dev/null" || return 1
+  ssh2 "sudo -n systemctl daemon-reload" || return 1
+  applied=$(ssh2 "sudo -n systemctl show -p MemoryMax --value '$slice' 2>/dev/null" || true)
+  if [ "$applied" != "$((limit_mb * 1024 * 1024))" ]; then
+    log "slice: $slice не применил MemoryMax=${limit_mb}M (получено: ${applied:-пусто})"
+    return 1
+  fi
+  return 0
+}
+
+# Slice — до `up -d`: сервер стартует уже с SANDBOX_CGROUP_PARENT, и первая же команда должна
+# попасть в ограниченный cgroup, а не в корневой.
+if [ "$DRY_RUN" = "1" ]; then
+  log "dry-run: slice на node-2 не ставлю"
+else
+  install_sandbox_slice_node2 || { log "slice на node-2 не установлен — выкатка не завершена"; exit 1; }
+fi
+
 log "пересоздаю на node-2: $NODE2_SERVICES (включая Caddy, чтобы обновился и образ)"
 # Сеть функций не создаётся compose: без неё первый же вызов функции упал бы на `--network`.
 run ssh2 "docker network inspect '$FUNCTIONS_NETWORK' >/dev/null 2>&1 || docker network create --driver bridge --label webnestdev.functions=1 '$FUNCTIONS_NETWORK'"
@@ -485,7 +523,9 @@ fi
 # Runner на node-2: тот же шаг, что и на первой ноде, но скрипт выполняется на второй машине.
 if [ -n "$runner_script" ] && [ "$DRY_RUN" != "1" ]; then
   log "обновляю runner на node-2"
-  if ! ssh2_stdin "IMAGE_REF='$IMAGE_REF' bash -s" < "$runner_script"; then
+  # Runner создаёт контейнеры на этой же машине: без родителя они шли бы мимо MemoryMax,
+  # который к этому моменту уже применён (шаг slice выше).
+  if ! ssh2_stdin "IMAGE_REF='$IMAGE_REF' SANDBOX_CGROUP_PARENT='webnestdev-sandbox.slice' bash -s" < "$runner_script"; then
     log "runner на node-2 не обновился — выкатка не завершена"
     exit 1
   fi
