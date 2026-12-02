@@ -24,6 +24,21 @@ Yandex KMS` (понедельник 04:23 UTC; `rotate` при остатке �
 проходят редакцию значений сохранённых секретов. Production работает в
 `WEBNESTDEV_WORKSPACE_MODE=local`, `OWNER_ROUTING=1`; проекты на локальных каталогах.
 
+**02.12.2026, 08:05 UTC — node-2 включена и выкачена `12709c0`; `measured` и slice на обеих нодах:**
+все сервисы node-2 на `sha-12709c03d329`, `/api/ready` → `build=12709c03d329…`; шаг
+«Deploy to node-2 over SSH» прошёл впервые (до этого падал по таймауту). На node-2 стоит
+`webnestdev-sandbox.slice` (`MemoryMax=2048M`, `MemorySwapMax=0`) — его ставит `node2-sync.sh`
+(`install_sandbox_slice_node2`) до `up -d` и валит выкатку, если `MemoryMax` не применился; env
+сервера — `measured` + `SANDBOX_CGROUP_PARENT`, брокера — `BROKER_SANDBOX_SLICE`, runner —
+`SANDBOX_CGROUP_PARENT`. Проверка живьём: контейнер через брокер (с родителем) учитывается в slice
+(`memory.current` = 171 МБ), `docker stats` через брокер — `161.7MiB / 1GiB`, то есть списание
+256 МБ вместо 1024. В env-файлах node-2 (`runtime.env`, `node2.env`) `SANDBOX_CGROUP_PARENT` не было,
+так что риска «команды падают из-за несуществующего slice» нет. HA цела: `node-1` — primary,
+`node-2` — standby (`pg_is_in_recovery()=t`, `pg_stat_replication` → `10.0.0.5 streaming`),
+оба brick'а Gluster по `data` и `sandboxes` на месте, таймеры storage/ownership `active`,
+диск 38%. Источник — `deploy/scripts/node2-sync.sh`, `deploy/node2/docker-compose.override.yml`,
+раздел 5 в [`SANDBOX_CAPACITY.md`](SANDBOX_CAPACITY.md).
+
 **01.12.2026, 21:30 UTC — выкатка `50a50b1` и память песочниц по факту:** build и «Deploy over
 SSH» (`node-1`) прошли, образ `sha-50a50b1fb881`, `/api/ready` → `build=50a50b1fb881…`; шаг
 «Deploy to node-2 over SSH» по-прежнему падает по SSH-таймауту (нода выключена). На node-1:

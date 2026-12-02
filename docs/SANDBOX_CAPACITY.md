@@ -230,6 +230,12 @@ systemctl show -p MemoryMax -p MemorySwapMax webnestdev-sandbox.slice
 пересоздаётся с тем же `SANDBOX_CGROUP_PARENT` — без этого его контейнеры шли бы мимо
 `MemoryMax`. Обе ноды живут в `measured`; выключатель `SANDBOX_MEMORY_MODE=reserved` остаётся.
 
+Проверено на node-2 02.12.2026, 08:00 UTC (образ `sha-12709c03d329`): `MemoryMax=2147483648`,
+`MemorySwapMax=0`. Контейнер, запущенный через брокер с `--cgroup-parent=webnestdev-sandbox.slice`,
+во время работы учтён в slice (`memory.current` = 171 МБ), а `docker stats` через брокер вернул
+`161.7MiB / 1GiB` — тот же механизм и те же цифры, что на node-1. Списание такой команды —
+`max(256, 161.7 × 1.3) = 256` МБ вместо 1024.
+
 ## 6. Как проверить самому
 
 ```bash
