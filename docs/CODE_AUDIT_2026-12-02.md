@@ -360,11 +360,14 @@ sudo env PROMOTE_TS=20261129T043903Z /usr/local/sbin/webnestdev-pg-pitr-s3 promo
 
 ### Что осталось
 
-1. `AGENT_*` — не конфигурация, а отдельная работа: baseline/canary по одному флагу, затем
-   включение с откатом `=0` без выкатки.
+1. `AGENT_TEST_RUNNER`, `AGENT_REVIEWER`, `AGENT_ARCH_MEMORY` включены 02.12.2026, 20:30 UTC;
+   откат — `AGENT_*=0` в `.env` и пересоздание контейнера. `AGENT_MILESTONES` ждёт canary:
+   он останавливает задачу на границе этапа. `AGENT_MULTI_WRITER`/`AGENT_MODEL_ROUTER` —
+   только флаги, кода нет (этап 4 плана).
 2. `ALERT_EMAIL` — по желанию (сейчас письма идут на адрес администратора).
 3. `CLIENT_DB_SSL=0` — TLS для PgBouncer клиентских БД.
-4. Ошибки `reconcile` пока видны только в логе (`failures24h` их не считает).
+4. Ошибки `reconcile` — закрыто 02.12.2026, 20:30 UTC: `hosting.reconcile` в health и проверка
+   в аварийных письмах; `failures24h` для этого не используется.
 
 ## Чек-лист проверок (обновлён 02.12.2026, 16:10 UTC)
 

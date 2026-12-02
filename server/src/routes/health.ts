@@ -33,6 +33,7 @@ import { diskStatus, memoryStatus } from "../health/host-metrics.js";
 import { renderPrometheusMetrics } from "../health/metrics.js";
 import { hostingConfig } from "../hosting/config.js";
 import { hostingHealth } from "../hosting/site-store.js";
+import { reconcileHealthStats } from "../hosting/reconcile-health.js";
 import { smsReadiness, smsSummary } from "../auth/sms.js";
 import { mailSettings, mailSettingsSource } from "../mail/mailer.js";
 import { postboxConfig, postboxCredentialSummary } from "../mail/postbox.js";
@@ -204,6 +205,9 @@ async function hostingInfo(){
       sharedStorage:config.sharedStorage,
       diskFreeBytes:disk ? Math.round(disk.freeMb*1024*1024) : null,
       ...(summary ?? {unavailable:true}),
+      // Ошибки уборки релизов: раньше они жили только в логе, и `failures24h=0` выглядел
+      // зелёным при неспособности удалить stale-релиз (02.12.2026: root-owned `bmg`).
+      reconcile: reconcileHealthStats(),
     };
   }catch(error){
     // Кривой HOSTING_PUBLIC_DOMAIN не должен ронять health: оператор должен увидеть

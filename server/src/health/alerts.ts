@@ -18,6 +18,7 @@ import { buildHealthChecks, HEALTH_THRESHOLDS, type HealthCheck } from "./thresh
 import { collectHaChecks } from "./ha.js";
 import { providerHealthChecks } from "./provider-checks.js";
 import { archiveErrorsLastHour } from "../storage/archive-health.js";
+import { reconcileHealthStats } from "../hosting/reconcile-health.js";
 import { objectStoreConfigFromEnv, s3ObjectStore } from "../storage/object-store.js";
 import { readManifest } from "../storage/postgres-backup.js";
 import { isYdbEnabled, ydbQuery } from "../storage/ydb.js";
@@ -113,7 +114,8 @@ export async function confirmAlertRecipient(overrides: Partial<RecipientConfirmD
       "Это подтверждение канала аварийных уведомлений.",
       "",
       "Письма будут приходить на этот адрес, когда диск, память или swap выйдут за пороги,",
-      "архивация проектов начнёт падать или резервная копия базы окажется старше 30 часов.",
+      "архивация проектов или уборка старых релизов начнёт падать, либо резервная копия базы",
+      "окажется старше 30 часов.",
       "Пороги: диск 75%, память 85%, swap 50%.",
       "",
       "Подтверждение уходит только при смене адреса; при обычных перезапусках письма не будет.",
@@ -217,6 +219,7 @@ export async function collectHealthChecks(now = Date.now()): Promise<HealthCheck
     ? ((memory.swapTotalMb! - memory.swapFreeMb!) / memory.swapTotalMb!) * 100
     : null;
 
+  const reconcile = reconcileHealthStats();
   return [
     ...buildHealthChecks({
       diskUsedPercent: disk?.usedPercent ?? null,
@@ -227,6 +230,16 @@ export async function collectHealthChecks(now = Date.now()): Promise<HealthCheck
       backupApplicable: backup.applicable,
       backupAgeHours: backup.ageHours,
       ...(backup.detail ? { backupDetail: backup.detail } : {}),
+      // Хостинг может быть выключен (dev): тогда прохода не было, и проверка «не измерена»,
+      // а не ложная тревога.
+      reconcileErrors: reconcile.lastAt ? reconcile.errors : null,
+      ...(reconcile.lastAt
+        ? {
+            reconcileDetail:
+              "последний проход " + reconcile.lastAt + ", удалено каталогов: " + reconcile.removed +
+              ", ошибок всего с запуска: " + reconcile.errorsTotal,
+          }
+        : {}),
     }),
     // HA-проверки добавляются отдельно: в обычном dev-режиме файлов нет, и список
     // остаётся прежним. В HA-развёртывании снимки пишет failover-контроллер.

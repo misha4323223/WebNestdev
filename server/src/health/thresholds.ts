@@ -24,6 +24,8 @@ export type HealthCheckId =
   | "swap"
   | "archive"
   | "backup"
+  /** Ошибки последнего прохода уборки релизов хостинга (hosting/reconcile-health.ts). */
+  | "reconcile"
   | "replication"
   | "standby"
   | "controller"
@@ -57,6 +59,9 @@ export type HealthInput = {
   backupApplicable: boolean;
   backupAgeHours: number | null;
   backupDetail?: string;
+  /** `undefined` — хостинг выключен или уборка ещё не запускалась: проверку не добавляем. */
+  reconcileErrors?: number | null;
+  reconcileDetail?: string;
 };
 
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -143,6 +148,23 @@ export function buildHealthChecks(input: HealthInput): HealthCheck[] {
       value: age,
       limit: HEALTH_THRESHOLDS.backupMaxAgeHours,
       unit: "hours",
+    });
+  }
+
+  if (input.reconcileErrors !== undefined) {
+    const errors = input.reconcileErrors === null ? null : Math.max(0, Math.trunc(input.reconcileErrors));
+    checks.push({
+      id: "reconcile",
+      label: "Уборка релизов хостинга",
+      ok: errors === null ? null : errors === 0,
+      value: errors,
+      limit: 0,
+      unit: "count",
+      ...(errors === null
+        ? { detail: "уборка ещё не запускалась" }
+        : errors > 0
+          ? { detail: input.reconcileDetail ?? "ошибки удаления старых релизов" }
+          : {}),
     });
   }
 

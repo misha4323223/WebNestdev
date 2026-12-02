@@ -54,6 +54,12 @@ services:
       # EGRESS_MODE: private-only, затем EGRESS_ENFORCE: "0" (см. docs/SCALING_3000_PLAN.md 5.1).
       EGRESS_MODE: allowlist
       EGRESS_ENFORCE: "1"
+      # 02.12.2026: возможности агента, которые усиливают качество без смены хода задачи.
+      # Значение из .env важнее: `AGENT_TEST_RUNNER=0` — выключатель без выкатки.
+      # AGENT_MILESTONES не включён: он останавливает задачу на границе этапа (отдельное UX-решение).
+      AGENT_TEST_RUNNER: ${AGENT_TEST_RUNNER:-1}
+      AGENT_REVIEWER: ${AGENT_REVIEWER:-1}
+      AGENT_ARCH_MEMORY: ${AGENT_ARCH_MEMORY:-1}
       PREVIEW_MAX_CONTAINERS: "2"
       # Runtime-preview после возврата из отдельной вкладки: три минуты без запросов.
       # Sweep раз в 30 секунд, чтобы остановка наступала около 3:00–3:30.

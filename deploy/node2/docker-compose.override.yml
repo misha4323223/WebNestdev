@@ -56,6 +56,10 @@ services:
       # Аварийный выключатель — private-only, затем EGRESS_ENFORCE: "0".
       EGRESS_MODE: allowlist
       EGRESS_ENFORCE: "1"
+      # 02.12.2026: те же возможности агента, что на node-1; .env важнее (0 — выключатель).
+      AGENT_TEST_RUNNER: ${AGENT_TEST_RUNNER:-1}
+      AGENT_REVIEWER: ${AGENT_REVIEWER:-1}
+      AGENT_ARCH_MEMORY: ${AGENT_ARCH_MEMORY:-1}
       PREVIEW_MAX_CONTAINERS: "2"
       # Runtime-preview после возврата из отдельной вкладки: три минуты без запросов.
       # Sweep раз в 30 секунд, чтобы остановка наступала около 3:00–3:30.

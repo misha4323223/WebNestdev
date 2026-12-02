@@ -54,6 +54,14 @@ test("бэкап: 30 часов — граница, отсутствие ман�
   assert.match(notApplicable.detail ?? "", /JSON/);
 });
 
+test("уборка релизов: ошибки прохода — тревога, без прохода — «не измерено»", () => {
+  assert.equal(check({ reconcileErrors: 0 }, "reconcile").ok, true);
+  assert.equal(check({ reconcileErrors: 2 }, "reconcile").ok, false);
+  assert.equal(check({ reconcileErrors: 2 }, "reconcile").value, 2);
+  assert.equal(check({ reconcileErrors: null }, "reconcile").ok, null);
+  assert.equal(buildHealthChecks(base).some(item => item.id === "reconcile"), false, "без данных проверки нет");
+});
+
 test("общий статус: ошибка важнее неизвестного, неизвестное важнее нормы", () => {
   const good = buildHealthChecks(base);
   assert.equal(healthStatus(good), "ok");

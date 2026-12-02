@@ -6,6 +6,7 @@ import { getRelease, getSite, listReleases, listSites, markStaleBuilds } from ".
 import { hostingReleaseStoreSafe } from "./release-store.js";
 import { localReleaseIds } from "./cache.js";
 import { withSiteLock } from "./site-lock.js";
+import { recordReconcileResult } from "./reconcile-health.js";
 
 /**
  * Startup/periodic reconciliation. Файловая система — источник истины для `current`, БД —
@@ -42,7 +43,9 @@ async function removeDirectoryIfExists(dir: string) {
 
 export async function reconcileHosting(): Promise<ReconcileResult> {
   const config = hostingConfig();
-  if (!config.enabled) return { staleBuilds: 0, sitesChecked: 0, currentRepaired: 0, orphanDirectoriesRemoved: 0, errors: 0 };
+  if (!config.enabled) {
+    return { staleBuilds: 0, sitesChecked: 0, currentRepaired: 0, orphanDirectoriesRemoved: 0, errors: 0 };
+  }
   const result: ReconcileResult = { staleBuilds: 0, sitesChecked: 0, currentRepaired: 0, orphanDirectoriesRemoved: 0, errors: 0 };
   result.staleBuilds = await markStaleBuilds(Math.max(config.limits.maxReleaseSeconds * 2_000, 60_000)).catch(error => {
     result.errors++;
@@ -131,6 +134,8 @@ export async function reconcileHosting(): Promise<ReconcileResult> {
         for (const release of releases) {
           if (release.status === "ready" || release.status === "building") continue;
           await store.remove({ site, release }).catch(error => {
+            // Ошибка S3 раньше оставалась только в логе: health показывал «всё хорошо».
+            result.errors++;
             console.warn(
               "[hosting] не удалось удалить объект релиза " + release.id + ": " +
                 (error instanceof Error ? error.message : String(error)),
@@ -181,6 +186,7 @@ export async function reconcileHosting(): Promise<ReconcileResult> {
       if (!ok) result.errors++;
     });
   }
+  recordReconcileResult(result);
   if (result.sitesChecked) {
     console.log(
       "[hosting] reconcile sites=" + result.sitesChecked +
