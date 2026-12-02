@@ -467,7 +467,14 @@ The current bill decomposes exactly as: compute `base` 2 vCPU / 4 GB 2 566 ₽ +
    and put `/var/lib/docker` and `WEBNESTDEV_SANDBOX_DIR` on it. A full disk takes down Postgres,
    builds and project writes at the same time, and it happens before RAM runs out.
 2. **Swap** — 4 GB swap file, `vm.swappiness=10`, and `systemd-oomd`/`earlyoom`; without it one
-   simultaneous install + build + Chromium ends in an OOM that kills the whole server.
+   simultaneous install + build + Chromium ends in an OOM that kills the whole server. Both nodes
+   now get the 4 GB file and `vm.swappiness=10` from the deploy itself, idempotently: on `node-1`
+   from `vm-deploy.sh` (`install_swap`, `SWAP_MB`) in `MODE=image` and `MODE=repair`, on `node-2`
+   from `node2-sync.sh` (`install_swap_node2`, `NODE2_SWAP_MB`), because that node never goes
+   through `vm-deploy.sh`. A swap file of a different size is left alone (host decision, not a
+   deploy decision). The health check answers `ok: true` («swap не настроен») when a host has no
+   swap, so nothing else would have noticed it.
+   `systemd-oomd`/`earlyoom` are **not** installed on either node yet.
 3. **TLS** — the session cookie gets the `secure` flag only when the request actually arrives
    over https (`X-Forwarded-Proto`, or the socket itself), so a service opened on `http://…:8787`
    logs in but sends that cookie unencrypted; `WEBNESTDEV_COOKIE_SECURE` overrides the flag in

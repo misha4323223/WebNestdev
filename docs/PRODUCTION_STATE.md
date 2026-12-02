@@ -24,6 +24,49 @@ Yandex KMS` (понедельник 04:23 UTC; `rotate` при остатке �
 проходят редакцию значений сохранённых секретов. Production работает в
 `WEBNESTDEV_WORKSPACE_MODE=local`, `OWNER_ROUTING=1`; проекты на локальных каталогах.
 
+**02.12.2026, 10:00 UTC — swap на node-1 теперь ставит сама выкатка:** пока шаг жил только в
+`node2-sync.sh`, первая нода держалась на ручной настройке 17.10.2026, и пересозданная ВМ осталась
+бы без swap — молча, потому что health-check при его отсутствии отвечает `ok: true`. Добавлен
+`install_swap()` в `vm-deploy.sh` (`SWAP_MB=4096`, 1024..16384; вызов в `MODE=image` и
+`MODE=repair` до `up -d`, как и slice; `mkswap`/`swapon`/`fstab`/`/etc/sysctl.d/99-webnestdev.conf`
++ проверка `vm.swappiness=10` и активного файла). `node2-sync.sh` сохраняет свою копию:
+node-2 через `vm-deploy.sh` не проходит. Проверено настоящими прогонами на node-1 (образ
+`sha-bc62ccb7bf7b`, `MODE=repair`, exit 0, контейнеры пересозданы при живой node-2 за NLB):
+на настроенной ноде — `swap уже включён: 4095 МБ`, ничего не меняется; затем swap снят живьём
+(`swapoff`, `/swapfile`, строка `fstab`, `sysctl`-файл удалены — `SwapTotal: 0`, `/proc/swaps` пуст)
+и тот же скрипт собрал заново: `создаю /swapfile на 4096 МБ` → `swap включён: 4096 МБ` →
+`добавляю /swapfile в fstab` → `ставлю /etc/sysctl.d/99-webnestdev.conf`. Итог:
+`/swapfile` 4294967296 байт, права 600, mtime 10:00:09 UTC, `SwapTotal 4194300 кБ`,
+строка 7 в `/etc/fstab`, `swappiness=10`, `vfs_cache_pressure=50`, диск 38% (30 ГБ свободно),
+`/api/ready` → `ok:true`, `build=bc62ccb7bf7b6…`, `pg_is_in_recovery()=f`, с node-1
+`pg_stat_replication` → `17/main streaming async`, лаг 0; node-2 не тронута (standby, swap 4095,
+slice `MemoryMax=2147483648`, `MemorySwapMax=0`). Файл другого размера шаг не пересоздаёт — это
+решение хоста, а не выкатки. В рабочем дереве (не закоммичено): `vm-deploy.sh`,
+`node2-sync.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `docs/PRODUCTION_STATE.md`.
+
+**02.12.2026, 09:47 UTC — swap на node-2, которого там не было:** `/proc/swaps` был пуст,
+`vm.swappiness=60`, ни файла, ни строки в `fstab` — не по решению, а потому что cloud-образ swap
+не создаёт, а `node2-sync.sh` его не ставил (на node-1 файл появился вручную 17.10.2026 16:01
+вместе с `/etc/sysctl.d/99-webnestdev.conf`). Сделано на node-2: `/swapfile` 4 ГиБ
+(`fallocate` + `mkswap`, права 600), `swapon`, строка `/swapfile none swap sw 0 0` в `/etc/fstab`
+(бэкап `/etc/fstab.bak-webnestdev`), `vm.swappiness=10` и `vm.vfs_cache_pressure=50` в
+`/etc/sysctl.d/99-webnestdev.conf`. Проверено живьём: `Swap: 4095`, `/proc/swaps` — `/swapfile`
+4194300 кБ, `swappiness=10`, диск 52% (14 ГБ свободно), `/api/ready` → `ok:true`, PostgreSQL
+standby (`pg_is_in_recovery()=t`, лаг 0). Новый шаг `install_swap_node2` в `node2-sync.sh`
+прогнан и на настроенной ноде (ничего не меняет), и на «чистой» (swap, файл, fstab и sysctl
+сняты — собрала обратно за 1 м 07 с). Песочницы swap не получают: у `webnestdev-sandbox.slice`
+`MemorySwapMax=0`, поэтому OOM 08:26 UTC этим не лечится и потолок slice не меняется.
+`systemd-oomd`/`earlyoom` по-прежнему не установлены ни на одной ноде — отдельный шаг.
+
+**02.12.2026, 08:27 UTC — OOM-сценарий проверен на node-2:** пока посетителей на проектах нет,
+на node-2 прогнаны три контейнера по 800 МБ под runsc в `webnestdev-sandbox.slice` (образ
+`sha-bc62ccb7bf7b`). `memory.peak=2147487744`, `memory.events` — `max 319`, `oom_kill 3`; все три
+записи в `kern.log` — `constraint=CONSTRAINT_MEMCG` внутри
+`/webnestdev.slice/webnestdev-sandbox.slice`, жертвы — `gvisor_sentry`, контейнеры вышли кодом
+137. Хост и API живы: 2829 МБ доступно, `/api/ready` → `ok: true`, публичный `https://nestdev.ru`
+— 200, PostgreSQL standby принимает соединения. Тестовые контейнеры удалены. Цифры — раздел 5 в
+[`SANDBOX_CAPACITY.md`](SANDBOX_CAPACITY.md).
+
 **02.12.2026, 08:05 UTC — node-2 включена и выкачена `12709c0`; `measured` и slice на обеих нодах:**
 все сервисы node-2 на `sha-12709c03d329`, `/api/ready` → `build=12709c03d329…`; шаг
 «Deploy to node-2 over SSH» прошёл впервые (до этого падал по таймауту). На node-2 стоит

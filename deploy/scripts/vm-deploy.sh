@@ -60,6 +60,9 @@
 #   SERVICE=webnestdev-server  сервис в compose
 #   GIT_BRANCH=main            ветка для MODE=source
 #   SYSTEMD_UNIT=webnestdev    юнит, который перезапускается в MODE=source
+#   SWAP_MB=4096               размер /swapfile на этой ВМ (1024..16384). Swap — страховка, а не
+#                              память: без него OOM killer ядра выбирает жертву по всей машине.
+#                              Шаг идемпотентен: настроенный swap нужного размера не трогается.
 #   HEALTH_URL=http://127.0.0.1:8787/api/ready
 #   HEALTH_TRIES=30            попыток по 2 секунды
 #   VERIFY_VERSION=0           не сверять живую сборку (/api/health → build) с выкаченным тегом.
@@ -1383,6 +1386,101 @@ ensure_runsc(){
   return 0
 }
 
+#
+# Swap на первой ВМ.
+#
+# Пункт 2 чек-листа запуска («4 ГБ swap-файл, vm.swappiness=10») раньше делался только руками:
+# cloud-образ swap не создаёт, а выкатка его не ставила, поэтому файл и sysctl жили на той ВМ,
+# где их когда-то завёл оператор (здесь — 17.10.2026). Пересозданная ВМ осталась бы без страховки,
+# и молча: проверка swap в `health/thresholds.ts` при отсутствии swap отвечает `ok: true`.
+# У node-2 тот же шаг живёт в `node2-sync.sh` (`install_swap_node2`), потому что та машина через
+# vm-deploy не проходит; здесь — для первой ноды.
+#
+# Swap — страховка, а не память: под давлением ядро вытесняет холодные страницы вместо OOM-killer'а,
+# который на 3,8 ГБ выбрал бы жертву по всей машине, а не контейнер. Песочницы swap не получают:
+# у `webnestdev-sandbox.slice` `MemorySwapMax=0`, и этот шаг его не меняет.
+install_swap(){
+  local mb="${SWAP_MB:-4096}"
+  local file=/swapfile
+  local sysctl_file=/etc/sysctl.d/99-webnestdev.conf
+  local expected='vm.swappiness=10
+vm.vfs_cache_pressure=50'
+  local size_bytes free_mb total_kb swappiness
+
+  case "$mb" in
+    ""|*[!0-9]*) log "swap: неверный SWAP_MB=$mb"; return 1 ;;
+  esac
+  if [ "$mb" -lt 1024 ] || [ "$mb" -gt 16384 ]; then
+    log "swap: SWAP_MB=$mb вне разумных пределов (1024..16384)"; return 1
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: swap на первой ВМ не настраиваю"
+    return 0
+  fi
+  # Выкатка идёт от пользователя с `sudo -n`, но на ВМ без него и при запуске от root шаг
+  # должен работать так же.
+  as_root(){ if [ "$(id -u)" = "0" ]; then "$@"; else sudo -n "$@"; fi; }
+
+  total_kb=$(awk '/^SwapTotal:/{print $2}' /proc/meminfo)
+  case "${total_kb:-}" in ''|*[!0-9]*) total_kb=0 ;; esac
+
+  # Файл другого размера не пересоздаю: это решение хоста, а не выкатки.
+  if [ "$total_kb" -eq 0 ] && [ -f "$file" ]; then
+    size_bytes=$(stat -c %s "$file")
+    case "${size_bytes:-}" in
+      ""|*[!0-9]*) log "swap: не удалось прочитать размер $file"; return 1 ;;
+    esac
+    if [ "$size_bytes" != "$((mb * 1024 * 1024))" ]; then
+      log "swap: $file уже есть, но размер $((size_bytes / 1024 / 1024)) МБ вместо ${mb} МБ — не трогаю"
+      return 1
+    fi
+  elif [ "$total_kb" -eq 0 ]; then
+    free_mb=$(df -Pm / | awk 'NR==2{print $4}')
+    case "${free_mb:-}" in
+      ""|*[!0-9]*) log "swap: не удалось прочитать свободное место на /"; return 1 ;;
+    esac
+    if [ "$free_mb" -lt "$((mb + 2048))" ]; then
+      log "swap: свободно ${free_mb} МБ — для ${mb} МБ swap нужен ещё запас 2 ГБ"; return 1
+    fi
+    log "создаю $file на ${mb} МБ"
+    # fallocate на ext4 мгновенный; dd — запасной путь для ФС без его поддержки (4 ГБ через dd на
+    # NBS шли 2 м 17 с и растянули бы каждую выкатку на свежей ВМ).
+    as_root fallocate -l "${mb}M" "$file" ||
+      as_root dd if=/dev/zero of="$file" bs=1M count="$mb" status=none || return 1
+    as_root chmod 600 "$file" && as_root mkswap "$file" >/dev/null || return 1
+  fi
+
+  if [ "$total_kb" -gt 0 ] && ! grep -q "^$file" /proc/swaps; then
+    log "swap уже есть ($((total_kb / 1024)) МБ), но не $file — не трогаю"
+  elif [ "$total_kb" -gt 0 ]; then
+    log "swap уже включён: $((total_kb / 1024)) МБ"
+  else
+    # Подпись могла остаться от прошлой попытки: сначала пробуем включить как есть.
+    as_root chmod 600 "$file" &&
+      { as_root swapon "$file" >/dev/null 2>&1 ||
+        { as_root mkswap "$file" >/dev/null && as_root swapon "$file"; }; } || return 1
+    log "swap включён: ${mb} МБ"
+  fi
+
+  # Запись в fstab — часть настройки: без неё swap живёт до перезагрузки, и пропуск вернётся.
+  if ! grep -qE "^[[:space:]]*$file[[:space:]]" /etc/fstab; then
+    log "добавляю $file в fstab"
+    as_root cp /etc/fstab /etc/fstab.bak-webnestdev || return 1
+    printf '%s none swap sw 0 0\n' "$file" | as_root tee -a /etc/fstab >/dev/null || return 1
+  fi
+
+  if [ "$(cat "$sysctl_file" 2>/dev/null || true)" != "$expected" ]; then
+    log "ставлю $sysctl_file (vm.swappiness=10)"
+    printf '%s\n' "$expected" | as_root tee "$sysctl_file" >/dev/null || return 1
+    as_root sysctl -q vm.swappiness=10 vm.vfs_cache_pressure=50 || return 1
+  fi
+
+  swappiness=$(cat /proc/sys/vm/swappiness)
+  [ "$swappiness" = "10" ] || { log "swap: vm.swappiness=$swappiness, ожидалось 10"; return 1; }
+  grep -q "^$file" /proc/swaps || { log "swap: $file не активен после настройки"; return 1; }
+  return 0
+}
+
 # Потолок памяти контейнеров песочницы на уровне ядра.
 #
 # Бюджет памяти (`SANDBOX_MEMORY_BUDGET_MB`) решает, сколько контейнеров запускать, но не мешает
@@ -2665,6 +2763,8 @@ case "$MODE" in
     # deploy присылает установщик и запускает его через sudo -n. Ошибка здесь не должна оставить
     # новый сервер с неработающими контейнерами; старый стек при этом не переключается.
     ensure_runsc || { log "выкатка не принята: runtime runsc недоступен"; exit 3; }
+    # Swap — страховка хоста — до `up -d`, как и slice: сервис стартует уже с включённым swap.
+    install_swap || { log "выкатка не принята: swap не настроен"; exit 3; }
     # Общий cgroup-потолок песочниц — до `up -d`: сервер стартует с SANDBOX_CGROUP_PARENT, и без
     # slice ни одна команда не запустится. Ошибка здесь не должна переключать версию.
     install_sandbox_slice || { log "выкатка не принята: slice песочниц не установлен"; exit 3; }
@@ -2734,8 +2834,10 @@ case "$MODE" in
     # счёл бы его «уже поднятым» и не тронул. Конфигурацию берём ту, что лежит на ВМ: ремонт не
     # приносит новых файлов.
     ensure_functions_network || log "ремонт: сеть функций не создана — вызовы функций могут не стартовать"
-    # Slice мог исчезнуть вместе с ручной правкой хоста: без него сервер с SANDBOX_CGROUP_PARENT
-    # не запустит ни одной команды, поэтому ремонт ставит его заново.
+    # Swap и slice могли исчезнуть вместе с ручной правкой хоста: без swap OOM killer ядра
+    # выбирает жертву по всей машине, без slice сервер с SANDBOX_CGROUP_PARENT не запустит ни
+    # одной команды. Ремонт ставит и то, и другое заново.
+    install_swap || { log "ремонт: swap не настроен"; exit 3; }
     install_sandbox_slice || { log "ремонт: slice песочниц не установлен"; exit 3; }
     run docker compose "${COMPOSE_FILES[@]}" up -d --no-build --force-recreate "${COMPOSE_NO_DEPS[@]}" $(services_to_start)
     stop_legacy_postgres

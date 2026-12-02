@@ -39,6 +39,7 @@
 #   DEPLOY_SCRIPT_SRC=<путь>   deploy/scripts/vm-deploy.sh файлом: его MODE=prune убирает
 #                              старые образы на node-2 по тому же правилу, что и на node-1
 #   KEEP_IMAGES=2              сколько версий образа оставлять на node-2
+#   NODE2_SWAP_MB=4096         размер swap-файла на node-2 (1024..16384)
 #   DRY_RUN=1
 set -euo pipefail
 
@@ -73,6 +74,7 @@ FUNCTIONS_NETWORK="${FUNCTIONS_DOCKER_NETWORK:-webnestdev-functions}"
 CUSTOM_DOMAINS_CADDY_DIR="${CUSTOM_DOMAINS_CADDY_DIR:-/var/lib/webnestdev/data/caddy-custom}"
 CADDY_DATA_HOST_DIR="${CADDY_DATA_HOST_DIR:-/var/lib/webnestdev/data/caddy-data}"
 KEEP_IMAGES="${KEEP_IMAGES:-2}"
+NODE2_SWAP_MB="${NODE2_SWAP_MB:-4096}"
 IMAGE_REPO_PATTERN="${IMAGE_REPO_PATTERN:-webnestdev}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -446,11 +448,95 @@ install_sandbox_slice_node2(){
   return 0
 }
 
-# Slice — до `up -d`: сервер стартует уже с SANDBOX_CGROUP_PARENT, и первая же команда должна
-# попасть в ограниченный cgroup, а не в корневой.
+#
+# Swap на node-2. Пункт 2 чек-листа запуска (4 ГБ файл, `vm.swappiness=10`) был сделан руками
+# только на node-1: cloud-образ swap не создаёт, а node-2 не проходит через vm-deploy, поэтому
+# на ней его не было вообще — и молча, потому что проверка swap в `health/thresholds.ts` при
+# отсутствии swap отвечает `ok: true` («не применимо»). Swap — страховка, а не память: под
+# давлением ядро вытесняет холодные страницы вместо OOM-killer'а, который на 3,8 ГБ выбрал бы
+# жертву по всей машине (API, PostgreSQL standby), а не контейнер. Песочницы swap не получают:
+# у slice `MemorySwapMax=0`, и этот шаг его не меняет.
+install_swap_node2(){
+  local mb="$NODE2_SWAP_MB"
+  local file=/swapfile
+  local sysctl_file=/etc/sysctl.d/99-webnestdev.conf
+  local expected="vm.swappiness=10
+vm.vfs_cache_pressure=50"
+  local size_bytes free_mb total_kb swappiness
+
+  case "$mb" in
+    ""|*[!0-9]*) log "swap: неверный NODE2_SWAP_MB=$mb"; return 1 ;;
+  esac
+  if [ "$mb" -lt 1024 ] || [ "$mb" -gt 16384 ]; then
+    log "swap: NODE2_SWAP_MB=$mb вне разумных пределов (1024..16384)"; return 1
+  fi
+
+  total_kb=$(ssh2 "awk '/^SwapTotal:/{print \$2}' /proc/meminfo" || true)
+  case "${total_kb:-}" in ''|*[!0-9]*) total_kb=0 ;; esac
+
+  # Файл другого размера не пересоздаю: это решение хоста, а не выкатки.
+  if [ "$total_kb" -eq 0 ] && ssh2 "test -f $file"; then
+    size_bytes=$(ssh2 "stat -c %s $file" || true)
+    case "${size_bytes:-}" in
+      ""|*[!0-9]*) log "swap: не удалось прочитать размер $file"; return 1 ;;
+    esac
+    if [ "$size_bytes" != "$((mb * 1024 * 1024))" ]; then
+      log "swap: $file уже есть, но размер $((size_bytes / 1024 / 1024)) МБ вместо ${mb} МБ — не трогаю"
+      return 1
+    fi
+  elif [ "$total_kb" -eq 0 ]; then
+    free_mb=$(ssh2 "df -Pm / | awk 'NR==2{print \$4}'" || true)
+    case "${free_mb:-}" in
+      ""|*[!0-9]*) log "swap: не удалось прочитать свободное место на node-2"; return 1 ;;
+    esac
+    if [ "$free_mb" -lt "$((mb + 2048))" ]; then
+      log "swap: свободно ${free_mb} МБ — для ${mb} МБ swap нужен ещё запас 2 ГБ"; return 1
+    fi
+    log "создаю $file на ${mb} МБ на node-2"
+    # fallocate на ext4 мгновенный (dd тех же 4 ГБ на NBS шёл 2 м 17 с и растянул бы каждую
+    # выкатку на новой ноде); dd — запасной путь для ФС без поддержки fallocate.
+    ssh2 "sudo -n fallocate -l ${mb}M $file || sudo -n dd if=/dev/zero of=$file bs=1M count=$mb status=none" || return 1
+    ssh2 "sudo -n chmod 600 $file && sudo -n mkswap $file >/dev/null" || return 1
+  fi
+
+  if [ "$total_kb" -gt 0 ] && ! ssh2 "grep -q '^$file' /proc/swaps"; then
+    log "swap на node-2 уже есть ($((total_kb / 1024)) МБ), но не $file — не трогаю"
+    return 0
+  fi
+  if [ "$total_kb" -gt 0 ]; then
+    log "swap на node-2 уже включён: $((total_kb / 1024)) МБ"
+  else
+    # Подпись могла остаться от прошлой попытки: сначала пробуем включить как есть.
+    ssh2 "sudo -n chmod 600 $file && { sudo -n swapon $file >/dev/null 2>&1 || { sudo -n mkswap $file >/dev/null && sudo -n swapon $file; }; }" || return 1
+    log "swap на node-2 включён: ${mb} МБ"
+  fi
+
+  # Запись в fstab — часть настройки: без неё swap живёт до перезагрузки, и пропуск вернётся.
+  if ! ssh2 "grep -qE '^[[:space:]]*$file[[:space:]]' /etc/fstab"; then
+    log "добавляю $file в fstab на node-2"
+    ssh2 "sudo -n cp /etc/fstab /etc/fstab.bak-webnestdev" || return 1
+    printf '%s none swap sw 0 0\n' "$file" | ssh2_stdin "sudo -n tee -a /etc/fstab >/dev/null" || return 1
+  fi
+
+  if [ "$(ssh2 "cat $sysctl_file 2>/dev/null" || true)" != "$expected" ]; then
+    log "ставлю $sysctl_file на node-2 (vm.swappiness=10)"
+    printf '%s\n' "$expected" | ssh2_stdin "sudo -n tee $sysctl_file >/dev/null" || return 1
+    ssh2 "sudo -n sysctl -q vm.swappiness=10 vm.vfs_cache_pressure=50" || return 1
+  fi
+
+  swappiness=$(ssh2 "cat /proc/sys/vm/swappiness" || true)
+  [ "$swappiness" = "10" ] || { log "swap: vm.swappiness=$swappiness, ожидалось 10"; return 1; }
+  ssh2 "grep -q '^$file' /proc/swaps" || { log "swap: $file не активен после настройки"; return 1; }
+  ssh2 "grep -qE '^[[:space:]]*$file[[:space:]]' /etc/fstab" || { log "swap: $file не записан в fstab"; return 1; }
+  return 0
+}
+
+# Swap и slice — до `up -d`: сервер стартует уже с SANDBOX_CGROUP_PARENT, и первая же команда
+# должна попасть в ограниченный cgroup, а не в корневой.
 if [ "$DRY_RUN" = "1" ]; then
-  log "dry-run: slice на node-2 не ставлю"
+  log "dry-run: swap и slice на node-2 не ставлю"
 else
+  install_swap_node2 || { log "swap на node-2 не настроен — выкатка не завершена"; exit 1; }
   install_sandbox_slice_node2 || { log "slice на node-2 не установлен — выкатка не завершена"; exit 1; }
 fi
 
