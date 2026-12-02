@@ -44,6 +44,8 @@ import { registerOwnerRouting, registerOwnerWebSocket } from "./nodes/owner-rout
 import { startOwnerDoor } from "./nodes/owner-door.js";
 import { internalApiTokenConfigured, ownerRoutingEnabled } from "./sandbox/workspace-mode.js";
 import { SandboxNodeUnavailableError, SharedWorkspaceRequiredError, WorkspaceOwnerMismatchError } from "./sandbox/host.js";
+import { clientHttpError } from "./http/client-error.js";
+import { noteResponseStatus } from "./health/request-metrics.js";
 import { configureDockerEndpoint, describeDockerEndpoint } from "./sandbox/docker/endpoint.js";
 import { describeSandboxMount,verifySandboxMount } from "./sandbox/sandbox-check.js";
 import { ensureDataDir, listProjectOwners, WorkspaceMigrationRequiredError } from "./project-store.js";
@@ -165,6 +167,12 @@ await configureDockerEndpoint();
 // выглядели бы одним адресом и делили один счётчик попыток входа. Список прокси — из окружения,
 // по умолчанию только loopback (см. security/client-ip.ts).
 const app=Fastify({logger:true,bodyLimit:2_000_000,requestTimeout:120_000,trustProxy:trustProxyOption()});
+// Счётчик ответов для /metrics. Ставится до регистрации маршрутов: в Fastify хук, добавленный
+// позже, к уже зарегистрированным маршрутам не применяется. Без него доля 5xx видна только
+// в журнале, то есть постфактум и без истории.
+app.addHook("onResponse", async (_request, reply) => {
+  noteResponseStatus(reply.statusCode);
+});
 // Последний предохранитель ставится до первого фонового `void`-вызова: иначе один reject без
 // `.catch()` или throw в колбэке таймера убивает процесс на месте (Node 15+), не давая ни
 // `beginShutdown`, ни `onClose` с закрытием хранилища и heartbeat. Политика — аварийная
@@ -407,12 +415,18 @@ app.setErrorHandler((error, request, reply) => {
   if (error instanceof NoSandboxNodeError || error instanceof NoCapacityError || error instanceof SandboxNodeUnavailableError || error instanceof SharedWorkspaceRequiredError || error instanceof WorkspaceOwnerMismatchError || error instanceof WorkspaceMigrationRequiredError) {
     return reply.code(error.statusCode).send({ error: error.message, code: error.code });
   }
-  if (error instanceof ZodError) {
-    return reply.code(400).send({
-      error: "Некорректный запрос",
-      issues: error.issues.map(issue => ({ path: issue.path, message: issue.message })),
-    });
-  }
+      if (error instanceof ZodError) {
+        return reply.code(400).send({
+            error: "Некорректный запрос",
+            issues: error.issues.map(issue => ({ path: issue.path, message: issue.message })),
+        });
+    }
+    // Ошибки, которые Fastify уже считает клиентскими (например, пустое тело при
+    // Content-Type: application/json). Без этой ветки они уходили в общий 500.
+    const client = clientHttpError(error);
+    if (client) {
+        return reply.code(client.statusCode).send({ error: client.message, code: client.code });
+    }
   request.log.error(error);
   if (reply.sent) return;
   return reply.code(500).send({ error: "Внутренняя ошибка сервера" });

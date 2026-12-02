@@ -1,0 +1,37 @@
+# Prometheus на node-2.
+#
+# Скрейпит только свой loopback и отправляет срез на node-1 через remote_write: порт API на
+# этой ноде тоже опубликован лишь на 127.0.0.1, и тянуть его с node-1 нечем.
+#
+# Запуск (host-network, как и на node-1):
+#   docker run -d --name webnestdev-prometheus --network host \
+#     -v /srv/webnestdev-monitoring:/etc/prometheus:ro \
+#     -v /srv/webnestdev-monitoring/data:/prometheus \
+#     prom/prometheus:v3.5.0 \
+#     --config.file=/etc/prometheus/prometheus-node2.yml \
+#     --storage.tsdb.path=/prometheus \
+#     --web.listen-address=127.0.0.1:9090 \
+#     --storage.tsdb.retention.time=3d
+#
+# Здесь нет правила алертов: алерты считаются на node-1, где сходятся обе ноды. Реплика на
+# node-2 держит только короткую историю на случай, если связь с node-1 пропадёт.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    node: node-2
+
+scrape_configs:
+  - job_name: webnestdev-node2
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["127.0.0.1:8787"]
+
+remote_write:
+  - url: http://10.0.0.4:9090/api/v1/write
+    queue_config:
+      # Нода остаётся рабочей, даже если node-1 недоступна: данные копятся в очереди, а не
+      # роняют процесс. При долгом отсутствии связи часть истории теряется — это ожидаемо.
+      max_shards: 2
+      capacity: 5000

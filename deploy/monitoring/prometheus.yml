@@ -1,0 +1,43 @@
+# Prometheus на node-1.
+#
+# Почему так, а не «один Prometheus тянет обе ноды»: порт API опубликован только на
+# 127.0.0.1 (проверено 02.12.2026: `ss -ltnp` показывает 127.0.0.1:8787, с node-2 адрес
+# 10.0.0.4:8787 недоступен). Открывать API в приватную сеть ради метрик — лишняя
+# поверхность, поэтому каждая нода скрейпит свой loopback, а node-2 отправляет данные сюда
+# через remote_write.
+#
+# Запуск — в host-network, иначе `127.0.0.1` внутри контейнера не тот адрес:
+#   docker run -d --name webnestdev-prometheus --network host \
+#     -v /srv/webnestdev-monitoring:/etc/prometheus:ro \
+#     -v /srv/webnestdev-monitoring/data:/prometheus \
+#     prom/prometheus:v3.5.0 \
+#     --config.file=/etc/prometheus/prometheus.yml \
+#     --storage.tsdb.path=/prometheus \
+#     --web.listen-address=10.0.0.4:9090 \
+#     --web.enable-remote-write-receiver \
+#     --storage.tsdb.retention.time=30d
+#
+# `--web.listen-address=10.0.0.4:9090` — только приватный адрес: веб-интерфейс Prometheus
+# не должен быть виден из интернета. Второй флаг нужен для remote_write со второй ноды.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    node: node-1
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Своя нода. Внутренние ответы /metrics разрешены loopback по умолчанию
+  # (server/src/routes/health.ts, isInternalHealthRequest).
+  - job_name: webnestdev-node1
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["127.0.0.1:8787"]
+
+  # Служебные метрики самого Prometheus: видно, не отстаёт ли сбор и не растёт ли память.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["10.0.0.4:9090"]

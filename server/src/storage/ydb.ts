@@ -5,6 +5,7 @@
 export {
   isYdbEnabled,
   ydbQuery,
+  longQuery,
   getTable,
   initializeStorage,
   closeStorage,

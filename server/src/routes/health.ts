@@ -281,7 +281,54 @@ function mailInfo(){
  */
 function isInternalHealthRequest(request:FastifyRequest){
   const address=normalizeAddress(request.raw.socket.remoteAddress);
-  return address==="127.0.0.1"||address==="::1";
+  return address==="127.0.0.1"||address==="::1"||scrapeAddressAllowed(address);
+}
+
+/** IPv4 в целое число или `null`, если это не IPv4. */
+function ipv4ToInt(address:string):number|null{
+  const parts=address.split(".");
+  if(parts.length!==4)return null;
+  let value=0;
+  for(const part of parts){
+    if(!/^\d{1,3}$/.test(part))return null;
+    const octet=Number(part);
+    if(octet>255)return null;
+    value=value*256+octet;
+  }
+  return value;
+}
+
+/**
+ * Адреса скрейпера, которым разрешены внутренние ответы кроме loopback.
+ *
+ * `METRICS_SCRAPE_ALLOW` — список IPv4/CIDR через запятую (`10.0.0.5`, `10.0.0.0/24`).
+ * По умолчанию список пуст, и поведение прежнее: только loopback. Так сбор метрик со второй
+ * ноды включается явно и не меняет то, что видит интернет.
+ *
+ * Разрешать здесь «любой приватный адрес» нельзя: публичный трафик приходит через Caddy, и
+ * его `socket.remoteAddress` — адрес docker-моста (172.x), то есть тоже приватный. Правило
+ * по RFC1918 открыло бы подробности всего внутренного устройства любому посетителю.
+ */
+function scrapeAddressAllowed(address:string):boolean{
+  const raw=(getPlatformEnv("METRICS_SCRAPE_ALLOW") ?? process.env.METRICS_SCRAPE_ALLOW ?? "").trim();
+  if(!raw)return false;
+  for(const entry of raw.split(",")){
+    const rule=entry.trim();
+    if(!rule)continue;
+    const [base,prefixText]=rule.split("/");
+    if(prefixText===undefined){
+      if(base===address)return true;
+      continue;
+    }
+    const prefix=Number(prefixText);
+    if(!Number.isInteger(prefix)||prefix<0||prefix>32)continue;
+    const target=ipv4ToInt(address);
+    const network=ipv4ToInt(base);
+    if(target===null||network===null)continue;
+    const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0;
+    if(((target&mask)>>>0)===((network&mask)>>>0))return true;
+  }
+  return false;
 }
 
 export async function registerHealthRoutes(app:FastifyInstance){
@@ -334,7 +381,16 @@ export async function registerHealthRoutes(app:FastifyInstance){
     }
     return reply.code(ok?200:503).send({ok,service:"webnestdev-node",build:buildId(),sandbox:dependencies.sandbox});
   });
-  app.get("/api/sandbox/status",async()=>sandboxHost().status());
+  /**
+   * Диагностика песочницы узла: версия Docker, память, диск, пути монтирования и режим
+   * workspace. Для посетителя это карта внутреннего устройства, поэтому снаружи маршрута нет —
+   * так же, как у `/metrics`: `404`, а не `403`, чтобы ответ не подтверждал его существование.
+   * Нужен он только оператору и health-check на самой ВМ, и вызовов из панели у него нет.
+   */
+  app.get("/api/sandbox/status",async(request,reply)=>{
+    if(!isInternalHealthRequest(request))return reply.code(404).send();
+    return sandboxHost().status();
+  });
   /**
    * Prometheus scrape. Только loopback: снаружи это карта очередей и памяти, а scrape идёт с
    * самой ВМ или через `docker compose exec`, как и внутренний `/api/health`. Для внешнего
@@ -342,8 +398,11 @@ export async function registerHealthRoutes(app:FastifyInstance){
    */
   app.get("/metrics",async(request,reply)=>{
     if(!isInternalHealthRequest(request))return reply.code(404).send();
+    // Диск читается на каждый скрейп: без него «диск кончается» видно только письмом, когда
+    // порог уже перешёл, а не графиком заранее. Ошибка чтения не должна ломать скрейп.
+    const disk=await diskStatus(sandboxRootDir()).catch(()=>null);
     return reply
       .type("text/plain; version=0.0.4; charset=utf-8")
-      .send(renderPrometheusMetrics({build:buildId(),node:nodeId()}));
+      .send(renderPrometheusMetrics({build:buildId(),node:nodeId(),disk:disk?{usedPercent:disk.usedPercent,freeMb:disk.freeMb}:null}));
   });
 }

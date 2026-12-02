@@ -5,6 +5,8 @@ import { sandboxJobCounts } from "../sandbox/jobs.js";
 import { sandboxMemoryStats } from "../sandbox/memory-budget.js";
 import { sandboxQueueRejections } from "../sandbox/queue-counters.js";
 import { renderProviderMetrics } from "../provider/provider-telemetry.js";
+import { poolStats } from "../storage/pg.js";
+import { renderResponseMetrics } from "./request-metrics.js";
 
 /**
  * Метрики для Prometheus без клиентской библиотеки: формат текстовый и стабильный, а лишняя
@@ -19,7 +21,34 @@ type MetricsInput = {
   node: string;
   uptimeSeconds?: number;
   memory?: NodeJS.MemoryUsage;
+  /** Диск тома песочниц. `null` — не прочитан: тогда строк нет, и алерт молчит отдельно. */
+  disk?: { usedPercent: number; freeMb: number } | null;
 };
+
+/**
+ * Соединения пулов API и длинной полосы: занято, свободно, ждёт слота.
+ *
+ * Без этих чисел исчерпание пула видно только по 500-м, а вопрос «ждали слот или база
+ * тормозит» остаётся без ответа. Пул ещё не создан — строк нет, но это не ошибка.
+ */
+function poolMetrics(): string[] {
+  const stats = poolStats();
+  const rows: string[] = [];
+  for (const [lane, values] of [["api", stats.api], ["long", stats.long]] as const) {
+    if (!values) continue;
+    rows.push(
+      'webnestdev_pg_pool_connections{pool="' + lane + '",state="total"} ' + values.total,
+      'webnestdev_pg_pool_connections{pool="' + lane + '",state="idle"} ' + values.idle,
+      'webnestdev_pg_pool_connections{pool="' + lane + '",state="waiting"} ' + values.waiting,
+    );
+  }
+  if (!rows.length) return [];
+  return [
+    "# HELP webnestdev_pg_pool_connections PostgreSQL pool connections by pool and state.",
+    "# TYPE webnestdev_pg_pool_connections gauge",
+    ...rows,
+  ];
+}
 
 function label(value: string) {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
@@ -53,6 +82,16 @@ export function renderPrometheusMetrics(input: MetricsInput): string {
     ...gauge("webnestdev_uptime_seconds", "Process uptime in seconds.", uptime),
     ...gauge("webnestdev_process_resident_memory_bytes", "Resident memory of the server process.", memory.rss),
     ...gauge("webnestdev_process_heap_used_bytes", "V8 heap used by the server process.", memory.heapUsed),
+    // Ответы по классам и соединения пулов: первые два ряда, по которым ставятся алерты
+    // «сервер отвечает 5xx» и «пул исчерпан» (см. deploy/monitoring/alerts.yml).
+    ...renderResponseMetrics(),
+    ...poolMetrics(),
+    ...(input.disk
+      ? [
+          ...gauge("webnestdev_disk_used_percent", "Disk used on the sandbox volume, percent.", Math.round(input.disk.usedPercent * 10) / 10),
+          ...gauge("webnestdev_disk_free_bytes", "Free bytes on the sandbox volume.", Math.round(input.disk.freeMb * 1024 * 1024)),
+        ]
+      : []),
     ...gauge("webnestdev_agent_runs_active", "Agent runs currently executing in this process.", activeRunTotal()),
     ...gauge("webnestdev_agent_run_slots", "Configured concurrent agent run slots.", queue.limit),
     ...gauge("webnestdev_agent_runs_queued", "Agent runs waiting for a slot.", queue.queued),

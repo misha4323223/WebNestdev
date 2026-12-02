@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
-import { getTable, ydbQuery } from "../storage/ydb.js";
+import { getTable, longQuery } from "../storage/ydb.js";
 import { getUserProfile } from "../account/profile-store.js";
 import { getOnboardingAnswers } from "../account/onboarding-answers-store.js";
 import { accountPlanFor, getSubscriptionRecord, isSubscriptionLive } from "../billing/store.js";
@@ -24,7 +24,7 @@ import { accountPlanFor, getSubscriptionRecord, isSubscriptionLive } from "../bi
  * нечитаемую строку.
  */
 
-const T = (name: string) => ydbQuery().identifier(getTable(name));
+const T = (name: string) => longQuery().identifier(getTable(name));
 
 const daysSchema = z.object({ days: z.coerce.number().int().min(1).max(90).default(7) });
 const usersSchema = z.object({
@@ -95,14 +95,14 @@ type SeriesRow = { usage_date: string; prompt: unknown; completion: unknown; run
 // и «кусок SQL» через него не передать.
 async function seriesFor(fromDate: string, userId?: string): Promise<DayPoint[]> {
   const [rows] = userId
-    ? await ydbQuery()<Array<SeriesRow>>`
+    ? await longQuery()<Array<SeriesRow>>`
         SELECT usage_date, COALESCE(SUM(prompt_tokens), 0) AS prompt,
                COALESCE(SUM(completion_tokens), 0) AS completion, COUNT(*) AS runs
         FROM ${T("model_usage")}
         WHERE usage_date >= ${fromDate} AND user_id = ${userId}
         GROUP BY usage_date ORDER BY usage_date
       `
-    : await ydbQuery()<Array<SeriesRow>>`
+    : await longQuery()<Array<SeriesRow>>`
         SELECT usage_date, COALESCE(SUM(prompt_tokens), 0) AS prompt,
                COALESCE(SUM(completion_tokens), 0) AS completion, COUNT(*) AS runs
         FROM ${T("model_usage")}
@@ -118,7 +118,7 @@ async function seriesFor(fromDate: string, userId?: string): Promise<DayPoint[]>
 }
 
 async function tokenTotals(fromDate: string) {
-  const [rows] = await ydbQuery()<Array<{ prompt: unknown; completion: unknown; runs: unknown; users: unknown }>>`
+  const [rows] = await longQuery()<Array<{ prompt: unknown; completion: unknown; runs: unknown; users: unknown }>>`
     SELECT COALESCE(SUM(prompt_tokens), 0) AS prompt,
            COALESCE(SUM(completion_tokens), 0) AS completion,
            COUNT(*) AS runs,
@@ -144,7 +144,7 @@ type ModelStat = {
 
 async function modelStats(fromDate: string, userId?: string): Promise<ModelStat[]> {
   const [rows] = userId
-    ? await ydbQuery()<Array<ModelRow>>`
+    ? await longQuery()<Array<ModelRow>>`
         SELECT model, COALESCE(SUM(prompt_tokens), 0) AS prompt,
                COALESCE(SUM(completion_tokens), 0) AS completion,
                COUNT(*) AS runs, COUNT(DISTINCT user_id) AS users
@@ -152,7 +152,7 @@ async function modelStats(fromDate: string, userId?: string): Promise<ModelStat[
         WHERE usage_date >= ${fromDate} AND user_id = ${userId}
         GROUP BY model
       `
-    : await ydbQuery()<Array<ModelRow>>`
+    : await longQuery()<Array<ModelRow>>`
         SELECT model, COALESCE(SUM(prompt_tokens), 0) AS prompt,
                COALESCE(SUM(completion_tokens), 0) AS completion,
                COUNT(*) AS runs, COUNT(DISTINCT user_id) AS users
@@ -195,7 +195,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     const { prevFrom, prevTo } = previousPeriod(fromDate, days);
 
     const current = await tokenTotals(fromDate);
-    const [prevRows] = await ydbQuery()<Array<{ prompt: unknown; completion: unknown; runs: unknown }>>`
+    const [prevRows] = await longQuery()<Array<{ prompt: unknown; completion: unknown; runs: unknown }>>`
       SELECT COALESCE(SUM(prompt_tokens), 0) AS prompt,
              COALESCE(SUM(completion_tokens), 0) AS completion,
              COUNT(*) AS runs
@@ -207,7 +207,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     // изменения во втором случае делил бы на ноль.
     const previousTotal = num(prevRow.runs) > 0 ? num(prevRow.prompt) + num(prevRow.completion) : null;
 
-    const [countRows] = await ydbQuery()<Array<{
+    const [countRows] = await longQuery()<Array<{
       users_total: unknown; users_new: unknown; projects_total: unknown; projects_new: unknown; models: unknown;
     }>>`
       SELECT (SELECT COUNT(*) FROM ${T("users")}) AS users_total,
@@ -267,7 +267,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     const usageFrom = query.days > 0 ? periodStart(query.days) : "0000-01-01";
     const needle = query.query ?? "";
 
-    const [rows] = await ydbQuery()<Array<{
+    const [rows] = await longQuery()<Array<{
       id: string; email: string; created_at: string;
       prompt: unknown; completion: unknown; last_usage: string | null; last_project: string | null;
       projects: unknown; conversations: unknown;
@@ -312,7 +312,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
       LIMIT ${query.limit} OFFSET ${query.offset}
     `;
 
-    const [totalRows] = await ydbQuery()<Array<{ total: unknown }>>`
+    const [totalRows] = await longQuery()<Array<{ total: unknown }>>`
       SELECT COUNT(*) AS total FROM ${T("users")} u
       WHERE (${needle} = ''
              OR strpos(lower(u.email), lower(${needle})) > 0
@@ -344,13 +344,13 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     applyNoStoreToReply(reply);
 
     const params = z.object({ id: z.string().min(1).max(100) }).parse(request.params);
-    const [userRows] = await ydbQuery()<Array<{ id: string; email: string; created_at: string }>>`
+    const [userRows] = await longQuery()<Array<{ id: string; email: string; created_at: string }>>`
       SELECT id, email, created_at FROM ${T("users")} WHERE id = ${params.id} LIMIT 1
     `;
     const found = userRows[0];
     if (!found) return reply.code(404).send({ error: "Пользователь не найден" });
 
-    const [usageRows] = await ydbQuery()<Array<{ prompt: unknown; completion: unknown; last_usage: string | null }>>`
+    const [usageRows] = await longQuery()<Array<{ prompt: unknown; completion: unknown; last_usage: string | null }>>`
       SELECT COALESCE(SUM(prompt_tokens), 0) AS prompt,
              COALESCE(SUM(completion_tokens), 0) AS completion,
              MAX(created_at) AS last_usage
@@ -360,14 +360,14 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
 
     // Счётчики считаются отдельно от списка проектов: список ограничен 100 строками, а «сколько
     // всего» должно оставаться верным и для аккаунта с большим числом проектов.
-    const [totalsRows] = await ydbQuery()<Array<{ projects: unknown; conversations: unknown }>>`
+    const [totalsRows] = await longQuery()<Array<{ projects: unknown; conversations: unknown }>>`
       WITH mine AS (SELECT id FROM ${T("projects")} WHERE user_id = ${params.id})
       SELECT (SELECT COUNT(*) FROM mine) AS projects,
              (SELECT COUNT(*) FROM ${T("conversations")} c JOIN mine ON mine.id = c.project_id) AS conversations
     `;
     const totals = totalsRows[0] ?? {};
 
-    const [projectRows] = await ydbQuery()<Array<{
+    const [projectRows] = await longQuery()<Array<{
       id: string; name: string; created_at: string; updated_at: string;
       tokens: unknown; conversations: unknown; last_run: string | null;
     }>>`
@@ -469,7 +469,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
     const usageFrom = query.days > 0 ? periodStart(query.days) : "0000-01-01";
     const needle = query.query ?? "";
 
-    const [rows] = await ydbQuery()<Array<{
+    const [rows] = await longQuery()<Array<{
       id: string; name: string; user_id: string; email: string;
       created_at: string; updated_at: string; tokens: unknown; conversations: unknown; last_run: string | null;
     }>>`
@@ -497,7 +497,7 @@ export async function registerAdminAnalyticsRoutes(app: FastifyInstance) {
       ORDER BY p.updated_at DESC
     `;
 
-    const [totalRows] = await ydbQuery()<Array<{ total: unknown }>>`
+    const [totalRows] = await longQuery()<Array<{ total: unknown }>>`
       SELECT COUNT(*) AS total
       FROM ${T("projects")} p
       LEFT JOIN ${T("users")} u ON u.id = p.user_id

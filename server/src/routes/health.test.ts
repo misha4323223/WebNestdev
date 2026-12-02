@@ -157,3 +157,76 @@ test("health отдаёт подробности только loopback-запр�
     await app.close();
   }
 });
+
+test("sandbox/status снаружи не существует, изнутри показывает состояние узла", async () => {
+  const app = Fastify();
+  try {
+    await registerHealthRoutes(app);
+    await app.ready();
+
+    // Тот же приём, что у /metrics: внешний запрос получает 404, а не карту Docker, памяти
+    // и путей монтирования.
+    const external = await app.inject({ method: "GET", url: "/api/sandbox/status", remoteAddress: "203.0.113.10" });
+    assert.equal(external.statusCode, 404, "снаружи маршрута нет");
+    assert.equal(external.body, "", "ответ ничего не рассказывает о песочнице");
+
+    const internal = await app.inject({ method: "GET", url: "/api/sandbox/status", remoteAddress: "127.0.0.1" });
+    assert.equal(internal.statusCode, 200, internal.body);
+    const status = internal.json() as { mode?: unknown; available?: unknown };
+    assert.equal(typeof status.mode, "string", "оператор видит режим песочницы");
+    assert.equal(typeof status.available, "boolean", "оператор видит, доступен ли Docker");
+  } finally {
+    await app.close();
+  }
+});
+
+test("скрейп со второй ноды разрешается явным списком, а не любым приватным адресом", async () => {
+  const app = Fastify();
+  const previous = process.env.METRICS_SCRAPE_ALLOW;
+  try {
+    await registerHealthRoutes(app);
+    await app.ready();
+
+    process.env.METRICS_SCRAPE_ALLOW = "10.0.0.5";
+    const node2 = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "10.0.0.5" });
+    assert.equal(node2.statusCode, 200, "явно разрешённый адрес скрейпера получает метрики");
+
+    // Публичный трафик приходит через Caddy, и его socket.remoteAddress — адрес docker-моста.
+    // Он приватный, но в списке его нет: подробности остаются закрытыми.
+    const throughCaddy = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "172.18.0.7" });
+    assert.equal(throughCaddy.statusCode, 404, "приватный адрес без явного разрешения — по-прежнему 404");
+
+    const internet = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "203.0.113.10" });
+    assert.equal(internet.statusCode, 404);
+
+    process.env.METRICS_SCRAPE_ALLOW = "10.0.0.0/24";
+    const subnet = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "10.0.0.42" });
+    assert.equal(subnet.statusCode, 200, "CIDR-правило работает для адресов подсети");
+
+    const outsideSubnet = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "10.0.1.42" });
+    assert.equal(outsideSubnet.statusCode, 404, "адрес вне подсети не проходит");
+
+    process.env.METRICS_SCRAPE_ALLOW = "";
+    const disabled = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "10.0.0.5" });
+    assert.equal(disabled.statusCode, 404, "пустой список возвращает прежнее поведение");
+  } finally {
+    if (previous === undefined) delete process.env.METRICS_SCRAPE_ALLOW;
+    else process.env.METRICS_SCRAPE_ALLOW = previous;
+    await app.close();
+  }
+});
+
+test("metrics отдаёт ответы по классам и соединения пула", async () => {
+  const app = Fastify();
+  try {
+    await registerHealthRoutes(app);
+    await app.ready();
+    const internal = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "127.0.0.1" });
+    assert.equal(internal.statusCode, 200, internal.body);
+    // По этим двум рядам ставятся алерты «сервер отвечает 5xx» и «пул ждёт слот».
+    assert.match(internal.body, /webnestdev_http_responses_total\{class="5xx"\} \d+/);
+    assert.match(internal.body, /webnestdev_http_responses_total\{class="2xx"\} \d+/);
+  } finally {
+    await app.close();
+  }
+});

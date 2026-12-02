@@ -1,0 +1,62 @@
+# Правила алертов платформы.
+#
+# Набор намеренно маленький: четыре правила, каждое отвечает на вопрос, по которому нужно
+# будить человека. Всё остальное (глубина очередей агента, память песочниц) видно на графиках,
+# но тревогой не является: это рабочие режимы, а не сбои.
+#
+# Доставка: правила считает Prometheus, отправляет Alertmanager. Без Alertmanager они видны
+# только на странице /alerts — этого достаточно, чтобы проверить правило, но не чтобы узнать
+# о сбое. Письма из самого приложения (server/src/health/alerts.ts) остаются как есть: они
+# работают, пока жив процесс, и не заменяют внешний монитор.
+
+groups:
+  - name: webnestdev-api
+    rules:
+      # Доля 5xx за 10 минут. Порог 5% — это уже не единичный сбой, а сломанный маршрут или
+      # исчерпанный ресурс. Считается по счётчику ответов, который API отдаёт в /metrics.
+      - alert: ApiServerErrors
+        expr: |
+          sum(rate(webnestdev_http_responses_total{class="5xx"}[10m]))
+            /
+          sum(rate(webnestdev_http_responses_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API отвечает 5xx на {{ $value | humanizePercentage }} запросов"
+          description: "Смотрите журнал контейнера и /api/health изнутри; причина чаще всего в базе или песочнице."
+
+      # Ожидание свободного слота пула: запросы уже стоят в очереди и через 5 с начнут
+      # падать по connectionTimeoutMillis. Порог 0 держится 5 минут — это не мгновенный
+      # всплеск, а устойчивое исчерпание.
+      - alert: PostgresPoolWaiting
+        expr: max(webnestdev_pg_pool_connections{state="waiting"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Пул PostgreSQL ждёт слот ({{ $value }} в очереди)"
+          description: "Проверьте долгие запросы: pg_stat_activity и pg_locks. Длинные отчёты должны идти по длинной полосе, а не через пул API."
+
+      # Диск тома песочниц. Приложение пишет письмо на 75%, здесь тот же порог — чтобы был
+      # график и история, а не только факт письма.
+      - alert: DiskAlmostFull
+        expr: webnestdev_disk_used_percent > 75
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Диск занят на {{ $value }}%"
+          description: "Освободите холодный ярус или расширьте том; при 100% перестанут запускаться песочницы."
+
+      # Нода перестала отдавать метрики. На node-1 это заметно только если жив другой
+      # источник (внешний uptime), но для node-2 правило работает: её данные приходят сюда
+      # через remote_write, и пропажа `up` означает, что вторая нода выпала.
+      - alert: NodeMetricsMissing
+        expr: up{job=~"webnestdev-node1|webnestdev-node2"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Нет метрик с {{ $labels.instance }}"
+          description: "Нода не отвечает на /metrics: проверьте контейнер API и питание ВМ."

@@ -5,6 +5,7 @@ import type { SchemaContext } from "./queryable.js";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema/migrations.js";
 import { applyPendingMigrations, poolMigrationTarget } from "./schema/runner.js";
 import { poolConfigFromEnv } from "./pool-config.js";
+import { createLongPool } from "./long-pool.js";
 
 /**
  * PostgreSQL storage backend — API-совместим с прежним YDB-модулем.
@@ -20,6 +21,8 @@ const mode = process.env.WEBNESTDEV_STORAGE ?? (process.env.NODE_ENV === "produc
 const connectionString = process.env.DATABASE_URL;
 
 let pool: Pool | null = null;
+// Длинная полоса (storage/long-pool.ts): долгие операции не занимают слоты API-пула.
+let longLane: Pool | null = null;
 let initialization: Promise<void> | null = null;
 
 /** Имя таблицы с префиксом */
@@ -31,6 +34,17 @@ export function getTable(name: string): string {
 /** Совместимость: isYdbEnabled() → postgres mode */
 export function isYdbEnabled(): boolean {
   return mode === "postgres";
+}
+
+/**
+ * Сколько соединений занято в пулах. Нужно `/metrics`: без этих чисел исчерпание пула видно
+ * только по 500-м в ответе, а причина (ждём слот или пул полон) остаётся неизвестной.
+ * `null` — пул ещё не создан (JSON-режим или старт до инициализации).
+ */
+export function poolStats() {
+  const lane = (target: Pool | null) =>
+    target ? { total: target.totalCount, idle: target.idleCount, waiting: target.waitingCount } : null;
+  return { api: lane(pool), long: lane(longLane) };
 }
 
 /**
@@ -225,6 +239,16 @@ export function ydbQuery(): YdbQueryTag {
 }
 
 /**
+ * Tagged-шаблон длинной полосы: для запросов, которые легитимно идут дольше таймаута API
+ * (отчёты админки по растущим таблицам, пакетные проходы). Предел у полосы свой —
+ * `PG_LONG_STATEMENT_TIMEOUT_MS`, и он не поднимает лимит обычных запросов.
+ */
+export function longQuery(): YdbQueryTag {
+  if (!longLane) throw new Error("PostgreSQL long lane is not initialized");
+  return createTaggedQuery((sql, params) => longLane!.query(sql, params));
+}
+
+/**
  * Advisory-лок PostgreSQL на всё время обхода. Нужен там, где работу делает только одна
  * реплика: сверка размеров хранилища иначе запускалась бы на каждой и одновременно, а две
  * сверки одного каталога бессмысленно тратят диск и дают разные числа в ответе.
@@ -263,6 +287,7 @@ export async function initializeStorage(): Promise<void> {
     }
     const settings = poolConfigFromEnv();
     pool = new Pool({ connectionString, ...settings });
+    longLane = createLongPool(connectionString);
     // Ошибка простаивающего соединения (перезапуск базы, обрыв сети) приходит событием:
     // без обработчика Node завершает процесс.
     pool.on("error", error => {
@@ -284,8 +309,10 @@ export async function initializeStorage(): Promise<void> {
     const migrationsTable = `"${safeIdentifier(getTable("schema_migrations")).value}"`;
     // DDL выполняется один раз на версию и внутри транзакции: неудачная миграция не оставляет
     // половину изменений, а повторный старт её просто повторит.
+    // Миграции — заведомо долгая работа (CREATE INDEX, ALTER TABLE на большой таблице),
+    // поэтому идут по длинной полосе: слоты API в это время свободны для запросов.
     const applied = await applyPendingMigrations(
-      poolMigrationTarget(pool),
+      poolMigrationTarget(longLane),
       migrationsTable,
       [...MIGRATIONS],
       ctx,
@@ -302,6 +329,8 @@ export async function initializeStorage(): Promise<void> {
   })().catch((error) => {
     initialization = null;
     pool = null;
+    void longLane?.end().catch(() => undefined);
+    longLane = null;
     throw error;
   });
   return initialization;
@@ -309,7 +338,9 @@ export async function initializeStorage(): Promise<void> {
 
 export async function closeStorage(): Promise<void> {
   const current = pool;
+  const lane = longLane;
   pool = null;
+  longLane = null;
   initialization = null;
-  await current?.end();
+  await Promise.all([current?.end(), lane?.end()]);
 }

@@ -225,6 +225,11 @@ services:
       PG_POOL_MAX: ${PG_POOL_MAX:-20}
       PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-30000}
       PG_IDLE_TX_TIMEOUT_MS: ${PG_IDLE_TX_TIMEOUT_MS:-15000}
+      # Длинная полоса: миграции и отчёты админки идут отдельными соединениями со своим
+      # пределом (5 минут) и не занимают слоты API. Общий statement_timeout для этого
+      # не поднимается — иначе он перестаёт быть тормозом на один запрос.
+      PG_LONG_POOL_MAX: ${PG_LONG_POOL_MAX:-2}
+      PG_LONG_STATEMENT_TIMEOUT_MS: ${PG_LONG_STATEMENT_TIMEOUT_MS:-300000}
       WEBNESTDEV_ENCRYPTION_KEY: ${WEBNESTDEV_ENCRYPTION_KEY:?Set a 32-byte base64 or 64-character hex encryption key}
       # Отдельная соль для хеша IP в журнале секретов; пусто — используется ключ шифрования.
       WEBNESTDEV_AUDIT_SALT: ${WEBNESTDEV_AUDIT_SALT:-}

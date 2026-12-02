@@ -11,7 +11,7 @@ import {
 } from "../account/model-pricing.js";
 import { pricingSourcesView, resolveAdminPricing } from "../account/pricing-sources.js";
 import { getFreeModelConfig } from "../provider/free-model.js";
-import { getTable, ydbQuery } from "../storage/ydb.js";
+import { getTable, longQuery } from "../storage/ydb.js";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { fillDays, isoDate, periodStart, type DayPoint } from "./admin-analytics.js";
@@ -39,7 +39,7 @@ import { fillDays, isoDate, periodStart, type DayPoint } from "./admin-analytics
  * нельзя, и честнее об этом сказать, чем показать красивую неверную сумму.
  */
 
-const T = (name: string) => ydbQuery().identifier(getTable(name));
+const T = (name: string) => longQuery().identifier(getTable(name));
 const REVENUE_CURRENCY = "RUB";
 
 const costsSchema = z.object({
@@ -83,7 +83,7 @@ type UsageTotals = {
 };
 
 async function usageTotals(fromDate: string): Promise<UsageTotals> {
-  const [rows] = await ydbQuery()<Array<{
+  const [rows] = await longQuery()<Array<{
     prompt: unknown; completion: unknown; runs: unknown;
     users: unknown; projects: unknown; estimated: unknown;
   }>>`
@@ -116,7 +116,7 @@ type ModelRow = {
 };
 
 async function modelTotals(fromDate: string): Promise<ModelRow[]> {
-  const [rows] = await ydbQuery()<ModelRow[]>`
+  const [rows] = await longQuery()<ModelRow[]>`
     SELECT model,
            COALESCE(SUM(prompt_tokens), 0) AS prompt,
            COALESCE(SUM(completion_tokens), 0) AS completion,
@@ -138,7 +138,7 @@ type DailyModelRow = {
 };
 
 async function dailyModelRows(fromDate: string): Promise<DailyModelRow[]> {
-  const [rows] = await ydbQuery()<DailyModelRow[]>`
+  const [rows] = await longQuery()<DailyModelRow[]>`
     SELECT usage_date, model,
            COALESCE(SUM(prompt_tokens), 0) AS prompt,
            COALESCE(SUM(completion_tokens), 0) AS completion,
@@ -170,7 +170,7 @@ async function planUsage(fromDate: string, nowIso: string): Promise<{
   rows: PlanModelRow[];
   users: Map<PlanId, number>;
 }> {
-  const [rows] = await ydbQuery()<PlanModelRow[]>`
+  const [rows] = await longQuery()<PlanModelRow[]>`
     SELECT CASE
              WHEN s.user_id IS NOT NULL AND s.plan <> 'free' AND s.renews_at > ${nowIso}
                THEN s.plan
@@ -186,7 +186,7 @@ async function planUsage(fromDate: string, nowIso: string): Promise<{
     GROUP BY 1, m.model
   `;
 
-  const [userRows] = await ydbQuery()<PlanUsersRow[]>`
+  const [userRows] = await longQuery()<PlanUsersRow[]>`
     SELECT CASE
              WHEN s.user_id IS NOT NULL AND s.plan <> 'free' AND s.renews_at > ${nowIso}
                THEN s.plan
@@ -601,7 +601,7 @@ export async function registerAdminEconomicsRoutes(app: FastifyInstance) {
       };
     });
 
-    const [userRows] = await ydbQuery()<Array<{
+    const [userRows] = await longQuery()<Array<{
       user_id: string; email: string; model: string;
       prompt: unknown; completion: unknown; runs: unknown;
     }>>`
@@ -626,7 +626,7 @@ export async function registerAdminEconomicsRoutes(app: FastifyInstance) {
       LEFT JOIN ${T("users")} u ON u.id = agg.user_id
     `;
 
-    const [projectRows] = await ydbQuery()<Array<{
+    const [projectRows] = await longQuery()<Array<{
       project_id: string; name: string; email: string; model: string;
       prompt: unknown; completion: unknown; runs: unknown;
     }>>`
@@ -763,19 +763,19 @@ export async function registerAdminEconomicsRoutes(app: FastifyInstance) {
       usageTotals(fromDate),
       modelTotals(fromDate),
       planUsage(fromDate, nowIso),
-      ydbQuery()<Array<{ plan: string; amount: unknown; payments: unknown }>>`
+      longQuery()<Array<{ plan: string; amount: unknown; payments: unknown }>>`
         SELECT plan, COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS payments
         FROM ${T("billing_payments")}
         WHERE status = 'paid' AND paid_at >= ${fromIso} AND paid_at < ${toExclusiveIso}
         GROUP BY plan
       `,
-      ydbQuery()<Array<{ plan: string; total: unknown }>>`
+      longQuery()<Array<{ plan: string; total: unknown }>>`
         SELECT plan, COUNT(*) AS total
         FROM ${T("billing_subscriptions")}
         WHERE plan <> 'free' AND renews_at > ${nowIso}
         GROUP BY plan
       `,
-      ydbQuery()<Array<{ total: unknown }>>`SELECT COUNT(*) AS total FROM ${T("users")}`,
+      longQuery()<Array<{ total: unknown }>>`SELECT COUNT(*) AS total FROM ${T("users")}`,
     ]);
 
     // Запросы возвращают `[rows]`; разворачиваем один раз, чтобы ниже работать с обычным списком.

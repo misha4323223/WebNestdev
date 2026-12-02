@@ -83,6 +83,12 @@ production-конфигурация второй ноды. Их нужно до�
   (копия `/tmp/nestdev-agent`), публичная часть установлена в
   `/home/Misha/.ssh/authorized_keys` на `node-1`; старый `~/.ssh/nestdev-agent-new` оставлен
   резервом. Проверено: `hostname=webnestdev`, `USER=Misha`, `SUDO=ok`.
+  02.12.2026: ключ перевыпущен — рабочая пара `~/.ssh/nestdev-agent-2026-12-02` (копия
+  `/tmp/nestdev-agent`), публичная часть в переменной `AGENT_SSH_PUBKEY`; deploy ставит её в
+  `/home/Misha/.ssh/authorized_keys` на `node-1`, на `node-2` добавили вручную через
+  `~/.ssh/node2_key` (пользователь `ubuntu`, `~/.ssh/authorized_keys`). Проверено: `node-1`
+  (`webnestdev`, `Misha`, `SUDO=ok`) и `node-2` (`ubuntu`, `SUDO=ok`, `docker=29.9.3`),
+  прод на `node-1` — `build=a2ef27c80f2ce4e3f2e6c83d1e75e82bd6f47a07`.
 - Первая ВМ: `Misha@2.59.83.250` (management-адрес `ea-webnestdev-admin`), тот же
   `/tmp/nestdev-agent`. Публичный `178.236.27.102` теперь принадлежит NLB
   `webnestdev-nlb-main`, а не ВМ; SSH туда не идёт. Ключ из `AGENT_SSH_PUBKEY` deploy-скрипт
