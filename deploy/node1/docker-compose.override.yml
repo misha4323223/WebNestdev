@@ -48,8 +48,11 @@ services:
       CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-10.0.0.4}
       CLIENT_DB_PORT: ${CLIENT_DB_PORT:-6432}
       CLIENT_DB_NAME: ${CLIENT_DB_NAME:-app}
-      # Пилотный PgBouncer слушает без TLS внутри приватной сети.
+      # TLS к PgBouncer включается после install.sh (client_tls_sslmode + CA); 0 — без TLS.
       CLIENT_DB_SSL: ${CLIENT_DB_SSL:-0}
+      # Копия публичного CA платформы в смонтированном каталоге секретов: API
+      # монтирует её в контейнеры проектов (sslrootcert в DATABASE_URL).
+      CLIENT_DB_CA_FILE: ${CLIENT_DB_CA_FILE:-/var/lib/webnestdev/secrets/pg-ca.crt}
       # 5.1 включён 10.11.2026: allowlist + правила DOCKER-USER. Аварийный выключатель —
       # EGRESS_MODE: private-only, затем EGRESS_ENFORCE: "0" (см. docs/SCALING_3000_PLAN.md 5.1).
       EGRESS_MODE: allowlist

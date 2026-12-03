@@ -7,9 +7,13 @@ import type { PlanId } from "../../account/plans.js";
 
 const config = { host: "db.nestdev.ru", port: 6432, database: "app", ssl: true };
 
-test("строка подключения собирается с TLS и экранирует пароль", () => {
+test("строка подключения собирается с проверкой CA и экранирует пароль", () => {
   const url = clientDatabaseUrl(config, "tenant_x", "a/b+c=");
-  assert.equal(url, "postgres://tenant_x:a%2Fb%2Bc%3D@db.nestdev.ru:6432/app?sslmode=require");
+  assert.equal(
+    url,
+    "postgres://tenant_x:a%2Fb%2Bc%3D@db.nestdev.ru:6432/app" +
+      "?sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt",
+  );
 });
 
 test("без TLS строка короче, но адрес тот же", () => {

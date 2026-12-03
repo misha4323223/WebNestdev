@@ -23,6 +23,47 @@ PostgreSQL 17/client :5434  ← standby на второй ноде
 Gluster. Gluster — replica 2 для файлов проектов; PostgreSQL на нём теряет в блокировках и
 латентности. Надёжность даёт потоковая репликация на вторую ноду, а не общий том.
 
+## Клиентский TLS
+
+С 03.12.2026 (код; включается `install.sh`) PgBouncer принимает клиентов по TLS. Сертификат —
+тот же лист ноды, что у PostgreSQL `17/main` (SAN содержит IP ноды), подписанный корневым CA
+платформы. Отдельного листа для PgBouncer нет: лист уже привязан к IP ноды, а ротация каждые
+90 дней перевыпускает его через KMS ([`docs/PG_PKI_YANDEX_KMS.md`](../../docs/PG_PKI_YANDEX_KMS.md)).
+
+```text
+[pgbouncer]
+client_tls_sslmode = allow   # затем require
+client_tls_cert_file = /etc/postgresql/17/main/tls/server.crt
+client_tls_key_file = /etc/postgresql/17/main/tls/server.key
+```
+
+`install.sh` до перезаписи конфига проверяет: PgBouncer не старше 1.7, SAN содержит `PRIVATE_IP`,
+лист проверяется публичным CA, ключ соответствует листу. После рестарта он подключается к
+`PRIVATE_IP:6432` через `openssl s_client -starttls postgres` и проверяет цепочку; если TLS не
+поднялся, возвращает прежний `pgbouncer.ini` и завершается с ошибкой — PgBouncer остаётся рабочим.
+Перезапуск на этом шаге рвёт соединения клиентов: это установка, а не обслуживание, и
+проходит в окно работ.
+
+Копия публичного CA кладётся в `/var/lib/webnestdev/secrets/pg-ca.crt` (каталог смонтирован в
+API read-only). API монтирует её в контейнер проекта как `/workspace/.webnestdev-db-ca.crt`, а
+`DATABASE_URL` получает `?sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt`.
+`pg` 8.x читает `sslmode=require` как проверку цепочки, поэтому явные `verify-full` и
+`sslrootcert` дают одинаковый результат в `pg` и `libpq`.
+
+Порядок включения без простоя:
+
+1. `REPL_PASSWORD='…' ./install.sh primary`, затем `./install.sh standby` на второй ноде —
+   PgBouncer принимает TLS в режиме `allow`; строки без `sslmode` продолжают работать.
+2. Проверить TLS: `openssl s_client -connect <PRIVATE_IP>:6432 -starttls postgres \\
+   -CAfile /etc/haproxy/pg-ca.crt` → `Verify return code: 0 (ok)`.
+3. `CLIENT_DB_SSL=1` в `.env` на обеих нодах и пересоздать контейнер API: новые выдачи
+   получают `verify-full` и `sslrootcert`, подключения проектов проверяют CA.
+4. Когда все проекты на TLS — `CLIENT_DB_TLS_MODE=require ./install.sh pgbouncer` на каждой
+   ноде: открытый текст к 6432 больше не принимается.
+
+Ротация листа в KMS не рвёт TLS: PgBouncer продолжает отдавать прежний лист до рестарта, а он
+валиден ещё ≥ 30 дней; следующий `./install.sh pgbouncer` подхватит новый файл.
+
 ## Файлы
 
 | Файл | Назначение |
@@ -131,6 +172,13 @@ psql -h <PRIVATE_IP> -p 6432 -U tenant_<hash> -d app -c 'select 1'      # пар
 `failover status` на второй ноде (`role: primary`) и запись через PgBouncer. После учения
 вернуть прежний порядок: на бывшем primary — `install.sh standby`.
 
+TLS на клиенте хоста (пароль не печатать):
+
+```bash
+PGSSLMODE=verify-full PGSSLROOTCERT=/etc/haproxy/pg-ca.crt \
+  psql "host=<PRIVATE_IP> port=6432 dbname=app user=tenant_<hash>" -c 'select 1'
+```
+
 ## Ограничения
 
 - Одна база `app` и один кластер: 100 баз на кластер и лимиты managed здесь не действуют.
@@ -139,3 +187,8 @@ psql -h <PRIVATE_IP> -p 6432 -U tenant_<hash> -d app -c 'select 1'      # пар
 - PgBouncer в transaction pooling: не работают сессионные `SET`, `LISTEN/NOTIFY` между
   запросами и именованные prepared statements.
 - Восстановление на момент времени (PITR) для клиентских схем не включено: есть ночные дампы.
+- `verify-full` требует CA внутри клиента: контейнеры предпросмотра и функций получают его
+  монтированием, а `psql`/`pg_dump` с ноутбука — только вручную (`sslrootcert` на скачанный
+  `pg-ca.crt`). Строка проекта с `/workspace/.webnestdev-db-ca.crt` вне платформы не работает.
+- Уже выданные строки без `sslmode` и `sslrootcert` не переписываются задним числом: они
+  работают, пока PgBouncer в режиме `allow`.

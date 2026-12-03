@@ -1,5 +1,9 @@
 import { lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import {
+  clearAllClientDatabaseCa,
+  clientDatabaseCaMount,
+} from "../database/client-db/runtime-ca.js";
 import { hostPathFor, sandboxRootDir } from "../sandbox/config.js";
 import { openDirForSandbox, openFileForSandbox } from "../sandbox/permissions.js";
 import type { SandboxConfig } from "../sandbox/sandbox-types.js";
@@ -62,13 +66,16 @@ function runtimeDirInUse(dir: string) {
 
 export async function previewSecretMounts(config: SandboxConfig): Promise<PreviewSecretMounts> {
   const files = await loadProjectSecretFiles(config.projectId, config.root);
+  // Публичный CA клиентской базы монтируется всегда, когда он есть: строка проекта с
+  // `sslrootcert` работает только с ним, а секретов проекта может и не быть.
+  const ca = await clientDatabaseCaMount(config);
   const entries = Object.entries(files).filter(([, variables]) => Object.keys(variables).length);
   const dir = runtimeProjectDir(config.projectId);
   if (!entries.length) {
     // Предыдущий запуск мог оставить файл, а секреты с тех пор удалили: он не должен пережить
     // остановку предпросмотра. Пока файлы нужны другому запуску, каталог не трогаем.
     if (!runtimeDirInUse(dir)) await clearPreviewSecrets(config.projectId);
-    return { mounts: [], cleanup: async () => {} };
+    return { mounts: ca.mounts, cleanup: ca.cleanup };
   }
 
   await mkdir(dir, { recursive: true });
@@ -144,10 +151,17 @@ export async function previewSecretMounts(config: SandboxConfig): Promise<Previe
     // Неудачный запуск не должен оставлять открытый текст в `.secret-runtime` — если файлы не
     // нужны другому запуску (release удаляет каталог только последним).
     await release();
+    await ca.cleanup();
     throw error;
   }
 
-  return { mounts, cleanup: release };
+  return {
+    mounts: [...ca.mounts, ...mounts],
+    cleanup: async () => {
+      await release();
+      await ca.cleanup();
+    },
+  };
 }
 
 /** Убирает временные файлы одного проекта: предпросмотр остановлен. */
@@ -160,6 +174,7 @@ export async function clearPreviewSecrets(projectId: string) {
 
 /** Убирает всё, что осталось после падения сервера: в этих файлах лежит открытый текст. */
 export async function clearAllPreviewSecrets() {
+  await clearAllClientDatabaseCa();
   await clearRuntimeDir(path.join(sandboxRootDir(), RUNTIME_DIR), "временные секреты всех проектов");
 }
 

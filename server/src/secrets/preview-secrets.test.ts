@@ -9,6 +9,8 @@ const dataRoot = await mkdtemp(path.join(tmpdir(), "wnd-preview-secrets-data-"))
 const sandboxRoot = path.join(dataRoot, "sandboxes");
 process.env.WEBNESTDEV_DATA_DIR = dataRoot;
 process.env.WEBNESTDEV_SANDBOX_DIR = sandboxRoot;
+// CA клиентской базы на тестовой машине не установлен: тесты с TLS задают его сами.
+process.env.CLIENT_DB_CA_FILE = path.join(dataRoot, "missing-ca.crt");
 
 const { saveProjectSecrets } = await import("./project-secrets.js");
 const { previewSecretMounts, clearAllPreviewSecrets, clearPreviewSecrets } = await import("./preview-secrets.js");
@@ -118,6 +120,29 @@ test("два одновременных запуска не удаляют фа�
 
   await second.cleanup();
   await assert.rejects(() => readFile(target), /ENOENT/, "последний запуск убирает каталог");
+});
+
+test("CA клиентской базы монтируется вместе с секретами и убирается после остановки", async () => {
+  const ca = path.join(dataRoot, "pg-ca.crt");
+  await writeFile(ca, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n");
+  process.env.CLIENT_DB_CA_FILE = ca;
+  const projectId = "preview-ca";
+  const sandbox = config(projectId);
+  await mkdir(sandbox.root, { recursive: true });
+  await saveProjectSecrets(projectId, sandbox.root, { TOKEN: "value" });
+  const mounts = await previewSecretMounts(sandbox);
+  try {
+    const targets = mounts.mounts.filter((value, index) => index % 2 === 1);
+    assert.ok(
+      targets.some(value => value.endsWith(":/workspace/.webnestdev-db-ca.crt:ro")),
+      "CA должен быть смонтирован в контейнер проекта",
+    );
+    assert.equal(await readFile(path.join(sandbox.root, ".webnestdev-db-ca.crt"), "utf8"), "");
+  } finally {
+    process.env.CLIENT_DB_CA_FILE = path.join(dataRoot, "missing-ca.crt");
+    await mounts.cleanup();
+  }
+  await assert.rejects(() => readFile(path.join(sandbox.root, ".webnestdev-db-ca.crt")), /ENOENT/);
 });
 
 test("EACCES на удалении секретов не валит установку зависимостей", async () => {

@@ -10,6 +10,8 @@
 #   * на primary — включает потоковую репликацию, роль и слот для standby, базу `app`;
 #   * на standby — снимает basebackup с primary и запускает его как standby;
 #   * поднимает PgBouncer на приватном адресе ноды (порт 6432) с auth_query;
+#   * включает клиентский TLS PgBouncer листом ноды (SAN с IP ноды) и кладёт копию
+#     публичного CA платформы в каталог секретов API для контейнеров проектов;
 #   * ставит юниты: кластер, failover, проверка квот, бэкап.
 #
 # Пароль репликации приходит из окружения и нигде не печатается. Скрипт идемпотентен: повторный
@@ -32,6 +34,16 @@ REPL_USER=${REPL_USER:-client_replicator}
 REPL_SLOT=${REPL_SLOT:-client_standby}
 PGBOUNCER_PORT=${PGBOUNCER_PORT:-6432}
 PGBOUNCER_AUTH_USER=${PGBOUNCER_AUTH_USER:-pgbouncer_auth}
+# Клиентский TLS: PgBouncer предъявляет тот же лист ноды, что PostgreSQL `17/main` (SAN
+# содержит IP ноды), подписанный корневым CA платформы. Проект проверяет цепочку, поэтому
+# копия публичного CA должна совпадать с CA, которым подписан лист (её получает API).
+PG_TLS_CERT=${PG_TLS_CERT:-/etc/postgresql/${PG_VERSION}/main/tls/server.crt}
+PG_TLS_KEY=${PG_TLS_KEY:-/etc/postgresql/${PG_VERSION}/main/tls/server.key}
+CLIENT_DB_TLS_CA=${CLIENT_DB_TLS_CA:-/etc/haproxy/pg-ca.crt}
+# allow — TLS и открытый текст (переход без простоя); require — только TLS, включать
+# после того, как все проекты переведены на `CLIENT_DB_SSL=1`.
+CLIENT_DB_TLS_MODE=${CLIENT_DB_TLS_MODE:-allow}
+CLIENT_DB_CA_COPY=${CLIENT_DB_CA_COPY:-/var/lib/webnestdev/secrets/pg-ca.crt}
 # Синхронная репликация: строже по данным (RPO 0), но запись встаёт, пока standby недоступен.
 # По умолчанию выключена — включить, когда обе ноды работают постоянно.
 SYNC_REPLICATION=${SYNC_REPLICATION:-0}
@@ -122,11 +134,77 @@ ensure_database() {
   sql "$PG_DB" "GRANT EXECUTE ON FUNCTION public.pgbouncer_get_auth(text) TO ${PGBOUNCER_AUTH_USER}" >/dev/null
 }
 
+# Проверяет лист и ключ до перезаписи конфига: с битым листом PgBouncer либо не
+# стартует, либо молча остаётся открытым (при `disable`), и клиентский TLS не работает.
+pgbouncer_tls_lines() {
+  local version major minor
+  version=$(pgbouncer -V 2>/dev/null | awk 'NR==1 {print $2}')
+  case "$version" in
+    [0-9]*.[0-9]*) ;;
+    *) echo "TLS: не удалось определить версию PgBouncer (${version:-нет})" >&2; exit 2 ;;
+  esac
+  major=${version%%.*}
+  minor=${version#*.}
+  minor=${minor%%.*}
+  if [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 7 ]; }; then
+    echo "TLS: PgBouncer ${version} не умеет client_tls_sslmode (нужен 1.7+)" >&2
+    exit 2
+  fi
+  case "$CLIENT_DB_TLS_MODE" in
+    allow|require) ;;
+    *) echo "CLIENT_DB_TLS_MODE: ожидается allow или require, а не '$CLIENT_DB_TLS_MODE'" >&2; exit 2 ;;
+  esac
+  [ -s "$PG_TLS_CERT" ] || { echo "TLS: нет листа ноды $PG_TLS_CERT — сначала pg_pki.sh" >&2; exit 2; }
+  [ -s "$PG_TLS_KEY" ] || { echo "TLS: нет ключа ноды $PG_TLS_KEY" >&2; exit 2; }
+  [ -s "$CLIENT_DB_TLS_CA" ] || { echo "TLS: нет публичного CA $CLIENT_DB_TLS_CA" >&2; exit 2; }
+  # `-checkip` сверяет SAN, а не CN: проект соединяется по IP и проверяет именно его.
+  openssl x509 -in "$PG_TLS_CERT" -noout -checkip "$PRIVATE_IP" >/dev/null 2>&1 || {
+    echo "TLS: в листе $PG_TLS_CERT нет SAN IP $PRIVATE_IP" >&2; exit 2
+  }
+  openssl verify -CAfile "$CLIENT_DB_TLS_CA" "$PG_TLS_CERT" >/dev/null 2>&1 || {
+    echo "TLS: лист $PG_TLS_CERT не проверяется CA $CLIENT_DB_TLS_CA" >&2; exit 2
+  }
+  [ "$(openssl x509 -in "$PG_TLS_CERT" -noout -pubkey 2>/dev/null)" = \
+    "$(openssl pkey -in "$PG_TLS_KEY" -pubout 2>/dev/null)" ] || {
+    echo "TLS: ключ $PG_TLS_KEY не соответствует листу $PG_TLS_CERT" >&2; exit 2
+  }
+  # Копия публичного CA для API: каталог секретов смонтирован в контейнер read-only,
+  # из него API берёт файл внутрь контейнеров проектов (database/client-db/runtime-ca.ts).
+  sudo -n install -d -m 755 "$(dirname "$CLIENT_DB_CA_COPY")"
+  sudo -n install -m 644 "$CLIENT_DB_TLS_CA" "$CLIENT_DB_CA_COPY"
+  PGBOUNCER_TLS="client_tls_sslmode = ${CLIENT_DB_TLS_MODE}
+client_tls_cert_file = ${PG_TLS_CERT}
+client_tls_key_file = ${PG_TLS_KEY}"
+}
+
+# Проверка после рестарта: клиент должен получить лист, проверить его по CA и увидеть IP
+# ноды в SAN. `allow` тоже проверяется: если TLS не поднялся, строка проекта сломается.
+verify_pgbouncer_tls() {
+  local attempt output
+  # PgBouncer слушает не мгновенно после restart: несколько попыток без ложного отката.
+  for attempt in 1 2 3 4 5; do
+    output=$(timeout 10 openssl s_client -connect "${PRIVATE_IP}:${PGBOUNCER_PORT}" \
+      -starttls postgres -CAfile "$CLIENT_DB_TLS_CA" -verify_return_error </dev/null 2>&1 || true)
+    if printf '%s' "$output" | grep -q 'Verify return code: 0 (ok)'; then
+      return 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' "$output" | tail -n 3 >&2
+  return 1
+}
+
 setup_pgbouncer() {
   local backend=$1
   log "PgBouncer: слушаю ${PRIVATE_IP}:${PGBOUNCER_PORT}, backend ${backend}:${PG_PORT}"
   local dir=/etc/pgbouncer
+  local backup="$dir/pgbouncer.ini.before-tls"
+  pgbouncer_tls_lines
   sudo -n install -d -m 755 "$dir"
+  # Прежний конфиг нужен для отката: если TLS не поднимется, PgBouncer вернётся к
+  # открытому тексту, и клиентская база останется доступной, а не упадёт целиком.
+  # `if`, а не `[ … ] && …`: под `set -e` отсутствующий файл завершил бы установку.
+  if [ -s "$dir/pgbouncer.ini" ]; then sudo -n cp -f "$dir/pgbouncer.ini" "$backup"; fi
   sudo -n tee "$dir/pgbouncer.ini" >/dev/null <<EOF
 [databases]
 ${PG_DB} = host=${backend} port=${PG_PORT} dbname=${PG_DB}
@@ -148,6 +226,7 @@ server_lifetime = 1800
 client_idle_timeout = 60
 log_connections = 0
 log_disconnections = 0
+${PGBOUNCER_TLS}
 EOF
   # PgBouncer ходит в PostgreSQL паролем auth_user: в userlist нужен открытый пароль, а не
   # SCRAM-хэш из pg_authid (с хэшем вход в сервер невозможен).
@@ -158,6 +237,16 @@ EOF
   sudo -n chmod 600 "$dir/userlist.txt"
   sudo -n systemctl enable pgbouncer >/dev/null 2>&1 || true
   sudo -n systemctl restart pgbouncer
+  if ! verify_pgbouncer_tls; then
+    log "PgBouncer не отдал TLS по CA: возвращаю прежний конфиг и проверяю снова"
+    if [ -s "$backup" ]; then
+      sudo -n cp -f "$backup" "$dir/pgbouncer.ini"
+      sudo -n systemctl restart pgbouncer || true
+    fi
+    echo "TLS PgBouncer не поднялся; конфиг возвращён, режим: ${CLIENT_DB_TLS_MODE}" >&2
+    exit 1
+  fi
+  log "TLS PgBouncer: ${CLIENT_DB_TLS_MODE}; после проверки включите CLIENT_DB_SSL=1 у API"
 }
 
 install_units() {

@@ -6,7 +6,11 @@ import {
   listProjectSecrets,
   saveProjectSecrets,
 } from "../../secrets/project-secrets.js";
-import { clientDatabaseConfig, type ClientDatabaseConfig } from "./config.js";
+import {
+  CLIENT_DB_CA_CONTAINER_PATH,
+  clientDatabaseConfig,
+  type ClientDatabaseConfig,
+} from "./config.js";
 import {
   applyTenantQuota,
   getTenant,
@@ -74,7 +78,12 @@ export function clientDatabaseUrl(
   password: string,
 ) {
   const auth = encodeURIComponent(role) + ":" + encodeURIComponent(password);
-  const query = config.ssl ? "?sslmode=require" : "";
+  // `pg` 8.x читает `sslmode=require` как проверку цепочки и имени (pg-connection-string
+  // 2.14), а libpq — только как шифрование. Явные `verify-full` и `sslrootcert` дают
+  // одинаковый результат в обоих клиентах: цепочка проверяется по CA платформы, IP — по SAN.
+  const query = config.ssl
+    ? "?sslmode=verify-full&sslrootcert=" + CLIENT_DB_CA_CONTAINER_PATH
+    : "";
   return "postgres://" + auth + "@" + config.host + ":" + config.port + "/" +
     encodeURIComponent(config.database) + query;
 }

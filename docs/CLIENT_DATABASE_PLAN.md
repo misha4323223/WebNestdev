@@ -334,9 +334,17 @@ PostgreSQL primary  ──streaming──▶  standby
 | Инструмент агента `database.client`: `status` / `provision` / `disable` | `server/src/tools/client-database-tools.ts` |
 
 Как включается: в окружении сервера задаются `CLIENT_DB_ADMIN_URL`, `CLIENT_DB_PUBLIC_HOST`,
-опционально `CLIENT_DB_PORT` (по умолчанию 6432), `CLIENT_DB_NAME` (по умолчанию `app`),
-`CLIENT_DB_SSL=0` для локальной проверки без TLS. Без двух первых переменных маршрут отвечает
+опционально `CLIENT_DB_PORT` (по умолчанию 6432), `CLIENT_DB_NAME` (по умолчанию `app`) и
+`CLIENT_DB_CA_FILE` (копия публичного CA, по умолчанию
+`/var/lib/webnestdev/secrets/pg-ca.crt`). Без двух первых переменных маршрут отвечает
 503 `CLIENT_DATABASE_NOT_CONFIGURED`, а тарифная карточка и агент продолжают работать как раньше.
+
+TLS к PgBouncer выключен по умолчанию и включается `CLIENT_DB_SSL=1` только после
+`deploy/ha/client-db/install.sh`: он настраивает `client_tls_sslmode` и кладёт копию CA в каталог
+секретов. Строка проекта тогда содержит `sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt`,
+а сам CA монтируется в контейнер проекта (`server/src/database/client-db/runtime-ca.ts`). Порядок
+без простоя и ограничения — в [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md),
+раздел «Клиентский TLS».
 
 Проверено 18.11.2026, 17:37–17:41 UTC на `node-1`: `GET /api/projects/:id/client-database` —
 200 `available=true`; `POST` на бесплатном тарифе — 403 `DATABASE_PLAN_REQUIRED`; провижининг

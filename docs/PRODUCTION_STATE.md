@@ -1887,3 +1887,16 @@ retention режет меньше, чем мог бы. По `POSTGRES_BACKUP.md`
 копии `20261129T043903Z`, затем `webnestdev-pg-pitr-s3 promote PROMOTE_TS=20261129T043903Z` (копии
 больше 7 дней, карантин выдержан; `FORCE` не нужен). Пока promote не сделан, `20261122T071235Z`
 удалена как вышедшая из окна — восстановление по умолчанию идёт с `stable` 17.11.
+
+**03.12.2026, 04:52 UTC — клиентский TLS PgBouncer: код готов, на нодах не включён.**
+`deploy/ha/client-db/install.sh` настраивает `client_tls_sslmode` (`allow` по умолчанию,
+`require` после перевода проектов) листом ноды из `17/main/tls`: проверяются SAN `PRIVATE_IP`,
+цепочка по `/etc/haproxy/pg-ca.crt` и соответствие ключа, после рестарта TLS проверяется
+`openssl s_client -starttls postgres`, при ошибке возвращается прежний `pgbouncer.ini`. Копия CA
+кладётся в `/var/lib/webnestdev/secrets/pg-ca.crt`; API (`CLIENT_DB_CA_FILE`) монтирует её в
+контейнеры проектов как `/workspace/.webnestdev-db-ca.crt`, а строка получает
+`sslmode=verify-full&sslrootcert=…`. `CLIENT_DB_SSL` включается только значением `1` и по
+умолчанию выключен. Проверено в рабочем дереве: точечные тесты 23/23, `tsc` сервера и фронта —
+0 ошибок. На `node-1`/`node-2` не выкачено и не включено; `CLIENT_DB_SSL=0` остаётся рабочим.
+Порядок включения — [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md),
+раздел «Клиентский TLS»; подробности — [`WORKLOG_2026-12-03.md`](WORKLOG_2026-12-03.md).
