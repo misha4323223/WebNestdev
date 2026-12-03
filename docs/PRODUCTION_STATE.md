@@ -1912,7 +1912,10 @@ retention режет меньше, чем мог бы. По `POSTGRES_BACKUP.md`
 без параметров тоже подключилась. Временные роль и схема удалены (`left_roles=0`,
 `left_schemas=0`). Состояние пережило повторную выкатку `3a96aa922de7` (06:28 UTC):
 `CLIENT_DB_SSL=1`, PgBouncer `active`, TLS `Verify return code: 0` на обеих нодах,
-`/api/ready` 200, tenant-строка с `verify-full` — `tls=true`. Не включено:
-`CLIENT_DB_TLS_MODE=require` — у уже выданных строк нет
-`sslmode`, их нужно перевыпустить переподключением; `psql`/`pg_dump` с ноутбука — свой
-`sslrootcert` и скачанный `pg-ca.crt`.
+`/api/ready` 200, tenant-строка с `verify-full` — `tls=true`. **06:44 UTC — включён
+`CLIENT_DB_TLS_MODE=require`** на обеих нодах: строка без TLS отвергается (`ERROR SSL
+required`), `verify-full` проходит через `10.0.0.4:6432` и `10.0.0.5:6432`. Выданная строка
+одного проекта (`c55be25b-…`, 25 проектов, строка одна) переведена без смены пароля — к ней
+дописаны `sslmode=verify-full&sslrootcert=…`; у второго tenant сохранённой строки нет. Копия
+старой строки вне платформы (ноутбук, чужой сервис) без `sslmode` теперь не подключится.
+`psql`/`pg_dump` с ноутбука — свой `sslrootcert` и скачанный `pg-ca.crt`.

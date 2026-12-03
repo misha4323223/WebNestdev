@@ -339,12 +339,11 @@ PostgreSQL primary  ──streaming──▶  standby
 `/var/lib/webnestdev/secrets/pg-ca.crt`). Без двух первых переменных маршрут отвечает
 503 `CLIENT_DATABASE_NOT_CONFIGURED`, а тарифная карточка и агент продолжают работать как раньше.
 
-TLS к PgBouncer **включён 03.12.2026, 06:06 UTC** на обеих нодах (`client_tls_sslmode = allow`),
+TLS к PgBouncer **включён 03.12.2026** на обеих нодах: 06:06 UTC — `client_tls_sslmode = allow`, 06:44 UTC — `require`.
 CA скопирован в каталог секретов, API включаёт `CLIENT_DB_SSL=1`. Строка проекта содержит
 `sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt`, а сам CA монтируется в
-контейнер проекта (`server/src/database/client-db/runtime-ca.ts`). Открытый текст к 6432 пока
-принимается: строки, выданные до включения, не содержат `sslmode`, и `require` включится после их
-перевыпуска. Порядок и ограничения — в
+контейнер проекта (`server/src/database/client-db/runtime-ca.ts`). Открытый текст к 6432 больше не принимается: выданная строка проекта дополнена
+`sslmode=verify-full&sslrootcert=…` без смены пароля. Порядок и ограничения — в
 [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md), раздел «Клиентский TLS».
 
 Проверено 18.11.2026, 17:37–17:41 UTC на `node-1`: `GET /api/projects/:id/client-database` —

@@ -136,8 +136,9 @@ SMS и донатов (`auth/auth-rate-limit.ts`, `routes/phone-auth.ts`, `route
     `CLIENT_DB_SSL: "0"`, PgBouncer слушал открытым текстом в приватной сети. Теперь
     PgBouncer обеих нод принимает TLS (`client_tls_sslmode = allow`), API включаёт
     `CLIENT_DB_SSL=1`, а выдача строки содержит `sslmode=verify-full&sslrootcert=…` с CA,
-    смонтированным в контейнер проекта. Проверено вживую на обеих нодах. Остаток: `require`
-    после перевыпуска уже выданных строк без `sslmode`.
+    смонтированным в контейнер проекта. С 06:44 UTC включён `require`: обычный текст
+    отвергается, `verify-full` проходит; выданная строка проекта переведена без смены пароля.
+    Проверено вживую на обеих нодах.
 19. **Второй Dockerfile в корне.** `./Dockerfile` (835 Б) не используется ни compose, ни workflow
     (везде `server/Dockerfile`), и он нерабочий для прода: без entrypoint, брокера, Playwright и
     docker-cli. Ловушка для того, кто соберёт «по привычке».
@@ -197,7 +198,7 @@ S3 (`storage.mwsapis.ru`, бакет `webnest`), systemd и HTTP снаружи.
 | `ALERT_EMAIL` | пуст; получатель — `ADMIN_BOOTSTRAP_EMAIL` (gmail); `mail.ready=true`; подтверждение канала сохранено 29.10.2026, 20:22 UTC | письма не молчат; отдельный адрес — необязательно |
 | `ROBOKASSA_RECEIPT` | `1`; в логе `billing: Robokassa md5, чеки`; 2 оплаченных платежа (последний 02.11.2026) | чек включён, делать нечего |
 | `PLATFORM_*`, `POSTBOX_*` | S3, AI, картинки, поиск (Yandex + Tavily) заданы; видео — пусто; Postbox готов, отправитель `noreply@nestdev.ru` | работает; видео выключено осознанно |
-| `CLIENT_DB_*` | `CLIENT_DB_SSL=1`, PgBouncer `client_tls_sslmode = allow` | TLS включён 03.12.2026, 06:06 UTC, п. 18 закрыт; `require` — после перевыпуска строк |
+| `CLIENT_DB_*` | `CLIENT_DB_SSL=1`, PgBouncer `client_tls_sslmode = require` | TLS включён 03.12.2026, 06:06 UTC, `require` — 06:44 UTC; п. 18 закрыт |
 | PITR | `archive_mode=on`, `archive_timeout=0`; последний WAL — 02.12.2026, 06:11 UTC; 62 сегмента / 849 МБ локально и в S3; `latest=20261129T043903Z` (объект есть), `stable=20261117T213209Z`; копии `20261122T071235Z` в S3 нет | `stable` старая по двум причинам, см. ниже |
 
 ### 1. `HOSTING_ENABLED` уже включён — и работает
@@ -398,8 +399,8 @@ canary `AGENT_MILESTONES`, удаление/экспорт аккаунта, т�
    он останавливает задачу на границе этапа. `AGENT_MULTI_WRITER`/`AGENT_MODEL_ROUTER` —
    только флаги, кода нет (этап 4 плана).
 2. `ALERT_EMAIL` — по желанию (сейчас письма идут на адрес администратора).
-3. TLS для PgBouncer клиентских БД включён 03.12.2026, 06:06 UTC (`allow`, `CLIENT_DB_SSL=1`);
-   осталось `CLIENT_DB_TLS_MODE=require` после перевыпуска строк проектов
+3. TLS для PgBouncer клиентских БД закрыт 03.12.2026: 06:06 UTC — `allow`, 06:44 UTC —
+   `require`, `CLIENT_DB_SSL=1`; выданная строка проекта переведена без смены пароля
    (`deploy/ha/client-db/README.md`, «Клиентский TLS»).
 4. Ошибки `reconcile` — закрыто 02.12.2026, 20:30 UTC: `hosting.reconcile` в health и проверка
    в аварийных письмах; `failures24h` для этого не используется.

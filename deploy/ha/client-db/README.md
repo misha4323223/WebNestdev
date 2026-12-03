@@ -51,10 +51,12 @@ API read-only). API монтирует её в контейнер проекта
 `pg` 8.x читает `sslmode=require` как проверку цепочки, поэтому явные `verify-full` и
 `sslrootcert` дают одинаковый результат в `pg` и `libpq`.
 
-Состояние на 03.12.2026, 06:28 UTC: шаги 1–3 выполнены на обеих нодах (TLS в режиме `allow`,
-`CLIENT_DB_SSL=1`), TLS проверен `openssl s_client` и tenant-строкой с `verify-full` из
-контейнера, в том числе после повторной выкатки. Шаг 4 (`require`) **не выполнен**: у уже
-выданных строк проектов нет `sslmode`.
+Состояние на 03.12.2026, 06:49 UTC: шаги 1–4 выполнены на обеих нодах. Сначала TLS поднят в
+режиме `allow` (06:06 UTC) и проверен `openssl s_client` и tenant-строкой с `verify-full` из
+контейнера; затем выданная строка проекта переведена без смены пароля (к ней дописаны
+`sslmode=verify-full&sslrootcert=…`), и с 06:44 UTC включён `require`: обычный текст к 6432
+отвечает `ERROR SSL required`, `verify-full` проходит. Значение режима лежит в
+`/etc/webnestdev/client-db.env` на обеих нодах.
 
 Где живёт `CLIENT_DB_SSL`: на `node-1` — в `.env` рядом с compose (его читает `docker
 compose`); на `node-2` — в `runtime.env`: у неё нет `.env`, compose запускается с `--env-file
@@ -72,10 +74,13 @@ runtime.env --env-file node2.env` (`deploy/scripts/node2-sync.sh`). При пе�
    `sslrootcert`, подключения проектов проверяют CA. На `node-1` значение кладётся в `.env`
    (compose читает его), на `node-2` — в `runtime.env`: у неё нет `.env`, compose запускается
    с `--env-file runtime.env --env-file node2.env`.
-4. Когда строки всех проектов перевыпущены с `sslmode` (переподключение через
-   `POST /api/projects/:id/client-database` или новый провижининг) —
+4. Перевести выданные строки и включить `require`. Строку можно не перевыпускать заново, а
+   дополнить: прочитать секрет проекта (`loadProjectSecretFiles`) и дописать к строке
+   `?sslmode=verify-full&sslrootcert=…` без смены пароля — так подключение не рвётся, а новая
+   строка применится при следующем старте проекта. После этого —
    `CLIENT_DB_TLS_MODE=require ./install.sh pgbouncer` на каждой ноде: открытый текст к 6432
-   больше не принимается.
+   больше не принимается. Перевыпуск через `POST /api/projects/:id/client-database` тоже
+   работает, но меняет пароль: старые подключения живут только до рестарта контейнера.
 
 Ротация листа в KMS не рвёт TLS: PgBouncer продолжает отдавать прежний лист до рестарта, а он
 валиден ещё ≥ 30 дней; следующий `./install.sh pgbouncer` подхватит новый файл.
