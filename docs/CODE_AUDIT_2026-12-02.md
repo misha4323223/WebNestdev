@@ -132,10 +132,12 @@ SMS и донатов (`auth/auth-rate-limit.ts`, `routes/phone-auth.ts`, `route
     покрыта несопоставимо лучше (67/71 файл маршрутов).
 17. **`/api/sandbox/status` без авторизации.** `routes/health.ts:337` отдаёт режим, версию Docker,
     память и число контейнеров, а Caddy проксирует весь `/api` наружу (`deploy/Caddyfile:46`).
-18. **Клиентская БД без TLS.** В оверрайдах `CLIENT_DB_SSL: "0"` — PgBouncer слушает открытым
-    текстом в приватной сети, пароль в строке подключения. Код готов 03.12.2026
-    (`install.sh`, `runtime-ca.ts`, `verify-full` в строке); на нодах TLS ещё **не включён**,
-    поэтому `CLIENT_DB_SSL=0` остаётся рабочим значением.
+18. **Клиентская БД без TLS — закрыто 03.12.2026, 06:14 UTC.** Было: в оверрайдах
+    `CLIENT_DB_SSL: "0"`, PgBouncer слушал открытым текстом в приватной сети. Теперь
+    PgBouncer обеих нод принимает TLS (`client_tls_sslmode = allow`), API включаёт
+    `CLIENT_DB_SSL=1`, а выдача строки содержит `sslmode=verify-full&sslrootcert=…` с CA,
+    смонтированным в контейнер проекта. Проверено вживую на обеих нодах. Остаток: `require`
+    после перевыпуска уже выданных строк без `sslmode`.
 19. **Второй Dockerfile в корне.** `./Dockerfile` (835 Б) не используется ни compose, ни workflow
     (везде `server/Dockerfile`), и он нерабочий для прода: без entrypoint, брокера, Playwright и
     docker-cli. Ловушка для того, кто соберёт «по привычке».
@@ -195,7 +197,7 @@ S3 (`storage.mwsapis.ru`, бакет `webnest`), systemd и HTTP снаружи.
 | `ALERT_EMAIL` | пуст; получатель — `ADMIN_BOOTSTRAP_EMAIL` (gmail); `mail.ready=true`; подтверждение канала сохранено 29.10.2026, 20:22 UTC | письма не молчат; отдельный адрес — необязательно |
 | `ROBOKASSA_RECEIPT` | `1`; в логе `billing: Robokassa md5, чеки`; 2 оплаченных платежа (последний 02.11.2026) | чек включён, делать нечего |
 | `PLATFORM_*`, `POSTBOX_*` | S3, AI, картинки, поиск (Yandex + Tavily) заданы; видео — пусто; Postbox готов, отправитель `noreply@nestdev.ru` | работает; видео выключено осознанно |
-| `CLIENT_DB_*` | `CLIENT_DB_SSL=0` | клиентская БД без TLS — долг из п. 18; код готов 03.12.2026, на нодах не включён |
+| `CLIENT_DB_*` | `CLIENT_DB_SSL=1`, PgBouncer `client_tls_sslmode = allow` | TLS включён 03.12.2026, 06:06 UTC, п. 18 закрыт; `require` — после перевыпуска строк |
 | PITR | `archive_mode=on`, `archive_timeout=0`; последний WAL — 02.12.2026, 06:11 UTC; 62 сегмента / 849 МБ локально и в S3; `latest=20261129T043903Z` (объект есть), `stable=20261117T213209Z`; копии `20261122T071235Z` в S3 нет | `stable` старая по двум причинам, см. ниже |
 
 ### 1. `HOSTING_ENABLED` уже включён — и работает
@@ -285,10 +287,10 @@ flaky/таймауты и рост токенов, у `MILESTONES`/`REVIEWER`/`A
 (`ai.api.cloud.yandex.net`), картинки (`@cf/black-forest-labs/flux-1-schnell`), поиск
 (`WEB_SEARCH_PROVIDER=auto`, ключи Yandex и Tavily), Postbox (`ready=true`, отправитель
 `noreply@nestdev.ru`, ключ сервисного аккаунта). Видео выключено — `PLATFORM_VIDEO_*` пусты.
-Клиентская БД: `CLIENT_DB_SSL=0` — соединение PgBouncer в приватной сети открытым текстом,
-это подтверждённый долг п. 18, а не «не включённая переменная».
-**Что сделать:** TLS для клиентской БД — отдельная задача; видео включать только при появлении
-провайдера и спроса.
+Клиентская БД: `CLIENT_DB_SSL=1`, PgBouncer `client_tls_sslmode = allow` — TLS включён
+03.12.2026, 06:06/06:07 UTC и проверен вживую (`Verify return code: 0`, tenant-строка с
+`verify-full` даёт `ssl=true`). Открытый текст принимается только ради строк, выданных раньше;
+`require` — после их перевыпуска. Видео включать только при появлении провайдера и спроса.
 
 ### 7. PITR: `stable` от 17.11 — две причины, а не одна
 
@@ -396,8 +398,8 @@ canary `AGENT_MILESTONES`, удаление/экспорт аккаунта, т�
    он останавливает задачу на границе этапа. `AGENT_MULTI_WRITER`/`AGENT_MODEL_ROUTER` —
    только флаги, кода нет (этап 4 плана).
 2. `ALERT_EMAIL` — по желанию (сейчас письма идут на адрес администратора).
-3. TLS для PgBouncer клиентских БД — код с 03.12.2026; включение: `install.sh`, затем
-   `CLIENT_DB_SSL=1` и (после перевода проектов) `CLIENT_DB_TLS_MODE=require`
+3. TLS для PgBouncer клиентских БД включён 03.12.2026, 06:06 UTC (`allow`, `CLIENT_DB_SSL=1`);
+   осталось `CLIENT_DB_TLS_MODE=require` после перевыпуска строк проектов
    (`deploy/ha/client-db/README.md`, «Клиентский TLS»).
 4. Ошибки `reconcile` — закрыто 02.12.2026, 20:30 UTC: `hosting.reconcile` в health и проверка
    в аварийных письмах; `failures24h` для этого не используется.

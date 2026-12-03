@@ -1721,7 +1721,7 @@ rate limit на POST не действуют. Конкурентный `function
 (на работающих контейнерах старый SQL и старый `postgres`-URL); таймер квот
 `webnestdev-client-db-quota.timer` **выключен** на обеих нодах до выкатки (в текущем образе
 нет `dist/scripts/client-db-quota.js` и `CLIENT_DB_ADMIN_URL`), включать вместе с выкаткой;
-`CLIENT_DB_SSL=0` для пилота, TLS PgBouncer не включён; `CREATEROLE` у
+TLS PgBouncer включён 03.12.2026, 06:06 UTC (`allow`, `CLIENT_DB_SSL=1`); `CREATEROLE` у
 `nestdev_client_admin` всё ещё позволяет менять пароли tenant-ролей — абсолютный least
 privilege потребует `SECURITY DEFINER`; PITR для клиентских схем не включён;
 автоматического rejoin нет — вернувшуюся ноду готовят `install.sh standby`; загрузка дампов
@@ -1888,7 +1888,7 @@ retention режет меньше, чем мог бы. По `POSTGRES_BACKUP.md`
 больше 7 дней, карантин выдержан; `FORCE` не нужен). Пока promote не сделан, `20261122T071235Z`
 удалена как вышедшая из окна — восстановление по умолчанию идёт с `stable` 17.11.
 
-**03.12.2026, 04:52 UTC — клиентский TLS PgBouncer: код готов, на нодах не включён.**
+**03.12.2026, 04:52 UTC — клиентский TLS PgBouncer: код готов (включено позже, 06:06 UTC).**
 `deploy/ha/client-db/install.sh` настраивает `client_tls_sslmode` (`allow` по умолчанию,
 `require` после перевода проектов) листом ноды из `17/main/tls`: проверяются SAN `PRIVATE_IP`,
 цепочка по `/etc/haproxy/pg-ca.crt` и соответствие ключа, после рестарта TLS проверяется
@@ -1897,6 +1897,19 @@ retention режет меньше, чем мог бы. По `POSTGRES_BACKUP.md`
 контейнеры проектов как `/workspace/.webnestdev-db-ca.crt`, а строка получает
 `sslmode=verify-full&sslrootcert=…`. `CLIENT_DB_SSL` включается только значением `1` и по
 умолчанию выключен. Проверено в рабочем дереве: точечные тесты 23/23, `tsc` сервера и фронта —
-0 ошибок. На `node-1`/`node-2` не выкачено и не включено; `CLIENT_DB_SSL=0` остаётся рабочим.
-Порядок включения — [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md),
+0 ошибок. Порядок включения — [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md),
 раздел «Клиентский TLS»; подробности — [`WORKLOG_2026-12-03.md`](WORKLOG_2026-12-03.md).
+
+**03.12.2026, 06:14 UTC — клиентский TLS включён на обеих нодах и проверен вживую.**
+Выкатка `d7c40e9` (сборка `d7c40e9825b5`) на `node-1` и `node-2`; `install.sh pgbouncer` в
+06:06:57/06:07:12 UTC поставил `client_tls_sslmode = allow` и скопировал CA в
+`/var/lib/webnestdev/secrets/pg-ca.crt`; `openssl s_client -starttls postgres` на
+`10.0.0.4:6432` и `10.0.0.5:6432` — `Verify return code: 0 (ok)`. `CLIENT_DB_SSL=1` у API на
+обеих нодах (на `node-2` — в `runtime.env`: у неё нет `.env`), контейнеры пересозданы,
+`/api/ready` — 200. Проверка из контейнера `pg` 8.23.1 с CA по
+`/workspace/.webnestdev-db-ca.crt`: временная tenant-роль и схема, строка
+`?sslmode=verify-full&sslrootcert=…` → `tls=true` через PgBouncer `node-1` и `node-2`; строка
+без параметров тоже подключилась. Временные роль и схема удалены (`left_roles=0`,
+`left_schemas=0`). Не включено: `CLIENT_DB_TLS_MODE=require` — у уже выданных строк нет
+`sslmode`, их нужно перевыпустить переподключением; `psql`/`pg_dump` с ноутбука — свой
+`sslrootcert` и скачанный `pg-ca.crt`.

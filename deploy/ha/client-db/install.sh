@@ -164,8 +164,10 @@ pgbouncer_tls_lines() {
   openssl verify -CAfile "$CLIENT_DB_TLS_CA" "$PG_TLS_CERT" >/dev/null 2>&1 || {
     echo "TLS: лист $PG_TLS_CERT не проверяется CA $CLIENT_DB_TLS_CA" >&2; exit 2
   }
+  # Ключ ноды читает только postgres (600): пользователь выкатки его не видит, и без
+  # sudo сравнение всегда падало бы на правах, а не на несовпадении ключа.
   [ "$(openssl x509 -in "$PG_TLS_CERT" -noout -pubkey 2>/dev/null)" = \
-    "$(openssl pkey -in "$PG_TLS_KEY" -pubout 2>/dev/null)" ] || {
+    "$(sudo -n openssl pkey -in "$PG_TLS_KEY" -pubout 2>/dev/null)" ] || {
     echo "TLS: ключ $PG_TLS_KEY не соответствует листу $PG_TLS_CERT" >&2; exit 2
   }
   # Копия публичного CA для API: каталог секретов смонтирован в контейнер read-only,

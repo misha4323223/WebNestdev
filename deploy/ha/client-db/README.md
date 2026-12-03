@@ -25,7 +25,8 @@ Gluster. Gluster — replica 2 для файлов проектов; PostgreSQL 
 
 ## Клиентский TLS
 
-С 03.12.2026 (код; включается `install.sh`) PgBouncer принимает клиентов по TLS. Сертификат —
+С 03.12.2026, 06:06 UTC PgBouncer обеих нод принимает клиентов по TLS (включено `install.sh` в
+режиме `allow`). Сертификат —
 тот же лист ноды, что у PostgreSQL `17/main` (SAN содержит IP ноды), подписанный корневым CA
 платформы. Отдельного листа для PgBouncer нет: лист уже привязан к IP ноды, а ротация каждые
 90 дней перевыпускает его через KMS ([`docs/PG_PKI_YANDEX_KMS.md`](../../docs/PG_PKI_YANDEX_KMS.md)).
@@ -50,16 +51,25 @@ API read-only). API монтирует её в контейнер проекта
 `pg` 8.x читает `sslmode=require` как проверку цепочки, поэтому явные `verify-full` и
 `sslrootcert` дают одинаковый результат в `pg` и `libpq`.
 
+Состояние на 03.12.2026, 06:14 UTC: шаги 1–3 выполнены на обеих нодах (TLS в режиме `allow`,
+`CLIENT_DB_SSL=1`), TLS проверен `openssl s_client` и tenant-строкой с `verify-full` из
+контейнера. Шаг 4 (`require`) **не выполнен**: у уже выданных строк проектов нет `sslmode`.
+
 Порядок включения без простоя:
 
-1. `REPL_PASSWORD='…' ./install.sh primary`, затем `./install.sh standby` на второй ноде —
-   PgBouncer принимает TLS в режиме `allow`; строки без `sslmode` продолжают работать.
+1. `REPL_PASSWORD='…' ./install.sh pgbouncer` на каждой ноде — для уже работающего кластера
+   этого достаточно (`primary`/`standby` заново снимают копию и здесь не нужны). PgBouncer
+   принимает TLS в режиме `allow`; строки без `sslmode` продолжают работать.
 2. Проверить TLS: `openssl s_client -connect <PRIVATE_IP>:6432 -starttls postgres \\
    -CAfile /etc/haproxy/pg-ca.crt` → `Verify return code: 0 (ok)`.
-3. `CLIENT_DB_SSL=1` в `.env` на обеих нодах и пересоздать контейнер API: новые выдачи
-   получают `verify-full` и `sslrootcert`, подключения проектов проверяют CA.
-4. Когда все проекты на TLS — `CLIENT_DB_TLS_MODE=require ./install.sh pgbouncer` на каждой
-   ноде: открытый текст к 6432 больше не принимается.
+3. `CLIENT_DB_SSL=1` у API и пересоздать контейнер: новые выдачи получают `verify-full` и
+   `sslrootcert`, подключения проектов проверяют CA. На `node-1` значение кладётся в `.env`
+   (compose читает его), на `node-2` — в `runtime.env`: у неё нет `.env`, compose запускается
+   с `--env-file runtime.env --env-file node2.env`.
+4. Когда строки всех проектов перевыпущены с `sslmode` (переподключение через
+   `POST /api/projects/:id/client-database` или новый провижининг) —
+   `CLIENT_DB_TLS_MODE=require ./install.sh pgbouncer` на каждой ноде: открытый текст к 6432
+   больше не принимается.
 
 Ротация листа в KMS не рвёт TLS: PgBouncer продолжает отдавать прежний лист до рестарта, а он
 валиден ещё ≥ 30 дней; следующий `./install.sh pgbouncer` подхватит новый файл.

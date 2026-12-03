@@ -102,14 +102,14 @@ PostgreSQL primary  ──streaming──▶  standby
 
 ## 4. Этапы
 
-### Статус на 18.11.2026
+### Статус на 03.12.2026, 06:14 UTC
 
 | Этап | Статус |
 |---|---|
 | 0. Проверки и закрытие сети | частично: кластер и PgBouncer на обеих нодах проверены; egress из контейнера функций — после выкатки |
 | 1. Пилотный инстанс | **выполнен 18.11.2026**: `17/client` на `node-1`/`node-2`, failover проверен |
-| 2. Провижининг и выдача URL | код готов и покрыт тестами; на проде не включён |
-| 3. Квоты и защита | код готов; job квот в контейнере не запускался |
+| 2. Провижининг и выдача URL | **включён 18.11.2026**: провижининг тарифа «Плюс» создал схему и роль через PgBouncer; с 03.12.2026 строка с TLS |
+| 3. Квоты и защита | таймер квот включён на обеих нодах, разовый запуск — success |
 | 4. Бэкапы, восстановление, удаление | бэкап проверен; восстановление одной схемы не прогонялось |
 | 5. Выделенная пара ВМ | отложено по решению: начинаем на общем диске нод |
 | 6. Шардирование | не начато |
@@ -339,12 +339,13 @@ PostgreSQL primary  ──streaming──▶  standby
 `/var/lib/webnestdev/secrets/pg-ca.crt`). Без двух первых переменных маршрут отвечает
 503 `CLIENT_DATABASE_NOT_CONFIGURED`, а тарифная карточка и агент продолжают работать как раньше.
 
-TLS к PgBouncer выключен по умолчанию и включается `CLIENT_DB_SSL=1` только после
-`deploy/ha/client-db/install.sh`: он настраивает `client_tls_sslmode` и кладёт копию CA в каталог
-секретов. Строка проекта тогда содержит `sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt`,
-а сам CA монтируется в контейнер проекта (`server/src/database/client-db/runtime-ca.ts`). Порядок
-без простоя и ограничения — в [`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md),
-раздел «Клиентский TLS».
+TLS к PgBouncer **включён 03.12.2026, 06:06 UTC** на обеих нодах (`client_tls_sslmode = allow`),
+CA скопирован в каталог секретов, API включаёт `CLIENT_DB_SSL=1`. Строка проекта содержит
+`sslmode=verify-full&sslrootcert=/workspace/.webnestdev-db-ca.crt`, а сам CA монтируется в
+контейнер проекта (`server/src/database/client-db/runtime-ca.ts`). Открытый текст к 6432 пока
+принимается: строки, выданные до включения, не содержат `sslmode`, и `require` включится после их
+перевыпуска. Порядок и ограничения — в
+[`deploy/ha/client-db/README.md`](../deploy/ha/client-db/README.md), раздел «Клиентский TLS».
 
 Проверено 18.11.2026, 17:37–17:41 UTC на `node-1`: `GET /api/projects/:id/client-database` —
 200 `available=true`; `POST` на бесплатном тарифе — 403 `DATABASE_PLAN_REQUIRED`; провижининг
