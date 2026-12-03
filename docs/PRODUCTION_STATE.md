@@ -1910,6 +1910,9 @@ retention режет меньше, чем мог бы. По `POSTGRES_BACKUP.md`
 `/workspace/.webnestdev-db-ca.crt`: временная tenant-роль и схема, строка
 `?sslmode=verify-full&sslrootcert=…` → `tls=true` через PgBouncer `node-1` и `node-2`; строка
 без параметров тоже подключилась. Временные роль и схема удалены (`left_roles=0`,
-`left_schemas=0`). Не включено: `CLIENT_DB_TLS_MODE=require` — у уже выданных строк нет
+`left_schemas=0`). Состояние пережило повторную выкатку `3a96aa922de7` (06:28 UTC):
+`CLIENT_DB_SSL=1`, PgBouncer `active`, TLS `Verify return code: 0` на обеих нодах,
+`/api/ready` 200, tenant-строка с `verify-full` — `tls=true`. Не включено:
+`CLIENT_DB_TLS_MODE=require` — у уже выданных строк нет
 `sslmode`, их нужно перевыпустить переподключением; `psql`/`pg_dump` с ноутбука — свой
 `sslrootcert` и скачанный `pg-ca.crt`.
