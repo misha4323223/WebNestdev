@@ -1927,3 +1927,17 @@ mini, architecture → max-fallback; `agent.delegate` с двумя исполн
 `index.html`/`styles.css`, сборка прошла. `AGENT_RUN_TOKEN_BUDGET` пуст. У `node-2` нет `.env`:
 при включении добавить те же строки в `runtime.env`/`node2.env`. Подробности —
 [`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).
+
+**04.12.2026, 11:40 UTC — canary COW/merge на `node-1`, замеры и free-модель.** Выкатка
+`e615456` обновила `node-1` до `sha-e6154564cccd` (`/api/ready` →
+`build=e6154564cccd…`, контейнер up, флаги `AGENT_MODEL_ROUTER=1`, `AGENT_MULTI_WRITER=1`);
+`deploy` снова failure только на `node-2 over SSH`. Детерминированный canary
+`landing-two-pages-delegate` на основной модели прошёл: лог
+`about.html:ok/cow/1f/7s, contact.html:ok/cow/1f/7s merged=2 conflicts=0 failed=0`, `mustCall`
+выполнен, скрытая проверка пройдена. Замеры того же задания: с делегированием 123 833 мс /
+373 427 токенов, без (`-e AGENT_MULTI_WRITER=0`) 48 715 мс / 297 182 токена — на двух
+маленьких страницах координация дороже, throughput ≥2× и −20% стоимости не подтверждены.
+Free-модель (`--plan free`) вызвала `agent.delegate`, получила `ok/cow/merged=2`, но не прошла
+скрытую проверку; обнаружено, что чекер отвергал корректный `href="/"`. Чекер исправлен
+(`index.html`, `/`, `./`, `../`), проверен на 5 синтетических вариантах, выкатывается следом;
+free-прогон после выкатки нужно повторить. Подробности — [`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).

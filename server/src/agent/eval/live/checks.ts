@@ -84,7 +84,10 @@ for (const page of ["about.html", "contact.html"]) {
   const html = await read(page);
   if (!/<h1[^>]*>[^<]{3,}/i.test(html)) fail(page + ": нет содержательного заголовка h1");
   if (!/<link[^>]+rel="stylesheet"[^>]+href="styles\\.css"/i.test(html)) fail(page + ": не подключён общий styles.css");
-  if (!/<a[^>]+href="[^"]*index\\.html"/i.test(html)) fail(page + ": нет ссылки на главную");
+  // Главная на статическом сайте — и index.html, и корень: из /about.html ссылка "/" ведёт туда же.
+  const home = /<a[^>]+href="([^"]+)"/i.exec(html);
+  const isHome = home && (home[1].includes("index.html") || home[1] === "/" || home[1] === "./" || home[1] === "../");
+  if (!isHome) fail(page + ": нет ссылки на главную");
 }
 const contact = await read("contact.html");
 if (!/(<form[\\s>]|mailto:|tel:)/i.test(contact)) fail("contact.html: нет формы или контактов для связи");
