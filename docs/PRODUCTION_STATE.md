@@ -1919,3 +1919,11 @@ required`), `verify-full` проходит через `10.0.0.4:6432` и `10.0.0
 дописаны `sslmode=verify-full&sslrootcert=…`; у второго tenant сохранённой строки нет. Копия
 старой строки вне платформы (ноутбук, чужой сервис) без `sslmode` теперь не подключится.
 `psql`/`pg_dump` с ноутбука — свой `sslrootcert` и скачанный `pg-ca.crt`.
+
+**04.12.2026, 08:57 UTC — этап 4: canary прошёл, router/multi-writer включены на `node-1`.**
+`AGENT_MODEL_ROUTER=1`, `AGENT_MULTI_WRITER=1` в `/home/Misha/webnestdev/src/.env`;
+`src-webnestdev-server-1` пересоздан, `/api/ready` 200, build `044a2ff`. Live-eval: mechanical →
+mini, architecture → max-fallback; `agent.delegate` с двумя исполнителями записал
+`index.html`/`styles.css`, сборка прошла. `AGENT_RUN_TOKEN_BUDGET` пуст. У `node-2` нет `.env`:
+при включении добавить те же строки в `runtime.env`/`node2.env`. Подробности —
+[`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).
