@@ -132,4 +132,5 @@ export const EVAL_CHECKS: Record<string, EvalCheck> = {
   "landing-broken-cta": { script: CTA },
   "landing-image-assets": { script: ASSETS },
   "landing-two-pages": { script: TWO_PAGES },
+  "landing-two-pages-delegate": { script: TWO_PAGES },
 };

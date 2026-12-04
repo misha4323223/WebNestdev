@@ -56,6 +56,18 @@ export const EVAL_TASKS: EvalTask[] = [
     tags: ["frontend", "multi-writer", "parallel"],
   },
   {
+    id: "landing-two-pages-delegate",
+    title: "Две страницы через agent.delegate",
+    size: "landing",
+    prompt: "Создай две страницы: about.html («О студии») и contact.html («Контакты»). Используй agent.delegate: первый исполнитель делает about.html, второй — contact.html; styles.css и index.html не меняй. Обе страницы должны подключать styles.css и ссылаться на index.html; в contact.html добавь форму или mailto.",
+    verify: ["npm run build"],
+    repo: "eval://landing-two-pages",
+    expectedFiles: ["about.html", "contact.html"],
+    maxMinutes: 5,
+    mustCall: ["agent.delegate"],
+    tags: ["frontend", "multi-writer", "canary"],
+  },
+  {
     id: "landing-seo-meta",
     title: "SEO-метаданные",
     size: "landing",
