@@ -1942,3 +1942,18 @@ Free-модель (`--plan free`) вызвала `agent.delegate`, получи�
 `../`), проверен на 5 синтетических вариантах. Выкатка `753207f` обновила `node-1`
 (`build=753207fb82bd…`); повторный free-прогон прошёл: `[ok]`, 75 211 мс, 11 шагов, 460 617
 токенов, `merged=2 conflicts=0`. Подробности — [`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).
+
+**04.12.2026, 16:45 UTC — админский TLS клиентской базы и пиннинг флагов этапа 4.** На обеих
+нодах `webnestdev-client-db-quota.service` падал с `[client-db-quota] ошибка: SSL required`
+(таймер при этом `active`): с 03.12.2026, 06:44 UTC PgBouncer требует TLS, а пул администратора
+шёл без него. Следствие: ночная проверка квот и выдача базы новому проекту не работали, ошибка
+была видна только в `journalctl`. Исправлено в коде: `adminConnectionString()` дописывает
+`sslmode=verify-full&sslrootcert=$CLIENT_DB_CA_FILE` (CA — `/var/lib/webnestdev/secrets/pg-ca.crt`,
+смонтирован в API), внутренний `/api/health` отдаёт `clientDatabase: {enabled, ok, tls, error}`.
+Флаги `AGENT_MODEL_ROUTER=1`/`AGENT_MULTI_WRITER=1` теперь ставит выкатка (`add_platform_env` в
+`deploy.yml`, `pin_platform_flag` в `node2-sync.sh`), а не ручная правка `.env`/`runtime.env`.
+Тенанты клиентской базы на этот момент: `7ea09899-…` (`tenant_99c61efa1a0574d4`) и
+`7fbd0efe-…` (`tenant_0ac47403c227a588`), оба на free с квотой 0 и read-only — база в free не
+входит, это ожидаемое состояние. `node-2` на 16:15 UTC ещё на `build=f28606edfb0e`, `node-1` —
+`build=129e09db531b`; причина — прошлые выкатки падали на шаге `node-2 over SSH`, пока машина была
+выключена. Подробности — [`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).

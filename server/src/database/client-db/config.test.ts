@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientDatabaseConfig, describeClientDatabase } from "./config.js";
+import { adminConnectionString, clientDatabaseConfig, describeClientDatabase } from "./config.js";
 
 const ENV = {
   CLIENT_DB_ADMIN_URL: "postgres://admin:secret@127.0.0.1:5433/app",
@@ -41,6 +41,33 @@ test("TLS включается только значением 1 и берёт C
 test("кривой административный адрес и хост со схемой отклоняются", () => {
   assert.throws(() => clientDatabaseConfig({ ...ENV, CLIENT_DB_ADMIN_URL: "mysql://x" }));
   assert.throws(() => clientDatabaseConfig({ ...ENV, CLIENT_DB_PUBLIC_HOST: "https://db.nestdev.ru" }));
+});
+
+test("административная строка получает TLS-параметры, а уже подписанная не меняется", () => {
+  const plain = clientDatabaseConfig(ENV);
+  assert.ok(plain);
+  // Без TLS ничего не дописываем: установка без PgBouncer должна работать как раньше.
+  assert.equal(adminConnectionString(plain), ENV.CLIENT_DB_ADMIN_URL);
+  const tls = clientDatabaseConfig({
+    ...ENV,
+    CLIENT_DB_ADMIN_URL: "postgres://admin:secret@127.0.0.1:6432/app?application_name=webnestdev",
+    CLIENT_DB_SSL: "1",
+    CLIENT_DB_CA_FILE: "/srv/pki/ca.crt",
+  });
+  assert.ok(tls);
+  const url = adminConnectionString(tls);
+  // Именно этого не хватало 03–04.12.2026: пул администратора ходил без `sslmode` и получал
+  // «SSL required» от PgBouncer, поэтому квоты и выдача баз падали молча.
+  assert.match(url, /[?&]sslmode=verify-full/);
+  assert.match(url, /sslrootcert=\/srv\/pki\/ca\.crt/);
+  assert.match(url, /application_name=webnestdev/);
+  const signed = clientDatabaseConfig({
+    ...ENV,
+    CLIENT_DB_ADMIN_URL: "postgres://admin:secret@127.0.0.1:6432/app?sslmode=require",
+    CLIENT_DB_SSL: "1",
+  });
+  assert.ok(signed);
+  assert.equal(adminConnectionString(signed), signed.adminUrl);
 });
 
 test("описание для лога не содержит пароля и полной строки", () => {

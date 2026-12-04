@@ -68,3 +68,19 @@ export function describeClientDatabase(config: ClientDatabaseConfig | null): str
   return "клиентская база: " + config.host + ":" + config.port + "/" + config.database +
     (config.ssl ? ", TLS с проверкой CA" : ", без TLS");
 }
+
+/**
+ * Строка административного подключения с теми же TLS-параметрами, что у строки проекта.
+ *
+ * С 03.12.2026 PgBouncer клиентской базы работает в `client_tls_sslmode = require`, а
+ * `CLIENT_DB_ADMIN_URL` на нодах остался без `sslmode`. Пул администратора падал на
+ * «SSL required»: выдача баз и ночная проверка квот не работали, хотя таймер показывал
+ * `active`. Параметры дописываются здесь, а не в env-файле каждой ноды: иначе следующий
+ * такой разрыв снова окажется только на одной машине.
+ */
+export function adminConnectionString(config: ClientDatabaseConfig): string {
+  if (!config.ssl) return config.adminUrl;
+  if (/[?&]sslmode=/.test(config.adminUrl)) return config.adminUrl;
+  const separator = config.adminUrl.includes("?") ? "&" : "?";
+  return config.adminUrl + separator + "sslmode=verify-full&sslrootcert=" + config.caFile;
+}

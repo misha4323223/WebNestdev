@@ -403,6 +403,12 @@ pin_platform_flag(){
 }
 pin_platform_flag CUSTOM_DOMAINS_ENABLED "$CUSTOM_DOMAINS_ENABLED"
 
+# Этап 4 обязан быть одинаковым на обеих нодах. node-2 не проходит через vm-deploy, а её
+# runtime.env — файл на ноде, а не в git: без этих строк флаги жили ручной правкой и могли
+# исчезнуть при переустановке. Значение можно переопределить окружением выкатки.
+pin_platform_flag AGENT_MODEL_ROUTER "${AGENT_MODEL_ROUTER:-1}"
+pin_platform_flag AGENT_MULTI_WRITER "${AGENT_MULTI_WRITER:-1}"
+
 #
 # Пересоздание сервиса. `--env-file` передаётся по одному на файл: именно так контейнеры node-2
 # и были созданы, и compose должен видеть те же переменные. `--no-deps` не даёт compose поднять

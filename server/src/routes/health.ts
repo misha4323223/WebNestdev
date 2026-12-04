@@ -41,6 +41,7 @@ import { lastMailFailure } from "../mail/mail-health.js";
 import { archiveStats } from "../storage/archive-health.js";
 import { getPlatformEnv, platformEnvSetByPanel } from "../platform/platform-env.js";
 import { normalizeAddress } from "../security/client-ip.js";
+import { clientDatabaseHealth } from "../database/client-db/health.js";
 import type { FastifyRequest } from "fastify";
 
 /**
@@ -358,6 +359,10 @@ export async function registerHealthRoutes(app:FastifyInstance){
       service:"webnestdev-server",
       build:buildId(),
       ...(await dependencyStatus()),
+      // Клиентская база: живое соединение администратора и то, включён ли TLS. Без этой
+      // строки разрыв «PgBouncer требует TLS, а админский пул ходит без него» виден только
+      // в journalctl упавшего таймера квот (так и было 03–04.12.2026).
+      clientDatabase: await clientDatabaseHealth(),
       // Настроен ли вход по SMS на самом деле: провайдер по имени и способ аутентификации.
       // Секретов здесь нет, зато «SMS перестали приходить» проверяется одной командой
       // curl localhost:8787/api/health вместо чтения .env на ВМ.

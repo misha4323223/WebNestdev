@@ -8,6 +8,7 @@ import {
 } from "../../secrets/project-secrets.js";
 import {
   CLIENT_DB_CA_CONTAINER_PATH,
+  adminConnectionString,
   clientDatabaseConfig,
   type ClientDatabaseConfig,
 } from "./config.js";
@@ -53,7 +54,9 @@ let pool: Pool | null = null;
 export function adminExecutor(config: ClientDatabaseConfig): SqlExecutor {
   if (!pool) {
     pool = new Pool({
-      connectionString: config.adminUrl,
+      // TLS обязателен с тех пор, как PgBouncer требует его и для администратора; строка
+      // собирается в `adminConnectionString`, чтобы параметры не жили в env-файле ноды.
+      connectionString: adminConnectionString(config),
       max: 2,
       connectionTimeoutMillis: 5_000,
       idleTimeoutMillis: 30_000,
