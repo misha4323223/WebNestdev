@@ -382,7 +382,9 @@ button,textarea{font:inherit}button{color:inherit}
 /* Промежуточный итог: текст, после которого запуск продолжился. По умолчанию свёрнут и подписан,
    чтобы два «готово» подряд не читались как два разных результата одной задачи. */
 .message-interim{margin:0 0 2px}
-.message-interim-head{display:inline-flex;align-items:center;gap:6px;padding:1px 3px 1px 0;border:0;background:transparent;color:#c0b9ac;font-size:11.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;text-align:left}
+.message-interim-head{display:flex;width:100%;align-items:center;gap:6px;padding:1px 3px 1px 0;border:0;background:transparent;color:#c0b9ac;font-size:11.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;text-align:left}
+/* Статус шага, а не ответ: одна строка с выжимкой, подробности — по нажатию. */
+.message-interim-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7f8792;font-size:11px;font-weight:400}
 .message-interim-head:hover{color:#d9d7d2}
 .message-interim-toggle{display:grid;place-items:center;color:#8e7f66;transition:transform .18s ease}
 .message-interim.is-open .message-interim-toggle{transform:rotate(180deg)}

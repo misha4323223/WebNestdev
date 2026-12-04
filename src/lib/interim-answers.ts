@@ -49,3 +49,20 @@ export function interimAnswerIndexes(messages: ChatMessage[]): Set<number> {
 function isAnswer(content: string) {
   return content.trim().length >= INTERIM_MIN_CHARS && !isServiceRow(content);
 }
+
+/**
+ * Короткая выжимка хода работы: первая содержательная строка текста без markdown-разметки.
+ * Свёрнутый шаг должен читаться как статус, а не как ещё один ответ, поэтому панели нужна
+ * одна строка, а не первые строки целого отчёта.
+ */
+export function stepSummary(content: string, limit = 120): string {
+  const line = content.split("\n").map(part => part.trim()).find(Boolean) ?? "";
+  const plain = line
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^[-*+]\s+/, "")
+    .replace(/[`*_>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain.length <= limit) return plain;
+  return plain.slice(0, Math.max(0, limit - 1)).trimEnd() + "…";
+}

@@ -2,16 +2,18 @@ import { ChevronDown } from "lucide-react";
 import type { MouseEventHandler, ReactNode } from "react";
 
 /**
- * Промежуточный итог: текст, после которого тот же запуск сказал ещё один ответ.
+ * Ход работы: текст, после которого тот же запуск продолжился.
  *
- * Он остаётся в переписке — это правда о работе, — но свёрнут и подписан, иначе два «готово»
- * подряд выглядят как два разных результата одной задачи. Содержимое приходит готовым
- * Markdown-ом от панели, компонент отвечает только за сворачивание.
+ * Пока агент работает, его текст — это статус шага, а не готовый ответ. Он остаётся в переписке
+ * (это правда о работе), но свёрнут в одну строку с короткой выжимкой: иначе «готово» на
+ * середине запуска читается как результат, и человек видит два ответа на один вопрос.
+ * Содержимое приходит готовым Markdown-ом от панели, компонент отвечает только за сворачивание.
  */
-export function InterimAnswer({ open, onToggle, onClick, children }: {
+export function InterimAnswer({ open, onToggle, onClick, summary, children }: {
   open: boolean;
   onToggle: () => void;
   onClick?: MouseEventHandler<HTMLDivElement>;
+  summary?: string;
   children: ReactNode;
 }) {
   return <div className={"message-interim" + (open ? " is-open" : "")}>
@@ -20,9 +22,10 @@ export function InterimAnswer({ open, onToggle, onClick, children }: {
       className="message-interim-head"
       onClick={onToggle}
       aria-expanded={open}
-      title={open ? "Свернуть промежуточный итог" : "Показать промежуточный итог"}
+      title={open ? "Свернуть ход работы" : "Показать, что агент писал по ходу работы"}
     >
-      <span className="message-interim-label">Промежуточный итог</span>
+      <span className="message-interim-label">Ход работы</span>
+      {!open && summary ? <span className="message-interim-summary">{summary}</span> : null}
       <span className="message-interim-toggle"><ChevronDown size={12}/></span>
     </button>
     <div className="message-interim-body">

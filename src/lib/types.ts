@@ -22,6 +22,11 @@ export type ChatMessage={
   reasoning?:string;
   /** Структурированные шаги: старые чаты приходят только с плоским `reasoning`. */
   reasoningBlocks?:ReasoningBlock[];
+  /**
+   * Живая пометка панели: текст шага, после которого запуск вызвал инструменты, — это ход
+   * работы, а не готовый ответ. В истории то же самое выводится из порядка сообщений.
+   */
+  interim?:boolean;
   /** Tool calls a stored assistant turn made, used to rebuild the action list. */
   tool_calls?:Array<{id:string;name:string;arguments:Record<string,unknown>}>;
   /** Set on a stored tool result: the call this message answers. */

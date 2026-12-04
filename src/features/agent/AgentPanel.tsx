@@ -13,7 +13,7 @@ import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
 import { parseUiBlocks } from "../../lib/ui-blocks";
 import { handOverUiBlocks } from "../../lib/ui-handover";
-import { interimAnswerIndexes } from "../../lib/interim-answers";
+import { interimAnswerIndexes, stepSummary } from "../../lib/interim-answers";
 import { InterimAnswer } from "./InterimAnswer";
 import { UiBlocks } from "./ui/UiBlocks";
 import { CheckpointCard } from "./CheckpointCard";
@@ -468,6 +468,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const chatEndRef=useRef(onChatEndChange);
   chatEndRef.current=onChatEndChange;
   const autoResumeTimerRef=useRef<number|null>(null);
+  /**
+   * Приложение уходило в фон во время запуска: свернули, заблокировали экран, переключились.
+   * На телефоне таймеры и сокет спят, поэтому «продолжение» может сработать через минуты после
+   * того, как сервер уже оборвал запуск. Такой возврат не должен молча стоить ещё один прогон.
+   */
+  const runWasHiddenRef=useRef(false);
   /** Показанный запрос, к которому сейчас ведёт закладка: строка подсвечивается на пару секунд. */
   const [jumpedIndex,setJumpedIndex]=useState<number|null>(null);
   const jumpTimerRef=useRef<number|null>(null);
@@ -498,6 +504,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const draftOwnerRef=useRef(conversationId);
 
   useEffect(()=>{queueRef.current=queue},[queue]);
+
+  // Приложение ушло в фон: запоминаем это на время запуска. Возврат из фона — не повод
+  // автоматически начинать новый прогон модели: человек сам решит, продолжать ли работу.
+  useEffect(()=>{
+    if(typeof document==="undefined")return;
+    const remember=()=>{if(document.visibilityState==="hidden")runWasHiddenRef.current=true};
+    document.addEventListener("visibilitychange",remember);
+    return()=>document.removeEventListener("visibilitychange",remember);
+  },[]);
 
   // Запуск сообщается наверх: рабочая область и главная по этому признаку знают, что агент
   // продолжает работать над проектом, даже когда панель не на экране.
@@ -987,6 +1002,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Ручное продолжение начинает счёт попыток переподключения заново, автоматическое — продолжает
     // считать, чтобы потеря связи не превратилась в бесконечный цикл перезапусков.
     autoResumeRef.current=resuming&&options.auto?autoResumeRef.current+1:0;
+    // Отсчёт «приложение было в фоне» начинается заново с каждым запуском.
+    runWasHiddenRef.current=typeof document!=="undefined"&&document.visibilityState!=="visible";
     // Новое сообщение или ручное продолжение отменяет отложенную попытку: иначе она сработала бы
     // поверх только что начатого запуска и заменила его.
     if(!options.auto)cancelAutoResume();
@@ -1167,6 +1184,13 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       if(event.type==="tool.started"&&event.name){
         const name=event.name;
         const id=event.toolCallId??nextId();
+        // Текст этого шага, после которого модель ещё зовёт инструменты, — ход работы, а не
+        // ответ. Помечаем сразу: иначе «готово» на середине запуска читается как результат.
+        updateMessages(current=>{
+          const last=current.at(-1);
+          if(last?.role!=="assistant"||!last.content.trim()||last.interim)return current;
+          return [...current.slice(0,-1),{...last,interim:true}];
+        });
         // Агент запускает предпросмотр — панель открывается сразу, не дожидаясь, пока человек
         // найдёт стрелку в шапке. На десктопе она и так на месте, на телефоне это шторка.
         if(name==="preview.start")onPreviewStarted?.();
@@ -1296,7 +1320,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           const attempt=contextCompactionsRef.current+1;
           if(attempt<=MAX_CONTEXT_COMPACTIONS){
             contextCompactionsRef.current=attempt;
-            endRun(socket,{drain:false,notice:"История диалога стала большой — сокращаю её и продолжаю автоматически…"});
+            endRun(socket,{drain:false,keepStepAnswer:true,notice:"История диалога стала большой — сокращаю её и продолжаю автоматически…"});
             cancelAutoResume();
             autoResumeTimerRef.current=window.setTimeout(()=>{
               autoResumeTimerRef.current=null;
@@ -1375,7 +1399,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           return;
         }
         const reason="связь с сервером прервалась во время работы";
-        if(autoResumeRef.current<MAX_AUTO_RESUME){
+        // Свёрнутое приложение — не тот случай для автоматического продолжения: пока телефон
+        // спал, запуск на сервере уже оборвался, и «продолжение» означало бы новый полный
+        // прогон модели без ведома человека. Ему показывается кнопка «Продолжить».
+        const backgrounded=runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible");
+        if(autoResumeRef.current<MAX_AUTO_RESUME&&!backgrounded){
           const attemptNumber=autoResumeRef.current+1;
           setReconnect({attempt:attemptNumber,max:MAX_AUTO_RESUME});
           setNotice("Связь с сервером прервалась — переподключаюсь и продолжаю с того же места…");
@@ -1391,7 +1419,14 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           autoResumeTimerRef.current=window.setTimeout(()=>{
             autoResumeTimerRef.current=null;
             if(closedByUsRef.current)return;
-            startRun(null,{resumeReason:reason,auto:true});
+            // За время паузы приложение могли свернуть: тогда продолжение оставляем человеку.
+            if(runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible")){
+              setReconnect(null);
+              setNotice("Связь прервалась, пока приложение было свёрнуто — нажмите «Продолжить», чтобы агент вернулся к тому же шагу.");
+              setResume({reason,label:"Связь потеряна: запуск продолжится с того же места."});
+              return;
+            }
+            void resumeUnlessFinished(reason);
           },1200*attemptNumber);
           // Сокет мёртв, поэтому ссылка освобождается сразу: следующая попытка создаст новый.
           socketRef.current=null;
@@ -1403,11 +1438,74 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           return;
         }
         setReconnect(null);
-        updateMessages(current=>[...current,{role:"assistant",content:"Соединение с Agent Runtime прервалось во время работы."}]);
-        endRun(null,{drain:false,notice:"Связь потеряна — нажмите «Продолжить», чтобы агент вернулся к тому же шагу.",resume:{reason,label:"Связь потеряна: запуск продолжится с того же места."}});
+        updateMessages(current=>[...current,{role:"assistant",content:backgrounded
+          ?"Приложение было свёрнуто, и связь с запуском прервалась. Работа и контекст сохранены."
+          :"Соединение с Agent Runtime прервалось во время работы."}]);
+        endRun(null,{drain:false,notice:backgrounded
+          ?"Связь прервалась, пока приложение было свёрнуто — нажмите «Продолжить», чтобы агент вернулся к тому же шагу."
+          :"Связь потеряна — нажмите «Продолжить», чтобы агент вернулся к тому же шагу.",resume:{reason,label:"Связь потеряна: запуск продолжится с того же места."}});
+        // Запуск мог завершиться на сервере, пока приложение спало: тогда продолжать нечего.
+        if(backgrounded)void finishedRunOnServer().then(finished=>{
+          if(!finished||socketRef.current)return;
+          setResume(null);
+          setReconnect(null);
+          setNotice("Связь прервалась, но запуск уже завершился — ответ сохранён.");
+        });
       }
     };
     connect(0);
+  }
+
+  /**
+   * Запуск закончился: если последним, что сказала модель, был текст шага с инструментами,
+   * другого ответа уже не будет — этот текст и есть результат. Более ранние шаги остаются
+   * свёрнутыми: у них есть ответ после них.
+   */
+  function releaseStepAnswer(){
+    updateMessages(current=>{
+      for(let index=current.length-1;index>=0;index--){
+        const message=current[index]!;
+        if(message.role!=="assistant"||!message.content.trim())continue;
+        if(!message.interim)return current;
+        const next=[...current];
+        next[index]={...message,interim:undefined};
+        return next;
+      }
+      return current;
+    });
+  }
+
+  /**
+   * Перед автоматическим продолжением проверяем сохранённую сессию: если запуск успел
+   * завершиться на сервере, пока сокет молчал, продолжать нечего — показываем готовый ответ.
+   * Последняя реплика без вызовов инструментов — это finishRun, то есть законченный запуск.
+   */
+  async function finishedRunOnServer(){
+    // Пока шёл запрос, человек мог нажать «Продолжить»: тогда чужой ответ не должен
+    // перезаписывать сообщения нового запуска.
+    if(socketRef.current)return false;
+    try{
+      const conversation=await getConversation(conversationId);
+      if(socketRef.current)return false;
+      const stored=Array.isArray(conversation.messages)?conversation.messages:[];
+      const last=[...stored].reverse().find(message=>message.role!=="tool");
+      if(!last||last.role!=="assistant"||!last.content.trim()||last.tool_calls?.length)return false;
+      replaceMessages(stored);
+      setPlan(conversation.plan??plan);
+      onChanged();
+      return true;
+    }catch{return false}
+  }
+
+  /** Автопродолжение после обрыва: только если сервер ещё не закончил работу. */
+  async function resumeUnlessFinished(reason:string){
+    if(socketRef.current)return;
+    if(await finishedRunOnServer()){
+      endRun(null,{drain:false});
+      setNotice("Связь прервалась, но запуск уже завершился — ответ сохранён.");
+      return;
+    }
+    startRun(null,{resumeReason:reason,auto:true});
   }
 
   /**
@@ -1415,8 +1513,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    * `resume` включает кнопку «Продолжить» — так завершается любой остановленный запуск, кроме
    * успешного: история и план уже сохранены, поэтому продолжение начинается с того же места.
    */
-  function endRun(socket:WebSocket|null,options:{drain:boolean;notice?:string;resume?:{reason:string;label:string}}){
+  function endRun(socket:WebSocket|null,options:{drain:boolean;notice?:string;resume?:{reason:string;label:string};keepStepAnswer?:boolean}){
     closedByUsRef.current=true;
+    // При автоматическом продолжении последний текст остаётся ходом работы: иначе он стал бы
+    // ответом, а следом пришёл бы второй ответ на ту же задачу.
+    if(!options.keepStepAnswer)releaseStepAnswer();
     if(socket&&socketRef.current===socket)socketRef.current=null;
     if(socket)try{socket.close()}catch{}
     setRunning(false);
@@ -1445,6 +1546,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   function interrupt(options:{resume?:boolean}={}){
     closedByUsRef.current=true;
+    releaseStepAnswer();
     const socket=socketRef.current;
     socketRef.current=null;
     if(socket)try{socket.close()}catch{}
@@ -1906,7 +2008,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // находим исходную позицию по самому объекту сообщения.
         const checkpoint=checkpointNotices.get(messages.indexOf(m));
         // Итог, после которого запуск продолжился: его текст виден свёрнутым и подписанным.
-        const interim=m.role==="assistant"&&interimAnswers.has(i);
+        // Ход работы: текст шага, после которого запуск продолжился или уже вызвал инструмент.
+        // Ответом считается только последний текст запуска — см. releaseStepAnswer.
+        const interim=m.role==="assistant"&&(m.interim===true||interimAnswers.has(i));
         // Пустой ход ассистента состоял только из вызова инструмента (или из размышления,
         // которое в планировании не показывается): после вопросов такие облака в чате не нужны.
         // Исключение — якорь сгруппированных размышлений: он должен быть виден, даже если текст
@@ -1944,6 +2048,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
               ? interim
                 ? <InterimAnswer
                     open={expandedInterim.has(i)}
+                    summary={stepSummary(m.content)}
                     onToggle={()=>setExpandedInterim(current=>{
                       const next=new Set(current);
                       if(next.has(i))next.delete(i);else next.add(i);
