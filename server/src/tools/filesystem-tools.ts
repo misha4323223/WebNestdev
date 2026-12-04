@@ -55,7 +55,9 @@ registerTool({
   execute: async (input, context) => {
     const value = input as { path?: string };
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const entries = await listInside(sandbox.root, path.join(sandbox.root, value.path ?? "."));
+    // An isolated writer reads its own copy; the main agent has no root and sees the project.
+    const root = context.root ?? sandbox.root;
+    const entries = await listInside(root, path.join(root, value.path ?? "."));
     // Имя секретного файла тоже скрыто: агент не должен даже выбирать его как цель чтения.
     return entries
       .filter((entry) => !isSecretProjectPath(entry.name))
@@ -87,7 +89,11 @@ registerTool({
     if (!value.path) throw new Error("не указан путь");
     assertNotSecretProjectPath(value.path, "читать");
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const bytes = await readFileBytesInside(sandbox.root, path.join(sandbox.root, value.path));
+    const root = context.root ?? sandbox.root;
+    // The read cache is keyed by project and run, not by root: a writer's copy can hold a
+    // different version of the same path, so an isolated read must neither read nor fill it.
+    const isolated = context.root !== undefined;
+    const bytes = await readFileBytesInside(root, path.join(root, value.path));
     // Двоичный файл не отдаётся как текст: иначе PNG или шрифт занимает контекст символами
     // замены и ничего не объясняет. Факт «это не текст» и размер — уже полезный ответ.
     if (looksBinary(bytes)) {
@@ -135,8 +141,8 @@ registerTool({
       if (charLimited) window = window.slice(0, READ_MAX_CHARS);
       const truncated = lineEnd < totalLines;
       const key = readCacheKey(context.projectId, context.runId, value.path, "lines:" + lineStart + ":" + lineLimit);
-      const cached = readCacheGet(key);
-      if (!value.fresh && cached?.hash === hash) {
+      const cached = isolated ? null : readCacheGet(key);
+      if (!isolated && !value.fresh && cached?.hash === hash) {
         return {
           path: value.path,
           content: cached.preview,
@@ -153,7 +159,7 @@ registerTool({
           hint: "Файл не изменился с прошлого чтения в этом запуске — показано только начало окна. Если полный текст нужен снова, вызови fs.read с fresh:true.",
         };
       }
-      rememberRead(key, {
+      if (!isolated) rememberRead(key, {
         hash,
         preview: window.slice(0, CACHED_READ_PREVIEW_CHARS),
         totalChars: content.length,
@@ -187,8 +193,8 @@ registerTool({
     const window = content.slice(offset, offset + limit);
     const truncated = offset + window.length < content.length;
     const key = readCacheKey(context.projectId, context.runId, value.path, "chars:" + offset + ":" + limit);
-    const cached = readCacheGet(key);
-    if (!value.fresh && cached?.hash === hash) {
+    const cached = isolated ? null : readCacheGet(key);
+    if (!isolated && !value.fresh && cached?.hash === hash) {
       return {
         path: value.path,
         content: cached.preview,
@@ -203,7 +209,7 @@ registerTool({
         hint: "Файл не изменился с прошлого чтения в этом запуске — показано только начало окна. Если полный текст нужен снова, вызови fs.read с fresh:true.",
       };
     }
-    rememberRead(key, {
+    if (!isolated) rememberRead(key, {
       hash,
       preview: window.slice(0, CACHED_READ_PREVIEW_CHARS),
       totalChars: content.length,
@@ -235,10 +241,11 @@ registerTool({
     }
     assertNotSecretProjectPath(value.path, "перезаписать");
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const written = await writeFileInside(sandbox.root, path.join(sandbox.root, value.path), value.content);
+    const root = context.root ?? sandbox.root;
+    const written = await writeFileInside(root, path.join(root, value.path), value.content);
     invalidateReadCache(context.projectId, context.runId, value.path);
-    invalidateRepoIndex(sandbox.root);
-    await openCreated(sandbox.root, written);
+    invalidateRepoIndex(root);
+    await openCreated(root, written);
     const info = await lstat(written).catch(() => null);
     return {
       ok: true,
@@ -272,8 +279,9 @@ registerTool({
     if (value.oldText === value.newText) throw new Error("oldText и newText совпадают — файл не изменится");
     assertNotSecretProjectPath(value.path, "изменить");
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const file = path.join(sandbox.root, value.path);
-    const bytes = await readFileBytesInside(sandbox.root, file);
+    const root = context.root ?? sandbox.root;
+    const file = path.join(root, value.path);
+    const bytes = await readFileBytesInside(root, file);
     if (looksBinary(bytes)) throw new Error("файл двоичный, точечная правка текста невозможна");
     const before = bytes.toString("utf8");
     const occurrences = countOccurrences(before, value.oldText);
@@ -290,10 +298,10 @@ registerTool({
       ? before.split(value.oldText).join(value.newText)
       : before.slice(0, before.indexOf(value.oldText)) + value.newText + before.slice(before.indexOf(value.oldText) + value.oldText.length);
     if (after === before) throw new Error("текст не изменился");
-    const written = await writeFileInside(sandbox.root, file, after);
+    const written = await writeFileInside(root, file, after);
     invalidateReadCache(context.projectId, context.runId, value.path);
-    invalidateRepoIndex(sandbox.root);
-    await openCreated(sandbox.root, written);
+    invalidateRepoIndex(root);
+    await openCreated(root, written);
     const info = await lstat(written).catch(() => null);
     // Правка подтверждается не словом «ok», а тем, что изменилось: несколько строк контекста
     // вокруг замены. Полный патч для большого replaceAll не нужен — он режется по лимиту.
@@ -508,12 +516,13 @@ registerTool({
       throw new Error("pattern не является корректным регулярным выражением: " + (error instanceof Error ? error.message : String(error)));
     }
     const sandbox = await getSandbox(context.projectId, context.userId);
+    const root = context.root ?? sandbox.root;
     let startRelative = value.path ?? "";
     let scopeLabel: string | undefined;
     let scopePath: string | undefined;
     if (typeof value.scope === "string" && value.scope.trim()) {
       assertNotSecretProjectPath(value.scope, "искать");
-      const index = await getRepoIndex(sandbox.root, { useDiskCache: false });
+      const index = await getRepoIndex(root, { useDiskCache: false });
       const resolved = resolveSearchScope(index, value.scope);
       if (!resolved) {
         throw new Error("scope «" + value.scope + "» не найден. Укажите имя workspace-пакета из package.json, каталог проекта или посмотрите repo.map.");
@@ -537,7 +546,7 @@ registerTool({
     let totalBytes = 0;
     let truncated = false;
     let stopReason = "";
-    outer: for await (const file of walkProjectFiles(sandbox.root, startRelative, skipped)) {
+    outer: for await (const file of walkProjectFiles(root, startRelative, skipped)) {
       if (isSecretProjectPath(file.relative)) {
         skipped.secret++;
         continue;
@@ -562,7 +571,7 @@ registerTool({
       }
       let bytes: Buffer;
       try {
-        bytes = await readFileBytesInside(sandbox.root, file.absolute);
+        bytes = await readFileBytesInside(root, file.absolute);
       } catch {
         continue;
       }
@@ -813,7 +822,8 @@ registerTool({
     if (!value.path) throw new Error("не указан путь");
     assertNotSecretProjectPath(value.path, "читать");
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const bytes = await readFileBytesInside(sandbox.root, path.join(sandbox.root, value.path));
+    const root = context.root ?? sandbox.root;
+    const bytes = await readFileBytesInside(root, path.join(root, value.path));
     if (looksBinary(bytes)) throw new Error("файл двоичный — карта символов не строится");
     const content = bytes.toString("utf8");
     if (content.length > 2_000_000) throw new Error("файл больше 2 МБ — карта символов не строится; используйте fs.grep и fs.read окнами");

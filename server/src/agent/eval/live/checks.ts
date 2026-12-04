@@ -79,6 +79,18 @@ if (!/@media\\s*\\(/i.test(css)) fail("нет адаптивной сетки");
 console.log("CHECK OK: блок тарифов");
 `;
 
+const TWO_PAGES = `${PRELUDE}
+for (const page of ["about.html", "contact.html"]) {
+  const html = await read(page);
+  if (!/<h1[^>]*>[^<]{3,}/i.test(html)) fail(page + ": нет содержательного заголовка h1");
+  if (!/<link[^>]+rel="stylesheet"[^>]+href="styles\\.css"/i.test(html)) fail(page + ": не подключён общий styles.css");
+  if (!/<a[^>]+href="[^"]*index\\.html"/i.test(html)) fail(page + ": нет ссылки на главную");
+}
+const contact = await read("contact.html");
+if (!/(<form[\\s>]|mailto:|tel:)/i.test(contact)) fail("contact.html: нет формы или контактов для связи");
+console.log("CHECK OK: обе страницы на месте и связаны с главной");
+`;
+
 const CTA = `${PRELUDE}
 const html = await read("index.html");
 const js = await read("app.js");
@@ -119,4 +131,5 @@ export const EVAL_CHECKS: Record<string, EvalCheck> = {
   "landing-pricing": { script: PRICING },
   "landing-broken-cta": { script: CTA },
   "landing-image-assets": { script: ASSETS },
+  "landing-two-pages": { script: TWO_PAGES },
 };

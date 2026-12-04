@@ -74,6 +74,8 @@ registerTool({
         files: result.files,
         changedFiles: result.changedFiles,
         steps: result.steps,
+        isolation: result.isolation ?? "shared",
+        ...(result.tools ? { tools: result.tools } : {}),
         summary: result.summary.slice(0, WRITER_SUMMARY_CHARS),
         ...(result.error ? { error: result.error } : {}),
       })),
@@ -82,7 +84,9 @@ registerTool({
       ...(merge.outsideScope.length ? { outsideScope: merge.outsideScope } : {}),
       next:
         "Проверьте изменения обычной проверкой проекта (сборка/тесты/preview) до завершения запуска. " +
-        "Если исполнитель вернул ok:false или конфликт, исправьте это сами; не запускайте того же исполнителя с теми же файлами.",
+        "isolation=cow значит каждый исполнитель работал в своей копии, а правки слиты патчем; " +
+        "isolation=shared — прежний общий worktree. Если исполнитель вернул ok:false или конфликт, исправьте это сами; " +
+        "не запускайте того же исполнителя с теми же файлами.",
     };
   },
 });

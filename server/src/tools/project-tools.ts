@@ -10,7 +10,8 @@ registerTool({
   description: "List files in the current project sandbox.",
   execute: async (_input, context) => {
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const entries = await listInside(sandbox.root, sandbox.root);
+    const root = context.root ?? sandbox.root;
+    const entries = await listInside(root, root);
     return entries
       .filter((entry) => !isSecretProjectPath(entry.name))
       .map((entry) => ({
@@ -28,8 +29,9 @@ registerTool({
     const relative = value.path ?? ".";
     assertNotSecretProjectPath(relative, "читать метаданные");
     const sandbox = await getSandbox(context.projectId, context.userId);
+    const root = context.root ?? sandbox.root;
     // realpath, а не лексическая проверка: ссылка наружу — это уже не путь проекта.
-    const resolved = await resolveInsideSandbox(sandbox.root, path.join(sandbox.root, relative));
+    const resolved = await resolveInsideSandbox(root, path.join(root, relative));
     const info = await lstat(resolved);
     return {
       path: relative,

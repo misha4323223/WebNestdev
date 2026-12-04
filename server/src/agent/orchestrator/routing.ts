@@ -86,6 +86,17 @@ export function routeModel(
   return null;
 }
 
+/**
+ * After two failed checks the run may move to a stronger tier once. A Mini run can fall back to
+ * the main model (it is always configured); a main run can move to Max when the catalog has it.
+ * The caller tries the tiers in order and stops at the first configured one.
+ */
+export function escalationTiers(current: ModelTier): ModelTier[] {
+  if (current === "mini") return ["max", "main"];
+  if (current === "main") return ["max"];
+  return [];
+}
+
 export const MIN_RUN_TOKEN_BUDGET = 10_000;
 export const MAX_RUN_TOKEN_BUDGET = 20_000_000;
 

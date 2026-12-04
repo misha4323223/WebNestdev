@@ -4,6 +4,7 @@ import {
   TIER_MODEL_ID,
   classifyRouteTask,
   createRunTokenBudget,
+  escalationTiers,
   parseRunTokenBudget,
   routeModel,
   runBudgetAnswer,
@@ -28,6 +29,12 @@ test("роутер берёт первый доступный уровень и 
   assert.deepEqual(routeModel("mechanical", { main: "nestdev" }), { tier: "main", id: "nestdev" });
   assert.equal(routeModel("default", {}), null);
   assert.equal(TIER_MODEL_ID.main, "nestdev");
+});
+
+test("после двух неудачных проверок Mini эскалируется до Max или основной модели", () => {
+  assert.deepEqual(escalationTiers("mini"), ["max", "main"]);
+  assert.deepEqual(escalationTiers("main"), ["max"]);
+  assert.deepEqual(escalationTiers("max"), []);
 });
 
 test("лимит запуска выключен пустым значением и не принимает мусор", () => {

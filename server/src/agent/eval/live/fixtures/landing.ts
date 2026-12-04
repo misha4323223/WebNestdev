@@ -193,7 +193,40 @@ const LANDING_ASSETS_INDEX = `<!doctype html>
 </html>
 `;
 
+const LANDING_TWO_PAGES_INDEX = `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Студия «Верста» — о нас и контакты</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/">Верста</a>
+    <nav class="nav">
+      <a href="about.html">О студии</a>
+      <a href="contact.html">Контакты</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Сайты для малого бизнеса</h1>
+    <p>Страницы о студии и контактах готовят отдельно — ссылки уже стоят в шапке.</p>
+  </main>
+</body>
+</html>
+`;
+
 export const LANDING_FIXTURES: Record<string, EvalFixture> = {
+  // Две независимые страницы, которых ещё нет: задача для мульти-исполнителя.
+  "landing-two-pages": {
+    files: {
+      "package.json": PACKAGE("eval-landing-two-pages"),
+      "index.html": LANDING_TWO_PAGES_INDEX,
+      "styles.css": SHARED_STYLES,
+      "scripts/build.mjs": BUILD_SCRIPT,
+    },
+  },
   // Маленький лендинг: есть первый экран и услуги, нет контактов и тарифов — их просят задачи.
   "landing-basic": {
     files: {

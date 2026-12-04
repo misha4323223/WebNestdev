@@ -17,8 +17,9 @@ import { mergeChapters } from "./agent/history-chapters.js";
 import { threadGuardNotice } from "./agent/thread-guard.js";
 import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
-import { classifyRouteTask,createRunTokenBudget,parseRunTokenBudget,routeModel,runBudgetAnswer,runBudgetNotice } from "./agent/orchestrator/routing.js";
+import { classifyRouteTask,createRunTokenBudget,escalationTiers,parseRunTokenBudget,routeModel,runBudgetAnswer,runBudgetNotice } from "./agent/orchestrator/routing.js";
 import { createWriterRunner } from "./agent/orchestrator/writer-runner.js";
+import { createWriterWorkspace,mergeWriterPatches,snapshotWriterFiles } from "./agent/orchestrator/writer-workspace.js";
 import { reviewChanges,reviewFeedback } from "./agent/reviewer.js";
 import type { EventSink } from "./agent/types.js";
 import { createReasoningBlock } from "./agent/reasoning-blocks.js";
@@ -356,6 +357,15 @@ export class AgentRuntime {
       const writer=multiWriter?createWriterRunner({
         provider,model,runId,request,emit,
         ...(signal?{signal}:{}),
+        // Each writer gets its own COW copy and runs in parallel; the runner falls back to the
+        // shared tree when a copy is too expensive, and says so in each result.
+        workspace:{
+          prepare:async(index,files)=>snapshotWriterFiles(
+            await createWriterWorkspace(await sandboxForRun.then(sandbox=>sandbox.root),runId,index),
+            files,
+          ),
+          merge:async patches=>mergeWriterPatches(await sandboxForRun.then(sandbox=>sandbox.root),patches),
+        },
         onUsage:usage=>{
           usageTotals.promptTokens+=usage.promptTokens;
           usageTotals.completionTokens+=usage.completionTokens;
@@ -364,6 +374,29 @@ export class AgentRuntime {
           usageTotals.estimated=usageTotals.estimated||usage.estimated;
         },
       }):undefined;
+      // Review is a separate clean-context call, so it can use the Max tier without changing the
+      // main run. An unconfigured tier is absent from the catalog and keeps the main model. Its
+      // usage joins the run total; `model_usage` still records the run's starting model row.
+      let reviewProvider=provider;
+      let reviewModel=model;
+      if(modelRouter&&reviewerEnabled&&!config&&(request.plan==="pro"||request.plan==="team")){
+        const reviewRoute=routeModel("review",{main:"nestdev",max:"max"});
+        if(reviewRoute?.tier==="max"){
+          try{
+            const reviewChoice=await resolvePaidPlatformModel(reviewRoute.id,request.plan,defaultPlatformConfig);
+            if(reviewChoice&&reviewChoice.config.model!==model){
+              reviewProvider=await createModelChainProvider({id:reviewChoice.id,config:reviewChoice.config,plan:request.plan});
+              reviewModel=reviewChoice.config.model;
+              console.log("[agent] review model: "+reviewChoice.id);
+            }
+          }catch(error){console.error("[agent] review model недоступна, ревью на основной модели",error);}
+        }
+      }
+      // The run starts on the routed model. Two failed checks may move it up once; a stronger
+      // model that is not configured is skipped, so the default deployment behaves as before.
+      let activeProvider=provider;
+      let activeModel=model;
+      let escalationAttempted=false;
       // Вложения пользователя — в контекст главной модели: картинка уходит частью того же
       // сообщения, а не вторым запросом к отдельной модели. Истории это не меняет: base64 живёт
       // только в этом запуске (agent/attachments.ts), сессия по-прежнему хранит текст со ссылкой.
@@ -744,9 +777,23 @@ export class AgentRuntime {
           planItems:working.plan?.items?.length??0,
           resumed:Boolean(request.resume),
         });
-        const context={runId,request,emit,signal,step:step+1,toolNames:toolsDisabled?[]:toolNames,model,reasoning:stepReasoning,scout,...(writer?{writer}:{})};
+        if(modelRouter&&!escalationAttempted&&!config&&consecutiveVerifyFailures>=2&&(request.plan==="pro"||request.plan==="team")){
+          escalationAttempted=true;
+          const currentTier=usageModelId==="mini"?"mini":usageModelId==="max"?"max":"main";
+          for(const tier of escalationTiers(currentTier)){
+            try{
+              const choice=await resolvePaidPlatformModel(tier==="main"?"nestdev":tier,request.plan,defaultPlatformConfig);
+              if(!choice||choice.config.model===activeModel)continue;
+              activeProvider=await createModelChainProvider({id:choice.id,config:choice.config,plan:request.plan});
+              activeModel=choice.config.model;
+              console.log("[agent] model escalation: "+consecutiveVerifyFailures+" неудачные проверки, модель "+choice.id);
+              break;
+            }catch(error){console.error("[agent] model escalation failed",error);}
+          }
+        }
+        const context={runId,request,emit,signal,step:step+1,toolNames:toolsDisabled?[]:toolNames,model:activeModel,reasoning:stepReasoning,scout,...(writer?{writer}:{})};
         const stepStartedAt=new Date().toISOString();
-        const stepRun=await runBudgetedStep(provider,messages,model,context,budget,{
+        const stepRun=await runBudgetedStep(activeProvider,messages,activeModel,context,budget,{
           // Главы собираются из оригиналов выброшенных сообщений: заметка на месте среза живёт
           // до следующего среза, а эти факты остаются в рабочей памяти до конца запуска.
           onCut:cut=>{working.chapters=mergeChapters(working.chapters,cut);},
@@ -844,7 +891,7 @@ export class AgentRuntime {
             let review: Awaited<ReturnType<typeof reviewChanges>>=null;
             try{
               review=await reviewChanges({
-                projectId:request.projectId,userId:request.userId,runId,request,provider,model,
+                projectId:request.projectId,userId:request.userId,runId,request,provider:reviewProvider,model:reviewModel,
                 task,changedFiles:[...changedFiles],checks:working.checks,
                 ...(working.plan?{plan:working.plan}:{}),
                 ...(signal?{signal}:{}),

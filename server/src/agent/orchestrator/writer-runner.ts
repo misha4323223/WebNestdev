@@ -1,4 +1,10 @@
-import type { AgentRunRequest, ChatMessage, WriterRequest, WriterResult, WriterRunner } from "../../types.js";
+import type {
+  AgentRunRequest,
+  ChatMessage,
+  WriterAssignment,
+  WriterResult,
+  WriterRunner,
+} from "../../types.js";
 import type { Provider, ProviderToolCall } from "../../provider.js";
 import type { AgentContext, EventSink } from "../types.js";
 import type { StepBudget, StepUsage } from "../step-runner.js";
@@ -12,16 +18,23 @@ import {
   normalizeWriterPath,
   normalizeWriterRequest,
 } from "./writers.js";
+import {
+  collectWriterPatches,
+  type PreparedWriterWorkspace,
+  type WriterMergeOutcome,
+  type WriterPatch,
+} from "./writer-workspace.js";
 
 /**
  * A scoped implementer subagent: its own context, its own file list, its own step budget. It
  * returns a short JSON result to the main agent instead of appending its reading and reasoning to
  * the main conversation.
  *
- * Isolation is by scope, not by filesystem: writers run sequentially in the same project
- * worktree, and `allowedWriterCall` refuses every write outside the assignment before the tool
- * runs. That is the honest first version of stage 4 — disjoint owners, separate contexts, no
- * merge. Parallel worktrees and patch-based merging are a later layer and are not pretended here.
+ * With a workspace session each writer also gets a private copy of the project and runs in
+ * parallel with the others; its changes reach the project only through a patch merge. Without a
+ * session (tests, or a project too large to copy) writers run sequentially in the shared tree,
+ * exactly as before. The result says which mode was used, so the main agent is never told that a
+ * shared tree was isolated.
  */
 export const WRITER_MAX_STEPS = 10;
 export const WRITER_BUDGET_TOKENS = 40_000;
@@ -75,7 +88,7 @@ function boundWriterOutput(output: unknown) {
     : text.slice(0, WRITER_TOOL_OUTPUT_CHARS) + "\n…[вывод сокращён; запроси более узкий фрагмент]";
 }
 
-function writerMessages(task: string, assignment: WriterRequest["assignments"][number]): ChatMessage[] {
+function writerMessages(task: string, assignment: WriterAssignment): ChatMessage[] {
   return [
     { role: "system", content: WRITER_PROMPT },
     {
@@ -90,6 +103,16 @@ function writerMessages(task: string, assignment: WriterRequest["assignments"][n
   ];
 }
 
+/**
+ * The runner's view of isolation. The server binds `prepare` to a real project root; tests use a
+ * temporary directory. Keeping the two calls here means the writer itself never talks to the
+ * sandbox, and a missing session is a clean shared-tree fallback.
+ */
+export type WriterWorkspaceSession = {
+  prepare: (index: number, files: string[]) => Promise<PreparedWriterWorkspace>;
+  merge: (patches: WriterPatch[]) => Promise<WriterMergeOutcome>;
+};
+
 export type WriterRunnerOptions = {
   provider: Provider;
   model: string;
@@ -101,9 +124,22 @@ export type WriterRunnerOptions = {
   budget?: StepBudget;
   /** Расход исполнителя входит в общий расход запуска: токены потрачены одной задачей. */
   onUsage?: (usage: StepUsage) => void;
+  /** Изолированные копии и слияние патчами; без него — прежний общий worktree. */
+  workspace?: WriterWorkspaceSession;
   /** Для тестов: подмена исполнителя инструментов. */
   execute?: (call: ProviderToolCall, context: AgentContext) => Promise<unknown>;
 };
+
+function conflictSummary(conflicts: WriterMergeOutcome["conflicts"]) {
+  const files = [...new Set(conflicts.map(item => item.file))].slice(0, 6);
+  const reason = conflicts[0]?.reason ?? "конфликт";
+  return (
+    "Слияние не применено: " +
+    reason +
+    (files.length ? " (" + files.join(", ") + ")" : "") +
+    ". Изменения этой части не попали в проект; исправьте конфликт вручную или разделите работу иначе."
+  );
+}
 
 /**
  * Creates the runner once per run. Each assignment gets a fresh history and a fresh step budget;
@@ -122,16 +158,18 @@ export function createWriterRunner(options: WriterRunnerOptions): WriterRunner {
     if (event.type === "run.retrying") options.emit(event);
   };
 
-  const runOne = async (task: string, assignment: WriterRequest["assignments"][number]): Promise<WriterResult> => {
+  const runOne = async (task: string, assignment: WriterAssignment, root?: string): Promise<WriterResult> => {
     const messages = writerMessages(task, assignment);
     let budget: StepBudget = { ...defaultBudget };
     const changedFiles = new Set<string>();
+    const toolCounts: Record<string, number> = {};
     let lastText = "";
     const contextFor = (step: number): AgentContext => ({
       runId: options.runId,
       request: options.request,
       emit: writerEmit,
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(root ? { root } : {}),
       step,
       toolNames: WRITER_TOOL_NAMES,
       model: options.model,
@@ -154,6 +192,8 @@ export function createWriterRunner(options: WriterRunnerOptions): WriterRunner {
           changedFiles: [...changedFiles],
           summary: parsed.summary,
           steps: step,
+          tools: { ...toolCounts },
+          ...(root ? { isolation: "cow" as const } : { isolation: "shared" as const }),
         };
       }
       messages.push({
@@ -175,6 +215,7 @@ export function createWriterRunner(options: WriterRunnerOptions): WriterRunner {
         }
         try {
           const output = await execute(call, contextFor(step));
+          toolCounts[call.name] = (toolCounts[call.name] ?? 0) + 1;
           if (WRITE_TOOLS.has(call.name)) {
             const file = normalizeWriterPath((call.arguments as { path?: unknown }).path);
             if (file) changedFiles.add(file);
@@ -199,16 +240,70 @@ export function createWriterRunner(options: WriterRunnerOptions): WriterRunner {
         ? lastText.trim().slice(0, WRITER_SUMMARY_CHARS)
         : "Исполнитель не успел завершить часть за " + maxSteps + " шагов.",
       steps: maxSteps,
+      tools: { ...toolCounts },
       error: "step_limit",
+      ...(root ? { isolation: "cow" as const } : { isolation: "shared" as const }),
     };
+  };
+
+  const disposeAll = async (sessions: PreparedWriterWorkspace[]) => {
+    await Promise.all(sessions.map(session => session.dispose().catch(() => undefined)));
   };
 
   return async input => {
     const request = normalizeWriterRequest(input);
-    const results: WriterResult[] = [];
-    for (const assignment of request.assignments) {
-      results.push(await runOne(request.task, assignment));
+    let sessions: PreparedWriterWorkspace[] | null = null;
+    if (options.workspace) {
+      const prepared: PreparedWriterWorkspace[] = [];
+      try {
+        for (const [index, assignment] of request.assignments.entries()) {
+          prepared.push(await options.workspace.prepare(index, assignment.files));
+        }
+        sessions = prepared;
+      } catch (error) {
+        console.warn(
+          "[agent] изоляция исполнителей недоступна, работа пойдёт в общем дереве: " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+        await disposeAll(prepared);
+        sessions = null;
+      }
     }
-    return results;
+
+    try {
+      if (sessions) {
+        const results = await Promise.all(
+          request.assignments.map((assignment, index) => runOne(request.task, assignment, sessions?.[index]?.root)),
+        );
+        for (const [index, result] of results.entries()) {
+          const session = sessions[index];
+          if (!result.ok) {
+            // Partial work of a failed writer is discarded with its copy: a half-done module
+            // merged into the project would look finished to the next verification.
+            result.changedFiles = [];
+            continue;
+          }
+          const patches = await collectWriterPatches(session);
+          const merge = await options.workspace!.merge(patches);
+          if (merge.conflicts.length) {
+            result.ok = false;
+            result.error = "merge_conflict";
+            result.changedFiles = [];
+            result.summary = (result.summary + " " + conflictSummary(merge.conflicts)).slice(0, WRITER_SUMMARY_CHARS);
+          } else {
+            result.changedFiles = merge.merged;
+          }
+        }
+        return results;
+      }
+
+      const results: WriterResult[] = [];
+      for (const assignment of request.assignments) {
+        results.push(await runOne(request.task, assignment));
+      }
+      return results;
+    } finally {
+      if (sessions) await disposeAll(sessions);
+    }
   };
 }

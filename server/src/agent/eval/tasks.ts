@@ -45,6 +45,17 @@ export const EVAL_TASKS: EvalTask[] = [
     tags: ["frontend", "accessibility"],
   },
   {
+    id: "landing-two-pages",
+    title: "Две страницы параллельно",
+    size: "landing",
+    prompt: "Добавь две отдельные страницы: «О студии» (about.html) и «Контакты» (contact.html). Сделай их в общем стиле сайта, свяжи ссылками с главной и между собой. Работу над страницами можно вести параллельно.",
+    verify: ["npm run build"],
+    repo: "eval://landing-two-pages",
+    expectedFiles: ["about.html", "contact.html", "index.html"],
+    maxMinutes: 5,
+    tags: ["frontend", "multi-writer", "parallel"],
+  },
+  {
     id: "landing-seo-meta",
     title: "SEO-метаданные",
     size: "landing",
