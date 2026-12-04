@@ -26,6 +26,7 @@ import "./vision-tools.js";
 import "./note-tools.js";
 import "./history-tools.js";
 import "./plan-tools.js";
+import "./multi-writer-tools.js";
 import "./yandex-tools.js";
 import "./cloud-tools.js";
 import "./domain-tools.js";

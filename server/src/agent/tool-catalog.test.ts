@@ -27,6 +27,7 @@ test("каталог разработчика всегда оставляет и
   assert.ok(!names.includes("project.test"), "тестовый контур выключен по умолчанию");
   assert.ok(!names.includes("project.memory"), "архитектурная память выключена по умолчанию");
   assert.ok(!names.includes("plan.milestones"), "milestone-план выключен по умолчанию");
+  assert.ok(!names.includes("agent.delegate"), "мульти-исполнитель выключен по умолчанию");
   assert.equal(new Set(names).size, names.length, "имена не повторяются");
 });
 
@@ -66,6 +67,8 @@ test("переключатели и задача добавляют только
   assert.ok(memory.includes("project.memory"));
   const milestones = selectToolNames({ mode: "developer", task: "большая задача", milestones: true });
   assert.ok(milestones.includes("plan.milestones"));
+  const multi = selectToolNames({ mode: "developer", task: "две независимые страницы", multiWriter: true });
+  assert.ok(multi.includes("agent.delegate"));
 });
 
 test("планировщик не получает схемы изменяющих инструментов", () => {
@@ -84,6 +87,8 @@ test("планировщик не получает схемы изменяющи
   assert.ok(!deployPlan.includes("project.test"), "планировщик не запускает тесты");
   const milestonePlan = selectToolNames({ mode: "planner", task: "разбей большую задачу", milestones: true });
   assert.ok(milestonePlan.includes("plan.milestones"), "планировщик может составить milestone-план");
+  const multiPlan = selectToolNames({ mode: "planner", task: "разбей большую задачу", multiWriter: true });
+  assert.ok(!multiPlan.includes("agent.delegate"), "планировщик не запускает исполнителей");
 });
 
 test("getToolDefinitionsFor отдаёт только выбранные схемы", () => {

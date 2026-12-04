@@ -43,6 +43,8 @@ const TEST_TOOLS = ["project.test"] as const;
 const MEMORY_TOOLS = ["project.memory"] as const;
 /** Milestone-план подключается только при включённом AGENT_MILESTONES. */
 const MILESTONE_TOOLS = ["plan.milestones"] as const;
+/** Мульти-исполнитель подключается только при включённом AGENT_MULTI_WRITER. */
+const MULTI_WRITER_TOOLS = ["agent.delegate"] as const;
 /** Инструменты, которые подключаются только когда пользователь включил поиск. */
 const WEB_TOOLS = ["web.search", "web.read"] as const;
 /** Chromium дорогой и запускается только по явному переключателю. */
@@ -80,6 +82,8 @@ export type ToolCatalogOptions = {
   archMemory?: boolean;
   /** Experimental run-sized milestone plan; off unless AGENT_MILESTONES is enabled. */
   milestones?: boolean;
+  /** Experimental scoped implementer subagents; off unless AGENT_MULTI_WRITER is enabled. */
+  multiWriter?: boolean;
   /**
    * Проект сам является мобильным (есть expo в package.json или app config). Тогда expo-инструменты
    * выдаются независимо от формулировки реплики: «собери приложение» тоже про сборку.
@@ -122,6 +126,7 @@ export function selectToolNames(options: ToolCatalogOptions): string[] {
     ...(options.testRunner ? TEST_TOOLS : []),
     ...(options.archMemory ? MEMORY_TOOLS : []),
     ...(options.milestones ? MILESTONE_TOOLS : []),
+    ...(options.multiWriter ? MULTI_WRITER_TOOLS : []),
     ...(options.webSearch ? WEB_TOOLS : []),
     ...(options.browserCheck ? BROWSER_TOOLS : []),
   ];

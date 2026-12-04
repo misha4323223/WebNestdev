@@ -1,4 +1,4 @@
-import type { AgentEvent,AgentRunRequest,ReasoningEffort,ScoutRunner } from "../types.js";
+import type { AgentEvent,AgentRunRequest,ReasoningEffort,ScoutRunner,WriterRunner } from "../types.js";
 export type EventSink=(event:AgentEvent)=>void;
 export type AgentContext={
   runId:string;
@@ -18,4 +18,6 @@ export type AgentContext={
   reasoning?:ReasoningEffort;
   /** Read-only субагент для независимого исследования репозитория. */
   scout?:ScoutRunner;
+  /** Scoped implementer subagent; absent unless AGENT_MULTI_WRITER is enabled. */
+  writer?:WriterRunner;
 };

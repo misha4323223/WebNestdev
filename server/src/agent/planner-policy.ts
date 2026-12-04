@@ -60,6 +60,8 @@ export const MUTATING_TOOLS = new Set([
   "project.check", "project.test", "image.generate", "video.generate",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",
   "expo.setup", "expo.build", "service.env",
+  // Delegated writers change project files through the runtime, not through a visible fs.* call.
+  "agent.delegate",
 ]);
 
 /** Visible in the planner catalog, but still subject to the input check. */

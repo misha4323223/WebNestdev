@@ -734,6 +734,8 @@ services:
       AGENT_REVIEWER: ${AGENT_REVIEWER:-}
       AGENT_MULTI_WRITER: ${AGENT_MULTI_WRITER:-}
       AGENT_MODEL_ROUTER: ${AGENT_MODEL_ROUTER:-}
+      # Жёсткий потолок токенов на запуск (этап 4). Пусто/0 — без лимита.
+      AGENT_RUN_TOKEN_BUDGET: ${AGENT_RUN_TOKEN_BUDGET:-}
       # Предохранители и журнал работы. Включены по умолчанию, `0` выключает без выкатки:
       # сброс кэша чтения для вырезанных результатов, подсказка ближайшего фрагмента в fs.edit,
       # журнал сделанного в рабочей памяти и сокращённый системный промт.

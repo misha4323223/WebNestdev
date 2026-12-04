@@ -413,9 +413,10 @@ canary `AGENT_MILESTONES`, удаление/экспорт аккаунта, т�
 ### Что осталось
 
 1. `AGENT_TEST_RUNNER`, `AGENT_REVIEWER`, `AGENT_ARCH_MEMORY` включены 02.12.2026, 20:30 UTC;
-   откат — `AGENT_*=0` в `.env` и пересоздание контейнера. `AGENT_MILESTONES` ждёт canary:
-   он останавливает задачу на границе этапа. `AGENT_MULTI_WRITER`/`AGENT_MODEL_ROUTER` —
-   только флаги, кода нет (этап 4 плана).
+   откат — `AGENT_*=0` в `.env` и пересоздание контейнера.    `AGENT_MILESTONES` ждёт canary:
+   он останавливает задачу на границе этапа. `AGENT_MULTI_WRITER`/`AGENT_MODEL_ROUTER` получили
+   код 04.12.2026 (первая часть этапа 4, `docs/AI_AGENT_CAPABILITY_PLAN.md`), по умолчанию
+   выключены и ждут canary.
 2. `ALERT_EMAIL` — по желанию (сейчас письма идут на адрес администратора).
 3. TLS для PgBouncer клиентских БД закрыт 03.12.2026: 06:06 UTC — `allow`, 06:44 UTC —
    `require`, `CLIENT_DB_SSL=1`; выданная строка проекта переведена без смены пароля

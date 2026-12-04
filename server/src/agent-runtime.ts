@@ -17,6 +17,8 @@ import { mergeChapters } from "./agent/history-chapters.js";
 import { threadGuardNotice } from "./agent/thread-guard.js";
 import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
+import { classifyRouteTask,createRunTokenBudget,parseRunTokenBudget,routeModel,runBudgetAnswer,runBudgetNotice } from "./agent/orchestrator/routing.js";
+import { createWriterRunner } from "./agent/orchestrator/writer-runner.js";
 import { reviewChanges,reviewFeedback } from "./agent/reviewer.js";
 import type { EventSink } from "./agent/types.js";
 import { createReasoningBlock } from "./agent/reasoning-blocks.js";
@@ -161,9 +163,27 @@ export class AgentRuntime {
         // Запуск без тарифа — служебный/тестовый: каталог ему не разрешён, только основная модель.
         throw platformModelUnavailable("Модель недоступна: тариф не определён");
       }
-      const platformConfig=platformChoice?.config??defaultPlatformConfig;
-      usageModelId=freeRoute?"nestdev-air":platformChoice?.id??"nestdev";
-      usageCreditRates=freeRoute||request.plan==="free"?null:platformChoice?.creditRates??mainCreditRates();
+      // Stage 4: run-level model routing. An explicit user choice always wins; the router only
+      // fills the default for a paid platform run. A tier that is not configured falls back to the
+      // main model, so enabling the flag without a catalog entry changes nothing.
+      const modelRouter=agentFeatureEnabled("modelRouter");
+      const routedTask=modelRouter&&!config&&(request.plan==="pro"||request.plan==="team")&&!requestedModel
+        ? classifyRouteTask({
+            mode:request.mode==="planner"?"planner":"developer",
+            planning:request.planning===true,
+            task:(request.history?.length?request.history:request.messages).filter(message=>message.role==="user").at(-1)?.content??"",
+          })
+        : null;
+      let routedChoice:PaidPlatformModelChoice|null=null;
+      if(routedTask&&(request.plan==="pro"||request.plan==="team")){
+        const route=routeModel(routedTask,{main:"nestdev",max:"max",mini:"mini"});
+        if(route&&route.tier!=="main")routedChoice=await resolvePaidPlatformModel(route.id,request.plan,defaultPlatformConfig);
+        console.log("[agent] model router: task="+routedTask+" tier="+(route?.tier??"main")+" model="+(routedChoice?.id??"nestdev")+(route&&route.tier!=="main"&&!routedChoice?" (не настроена, остаётся основная)":""));
+      }
+      const chosenModel=routedChoice??platformChoice;
+      const platformConfig=chosenModel?.config??defaultPlatformConfig;
+      usageModelId=freeRoute?"nestdev-air":chosenModel?.id??"nestdev";
+      usageCreditRates=freeRoute||request.plan==="free"?null:chosenModel?.creditRates??mainCreditRates();
       // Свой провайдер проекта важнее цепочки: цепочка — резерв платформенных моделей, а ключ
       // пользователя платформа не оплачивает и подменять его своими моделями не должна.
       const chainPlan=request.plan==="pro"||request.plan==="team"?request.plan:undefined;
@@ -176,6 +196,7 @@ export class AgentRuntime {
       const archMemory=agentFeatureEnabled("archMemory");
       const milestones=agentFeatureEnabled("milestones");
       const reviewerEnabled=agentFeatureEnabled("reviewer");
+      const multiWriter=agentFeatureEnabled("multiWriter");
       const projectContext=await buildProjectContext(project,request.userId,{
         repoMap,
         archMemory,
@@ -249,6 +270,7 @@ export class AgentRuntime {
         testRunner,
         archMemory,
         milestones,
+        multiWriter,
         mobileProject,
         deployPlanActive,
       });
@@ -295,6 +317,11 @@ export class AgentRuntime {
       if(!model)throw new Error("Модель AI не настроена");
       // Имя модели бесплатного тарифа не уходит в журнал расхода: в интерфейсе его тоже нет.
       usageModel=freeRoute?"free-model":model;
+      // Hard cap of the whole run, not one step. Unset/0 keeps the old behaviour; a malformed
+      // value is reported once and stays off rather than guessing a number.
+      const parsedRunBudget=parseRunTokenBudget(process.env.AGENT_RUN_TOKEN_BUDGET);
+      if(parsedRunBudget.problem)console.warn("[agent] "+parsedRunBudget.problem);
+      const runTokenBudget=parsedRunBudget.limit?createRunTokenBudget(parsedRunBudget.limit):null;
       const maxSteps=agentStepLimit();
       // Мягкий предел: за несколько шагов до жёсткого модель узнаёт, что пора заканчивать
       // результат, а не начинать новое исследование (agent/step-guard.ts).
@@ -324,6 +351,19 @@ export class AgentRuntime {
           usageTotals.estimated=usageTotals.estimated||usage.estimated;
         },
       });
+      // Stage 4: scoped implementer subagents. The runner exists only with the flag; the tool is
+      // offered in the catalog only with the same flag, so a normal run is untouched.
+      const writer=multiWriter?createWriterRunner({
+        provider,model,runId,request,emit,
+        ...(signal?{signal}:{}),
+        onUsage:usage=>{
+          usageTotals.promptTokens+=usage.promptTokens;
+          usageTotals.completionTokens+=usage.completionTokens;
+          usageTotals.cachedPromptTokens+=usage.cachedPromptTokens;
+          usageTotals.cacheWritePromptTokens+=usage.cacheWritePromptTokens;
+          usageTotals.estimated=usageTotals.estimated||usage.estimated;
+        },
+      }):undefined;
       // Вложения пользователя — в контекст главной модели: картинка уходит частью того же
       // сообщения, а не вторым запросом к отдельной модели. Истории это не меняет: base64 живёт
       // только в этом запуске (agent/attachments.ts), сессия по-прежнему хранит текст со ссылкой.
@@ -676,7 +716,15 @@ export class AgentRuntime {
         // просит команду на продолжение. Запуск завершается как успешный: история, план и
         // чекпоинт остаются, а «Продолжить» стартует с этого же места.
         const stepLimitReached=step+1===maxSteps;
+        // Жёсткий бюджет запуска: на исчерпанном лимите шаг идёт без инструментов и просит итог,
+        // как последний шаг. Это не ошибка: работа и контекст сохраняются, «продолжай» начнёт новый запуск.
+        const budgetReached=runTokenBudget?runTokenBudget.exceeded(usageTotals.promptTokens,usageTotals.completionTokens):false;
+        const toolsDisabled=stepLimitReached||budgetReached;
         if(stepLimitReached)messages.push({role:"system",content:stepLimitNotice(step+1,maxSteps)});
+        else if(budgetReached&&runTokenBudget){
+          console.warn("[agent] token budget reached: "+(usageTotals.promptTokens+usageTotals.completionTokens)+"/"+runTokenBudget.limit);
+          messages.push({role:"system",content:runBudgetNotice(runTokenBudget.limit,usageTotals.promptTokens+usageTotals.completionTokens)});
+        }
         // The run's clipboard goes last, after every tool result and notice of the previous step.
         // Replacing it here (rather than appending another copy) keeps the prompt prefix stable and
         // the tail small; `trimMessagesToBudget` never drops or shrinks a system message.
@@ -696,7 +744,7 @@ export class AgentRuntime {
           planItems:working.plan?.items?.length??0,
           resumed:Boolean(request.resume),
         });
-        const context={runId,request,emit,signal,step:step+1,toolNames:stepLimitReached?[]:toolNames,model,reasoning:stepReasoning,scout};
+        const context={runId,request,emit,signal,step:step+1,toolNames:toolsDisabled?[]:toolNames,model,reasoning:stepReasoning,scout,...(writer?{writer}:{})};
         const stepStartedAt=new Date().toISOString();
         const stepRun=await runBudgetedStep(provider,messages,model,context,budget,{
           // Главы собираются из оригиналов выброшенных сообщений: заметка на месте среза живёт
@@ -743,10 +791,11 @@ export class AgentRuntime {
         usageTotals.cacheWritePromptTokens+=result.usage.cacheWritePromptTokens;
         usageTotals.estimated=usageTotals.estimated||result.usage.estimated;
 
-        if(stepLimitReached){
+        if(toolsDisabled){
           // Инструменты на этом шаге не выдавались; если провайдер всё же вернул вызовы, они не
           // выполняются — запуск заканчивается отчётом, а не работой без права ответить.
-          await finishRun(result.text.trim()?result.text:stepLimitAnswer(),{
+          const fallback=budgetReached&&runTokenBudget?runBudgetAnswer(runTokenBudget.limit):stepLimitAnswer();
+          await finishRun(result.text.trim()?result.text:fallback,{
             ...(result.reasoning?{reasoning:result.reasoning}:{}),
             ...(reasoningBlocks?{reasoningBlocks}:{}),
           });
@@ -1022,6 +1071,16 @@ export class AgentRuntime {
                 if(source) parsedChanges.push(...parseChangedSource(changedPath,source).changes);
                 const removedChanges=(output as {removedChanges?:ParsedChange[]}).removedChanges;
                 if(call.name==="fs.delete"&&Array.isArray(removedChanges)) parsedChanges.push(...removedChanges);
+              }
+              // Files changed by delegated writers are not fs.* calls of the main loop: the tool
+              // returns them, and verification/review must see them like any other change.
+              if(call.name==="agent.delegate"){
+                const delegated=(output as {changedFiles?:unknown}).changedFiles;
+                if(Array.isArray(delegated))for(const file of delegated){
+                  if(typeof file!=="string"||!file)continue;
+                  changedFiles.add(file);
+                  recordWorkingChange(working,file,"правка исполнителя");
+                }
               }
             }
           }catch(error){

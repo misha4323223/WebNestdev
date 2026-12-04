@@ -128,6 +128,15 @@ export type ScoutRequest={task:string;focus?:string;kind?:ScoutKind};
 export type ScoutResult={ok:boolean;summary:string;files:string[];findings:string[];sources?:string[]};
 export type ScoutRunner=(input:ScoutRequest)=>Promise<ScoutResult>;
 /**
+ * Multi-writer: one implementer subagent owns a disjoint file group. Writers run with separate
+ * contexts in the same worktree; the scope check refuses a write outside the assignment.
+ * `changedFiles` is what the writer actually changed, `files` is what it was allowed to change.
+ */
+export type WriterAssignment={title:string;files:string[];instructions:string};
+export type WriterRequest={task:string;assignments:WriterAssignment[]};
+export type WriterResult={title:string;ok:boolean;files:string[];changedFiles:string[];summary:string;steps:number;error?:string};
+export type WriterRunner=(input:WriterRequest)=>Promise<WriterResult[]>;
+/**
  * `resume` marks a run that continues an interrupted one: the history arrives as usual, but the
  * runtime tells the model that this is a continuation and where the plan stopped.
  *
@@ -158,6 +167,6 @@ export type AgentRunRequest={projectId:string;conversationId?:string;messages:Ch
  * `conversationId` нужен инструментам, которые пишут в разговор, а не в проект: заметки решений
  * принадлежат чату, а не проекту (в разных чатах одного проекта договариваются о разном).
  */
-export type ToolContext={projectId:string;runId:string;userId:string;conversationId?:string;emit?:(event:AgentEvent)=>void;signal?:AbortSignal;/** План запуска: по нему инструменты проверяют доступ к своему провайдеру проекта. */plan?:PlanId;/** Главная модель запуска: инструмент зрения решает по ней, прикладывать изображение напрямую. */model?:string;/** `web.search`/`web.read` разрешены только когда пользователь включил поиск в панели ввода. */webSearchEnabled?:boolean;/** Тяжёлые `browser.*` разрешены только когда пользователь включил браузерную проверку. */browserCheckEnabled?:boolean;/** Read-only субагент, если текущий запуск его поддерживает. */scout?:ScoutRunner};
+export type ToolContext={projectId:string;runId:string;userId:string;conversationId?:string;emit?:(event:AgentEvent)=>void;signal?:AbortSignal;/** План запуска: по нему инструменты проверяют доступ к своему провайдеру проекта. */plan?:PlanId;/** Главная модель запуска: инструмент зрения решает по ней, прикладывать изображение напрямую. */model?:string;/** `web.search`/`web.read` разрешены только когда пользователь включил поиск в панели ввода. */webSearchEnabled?:boolean;/** Тяжёлые `browser.*` разрешены только когда пользователь включил браузерную проверку. */browserCheckEnabled?:boolean;/** Read-only субагент, если текущий запуск его поддерживает. */scout?:ScoutRunner;/** Scoped implementer subagent; present only when AGENT_MULTI_WRITER is enabled. */writer?:WriterRunner};
 export type ToolHandler=(input:unknown,context:ToolContext)=>Promise<unknown>;
 export type ToolDefinition={name:string;description:string;execute?:ToolHandler;async?:ToolHandler;/** Optional JSON Schema sent to the provider so the model knows the exact input shape. */parameters?:Record<string,unknown>};
