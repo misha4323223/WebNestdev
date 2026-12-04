@@ -626,6 +626,37 @@ PY
   return 1
 }
 
+# node-2 не проходит через vm-deploy, поэтому runtime песочницы здесь проверяется отдельно.
+# 04.12.2026 на node-2 бинарь runsc был установлен, но не зарегистрирован в daemon.json: каждая
+# песочница падала с «unknown or invalid runtime name: runsc», а /api/ready при этом отвечал ok —
+# проверка монтирования считает это ошибкой docker, а не расхождением путей.
+ensure_runsc_node2(){
+  if ssh2 "docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '\"runsc\"'"; then
+    log "node-2: Docker знает runtime runsc"
+    return 0
+  fi
+  if ! ssh2 "test -x /usr/local/bin/runsc"; then
+    log "node-2: Docker не знает runsc, а /usr/local/bin/runsc нет — песочницы на node-2 не запустятся"
+    return 1
+  fi
+  log "node-2: runsc установлен, но не зарегистрирован — регистрирую"
+  run ssh2 "sudo -n /usr/local/bin/runsc install --runtime=runsc >/dev/null 2>&1" || return 1
+  run ssh2 "sudo -n systemctl reload docker" || true
+  if ssh2 "docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '\"runsc\"'"; then
+    log "node-2: Docker знает runtime runsc"
+    return 0
+  fi
+  log "node-2: reload не подхватил runsc — перезапускаю Docker (контейнеры кратко остановятся)"
+  run ssh2 "sudo -n systemctl restart docker" || return 1
+  sleep 5
+  if ssh2 "docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q '\"runsc\"'"; then
+    log "node-2: Docker знает runtime runsc после перезапуска"
+    return 0
+  fi
+  log "node-2: Docker так и не зарегистрировал runsc"
+  return 1
+}
+
 # Swap и slice — до `up -d`: сервер стартует уже с SANDBOX_CGROUP_PARENT, и первая же команда
 # должна попасть в ограниченный cgroup, а не в корневой.
 if [ "$DRY_RUN" = "1" ]; then
@@ -634,6 +665,7 @@ else
   install_swap_node2 || { log "swap на node-2 не настроен — выкатка не завершена"; exit 1; }
   install_sandbox_slice_node2 || { log "slice на node-2 не установлен — выкатка не завершена"; exit 1; }
   install_docker_log_limits_node2 || { log "предел логов Docker на node-2 не применён — выкатка не завершена"; exit 1; }
+  ensure_runsc_node2 || { log "runsc на node-2 не зарегистрирован — выкатка не завершена"; exit 1; }
 fi
 
 log "пересоздаю на node-2: $NODE2_SERVICES (включая Caddy, чтобы обновился и образ)"
