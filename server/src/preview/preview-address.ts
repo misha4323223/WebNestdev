@@ -1,4 +1,4 @@
-import { fetchAppFromContainer, findAnsweringPort, previewAppAnswers } from "./app-http.js";
+import { findAnsweringPort, previewAppAnswers } from "./app-http.js";
 import { chooseAppPort, listListeningPorts, listLoggedPorts } from "./app-port.js";
 import { chooseRelayPort, startContainerRelay } from "./app-relay.js";
 import { attachToServerNetworks as attachContainerToServerNetworks } from "./preview-network.js";

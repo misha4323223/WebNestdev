@@ -83,7 +83,7 @@ async function writeExcludes(root: string) {
   const file = path.join(root, ".git", "info", "exclude");
   await mkdir(path.dirname(file), { recursive: true });
   let existing = "";
-  try { existing = await readFile(file, "utf8"); } catch {}
+  try { existing = await readFile(file, "utf8"); } catch { /* файла exclude ещё нет — это нормальный первый запуск */ }
   // Свой блок заменяется, чужие строки (если файл уже правили) остаются на месте.
   const kept = existing
     .split("\n")
@@ -448,7 +448,7 @@ export async function stagedChanges(root: string): Promise<CheckpointFile[]> {
 
 async function stageWorkdir(root: string) {
   const matrix = await git.statusMatrix({ fs, dir: root, filter: filepath => !ignoredPath(filepath) });
-  for (const [filepath, head, workdir, stage] of matrix) {
+  for (const [filepath, , workdir, stage] of matrix) {
     if (workdir === 0) {
       if (stage !== 0) await git.remove({ fs, dir: root, filepath });
       continue;

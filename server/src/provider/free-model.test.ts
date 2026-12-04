@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFreeModelRoute,describeFreeModelRoute,getFreeModelConfig } from "./free-model.js";
+import { createFreeModelRoute,getFreeModelConfig } from "./free-model.js";
 
 const NAMES=[
   "PLATFORM_AI_FREE_BASE_URL","PLATFORM_AI_FREE_MODEL","PLATFORM_AI_FREE_PROVIDER","PLATFORM_AI_FREE_KEY_1","PLATFORM_AI_FREE_KEY_2","PLATFORM_AI_FREE_KEY_3",

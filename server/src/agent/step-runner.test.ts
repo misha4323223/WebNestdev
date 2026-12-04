@@ -182,7 +182,7 @@ test("кэш провайдера: cached tokens доходят до шага, �
   const ctx = { ...context(), request: { ...context().request, conversationId: "conv-cache" } };
   const budget = { budgetTokens: 20000, charsPerToken: 3.6, maxMessages: 80 };
   const first = await runBudgetedStep(provider, longHistory(), "deepseek/deepseek-v4.1-flash", ctx, budget);
-  const second = await runBudgetedStep(provider, longHistory(), "deepseek/deepseek-v4.1-flash", ctx, budget);
+  await runBudgetedStep(provider, longHistory(), "deepseek/deepseek-v4.1-flash", ctx, budget);
   assert.equal(first.result.usage.cachedPromptTokens, 700);
   assert.equal(first.result.usage.cacheWritePromptTokens, 50);
   assert.match(keys[0] ?? "", /^nestdev-[a-f0-9]{40}$/);

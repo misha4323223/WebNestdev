@@ -33,7 +33,7 @@ async function collectFiles(root: string, current: string, relative: string, res
       try {
         const info = await lstat(child);
         if (info.size <= 200_000) result.push(childRelative);
-      } catch {}
+      } catch { /* файл исчез между readdir и lstat — пропускаем */ }
     }
   }
 }
@@ -59,7 +59,7 @@ async function renderExcerpts(root: string, ranked: RankedFile[]): Promise<strin
       const snippet = excerpt + note;
       sections.push("FILE: " + item.file + " (" + lines.length + " строк)\n" + snippet);
       total += snippet.length;
-    } catch {}
+    } catch { /* файл не читается — остальные фрагменты важнее одного */ }
   }
   return sections.join("\n\n");
 }

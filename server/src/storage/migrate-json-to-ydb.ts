@@ -34,7 +34,7 @@ async function main(){
     for(const u of users){
       await sql`UPSERT INTO ${sql.identifier(getTable("users"))} (id,email,password_hash,created_at) VALUES (${u.id},${u.email},${u.passwordHash},${u.createdAt})`;
     }
-  }catch{}
+  }catch{/* users.json может отсутствовать на чистой установке */}
 
   const sessionsFile=path.join(root,"auth","sessions.json");
   try{
@@ -43,7 +43,7 @@ async function main(){
       // Старые файлы не знают отметки активности: пустая строка читается как «отметки нет».
       await sql`UPSERT INTO ${sql.identifier(getTable("sessions"))} (id,user_id,expires_at,last_seen_at) VALUES (${s.id},${s.userId},${s.expiresAt},${s.lastSeenAt ?? ""})`;
     }
-  }catch{}
+  }catch{/* sessions.json может отсутствовать на чистой установке */}
 
 
   for(const name of await files(path.join(root,"projects"))){
@@ -86,7 +86,7 @@ async function main(){
         VALUES (${entry.id},${entry.projectId},${entry.userId},${entry.action},${JSON.stringify(entry.names ?? [])},${entry.file ?? ""},${entry.ipHash ?? ""},${entry.createdAt})
       `;
     }
-  }catch{}
+  }catch{/* secret-audit.jsonl может отсутствовать на чистой установке */}
 
   for(const name of await files(path.join(root,"providers"))){
     const p=json<Provider>(await readFile(path.join(root,"providers",name),"utf8"));

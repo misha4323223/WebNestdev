@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
 import { normalizeEmail } from "./address.js";
@@ -40,7 +41,7 @@ async function writeJsonAtomic(file: string, value: unknown) {
     await writeFile(temp, JSON.stringify(value, null, 2), { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }

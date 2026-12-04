@@ -4,7 +4,6 @@ import path from "node:path";
 import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 import { deleteDomainGroupsForSite, transferDomainOwners } from "./domain-store.js";
-import { hostingLimits } from "./config.js";
 import { isHostingSlug } from "./slug.js";
 import {
   HostingBusyError,

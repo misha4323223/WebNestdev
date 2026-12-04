@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, readdir, rename, rm, stat, unlink } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { discardTempFile } from "./storage/temp-file.js";
 import path from "node:path";
 import { sandboxMemoryMb, sandboxRootPath, workspaceDiskMb } from "./sandbox/config.js";
 import { isLocalWorkspace, ownerRoutingEnabled, workspaceMode } from "./sandbox/workspace-mode.js";
@@ -103,9 +104,9 @@ export async function listProjects(userId:string){
       try{
         const p=JSON.parse(await readFile(path.join(root,"projects",n),"utf8")) as Project;
         if(p.userId===userId)result.push(p);
-      }catch{}
+      }catch{/* битый файл проекта не должен ронять список */}
     }
-  }catch{}
+  }catch{/* каталога projects ещё нет — список пуст */}
   return result.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
 }
 
@@ -158,9 +159,9 @@ export async function listProjectOwners():Promise<ProjectOwner[]>{
           ...(project.workspaceMode?{workspaceMode:project.workspaceMode}:{}),
           ...(project.workspaceEpoch!==undefined?{workspaceEpoch:project.workspaceEpoch}:{}),
         });
-      }catch{}
+      }catch{/* битый файл проекта пропускаем */}
     }
-  }catch{}
+  }catch{/* каталог ещё не создан — список пуст */}
   return result;
 }
 
@@ -367,9 +368,9 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
         try{
           const conversation=JSON.parse(await readFile(file,"utf8")) as Conversation;
           if(conversation.projectId===projectId)await rm(file,{force:true});
-        }catch{}
+        }catch{/* битый файл разговора не мешает удалить остальные */}
       }
-    }catch{}
+    }catch{/* каталога conversations может не быть */}
   }
   // Фоновые команды и секреты живут вне каталога проекта: контейнер задания продолжает
   // писать в примонтированную папку, а шифрованный файл секретов остался бы навсегда.
@@ -488,7 +489,7 @@ async function writeSecretJsonAtomic(file:string,value:unknown){
   await mkdir(path.dirname(file),{recursive:true});
   const temp=file+"."+randomUUID()+".tmp";
   try { await writeFile(temp,JSON.stringify(value,null,2),{mode:0o600}); await rename(temp,file); }
-  catch(error){ try{await unlink(temp)}catch{} throw error; }
+  catch(error){ await discardTempFile(temp); throw error; }
 }
 
 export async function getProjectProvider(projectId:string):Promise<ProjectProviderConfig|null>{
@@ -733,7 +734,7 @@ export async function listConversations(projectId:string){
       const c=await getConversation(n.slice(0,-5));
       if(c?.projectId===projectId)result.push(c);
     }
-  }catch{}
+  }catch{/* каталог ещё не создан — список пуст */}
   return result.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
 }
 

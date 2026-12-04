@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import { createSession, deleteSession, getSession, getUser, sessionTtlMs } from "./auth-store.js";
-import { getProject, type Project } from "../project-store.js";
+import { getProject } from "../project-store.js";
 import { isBlocked } from "../account/restriction-store.js";
 
 /**

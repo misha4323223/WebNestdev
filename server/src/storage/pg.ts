@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import { acquireStorageInitLock } from "./init-lock.js";
 import type { SchemaContext } from "./queryable.js";
 import { MIGRATIONS, SCHEMA_VERSION } from "./schema/migrations.js";
-import { applyPendingMigrations, poolMigrationTarget } from "./schema/runner.js";
+import { appliedVersions, applyPendingMigrations, poolMigrationTarget } from "./schema/runner.js";
 import { poolConfigFromEnv } from "./pool-config.js";
 import { createLongPool } from "./long-pool.js";
 
@@ -334,6 +334,95 @@ export async function initializeStorage(): Promise<void> {
     throw error;
   });
   return initialization;
+}
+
+/**
+ * Таблицы и колонки, без которых код работать не может. Это контракт между миграциями и
+ * запросами: новая колонка в запросе без миграции или неприменённая миграция видны здесь на
+ * старте, а не в ответе 500 у пользователя.
+ */
+const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
+  users: ["id", "email", "password_hash", "created_at", "email_verified"],
+  sessions: ["id", "user_id", "expires_at", "last_seen_at"],
+  projects: ["id", "name", "user_id", "created_at", "updated_at", "node", "workspace_epoch"],
+  jobs: [
+    "id", "kind", "project_id", "user_id", "state", "run_after", "locked_until", "locked_by",
+    "attempts", "progress_done", "progress_total",
+  ],
+  rate_limits: ["key", "count", "reset_at"],
+  credit_ledger: ["id", "user_id", "kind", "credits", "created_at"],
+  nodes: ["id", "address", "status", "last_seen_at"],
+  sites: ["id", "user_id", "status", "node_id"],
+  billing_payments: ["inv_id", "user_id", "status", "amount"],
+};
+
+/**
+ * Сверка схемы с кодом после миграций. Вызывается на старте в PostgreSQL и из smoke-теста.
+ *
+ * В JSON-режиме проверять нечего: там схема — это набор файлов. Ошибка перечисляет все
+ * расхождения сразу: по одному «колонка не найдена» разбор занял бы несколько перезапусков.
+ * `db` — параметр для теста; в обычном запуске это пул после `initializeStorage()`.
+ */
+/** Исполнитель проверки: нужен и `rows` для версий, и `fields` для колонок таблицы. */
+type SchemaProbe = {
+  query(
+    sql: string,
+    values?: unknown[],
+  ): Promise<{
+    rows: Array<Record<string, unknown>>;
+    fields?: Array<{ name: string }>;
+  }>;
+};
+
+export async function verifyStorageSchema(db: SchemaProbe | null = pool): Promise<void> {
+  if (!isYdbEnabled()) return;
+  if (!db) throw new Error("PostgreSQL не инициализирован: проверка схемы невозможна");
+
+  const problems: string[] = [];
+  const migrationsTable = `"${safeIdentifier(getTable("schema_migrations")).value}"`;
+  const applied = new Set(await appliedVersions(db, migrationsTable));
+  const expected = MIGRATIONS.map(migration => migration.version);
+  const missingVersions = expected.filter(version => !applied.has(version));
+  if (missingVersions.length) problems.push("не применены миграции: " + missingVersions.join(", "));
+  // Версии новее кода — это откат образа на предыдущую выкатку, а не поломка: миграции
+  // forward-only, старый код новую колонку не читает. Отказывать здесь значило бы сломать
+  // rollback. Предупреждаем, но не останавливаем старт.
+  const unknownVersions = [...applied].filter(version => !expected.includes(version));
+  if (unknownVersions.length) {
+    console.warn(
+      "[pg] в базе версии схемы новее кода (откат образа?): " + unknownVersions.join(", "),
+    );
+  }
+
+  // `SELECT * … LIMIT 0` проверяет то же, что делает запрос: имя разрешается по search_path,
+  // права и колонки — настоящие. Отдельный information_schema отвечал бы на другой вопрос.
+  for (const [name, columns] of Object.entries(REQUIRED_SCHEMA)) {
+    const table = getTable(name);
+    let probe: Awaited<ReturnType<SchemaProbe["query"]>>;
+    try {
+      probe = await db.query(`SELECT * FROM "${table}" LIMIT 0`);
+    } catch (error) {
+      problems.push(
+        "нет таблицы " + table + ": " + (error instanceof Error ? error.message : String(error)),
+      );
+      continue;
+    }
+    const existing = new Set((probe.fields ?? []).map(field => field.name));
+    const missingColumns = columns.filter(column => !existing.has(column));
+    if (missingColumns.length) {
+      problems.push("в таблице " + table + " нет колонок: " + missingColumns.join(", "));
+    }
+  }
+
+  if (problems.length) {
+    throw new Error("[pg] схема не совпадает с кодом: " + problems.join("; "));
+  }
+  if (process.env.NODE_ENV !== "test") {
+    console.log(
+      "[pg] схема сверена с кодом: v" + SCHEMA_VERSION + ", критичных таблиц " +
+        Object.keys(REQUIRED_SCHEMA).length,
+    );
+  }
 }
 
 export async function closeStorage(): Promise<void> {

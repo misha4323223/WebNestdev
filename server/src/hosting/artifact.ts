@@ -90,7 +90,6 @@ async function walkSource(source: string, limits: ArtifactLimits, options: Artif
   if (!rootInfo?.isDirectory() || rootInfo.isSymbolicLink()) artifactError("Каталог сборки не является обычным каталогом");
   const files: WalkFile[] = [];
   let total = 0;
-  const seen = new Set<string>();
 
   async function visit(dir: string, relativeDir: string, depth: number) {
     if (depth > MAX_DEPTH) artifactError("Слишком глубокая вложенность каталогов в релизе");

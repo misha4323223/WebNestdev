@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
 
@@ -159,7 +160,7 @@ async function writeFileJobs(jobs: JobRecord[]): Promise<void> {
     await writeFile(temp, JSON.stringify({ jobs }, null, 2), { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    await rm(temp, { force: true }).catch(() => undefined);
+    await discardTempFile(temp);
     throw error;
   }
 }

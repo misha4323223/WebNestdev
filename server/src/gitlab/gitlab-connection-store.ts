@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
@@ -23,7 +24,7 @@ async function writeConnection(file: string, connection: GitLabConnection) {
     await writeFile(temp, JSON.stringify(connection), { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }

@@ -30,19 +30,19 @@ const INIT_SCRIPT = `(() => {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) state.longTasks.push({ start: entry.startTime, duration: entry.duration });
     }).observe({ type: "longtask", buffered: true });
-  } catch (error) {}
+  } catch (error) { /* PerformanceObserver этого типа не поддерживается */ }
   try {
     new PerformanceObserver((list) => {
       const entries = list.getEntries();
       const last = entries[entries.length - 1];
       if (last) state.lcp = last.startTime;
     }).observe({ type: "largest-contentful-paint", buffered: true });
-  } catch (error) {}
+  } catch (error) { /* PerformanceObserver этого типа не поддерживается */ }
   try {
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) if (!entry.hadRecentInput) state.cls += entry.value;
     }).observe({ type: "layout-shift", buffered: true });
-  } catch (error) {}
+  } catch (error) { /* PerformanceObserver этого типа не поддерживается */ }
 })();`;
 
 type PerfState = { longTasks: Array<{ start: number; duration: number }>; lcp: number; cls: number };

@@ -25,7 +25,7 @@ export function originFromRequest(request: FastifyRequest) {
     try {
       const url = new URL(referer);
       if (isAllowedOrigin(url.origin)) return url.origin;
-    } catch {}
+    } catch { /* битый Referer не должен ломать вход */ }
   }
   return null;
 }
@@ -58,7 +58,7 @@ function explicitUrl(value?: string) {
 export function fallbackOrigin() {
   const allowed = (process.env.WEBNESTDEV_ALLOWED_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
   for (const value of allowed) {
-    try { return new URL(value).origin; } catch {}
+    try { return new URL(value).origin; } catch { /* пропускаем некорректный элемент WEBNESTDEV_ALLOWED_ORIGINS */ }
   }
   return "http://localhost:" + (process.env.PORT ?? 8787);
 }

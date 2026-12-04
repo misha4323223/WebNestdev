@@ -55,7 +55,7 @@ function readError(text: string, response: Response) {
     const parsed = JSON.parse(text) as { error?: string; error_description?: string; error_code?: number };
     const reason = parsed.error_description || parsed.error;
     if (reason) return reason;
-  } catch {}
+  } catch { /* тело ошибки может быть не JSON — ниже вернётся HTTP-код */ }
   return "HTTP " + response.status;
 }
 
@@ -91,7 +91,7 @@ export async function exchangeVkCode(input: {
   });
   const text = await response.text();
   let parsed: { access_token?: string; error?: string; error_description?: string } = {};
-  try { parsed = JSON.parse(text) as typeof parsed; } catch {}
+  try { parsed = JSON.parse(text) as typeof parsed; } catch { /* ответ может быть не JSON: ниже сработает понятная ошибка */ }
   if (!response.ok || !parsed.access_token) {
     throw new Error("VK ID не выдал токен входа: " + readError(text, response));
   }

@@ -24,7 +24,7 @@ export function apiBridgeSource(apiBase: string) {
 (function () {
   "use strict";
   var base = ${JSON.stringify(apiBase)};
-  try { window.__WEBNESTDEV_API_BASE__ = base; } catch (error) {}
+  try { window.__WEBNESTDEV_API_BASE__ = base; } catch (error) { /* страница может запрещать запись в window */ }
   try {
     if (location.hostname === new URL(base).hostname) return;
   } catch (error) { return; }
@@ -37,7 +37,7 @@ export function apiBridgeSource(apiBase: string) {
       if (url.origin === location.origin && (url.pathname === "/api" || url.pathname.indexOf("/api/") === 0)) {
         return base + url.pathname + url.search + url.hash;
       }
-    } catch (error) {}
+    } catch (error) { /* относительный URL не разобрался — оставляем как есть */ }
     return value;
   }
 

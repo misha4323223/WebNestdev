@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 import { parseAuthorizedKeyJson, parseServiceAccountKey } from "../yandex/yandex-api.js";
@@ -381,7 +382,7 @@ async function writeStore(entries: Map<string, StoredEntry>) {
     // Свой же файл не должен перечитываться следующим refresh: отпечаток уже известен.
     try { storeStamp = fileStamp(await stat(file)); } catch { storeStamp = null; }
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }

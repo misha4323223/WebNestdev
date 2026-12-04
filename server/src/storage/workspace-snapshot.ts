@@ -12,6 +12,7 @@ import { SANDBOX_GID, SANDBOX_UID } from "../sandbox/permissions.js";
 import { recordStorageMeasurement, recordStorageMutation } from "../account/storage-quota.js";
 import { ARCHIVE_EXCLUDES } from "./project-archive.js";
 import { restoreStagingPrefix, storageTempDir } from "./temp-paths.js";
+import { discardTempFile } from "./temp-file.js";
 import { objectStoreConfigFromEnv, projectSnapshotKey, s3ObjectStore, type ObjectStore } from "./object-store.js";
 import { getProjectWorkspaceMeta, saveProjectSnapshotMeta } from "./project-workspace-store.js";
 
@@ -135,7 +136,7 @@ export async function snapshotProject(
         await writeFile(manifestFile, JSON.stringify(manifest, null, 2), { mode: 0o600 });
         await store.putFile(key + ".json", manifestFile, "application/json");
       } finally {
-        await rm(manifestFile, { force: true }).catch(() => undefined);
+        await discardTempFile(manifestFile);
       }
       await saveProjectSnapshotMeta(projectId, { key, at: createdAt, bytes });
       // Это снимок, а не запись пользователя: замеряем размер, но не сдвигаем last_write_at.
@@ -150,7 +151,7 @@ export async function snapshotProject(
       console.log("[storage] проект " + projectId + ": snapshot создан (" + bytes + " байт, " + sha256.slice(0, 12) + ")");
       return { key, bytes, sha256, createdAt };
     } finally {
-      await rm(file, { force: true }).catch(() => undefined);
+      await discardTempFile(file);
     }
   });
 }
@@ -225,7 +226,7 @@ export async function restoreProjectSnapshot(
       console.log("[storage] проект " + projectId + ": восстановлен из snapshot " + meta.snapshotKey);
       return { key: meta.snapshotKey, bytes: meta.workspaceBytes, sha256, createdAt: meta.snapshotAt ?? "" };
     } finally {
-      await rm(file, { force: true }).catch(() => undefined);
+      await discardTempFile(file);
     }
   });
 }

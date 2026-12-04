@@ -232,7 +232,7 @@ export async function yandexFetch(userId: string, request: YandexRequest) {
   }
   const text = await response.text();
   let body: unknown = text.slice(0, MAX_BODY_CHARS);
-  try { body = text ? JSON.parse(text) : null; } catch {}
+  try { body = text ? JSON.parse(text) : null; } catch { /* не-JSON тело остаётся текстом для диагностики */ }
   return { ok: response.ok, status: response.status, host, path: request.path, method, body };
 }
 

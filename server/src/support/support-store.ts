@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import type { PlanId } from "../account/plans.js";
 
@@ -119,7 +120,7 @@ async function writeAtomic(file: string, content: string) {
     await writeFile(temp, content, { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }
@@ -141,7 +142,7 @@ export async function createSupportTicket(input: Omit<SupportTicket, "id" | "cre
   try {
     await writeAtomic(path.join(dir, id + ".json"), JSON.stringify(ticket, null, 2));
   } catch (error) {
-    try { await unlink(path.join(dir, file)); } catch {}
+    await discardTempFile(path.join(dir, file));
     throw error;
   }
   return { id, createdAt: ticket.createdAt };
@@ -161,7 +162,7 @@ async function readAllSupportTickets(): Promise<SupportTicket[]> {
     try {
       const ticket = JSON.parse(await readFile(path.join(dir, name), "utf8")) as SupportTicket;
       if (ticket?.id && ticket.category && ticket.createdAt) tickets.push(ticket);
-    } catch {}
+    } catch { /* битый файл обращения пропускаем: остальные записи важнее */ }
   }
   return tickets.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }

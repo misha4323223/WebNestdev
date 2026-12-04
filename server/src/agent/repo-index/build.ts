@@ -266,7 +266,7 @@ async function writeDiskCache(root: string, index: RepoIndex) {
     await renameInside(root, temporary, target);
   } catch {
     // The cache is an optimisation; a read-only or full disk must not fail the map.
-    try { await renameInside(root, temporary, target); } catch {}
+    try { await renameInside(root, temporary, target); } catch { /* кэш — оптимизация, повторная неудача не фатальна */ }
   }
 }
 

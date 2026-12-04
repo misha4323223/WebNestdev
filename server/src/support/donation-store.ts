@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 
 /**
@@ -36,7 +37,7 @@ async function writeAtomic(file: string, content: string) {
     await writeFile(temp, content, { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }
@@ -51,7 +52,7 @@ async function readAll(): Promise<Donation[]> {
     try {
       const donation = JSON.parse(await readFile(path.join(donationsDir(), name), "utf8")) as Donation;
       if (donation?.id && donation.createdAt && Number.isFinite(donation.amount)) donations.push(donation);
-    } catch {}
+    } catch { /* битый файл доната пропускаем: остальные записи важнее */ }
   }
   return donations;
 }

@@ -37,7 +37,7 @@ test("preview supervisor restarts a crashed runtime without Docker --restart", a
   await writeFile(fakeRuntime, [
     "import http from 'node:http';",
     "import { readFileSync, writeFileSync } from 'node:fs';",
-    "let runs = 0; try { runs = Number(readFileSync(process.env.RUNS_MARKER, 'utf8')); } catch {}",
+    "let runs = 0; try { runs = Number(readFileSync(process.env.RUNS_MARKER, 'utf8')); } catch { /* первого запуска ещё нет */ }",
     "writeFileSync(process.env.RUNS_MARKER, String(runs + 1));",
     "if (runs === 0) process.exit(1);",
     "const server = http.createServer((_q, res) => res.end('ok'));",

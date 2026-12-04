@@ -11,5 +11,6 @@ export {
   closeStorage,
   describeStorage,
   assertStorageConfigured,
+  verifyStorageSchema,
   withAdvisoryLock,
 } from "./pg.js";

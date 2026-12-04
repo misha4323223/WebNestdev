@@ -18,8 +18,6 @@ import {
   readPageEvidence,
   type ConsoleMessage,
   type PageEvidence,
-  type PageStyleFacts,
-  type RuntimeFailureInput,
 } from "./browser-evidence.js";
 
 export { classifyRuntimeFailures } from "./browser-evidence.js";
@@ -141,7 +139,7 @@ registerTool({
 });
 
 
-import { chromium,type Browser,type Page } from "playwright";
+import { chromium,type Browser,} from "playwright";
 import { launchGuardedBrowser } from "./browser-network.js";
 
 const MAX_CONSOLE_ITEMS = 100;

@@ -101,7 +101,9 @@ export function startJobWorker(deps: JobWorkerDeps): JobWorker {
       // Пишем не на каждый чанк: при скачивании 200 МБ это были бы сотни UPDATE в секунду.
       if (stamp - lastReport < 1000) return;
       lastReport = stamp;
-      void updateJobProgress(job.id, { done, total }, now()).catch(() => undefined);
+      void updateJobProgress(job.id, { done, total }, now()).catch(error =>
+        log("[jobs] " + job.kind + " " + job.projectId + ": прогресс не сохранён: " + messageOf(error)),
+      );
     };
     try {
       log("[jobs] " + job.kind + " " + job.projectId + ": попытка " + job.attempts + "/" + job.maxAttempts);

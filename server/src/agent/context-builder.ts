@@ -40,7 +40,7 @@ async function collectTree(root: string): Promise<TreeEntry[]> {
         await walk(child, childRelative, depth + 1);
       } else if (entry.isFile()) {
         let size: number | undefined;
-        try { size = (await lstat(child)).size; } catch {}
+        try { size = (await lstat(child)).size; } catch { /* файл исчез между readdir и lstat — показываем без размера */ }
         result.push({ path: childRelative, type: "file", size });
       }
     }
@@ -182,14 +182,14 @@ export async function buildProjectContext(
     packageText = "package.json:\n" + packageSummary(
       await readFileInside(sandbox.root, path.join(sandbox.root, "package.json")),
     );
-  } catch {}
+  } catch { /* package.json необязателен: сводка остаётся «not found» */ }
 
   let gitStatus = "unavailable";
   try {
     gitStatus = String(
       await runInSandbox(sandbox, "git status --short --branch", sandbox.root, { maskSecretEnvFiles: true }),
     ).slice(0, 3000);
-  } catch {}
+  } catch { /* git может отсутствовать или каталог не быть репозиторием */ }
 
   const configPattern = /(^|\/)(package\.json|tsconfig[^/]*\.json|vite\.config\.[^/]+|next\.config\.[^/]+|nuxt\.config\.[^/]+|astro\.config\.[^/]+|webpack\.config\.[^/]+|docker-compose[^/]*|Dockerfile|\.env\.example)$/;
   const keyConfigs = tree

@@ -148,7 +148,6 @@ export async function connectClientDatabase(input: {
   const config = requireConfig();
   const limitBytes = planDatabaseLimit(input.plan);
   const password = randomBytes(24).toString("base64url");
-  const names = tenantNames(input.userId);
   let namesFromBase: { schema: string; role: string };
   try {
     namesFromBase = await provisionTenant(adminExecutor(config), {

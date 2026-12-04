@@ -9,7 +9,6 @@ import type { RepoFile, RepoImport, RepoLanguage } from "./types.js";
  * exact symbol reader. The regexes below are deliberately conservative; an edge that is missed is
  * better than a false target that sends the model to the wrong file.
  */
-const JS_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"]);
 const JS_IMPORT_RE = /\bimport\s+(?:type\s+)?(?:[^'"]*?\s+from\s+)?["']([^"']+)["']/g;
 const JS_EXPORT_FROM_RE = /\bexport\s+(?:type\s+)?[^'"]*?\s+from\s+["']([^"']+)["']/g;
 const JS_REQUIRE_RE = /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g;

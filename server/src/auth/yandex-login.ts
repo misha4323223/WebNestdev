@@ -26,7 +26,7 @@ export async function exchangeYandexCode(code: string, clientId: string, clientS
   });
   const text = await response.text();
   let parsed: { access_token?: string; error?: string; error_description?: string } = {};
-  try { parsed = JSON.parse(text) as typeof parsed; } catch {}
+  try { parsed = JSON.parse(text) as typeof parsed; } catch { /* ответ может быть не JSON: ниже сработает понятная ошибка */ }
   if (!response.ok || !parsed.access_token) {
     throw new Error("Яндекс не выдал токен входа" + (parsed.error_description || parsed.error ? ": " + (parsed.error_description ?? parsed.error) : ""));
   }

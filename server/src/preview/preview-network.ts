@@ -67,7 +67,7 @@ async function inspectNetworkMap(containerId:string,docker:typeof dockerExec=doc
 /** Наши собственные имена хоста: переменная и файл могут отличаться, и оба варианта осмысленны. */
 async function ownHostnames(){
   const names=[process.env.HOSTNAME?.trim()??""];
-  try{ names.push((await readFile("/etc/hostname","utf8")).trim()) }catch{}
+  try{ names.push((await readFile("/etc/hostname","utf8")).trim()) }catch{/* /etc/hostname есть не везде: остаётся HOSTNAME */}
   return [...new Set(names.filter(name=>name.length>1))];
 }
 

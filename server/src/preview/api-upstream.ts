@@ -39,8 +39,6 @@ const HOP_BY_HOP = new Set([
   "proxy-connection",
 ]);
 
-type PackageShape = { preview?: unknown };
-
 export type ApiUpstreamConfig = {
   /** Base path on the upstream, without a trailing slash (`/api` or empty for the root). */
   basePath: string;

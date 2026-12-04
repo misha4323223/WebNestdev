@@ -5,7 +5,7 @@ import cookie from "@fastify/cookie";
 import websocket from "@fastify/websocket";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { initializeStorage, closeStorage, describeStorage, assertStorageConfigured } from "./storage/ydb.js";
+import { initializeStorage, closeStorage, describeStorage, assertStorageConfigured, verifyStorageSchema } from "./storage/ydb.js";
 import { reapOrphanPreviews, reapRemotePreviews } from "./preview-manager.js";
 import { startDependencyCacheCleanup } from "./preview/dependency-cache.js";
 import { startPreviewSweeper } from "./preview/idle-sweep.js";
@@ -305,6 +305,16 @@ let stopCustomDomainCaddyRefresh: (() => void) | null = null;
 let stopCustomDomainTlsActivation: (() => void) | null = null;
 initializeStorage()
   .then(async () => {
+    // Сверка схемы идёт до первого запроса: неприменённая миграция должна остановить старт,
+    // а не превратиться в 500 у пользователя. В JSON-режиме проверка ничего не делает.
+    try {
+      await verifyStorageSchema();
+    } catch (error) {
+      app.log.error({ error: error instanceof Error ? error.message : error }, "storage schema check failed");
+      // Схема не совпала с кодом: дальше каждый запрос к этим таблицам — 500. Лучше
+      // остановиться и перезапуститься, чтобы ошибка была видна в логе, а не у пользователя.
+      process.exit(1);
+    }
     // До первого запроса убираем raw-ID сессий из базы: иначе копия `sessions` остаётся
     // пригодной для входа до следующего появления пользователя. Ошибка не мешает старту.
     try {

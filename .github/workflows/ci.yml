@@ -10,6 +10,22 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Настоящий PostgreSQL: серверные тесты работают на JSON-ветке, поэтому SQL и миграции
+    # схемы проверяются здесь. База одноразовая; пароль — только для CI.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: webnestdev_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d webnestdev_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v5
 
@@ -47,6 +63,15 @@ jobs:
       - name: Test server
         run: npm test
         working-directory: server
+
+      - name: Smoke test PostgreSQL storage
+        # Проверяет именно продовый путь: миграции, сверку схемы, пользователя, проект,
+        # rate limit и очередь. Обычный `npm test` этого не делает — он идёт на JSON.
+        run: npm run pg:smoke
+        working-directory: server
+        env:
+          WEBNESTDEV_STORAGE: postgres
+          DATABASE_URL: postgres://postgres:ci-postgres@127.0.0.1:5432/webnestdev_ci
 
       - name: Validate agent eval catalog
         # Без --adapter harness проверяет только каталог задач и его инварианты; настоящий

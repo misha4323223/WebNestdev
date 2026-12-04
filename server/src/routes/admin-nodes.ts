@@ -18,7 +18,6 @@ import { listSandboxJobs } from "../sandbox/jobs.js";
 import { sandboxMemoryMb } from "../sandbox/config.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { unregisterSandboxHost } from "../sandbox/host.js";
-import { listPreviews } from "../preview/preview-store.js";
 import { previewStartStats } from "../preview/preview-metrics.js";
 import { powerOnNode, readNodePower } from "../nodes/mws-power.js";
 import { readSwitchover, requestSwitchover, switchoverStatus } from "../nodes/switchover.js";

@@ -9,7 +9,7 @@ import { consumeAgentRun } from "../account/usage-store.js";
 import { accountPlanFor } from "../billing/store.js";
 import { planAllows } from "../account/entitlements.js";
 import { getPlatformModelForPlan } from "../platform/platform-models.js";
-import { AccountBusyError,runQueueStats,runWithRunSlot } from "../agent/run-limiter.js";
+import { AccountBusyError,runWithRunSlot } from "../agent/run-limiter.js";
 import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
 import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";

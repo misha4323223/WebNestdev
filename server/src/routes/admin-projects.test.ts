@@ -31,7 +31,6 @@ const auth = { authorization: "Bearer " + session.token };
 // Второе приложение с подменённым холодным ярусом: настоящая архивация пошла бы в бакет,
 // а здесь проверяется сам маршрут — гварды, коды ответа и аудит.
 const audited: Array<{ action: string; target?: string }> = [];
-let archivedBytes = 4096;
 let existingArchive: { bytes: number } | null = null;
 let archiveError: Error | null = null;
 let restoreJob: { id: string; bytesDone: number; bytesTotal: number } | null = null;
@@ -102,7 +101,6 @@ test("админ укладывает проект в холодный ярус 
   const user = await createUser("archive-owner@example.test", "user-password-123");
   const project = await createProject("Склад", undefined, user.id);
   audited.length = 0;
-  archivedBytes = 123456;
   existingArchive = null;
   archiveError = null;
 

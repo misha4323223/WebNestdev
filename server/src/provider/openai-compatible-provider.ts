@@ -342,7 +342,7 @@ export class OpenAICompatibleProvider implements Provider{
     let withReasoning=askReasoning;
     let response=await sendWithTimeout(payload(withReasoning));
     if(!response.ok&&withReasoning&&(response.status===400||response.status===422)){
-      try{await response.body?.cancel()}catch{}
+      try{await response.body?.cancel()}catch{/* соединение всё равно закрывается после ответа */}
       recordProbe(key,{accepted:false});
       withReasoning=false;
       response=await sendWithTimeout(payload(false));
@@ -438,7 +438,7 @@ export class OpenAICompatibleProvider implements Provider{
         if(fragment){
           const raw=(existing as any).__raw??"";
           (existing as any).__raw=raw+fragment;
-          try{existing.arguments=JSON.parse((existing as any).__raw)}catch{}
+          try{existing.arguments=JSON.parse((existing as any).__raw)}catch{/* аргументы ещё не дописаны: дождёмся следующего фрагмента */}
         }
         pending.set(index,existing);
       }

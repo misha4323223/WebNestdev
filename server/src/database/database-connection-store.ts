@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
@@ -43,8 +44,10 @@ const root = process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
 async function writeConnection(file: string, connection: DatabaseConnection) {
   await mkdir(path.dirname(file), { recursive: true });
   const temp = file + "." + randomUUID() + ".tmp";
-  try { await writeFile(temp, JSON.stringify(connection), { mode: 0o600 }); await rename(temp, file); }
-  catch (error) { try { await unlink(temp); } catch {} throw error; }
+  try { await writeFile(temp, JSON.stringify(connection), { mode: 0o600 }); await rename(temp, file);   } catch (error) {
+    await discardTempFile(temp);
+    throw error;
+  }
 }
 
 /** The credential fields are encrypted before they reach the file or the table. */

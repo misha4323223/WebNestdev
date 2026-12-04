@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "./temp-file.js";
 import path from "node:path";
 import { decryptSecretWith, encryptSecretWith } from "./secret-crypto.js";
 
@@ -117,9 +118,7 @@ export async function rotateJsonStore(
       await writeFile(temp, JSON.stringify(change.value, null, 2), { mode: 0o600 });
       await rename(temp, change.file);
     } catch (error) {
-      try {
-        await unlink(temp);
-      } catch {}
+      await discardTempFile(temp);
       throw error;
     }
   }

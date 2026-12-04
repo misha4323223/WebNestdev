@@ -5,7 +5,6 @@ import { HostingError } from "./types.js";
 import type {
   CustomDomainKind,
   NormalizeCustomDomainOptions,
-  NormalizedCustomDomain,
   NormalizedCustomDomainGroup,
 } from "./domain-types.js";
 

@@ -8,7 +8,7 @@ import { findPhoneByUserId, formatPhone } from "../auth/phone-store.js";
 import { getUserPreferences, saveUserPreferences, type UserPreferences } from "../account/account-store.js";
 import { getUserProfile, saveUserProfile, updateUserProfile } from "../account/profile-store.js";
 import { getOnboardingAnswers, saveOnboardingAnswers } from "../account/onboarding-answers-store.js";
-import { FREE_PLAN, PLAN_CATALOG, balanceFor, limitsForPlan, subscriptionFor, type BillingSubscription } from "../account/plans.js";
+import { FREE_PLAN, balanceFor, limitsForPlan, subscriptionFor, type BillingSubscription } from "../account/plans.js";
 import { entitlementsFor, type PlanEntitlements } from "../account/entitlements.js";
 import { getBillingHistory, getCostSnapshot, getCreditBudget, getTokenBudget, getUsageSnapshot } from "../account/usage-store.js";
 import { getStorageOverview, refreshUserStorage } from "../account/storage-quota.js";

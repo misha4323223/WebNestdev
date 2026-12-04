@@ -231,7 +231,7 @@ function gatePage(nonce: string) {
     "var note=document.getElementById('note');" +
     "var denied='Ссылка не подошла: она истекла или выпущена для другого проекта. Откройте предпросмотр из панели проекта.';" +
     "var ticket='';" +
-    "try{ticket=new URLSearchParams(location.hash.slice(1)).get('" + PREVIEW_TICKET_PARAM + "')||''}catch(e){}" +
+    "try{ticket=new URLSearchParams(location.hash.slice(1)).get('" + PREVIEW_TICKET_PARAM + "')||''}catch(e){/* битого hash достаточно: ниже покажем отказ */}" +
     "if(!ticket){note.textContent='Доступ к предпросмотру закрыт: откройте его из панели проекта — ссылка действует ограниченное время.';return}" +
     "fetch('" + PREVIEW_SESSION_PATH + "',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({ticket:ticket})})" +
     ".then(function(response){if(response.status!==204)throw new Error('denied');location.replace(location.pathname+location.search)})" +

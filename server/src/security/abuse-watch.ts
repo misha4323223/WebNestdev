@@ -273,7 +273,9 @@ export function createAbuseWatch(deps: AbuseWatchDeps) {
             minutes,
           });
           for (const containerId of violation.containers) {
-            await deps.stop(containerId).catch(() => undefined);
+            await deps.stop(containerId).catch(error =>
+              deps.log?.("[abuse] контейнер " + containerId + " не остановлен: " + (error instanceof Error ? error.message : String(error))),
+            );
           }
           deps.log?.(
             "[abuse] аккаунт " + owner.email + " заблокирован: проект " + violation.projectId +

@@ -3,7 +3,7 @@ import { previewStatus } from "../../preview-manager.js";
 import { previewAccessFor } from "../../preview/owner-access.js";
 import { getSandbox } from "../../sandbox/sandbox-service.js";
 import { BROWSER_VIEWPORTS, readBrowserViewport } from "../browser-viewport.js";
-import { readLayout, saveScreenshot, type LayoutAudit, type SavedScreenshot } from "../screenshot-file.js";
+import { readLayout, saveScreenshot, type SavedScreenshot } from "../screenshot-file.js";
 import { launchGuardedBrowser } from "../browser-network.js";
 import {
   classifyRuntimeFailures,
@@ -32,7 +32,6 @@ import {
   MAX_SCENARIO_STEPS,
   MAX_SCENARIO_TIMEOUT_MS,
   MAX_SETUP_STEPS,
-  type BaselineResult,
   type BrowserScenarioDeps,
   type BrowserScenarioInput,
   type BrowserScenarioStep,

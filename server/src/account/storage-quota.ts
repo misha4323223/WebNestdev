@@ -1,4 +1,5 @@
-import { mkdir, readdir, stat, readFile, writeFile, rename, unlink } from "node:fs/promises";
+import { mkdir, readdir, stat, readFile, writeFile, rename } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { sandboxRootPath } from "../sandbox/config.js";
@@ -91,9 +92,7 @@ async function writeJsonAtomic(file: string, value: unknown) {
     await writeFile(temp, JSON.stringify(value, null, 2), { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try {
-      await unlink(temp);
-    } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }
@@ -146,7 +145,7 @@ async function measureDirSize(dir: string): Promise<number> {
         try {
           const info = await stat(entryPath);
           total += info.size;
-        } catch {}
+        } catch { /* файл исчез во время обхода — не учитываем */ }
       }
     }
     return total;

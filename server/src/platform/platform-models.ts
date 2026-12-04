@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 import type { PlatformProviderConfig } from "../provider/platform-provider.js";
@@ -171,7 +172,7 @@ async function writeStore(models: PlatformModelRecord[]) {
     await writeFile(temp, JSON.stringify(payload, null, 2), { mode: 0o600 });
     await rename(temp, file);
   } catch (error) {
-    try { await unlink(temp); } catch {}
+    await discardTempFile(temp);
     throw error;
   }
 }
