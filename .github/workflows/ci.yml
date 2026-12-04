@@ -27,7 +27,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v5
         with:
@@ -101,7 +101,7 @@ jobs:
       NODE2_PG_PASSWORD: ci-node2-password
       NODE1_RUNNER_TOKEN: ci-runner-token
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
