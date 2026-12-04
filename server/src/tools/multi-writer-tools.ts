@@ -65,6 +65,31 @@ registerTool({
     const request = normalizeWriterRequest(input);
     const results = await context.writer(request);
     const merge = mergeSummary(results);
+    // One line per delegation for operators: who worked in which mode and what reached the
+    // project. The full transcripts stay in the conversation; this is the auditable summary.
+    console.log(
+      "[agent] delegate: " +
+        results
+          .map(result =>
+            result.title +
+            ":" +
+            (result.ok ? "ok" : "fail") +
+            "/" +
+            (result.isolation ?? "shared") +
+            "/" +
+            result.changedFiles.length +
+            "f/" +
+            result.steps +
+            "s",
+          )
+          .join(", ") +
+        " merged=" +
+        merge.changedFiles.length +
+        " conflicts=" +
+        merge.conflicts.length +
+        " failed=" +
+        merge.failed.length,
+    );
     return {
       ok: merge.ready,
       changedFiles: merge.changedFiles,
