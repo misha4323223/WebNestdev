@@ -94,7 +94,7 @@ jobs:
 
       - name: Upload age identity
         if: ${{ steps.generate.outputs.generated == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pki-age-identity-DO-NOT-SHARE
           path: ${{ steps.generate.outputs.identity }}
