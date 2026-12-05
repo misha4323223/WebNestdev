@@ -23,6 +23,10 @@ COPY server/src ./server/src
 # и другие сервисы на этом УЦ падают на проверке TLS.
 COPY server/certs ./server/certs
 
+# Пререндер публичных страниц вызывается из `npm run build`, поэтому файл нужен внутри образа:
+# без него сборка падает на MODULE_NOT_FOUND, хотя локальная сборка проходит.
+COPY scripts/prerender.mjs ./scripts/prerender.mjs
+
 RUN npm run build
 
 # Только production-зависимости. В образ не должны попадать vite, typescript, tsx и React:
