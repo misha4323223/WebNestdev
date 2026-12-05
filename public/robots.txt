@@ -3,4 +3,8 @@ Allow: /
 Disallow: /api/
 Disallow: /ws
 
+# Метки кампаний не создают отдельных адресов: Яндекс чистит их сам, не теряя разметку.
+Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid&gclid /
+Clean-param: verify_email&reset_password /
+
 Sitemap: https://nestdev.ru/sitemap.xml

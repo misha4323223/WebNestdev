@@ -6,9 +6,9 @@
 
 | Файл | Нода | Назначение |
 |---|---|---|
-| `prometheus.yml` | node-1 | скрейп своей ноды (`127.0.0.1:8787`), приём `remote_write` со второй |
+| `prometheus.yml` | node-1 | скрейп своей ноды (`127.0.0.1:8787`), арбитра и `node_exporter` node-3, приём `remote_write` со второй |
 | `prometheus-node2.yml` | node-2 | скрейп своей ноды и отправка среза на node-1 |
-| `alerts.yml` | node-1 | четыре правила: 5xx, ожидание слота пула, диск, пропажа метрик |
+| `alerts.yml` | node-1 | шесть правил: 5xx, ожидание слота пула, диск, пропажа метрик, арбитр, диск node-3 |
 
 ## Почему две реплики, а не один сборщик
 
@@ -43,6 +43,26 @@ curl -s http://10.0.0.4:9090/api/v1/targets | head -c 400
 
 На node-1 в `/api/v1/targets` должны быть видны оба задания: `webnestdev-node1` и (после
 запуска второй реплики) серия node-2, пришедшая через `remote_write`.
+
+## Третья нода: арбитр и хост-метрики
+
+API на `node-3` тоже слушает только loopback, поэтому его метрики с `node-1` не тянутся.
+Вместо второй реплики Prometheus (она была бы выключена большую часть времени) на `node-3`
+стоит `node_exporter` из репозитория Ubuntu:
+
+```bash
+sudo apt-get install -y prometheus-node-exporter   # слушает *:9100
+```
+
+`prometheus.yml` на `node-1` скрейпит два задания по приватному адресу:
+
+- `webnestdev-witness` → `10.0.0.6:8792/metrics` — жив ли арбитр и кого из нод он видит
+  (`webnestdev_witness_peer_reachable{peer=…}`);
+- `webnestdev-node3` → `10.0.0.6:9100/metrics` — диск, память и load самой ВМ.
+
+Алерт `WitnessUnreachable` (warning, час) **ожидаем, пока `node-3` выключена** — в этом режиме
+автоматический failover опирается только на MWS fencing. На плановое выключение его гасят
+silence'ом в Alertmanager, а не удалением правила.
 
 ## Проверка снаружи: `external-watch.sh`
 

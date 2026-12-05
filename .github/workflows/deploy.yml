@@ -1171,3 +1171,65 @@ jobs:
             RUNNER_SCRIPT_SRC="$PWD/deploy/scripts/update-runner.sh" \
             DEPLOY_SCRIPT_SRC="$PWD/deploy/scripts/vm-deploy.sh" \
             bash deploy/scripts/node2-sync.sh
+
+      #
+      # Третья нода: ёмкость и арбитр кворума.
+      #
+      # Она не входит в HA-контур базы (базу не держит, Gluster монтирует клиентом), поэтому
+      # выключение по стоимости не должно валить выкатку: NODE3_ALLOW_ABSENT=1 означает
+      # «недоступна — пропустить с предупреждением». Конфиги и код арбитра передаём из этого
+      # чекаута (staging): копия на node-1 может отставать от сборки.
+      - name: Deploy to node-3 (capacity + witness)
+        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image') }}
+        env:
+          DEPLOY_RUNNER: ${{ vars.DEPLOY_RUNNER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR }}
+          IMAGE_INPUT: ${{ inputs.image }}
+          BUILT_IMAGE: ${{ needs.build.outputs.image }}
+          SYNC_NODE3: ${{ vars.SYNC_NODE3 || '1' }}
+        run: |
+          set -euo pipefail
+          if [ "${SYNC_NODE3:-1}" = "0" ]; then
+            echo "[node3] SYNC_NODE3=0 — третью ноду пропускаю"
+            exit 0
+          fi
+          image="$IMAGE_INPUT"
+          [ -n "$image" ] || image="$BUILT_IMAGE"
+          if [ -z "$image" ]; then
+            echo "[node3] образ неизвестен — третью ноду пропускаю"
+            exit 0
+          fi
+          if ! printf '%s' "$image" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]*:[A-Za-z0-9._-]+$'; then
+            echo "Недопустимый тег образа: $image" >&2
+            exit 1
+          fi
+          if [ -n "${DEPLOY_RUNNER:-}" ]; then
+            # Self-hosted runner уже на node-1: файлы берём из чекаута этого шага, а не из
+            # APP_DIR — там лежат только deploy/node2 и deploy/scripts, кода арбитра нет.
+            IMAGE_REF="$image" APP_DIR="$DEPLOY_APP_DIR" NODE3_ALLOW_ABSENT=1 \
+              COMPOSE_SRC="$PWD/docker-compose.yml" CADDY_SRC="$PWD/deploy/Caddyfile" \
+              PREVIEW_TLS_SRC="$PWD/deploy/preview-tls.caddy" \
+              OVERRIDE_SRC="$PWD/deploy/node2/docker-compose.override.yml" \
+              HA_SRC="$PWD/deploy/ha" \
+              bash deploy/scripts/node3-sync.sh
+            exit 0
+          fi
+          STAGING="/tmp/.webnestdev-node3-src-$$"
+          ssh_args=(-i "$HOME/.ssh/deploy_key" -p "${DEPLOY_PORT:-22}" -o BatchMode=yes
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=30)
+          ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'; mkdir -p '$STAGING'"
+          tar -cf - docker-compose.yml deploy/Caddyfile deploy/preview-tls.caddy \
+            deploy/node1/docker-compose.override.yml deploy/node2/docker-compose.override.yml \
+            deploy/ha \
+            | ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xf - -C '$STAGING'"
+          ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "IMAGE_REF='$image' APP_DIR='$DEPLOY_APP_DIR' NODE3_ALLOW_ABSENT='1' \
+             COMPOSE_SRC='$STAGING/docker-compose.yml' CADDY_SRC='$STAGING/deploy/Caddyfile' \
+             PREVIEW_TLS_SRC='$STAGING/deploy/preview-tls.caddy' \
+             OVERRIDE_SRC='$STAGING/deploy/node2/docker-compose.override.yml' \
+             HA_SRC='$STAGING/deploy/ha' bash -s" \
+            < deploy/scripts/node3-sync.sh
+          ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'" || true

@@ -37,6 +37,22 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:8787"]
 
+  # Арбитр кворума на node-3. Он не входит в HA-контур базы, но его пропажа означает,
+  # что автоматический failover опирается только на MWS fencing. Скрейп идёт по
+  # приватному адресу: арбитр слушает 10.0.0.6:8792 и ничего не пишет.
+  - job_name: webnestdev-witness
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["10.0.0.6:8792"]
+
+  # Хост-метрики node-3 (node_exporter на :9100). API на третьей ноде, как и на
+  # остальных, слушает только loopback, поэтому приложение отсюда не скрейпится:
+  # диск, память и load берём у экспортёра. Пока node-3 выключена, задание просто
+  # не поднимается — это не ошибка.
+  - job_name: webnestdev-node3
+    static_configs:
+      - targets: ["10.0.0.6:9100"]
+
   # Служебные метрики самого Prometheus: видно, не отстаёт ли сбор и не растёт ли память.
   - job_name: prometheus
     static_configs:

@@ -1,0 +1,26 @@
+[Unit]
+Description=WebNestDev quorum witness (node-3)
+Documentation=file:///opt/webnestdev-ha/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+# Слушает только приватный адрес: арбитр не должен быть виден из интернета.
+Environment=WITNESS_LISTEN=10.0.0.6:8792
+Environment=WITNESS_NODE=node-3
+Environment=WITNESS_PEERS=node-1=10.0.0.4:5433,node-2=10.0.0.5:5433
+Environment=WITNESS_PROBE_TIMEOUT=2
+Environment=WITNESS_CACHE_SECONDS=2
+ExecStart=/usr/bin/python3 -u /opt/webnestdev-ha/witness_server.py
+Restart=always
+RestartSec=5
+# Сервис ничего не пишет и не повышает привилегий: достаточно минимума.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,7 @@ storage_quorum.py
 pitr.py
 control.py
 switchover.py
+witness_client.py
 failover.py
 cli.py
 standby.sh

@@ -36,6 +36,7 @@ import regru
 import status
 import storage_quorum
 import switchover
+import witness_client
 
 LOG = logging.getLogger("failover")
 STATE_PATH = Path(os.environ.get("HA_STATE_PATH", "/var/lib/webnestdev-ha/state.json"))
@@ -469,6 +470,15 @@ def tick(state: dict) -> None:
     if not storage_ready():
         LOG.error("storage не готов после fencing: promotion остановлен")
         return
+
+    # Третья нода смотрит на peer снаружи, по другому маршруту. Если она всё ещё видит
+    # его PostgreSQL, promotion откладывается даже при power=OFF: работающую базу
+    # снимать нельзя. Снятие возражения не заменяет fencing — он уже выполнен выше.
+    witness_allowed, witness_reason = witness_client.allow_promotion(PEER_NODE)
+    if not witness_allowed:
+        LOG.error("арбитр остановил promotion: %s", witness_reason)
+        return
+    LOG.warning("арбитр: %s", witness_reason)
 
     try:
         if in_recovery:

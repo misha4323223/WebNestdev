@@ -15,6 +15,7 @@ broker и runner без ручных команд. На 15.11.2026, 20:51 UTC `n
 | --- | --- | --- | --- | --- |
 | `node-1` | `webnestdev` | `10.0.0.4` | `127.0.0.1:5433` | `src-webnestdev-server-1` |
 | `node-2` | `node-2` | `10.0.0.5` | `127.0.0.1:5433` | `src-webnestdev-server-1` |
+| `node-3` | `node-3` | `10.0.0.6` | нет — Gluster-клиент, база только через HAProxy `node-1` | `src-webnestdev-server-1`, `node3-runner` |
 
 Контроллер на каждом узле действует только из состояния PostgreSQL standby. Primary
 пассивен в части promotion. Перед promotion он обязан получить от MWS `power=OFF` для
@@ -308,9 +309,10 @@ rejoin нужен, только если `node-1` снова должна ста
 
 `sandboxes`, `sites` и `data` — GlusterFS replica 2, по brick на каждой ВМ. NFS больше не
 используется. При выключенной второй ВМ GlusterFS работает, но остаётся риск split-brain
-без arbiter; для production нужен третий witness/arbiter или managed shared filesystem.
-До его появления запись через разделённую сеть должна блокироваться кворумом Gluster, а
-не «лечиться» повышением второго primary.
+без arbiter-брика: арбитр кворума на `node-3` (ниже) решает вопрос **promotion базы**, а не
+самого Gluster. Третий brick/arbiter не добавлялся — тома остаются replica 2, и запись через
+разделённую сеть должна блокироваться кворумом Gluster, а не «лечиться» повышением второго
+primary.
 
 **Исправлено и проверено 10.11.2026:**
 
@@ -357,6 +359,46 @@ rejoin нужен, только если `node-1` снова должна ста
 со слотами, созданными `standby.sh`. Подробности — в
 [`../docs/PRODUCTION_STATE.md`](../docs/PRODUCTION_STATE.md) §12.
 
+## Арбитр кворума (`node-3`)
+
+Третья ВМ смотрит на обе ноды снаружи и служит арбитром для promotion. Сервис —
+[`witness_server.py`](witness_server.py) на `10.0.0.6:8792`, юнит `webnestdev-witness.service`,
+установка — [`install-witness.sh`](install-witness.sh) (идемпотентна; `node3-sync.sh` вызывает
+её же, поэтому второй копии установки нет).
+
+Правило одностороннее: арбитр может только **запретить** promotion. Клиент
+[`witness_client.py`](witness_client.py) на нодах спрашивает `/observe?peer=<сосед>`:
+
+| Ответ арбитра | Решение |
+| --- | --- |
+| PostgreSQL peer'а отвечает | promotion запрещён, даже если MWS уже подтвердил `power=OFF` |
+| peer не отвечает | возражения нет; fencing через MWS остаётся обязательным |
+| арбитр недоступен | прежнее поведение (только MWS) с предупреждением в журнале |
+| то же при `HA_WITNESS_REQUIRED=1` | promotion запрещён |
+
+Наблюдение — не TCP-коннект, а `SSLRequest` протокола PostgreSQL: HAProxy принимает соединение
+и при мёртвом backend, и «живой peer» замораживал бы promotion без причины.
+
+Почему арбитр только запрещает: lease в DCS, который primary обязан продлевать, сделал бы
+третью ВМ обязательной для записи. Здесь наоборот — выключение `node-3` не мешает primary
+писать и контроллеру работать, оно убирает только независимую проверку.
+
+Чего это не решает: если primary потерял сеть до обеих нод, но продолжает писать, арбитр его
+не видит и promotion не заблокирует. Поэтому fencing через MWS остаётся обязательным, а
+`pg_start_guard` не даёт вернувшемуся primary подняться вторым.
+
+Проверка (с `node-1`, пока `node-3` включена):
+
+```bash
+curl -fsS http://10.0.0.6:8792/health
+curl -fsS "http://10.0.0.6:8792/observe?peer=node-2"
+sudo -u root ssh -i ~/.ssh/node3_key ubuntu@10.0.0.6 systemctl status webnestdev-witness
+```
+
+Учения с потерей узлов и разделением сети **ещё не проводились**. Проверено 05.12.2026,
+11:39 UTC только наблюдение: `/observe?peer=node-1` → `reachable=true`,
+`/observe?peer=node-2` (выключена) → `false`.
+
 ## Важно
 
 - Автоматического failback базы нет: роль возвращается только через rejoin + явное переключение.
@@ -364,9 +406,10 @@ rejoin нужен, только если `node-1` снова должна ста
 - `node-2` — вторая production-нода, а не тестовая ВМ. 10.11.2026 она оставлена включённой
   по решению пользователя: HAProxy, API/Caddy/runner, guard и standby PostgreSQL на ней
   установлены и проверены.
-- Пока нет третьего witness, внезапная потеря standby-ВМ при живом primary может оставить
-  GlusterFS в quorum `auto` и заморозить запись до MWS-подтверждения её `power=OFF`.
-  Для production с постоянной второй ВМ нужен witness/arbiter или fencing со стороны primary.
+- Внезапная потеря standby-ВМ при живом primary может оставить GlusterFS в quorum `auto`
+  и заморозить запись до MWS-подтверждения её `power=OFF`. Арбитр на `node-3` помогает
+  promotion базы, но brick'ов Gluster не добавляет: кворум тома по-прежнему считается по
+  двум brick'ам и требует подтверждённого `power=OFF`.
 - Один стабильный ingress — NLB `webnestdev-nlb-main` на **уже существующем** статическом
   адресе `ea-webnestdev` (`178.236.27.102`), на который смотрит REG.RU. Бэкенды — Caddy
   на `10.0.0.4` и `10.0.0.5`; health check TCP 443. DNS при failover не меняется.

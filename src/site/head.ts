@@ -1,0 +1,126 @@
+import { SELLER, SITE } from "../lib/legal";
+import type { PublicPage } from "./routes";
+
+/**
+ * Шапка документа для готового HTML: title, description, canonical, Open Graph и JSON-LD.
+ *
+ * Одна функция на все публичные страницы. Раньше заголовок и описание ставились в `useEffect`
+ * уже после загрузки, поэтому поисковик видел один и тот же документ «NestDev» на всех адресах.
+ * Теперь разметка приходит в исходном HTML, а экраны при переходе внутри сайта берут те же
+ * значения из карты страниц.
+ */
+export function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function metaTags(page: PublicPage): string[] {
+  const tags = [
+    `<meta name="description" content="${escapeHtml(page.description)}"/>`,
+    `<link rel="canonical" href="${escapeHtml(page.canonical)}"/>`,
+    `<meta property="og:site_name" content="${escapeHtml(SITE.name)}"/>`,
+    `<meta property="og:locale" content="ru_RU"/>`,
+    `<meta property="og:type" content="${page.type}"/>`,
+    `<meta property="og:title" content="${escapeHtml(page.title)}"/>`,
+    `<meta property="og:description" content="${escapeHtml(page.description)}"/>`,
+    `<meta property="og:url" content="${escapeHtml(page.canonical)}"/>`,
+  ];
+  if (page.image) {
+    tags.push(`<meta property="og:image" content="${escapeHtml(page.image)}"/>`);
+    tags.push(`<meta name="twitter:card" content="summary_large_image"/>`);
+  } else {
+    tags.push(`<meta name="twitter:card" content="summary"/>`);
+  }
+  tags.push(`<meta name="twitter:title" content="${escapeHtml(page.title)}"/>`);
+  tags.push(`<meta name="twitter:description" content="${escapeHtml(page.description)}"/>`);
+  return tags;
+}
+
+/** Организация и сайт одни на весь домен: их читают и поисковики, и превью ссылок. */
+function siteGraph(): Record<string, unknown>[] {
+  const organization = {
+    "@type": "Organization",
+    "@id": SITE.url + "/#organization",
+    name: SITE.name,
+    url: SITE.url,
+    logo: SITE.url + "/brand/nestdev-icon-180.png",
+    email: SELLER.email,
+    telephone: SELLER.phoneHref,
+    contactPoint: [{
+      "@type": "ContactPoint",
+      contactType: "customer support",
+      email: SELLER.email,
+      telephone: SELLER.phoneHref,
+      availableLanguage: ["ru"],
+    }],
+  };
+  const website = {
+    "@type": "WebSite",
+    "@id": SITE.url + "/#website",
+    name: SITE.name,
+    url: SITE.url,
+    inLanguage: "ru-RU",
+    publisher: { "@id": organization["@id"] },
+  };
+  return [organization, website];
+}
+
+function pageGraph(page: PublicPage): Record<string, unknown>[] {
+  const graph = siteGraph();
+  if (page.article) {
+    graph.push({
+      "@type": "Article",
+      "@id": page.canonical + "#article",
+      headline: page.title,
+      description: page.description,
+      url: page.canonical,
+      mainEntityOfPage: { "@id": page.canonical },
+      inLanguage: "ru-RU",
+      ...(page.image ? { image: [page.image] } : {}),
+      ...(page.article.published ? { datePublished: page.article.published } : {}),
+      ...(page.lastmod ? { dateModified: page.lastmod } : {}),
+      ...(page.article.section ? { articleSection: page.article.section } : {}),
+      author: { "@id": SITE.url + "/#organization" },
+      publisher: { "@id": SITE.url + "/#organization" },
+    });
+  }
+  if (page.breadcrumb && page.breadcrumb.length > 1) {
+    graph.push({
+      "@type": "BreadcrumbList",
+      itemListElement: page.breadcrumb.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        item: SITE.url + item.path,
+      })),
+    });
+  }
+  return graph;
+}
+
+function jsonLd(graph: Record<string, unknown>[]): string {
+  // `</` внутри данных закрыл бы тег раньше времени — экранируем как `<\/`.
+  const payload = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("</", "<\\/");
+  return `<script type="application/ld+json">${payload}</script>`;
+}
+
+export function renderHead(page: PublicPage): string {
+  const lines = [
+    `<title>${escapeHtml(page.title)}</title>`,
+    ...metaTags(page),
+    jsonLd(pageGraph(page)),
+  ];
+  return lines.map(line => "    " + line).join("\n");
+}
+
+/** У страницы 404 нет canonical и нет смысла в индексации: только название и запрет обхода. */
+export function renderNotFoundHead(): string {
+  return [
+    `    <title>Страница не найдена — ${escapeHtml(SITE.name)}</title>`,
+    `    <meta name="robots" content="noindex, follow"/>`,
+    "    " + jsonLd(siteGraph()),
+  ].join("\n");
+}

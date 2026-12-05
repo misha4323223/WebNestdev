@@ -15,6 +15,8 @@ import {
 } from "../../lib/legal";
 import { LEGAL_CONTENT, type LegalBlock } from "./legal-docs";
 import { openCookieSettings } from "./CookieConsent";
+import { applyDocumentMeta } from "../../site/document-meta";
+import { pageMeta } from "../../site/routes";
 
 /**
  * Юридические страницы живут по обычным адресам (`/legal/offer` и т. д.), а не внутри приложения:
@@ -24,8 +26,9 @@ import { openCookieSettings } from "./CookieConsent";
  * Переходы внутри раздела сделаны без полной перезагрузки: pushState обновляет адрес, и страница
  * не теряет место прокрутки при чтении.
  */
-export function LegalScreen() {
-  const [path, setPath] = useState(() => window.location.pathname);
+export function LegalScreen({ path: initialPath }: { path?: string } = {}) {
+  // `path` передаёт серверный рендер сборки: в Node нет `window`, а данные документа те же.
+  const [path, setPath] = useState(() => initialPath ?? window.location.pathname);
   const docId = legalDocFromPath(path);
 
   useEffect(() => {
@@ -35,8 +38,11 @@ export function LegalScreen() {
   }, []);
 
   useEffect(() => {
-    document.title = docId ? legalDoc(docId).title + " — " + SITE.name : "Документы — " + SITE.name;
-  }, [docId]);
+    // Заголовок и описание — из общей карты страниц: они уже стоят в готовом HTML,
+    // а переход между документами обновляет их без перезагрузки.
+    const meta = pageMeta(path) ?? pageMeta("/legal");
+    if (meta) applyDocumentMeta(meta);
+  }, [path]);
 
   function go(to: string) {
     window.history.pushState({}, "", to);

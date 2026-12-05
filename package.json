@@ -7,7 +7,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",
     "dev:server": "npm run dev --workspace=server",
-    "build": "npm run build:server && tsc -b && vite build",
+    "build": "npm run build:server && tsc -b && vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
     "lint": "biome lint src server/src",
     "lint:fix": "biome lint --write src server/src",

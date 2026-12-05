@@ -36,6 +36,9 @@ Environment=HA_REQUIRE_STORAGE=1
 Environment=HA_CONTROL_PATH=/var/lib/webnestdev/data/ha-switchover.json
 Environment=HA_STATUS_DIR=/var/lib/webnestdev/data
 Environment=HA_SWITCHOVER_TIMEOUT_SECONDS=180
+# Арбитр на node-3: только возражение против promotion, MWS fencing остаётся обязательным.
+Environment=HA_WITNESS_URL=http://10.0.0.6:8792
+Environment=HA_WITNESS_REQUIRED=0
 ExecStart=/usr/bin/python3 -u /opt/webnestdev-ha/failover.py
 Restart=always
 RestartSec=5

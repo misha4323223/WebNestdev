@@ -249,7 +249,8 @@ p50 337,5 мс, p95 539,7 мс, p99 2481,7 мс, 0 ошибок, все 200. Э�
 | ВМ | Роль | Адрес | Текущее питание |
 | --- | --- | --- | --- |
 | `node-1` | production primary: API, Caddy, HAProxy, PostgreSQL primary, `node1-runner` | `10.0.0.4`, management `2.59.83.250` | `ON` |
-| `node-2` | standby/worker: PostgreSQL streaming standby, API/Caddy/broker/runner, общий storage | `10.0.0.5`; внешний NAT динамический, читать из MWS API | `ON` — включена, streaming standby |
+| `node-2` | standby/worker: PostgreSQL streaming standby, API/Caddy/broker/runner, общий storage | `10.0.0.5`; внешний NAT динамический, читать из MWS API | `OFF` на 05.12.2026, 11:35 UTC (MWS); была `ON` как standby |
+| `node-3` | capacity/arbiter: API/Caddy/broker/`node3-runner`, Gluster-клиент, арбитр кворума `:8792`; своей базы нет | `10.0.0.6`; внешний NAT `2.59.81.203` | `OFF` — включается под нагрузку, сервисы стартуют сами |
 
 **На 17.11.2026, 15:32 UTC:** primary PostgreSQL — `node-1`; `node-2` включена и работает
 streaming standby (`pg_is_in_recovery()=t`, лаг ~1 мс). На обеих нодах доступен `runsc`,
@@ -1957,3 +1958,22 @@ Free-модель (`--plan free`) вызвала `agent.delegate`, получи�
 входит, это ожидаемое состояние. `node-2` на 16:15 UTC ещё на `build=f28606edfb0e`, `node-1` —
 `build=129e09db531b`; причина — прошлые выкатки падали на шаге `node-2 over SSH`, пока машина была
 выключена. Подробности — [`WORKLOG_2026-12-04.md`](WORKLOG_2026-12-04.md).
+
+**05.12.2026, 11:50 UTC — третья нода: арбитр кворума, выкатка из CI и мониторинг.** `node-3`
+получила роль арбитра: `deploy/ha/witness_server.py` на `10.0.0.6:8792`
+(`webnestdev-witness.service`, установка `install-witness.sh`). Арбитр только **запрещает**
+promotion, пока видит PostgreSQL peer'а, и не заменяет fencing: выключенная `node-3` не
+блокирует запись ни primary, ни контроллеру. Клиент `witness_client.py` установлен на `node-1`
+и подключён в `failover.py` одной проверкой перед `promote`; `webnestdev-failover.service`
+перезапущен (`HA_WITNESS_URL=http://10.0.0.6:8792`, `HA_WITNESS_REQUIRED=0`). Проверено с
+`node-1`: `/health` → `ok`; `/observe?peer=node-1` → `reachable=true`;
+`/observe?peer=node-2` (выключена) → `false`; клиент вернул `(True, «тоже не видит node-2»)` и
+`(False, «продолжает видеть node-1»)`. Выкатка: в `deploy.yml` добавлен шаг
+`Deploy to node-3 (capacity + witness)` (недоступная нода — пропуск с предупреждением,
+`SYNC_NODE3=0` — осознанный пропуск); `node3-sync.sh` ставит арбитра тем же installer'ом и
+принимает `*_SRC` из чекаута сборки. Мониторинг: Prometheus на `node-1` скрейпит арбитр (job
+`webnestdev-witness`) и `node_exporter` на `node-3` (job `webnestdev-node3`), оба `up`; в
+`alerts.yml` — `WitnessUnreachable` (warning, час) и `Node3DiskAlmostFull` (85%, 10 минут).
+Учения не проводились; третий brick Gluster не добавлялся — storage остаётся replica 2.
+`node-3` возвращена в состояние до работ: `power=OFF` по MWS (включается под нагрузку, все
+сервисы `enabled`). `node-2` получит клиент арбитра при следующей выкатке через `node2-sync.sh`.

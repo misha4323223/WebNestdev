@@ -93,3 +93,67 @@ test("without a built panel nothing is registered, so a source run still starts"
     await app.close();
   }
 });
+
+const BLOG_PAGE = '<!doctype html><html><head><title>Блог — NestDev</title></head><body>Блог</body></html>';
+const POST_PAGE = '<!doctype html><html><head><title>Статья — NestDev</title></head><body>Статья</body></html>';
+const NOT_FOUND_PAGE = '<!doctype html><html><head><title>Страница не найдена</title></head><body>Нет такой страницы</body></html>';
+
+/** Сборка с пререндером: готовые документы, манифест адресов и страница 404. */
+async function prerenderedPanel() {
+  const dir = await mkdtemp(path.join(tmpdir(), "panel-static-prerender-"));
+  await mkdir(path.join(dir, "assets"), { recursive: true });
+  await mkdir(path.join(dir, "blog", "connectors"), { recursive: true });
+  await writeFile(path.join(dir, "index.html"), DOCUMENT);
+  await writeFile(path.join(dir, "assets", "app-1a2b3c.js"), "console.log(1);\n");
+  await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/blog", "/blog/connectors"] }));
+  await writeFile(path.join(dir, "blog", "index.html"), BLOG_PAGE);
+  await writeFile(path.join(dir, "blog", "connectors", "index.html"), POST_PAGE);
+  await writeFile(path.join(dir, "404.html"), NOT_FOUND_PAGE);
+  return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
+}
+
+/**
+ * Адрес страницы отдаётся своим документом без JavaScript, `/blog/` и `/Blog` ведут на канонический
+ * адрес, а несуществующий путь получает 404 со страницей, а не 200 с приложением.
+ */
+test("prerendered pages are served as files, normalized, and unknown paths are 404", async () => {
+  const panel = await prerenderedPanel();
+  const app = await panelApp(panel.dir);
+  try {
+    const blog = await app.inject({ method: "GET", url: "/blog" });
+    assert.equal(blog.statusCode, 200);
+    assert.equal(blog.body, BLOG_PAGE);
+    assert.equal(blog.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
+
+    const post = await app.inject({ method: "GET", url: "/blog/connectors?utm_source=mail" });
+    assert.equal(post.statusCode, 200);
+    assert.equal(post.body, POST_PAGE);
+
+    const slash = await app.inject({ method: "GET", url: "/blog/?utm_source=mail" });
+    assert.equal(slash.statusCode, 301);
+    assert.equal(slash.headers.location, "/blog?utm_source=mail");
+
+    const upper = await app.inject({ method: "GET", url: "/Blog" });
+    assert.equal(upper.statusCode, 301);
+    assert.equal(upper.headers.location, "/blog");
+
+    const favicon = await app.inject({ method: "GET", url: "/favicon.ico" });
+    assert.equal(favicon.statusCode, 301);
+    assert.equal(favicon.headers.location, "/brand/nestdev-icon-64.png");
+
+    for (const url of ["/no-such-page", "/blog/no-such-post", "/assets/missing.js", "/missing.png"]) {
+      const missing = await app.inject({ method: "GET", url });
+      assert.equal(missing.statusCode, 404, url);
+      assert.equal(missing.body, NOT_FOUND_PAGE, url);
+      assert.equal(missing.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0", url);
+    }
+
+    // Главная остаётся приложением: это документ сборки, а не пререндеренная страница.
+    const home = await app.inject({ method: "GET", url: "/?verify_email=abc" });
+    assert.equal(home.statusCode, 200);
+    assert.equal(home.body, DOCUMENT);
+  } finally {
+    await app.close();
+    await panel.cleanup();
+  }
+});

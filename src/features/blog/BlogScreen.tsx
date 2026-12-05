@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowUpRight, Clock } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { LEGAL_FOOTER_LINKS, SITE, SELLER, legalDoc, legalPath } from "../../lib/legal";
 import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
+import { applyDocumentMeta } from "../../site/document-meta";
+import { pageMeta } from "../../site/routes";
 
 /**
  * Информационный раздел: список материалов и страница статьи. Адреса обычные (`/blog`,
@@ -10,8 +12,9 @@ import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogBlock, type 
  * Переходы внутри раздела идут через pushState, как в юридических документах, чтобы чтение
  * не теряло место прокрутки при возврате к списку.
  */
-export function BlogScreen() {
-  const [path, setPath] = useState(() => window.location.pathname);
+export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
+  // `path` передаёт серверный рендер сборки: в Node нет `window`, а данные страницы те же.
+  const [path, setPath] = useState(() => initialPath ?? window.location.pathname);
   const slug = blogSlugFromPath(path);
   const post = slug ? blogPost(slug) : undefined;
 
@@ -22,26 +25,11 @@ export function BlogScreen() {
   }, []);
 
   useEffect(() => {
-    document.title = post ? post.title + " — " + SITE.name : "Блог — " + SITE.name;
-    // Описание страницы меняется вместе со статьёй: поисковик и превью ссылки должны
-    // показывать то, о чём материал, а не заголовок сайта по умолчанию.
-    const description = post
-      ? post.summary
-      : "Материалы о платформе NestDev: что на ней собирается, как выходит публикация, какие лимиты у тарифов и что агент проверяет перед сдачей.";
-    let meta = document.head.querySelector<HTMLMetaElement>('meta[name="description"]');
-    const created = !meta;
-    if (!meta) {
-      meta = document.createElement("meta");
-      meta.name = "description";
-      document.head.appendChild(meta);
-    }
-    const previous = meta.content;
-    meta.content = description;
-    return () => {
-      if (created) meta?.remove();
-      else if (meta) meta.content = previous;
-    };
-  }, [post]);
+    // Заголовок и описание — из общей карты страниц: те же значения уже стоят в готовом HTML,
+    // поэтому поисковик видит их без выполнения скриптов, а переход внутри раздела их меняет.
+    const meta = pageMeta(path) ?? pageMeta("/blog");
+    if (meta) applyDocumentMeta(meta);
+  }, [path]);
 
   function go(to: string) {
     window.history.pushState({}, "", to);

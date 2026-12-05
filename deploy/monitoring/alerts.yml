@@ -1,6 +1,6 @@
 # Правила алертов платформы.
 #
-# Набор намеренно маленький: четыре правила, каждое отвечает на вопрос, по которому нужно
+# Набор намеренно маленький: шесть правил, каждое отвечает на вопрос, по которому нужно
 # будить человека. Всё остальное (глубина очередей агента, память песочниц) видно на графиках,
 # но тревогой не является: это рабочие режимы, а не сбои.
 #
@@ -60,3 +60,34 @@ groups:
         annotations:
           summary: "Нет метрик с {{ $labels.instance }}"
           description: "Нода не отвечает на /metrics: проверьте контейнер API и питание ВМ."
+
+      # Арбитр кворума на node-3. Пока он жив, promotion standby запрещён, если арбитр
+      # продолжает видеть PostgreSQL peer'а. Без него контроллер работает по-старому —
+      # только с MWS fencing, — поэтому это warning, а не critical: сервис не падает,
+      # но проверка становится на одну независимую точку меньше.
+      # Пока node-3 выключена по стоимости, алерт ожидаем: его снимает включение ВМ
+      # (`webnestdev-witness.service`) или осознанное SYNC_NODE3=0.
+      - alert: WitnessUnreachable
+        expr: up{job="webnestdev-witness"} == 0
+        # Час, а не минуты: выключение node-3 по стоимости — штатный режим, и алерт
+        # должен означать «контур правда без арбитра», а не «ВМ перезагружается».
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Арбитр кворума на node-3 недоступен"
+          description: "Автоматический failover базы сейчас опирается только на MWS fencing. Если node-3 должна работать — проверьте питание ВМ и systemctl status webnestdev-witness."
+
+      # Диск третьей ноды. Сюда переезжают preview и сборки при пике, а места 30 ГБ.
+      # Приложение на node-3 метрику диска не отдаёт (API только на loopback), поэтому
+      # считаем по node_exporter и только по корню.
+      - alert: Node3DiskAlmostFull
+        expr: |
+          (1 - node_filesystem_avail_bytes{job="webnestdev-node3",mountpoint="/",fstype=~"ext4|xfs"}
+             / node_filesystem_size_bytes{job="webnestdev-node3",mountpoint="/",fstype=~"ext4|xfs"}) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Диск node-3 занят на {{ $value | humanize }}%"
+          description: "Освободите старые образы и сборки или расширьте том: при 100% node-3 перестанет принимать проекты и песочницы."

@@ -34,6 +34,11 @@ Environment=HA_REQUIRE_STORAGE=1
 Environment=HA_CONTROL_PATH=/var/lib/webnestdev/data/ha-switchover.json
 Environment=HA_STATUS_DIR=/var/lib/webnestdev/data
 Environment=HA_SWITCHOVER_TIMEOUT_SECONDS=180
+# Арбитр на node-3 наблюдает за peer'ом снаружи. Он может только запретить promotion,
+# пока PostgreSQL peer'а отвечает; fencing через MWS остаётся обязательным. Пока
+# node-3 выключена, контроллер работает как раньше и пишет это в журнал.
+Environment=HA_WITNESS_URL=http://10.0.0.6:8792
+Environment=HA_WITNESS_REQUIRED=0
 ExecStart=/usr/bin/python3 -u /opt/webnestdev-ha/failover.py
 Restart=always
 RestartSec=5

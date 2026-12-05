@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdir,mkdtemp,rm,writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { decidePublicRequest,loadPublicSite,type PublicSite } from "./public-routes.js";
+
+const SITE: PublicSite = {
+  known: true,
+  pages: new Set(["/blog", "/blog/connectors", "/legal", "/legal/offer"]),
+  notFoundHtml: "<html>404</html>",
+};
+
+test("готовый HTML отдаётся файлом, а не приложением", () => {
+  assert.deepEqual(decidePublicRequest(SITE, "/blog"), { kind: "page", file: "blog/index.html" });
+  assert.deepEqual(decidePublicRequest(SITE, "/blog/connectors?utm_source=mail"), {
+    kind: "page",
+    file: "blog/connectors/index.html",
+  });
+});
+
+test("косая черта и регистр ведут 301 на канонический адрес, метки сохраняются", () => {
+  assert.deepEqual(decidePublicRequest(SITE, "/blog/"), { kind: "redirect", location: "/blog" });
+  assert.deepEqual(decidePublicRequest(SITE, "/blog//"), { kind: "redirect", location: "/blog" });
+  assert.deepEqual(decidePublicRequest(SITE, "/Blog"), { kind: "redirect", location: "/blog" });
+  assert.deepEqual(decidePublicRequest(SITE, "/legal/Offer/"), { kind: "redirect", location: "/legal/offer" });
+  assert.deepEqual(decidePublicRequest(SITE, "/blog/?utm_source=mail"), {
+    kind: "redirect",
+    location: "/blog?utm_source=mail",
+  });
+});
+
+test("неизвестный адрес — 404, а не приложение", () => {
+  assert.deepEqual(decidePublicRequest(SITE, "/no-such-page"), { kind: "notFound" });
+  assert.deepEqual(decidePublicRequest(SITE, "/blog/no-such-post"), { kind: "notFound" });
+  assert.deepEqual(decidePublicRequest(SITE, "/blog/no-such-post/"), { kind: "notFound" });
+});
+
+test("главная и favicon обрабатываются отдельно", () => {
+  assert.deepEqual(decidePublicRequest(SITE, "/"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/favicon.ico"), {
+    kind: "redirect",
+    location: "/brand/nestdev-icon-64.png",
+  });
+});
+
+test("без манифеста сборки сервер отдаёт панель на любой адрес, как раньше", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "public-routes-empty-"));
+  try {
+    const site = loadPublicSite(dir);
+    assert.equal(site.known, false);
+    assert.deepEqual(decidePublicRequest(site, "/projects/abc?tab=preview"), { kind: "shell" });
+    assert.deepEqual(decidePublicRequest(site, "/no-such-page"), { kind: "shell" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("манифест сборки и страница 404 читаются с диска", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "public-routes-"));
+  try {
+    await mkdir(path.join(dir, "blog"), { recursive: true });
+    await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/", "/blog", "nonsense", 42] }));
+    await writeFile(path.join(dir, "404.html"), "<html>404</html>");
+    const site = loadPublicSite(dir);
+    assert.equal(site.known, true);
+    assert.deepEqual([...site.pages], ["/blog"]);
+    assert.equal(site.notFoundHtml, "<html>404</html>");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
