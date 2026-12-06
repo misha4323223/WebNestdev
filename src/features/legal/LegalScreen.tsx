@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Cookie, FileText, Printer, ShieldCheck } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
+import { PublicFooter } from "../../components/PublicFooter";
 import {
   LEGAL_DOCS,
   LEGAL_FOOTER_LINKS,
@@ -88,23 +89,7 @@ export function LegalScreen({ path: initialPath }: { path?: string } = {}) {
     </main>
 
     <footer className="legal-footer">
-      <div className="legal-footer-main">
-        <div className="legal-footer-brand">
-          <BrandWordmark size="sm" alt=""/>
-          <div>
-            <span>Среда разработки с ИИ-агентом</span>
-          </div>
-        </div>
-        <nav className="legal-footer-links" aria-label="Юридические документы">
-          {LEGAL_FOOTER_LINKS.map(id => <a key={id} {...linkProps(legalPath(id))}>{legalDoc(id).short}</a>)}
-          <button type="button" className="legal-footer-cookie" onClick={openCookieSettings}><Cookie size={11}/> Cookie-настройки</button>
-        </nav>
-      </div>
-      <div className="legal-footer-meta">
-        <span>© {new Date().getFullYear()} {SITE.name}</span>
-        <span>Редакция {SITE.version} · {SITE.updated}</span>
-        <span>ИНН {SELLER.inn}</span>
-      </div>
+      <PublicFooter linkTo={linkProps} onCookieSettings={openCookieSettings}/>
     </footer>
   </div>;
 }

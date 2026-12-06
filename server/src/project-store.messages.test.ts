@@ -53,6 +53,7 @@ test("структурное дерево размышлений сохраня�
   const startedAt = "2026-11-04T10:00:00.000Z";
   const root: ReasoningBlock = {
     id: "block-root", runId: "run-1", kind: "step", title: "Шаг 1 · чтение файла",
+    label: "чтение файла", repeats: 2,
     text: "сначала посмотрю файл", step: 1, status: "done", startedAt,
   };
   const child: ReasoningBlock = {
@@ -68,6 +69,8 @@ test("структурное дерево размышлений сохраня�
     const blocks = assistant?.role === "assistant" ? assistant.reasoningBlocks ?? [] : [];
     assert.equal(blocks.length, 2, "оба узла дерева дошли до истории");
     assert.equal(blocks[0]?.title, "Шаг 1 · чтение файла");
+    assert.equal(blocks[0]?.label, "чтение файла");
+    assert.equal(blocks[0]?.repeats, 2);
     assert.equal(blocks[1]?.parentId, "block-root");
     assert.equal(blocks[1]?.kind, "subagent");
     assert.ok((blocks[1]?.text.length ?? 0) < 16100, "длинный узел обрезан: " + (blocks[1]?.text.length ?? 0));

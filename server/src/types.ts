@@ -13,6 +13,10 @@ export type ReasoningBlock={
   parentId?:string;
   kind:ReasoningBlockKind;
   title:string;
+  /** Подпись действия без номера: «чтение файла». У старых блоков может отсутствовать. */
+  label?:string;
+  /** Сколько вызовов инструментов было сверх первого. */
+  repeats?:number;
   text:string;
   step:number;
   status:ReasoningBlockStatus;
@@ -55,9 +59,9 @@ export type PlanState={items:PlanItem[];updatedAt:string;/** Present only for a 
 export type AgentEvent=
   | {type:"run.started";runId:string}
   | {type:"message.delta";runId:string;delta:string}
-  | {type:"reasoning.start";runId:string;blockId:string;step:number;title:string;startedAt:string;parentId?:string;blockKind?:ReasoningBlockKind}
+  | {type:"reasoning.start";runId:string;blockId:string;step:number;title:string;label?:string;repeats?:number;startedAt:string;parentId?:string;blockKind?:ReasoningBlockKind}
   | {type:"reasoning.delta";runId:string;delta:string;blockId?:string;step?:number}
-  | {type:"reasoning.end";runId:string;blockId:string;status:"done"|"error";finishedAt:string;title?:string;text?:string}
+  | {type:"reasoning.end";runId:string;blockId:string;status:"done"|"error";finishedAt:string;title?:string;label?:string;repeats?:number;text?:string}
   | {type:"tool.started";runId:string;toolCallId:string;name:string;input:unknown}
   | {type:"tool.finished";runId:string;toolCallId:string;name:string;output:unknown}
   | {type:"plan.updated";runId:string;plan:PlanState}

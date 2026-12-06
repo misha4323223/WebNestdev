@@ -10,8 +10,22 @@
  */
 
 import type { BrandId } from "../../../components/BrandLogo";
+import { EXTRA_SERVICES } from "./catalog-extra";
 
-export type ServiceCategoryId = "storage" | "email" | "payments" | "ai" | "maps" | "crm" | "mobile";
+export type ServiceCategoryId =
+  | "storage"
+  | "email"
+  | "payments"
+  | "analytics"
+  | "ai"
+  | "maps"
+  | "crm"
+  | "support"
+  | "delivery"
+  | "inventory"
+  | "sms"
+  | "security"
+  | "mobile";
 
 export type ServiceCategory = {
   id: ServiceCategoryId;
@@ -23,9 +37,15 @@ export const SERVICE_CATEGORIES: ServiceCategory[] = [
   { id: "storage", name: "Файлы", note: "Хранилище файлов приложения: картинки, документы, аватары" },
   { id: "email", name: "Почта", note: "Письма из приложения: подтверждение, сброс пароля, уведомления" },
   { id: "payments", name: "Оплата", note: "Приём денег: магазины, донаты, подписки внутри приложения" },
+  { id: "analytics", name: "Аналитика", note: "Счётчики и цели: видно, откуда приходят посетители" },
   { id: "ai", name: "AI", note: "Модели внутри приложения: чат, генерация текста" },
   { id: "maps", name: "Карты", note: "Адреса, доставка, карта точек на странице" },
   { id: "crm", name: "CRM", note: "Заявки с формы сайта уходят менеджеру" },
+  { id: "support", name: "Поддержка", note: "Чат на сайте: посетитель сразу пишет менеджеру" },
+  { id: "delivery", name: "Доставка", note: "Расчёт доставки, пункты выдачи и заказы" },
+  { id: "inventory", name: "Учёт", note: "Товары, остатки и заказы в учётной системе" },
+  { id: "sms", name: "SMS", note: "Уведомления из приложения: коды и сообщения клиентам" },
+  { id: "security", name: "Защита", note: "Капча в формах: отсекает спам и ботов" },
   { id: "mobile", name: "Мобильные приложения", note: "Сборки Android и iOS через EAS Build" },
 ];
 
@@ -51,7 +71,7 @@ export type ServiceInfo = {
   logo: BrandId;
 };
 
-export const SERVICES: ServiceInfo[] = [
+const BASE_SERVICES: ServiceInfo[] = [
   {
     id: "selectel-storage",
     logo: "selectel",
@@ -330,3 +350,6 @@ export const SERVICES: ServiceInfo[] = [
     fields: [{ key: "token", label: "Expo access token", placeholder: "токен из настроек expo.dev", secret: true }],
   },
 ];
+
+/** Базовый каталог и новые карточки из отдельного модуля — один список для интерфейса. */
+export const SERVICES: ServiceInfo[] = [...BASE_SERVICES, ...EXTRA_SERVICES];

@@ -7,6 +7,10 @@ export type ReasoningBlock={
   parentId?:string;
   kind:"step"|"subagent";
   title:string;
+  /** Подпись действия без номера: «чтение файла». У старых блоков может отсутствовать. */
+  label?:string;
+  /** Сколько вызовов инструментов было сверх первого. */
+  repeats?:number;
   text:string;
   step:number;
   status:"running"|"done"|"error";

@@ -101,6 +101,8 @@ export type BillingHistoryDay = {
   promptTokens: number;
   completionTokens: number;
   cachedPromptTokens: number;
+  /** Списано кредитов за день; на бесплатном тарифе всегда 0. */
+  credits: number;
   costEstimate: number | null;
 };
 export type BillingHistory = { currency: string; pricesConfigured: boolean; days: BillingHistoryDay[] };
@@ -246,18 +248,9 @@ export const paymentNotice = (billing: BillingData | null | undefined) => billin
   ? "Оплата картой или через СБП на защищённой странице оплаты. Тариф включается сразу после подтверждения платежа."
   : paymentsPendingNotice;
 
-/** Токены в человеческом виде: «50 млн», а не «50000000» — так их читают в сравнении тарифов. */
+/** Кредиты в человеческом виде: «5 000», а не «5000» — так их читают в сравнении тарифов. */
 export function creditsLabel(value: number): string {
   return Math.max(0, Math.round(value)).toLocaleString("ru-RU");
-}
-
-export function tokensLabel(value: number): string {
-  if (value >= 1_000_000) {
-    const millions = value / 1_000_000;
-    return (Number.isInteger(millions) ? String(millions) : millions.toFixed(1).replace(".", ",")) + " млн";
-  }
-  if (value >= 1_000) return Math.round(value / 1_000) + " тыс.";
-  return String(value);
 }
 
 export const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—";

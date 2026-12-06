@@ -3,7 +3,8 @@
 Статус: план выполнен в октябре 2026 — в каталоге только российские провайдеры; зарубежные
 оставлены на следующий этап. Документ основан на аудите кода (`IntegrationsList`, `cloud/`,
 `domains/`, `services/`, `database-connection-store.ts`, `auth/sms.ts`) и доступности
-российских API. Ниже — что уже в коде и что осталось.
+российских API. Ниже — что уже в коде и что осталось. В декабре 2026 каталог расширен
+аналитикой, защитой форм, чатом поддержки, доставкой, учётом и SMS-уведомлениями приложения.
 
 ## 1. Что уже подключено
 
@@ -13,7 +14,7 @@
 | База данных проекта | Yandex Managed PostgreSQL, Yandex Serverless YDB, VK Cloud, Selectel, Timeweb, Cloud.ru, свой сервер | `server/src/database/`, `src/features/database/` |
 | Облака пользователя | Yandex Cloud (ключ + OAuth-вход), Timeweb Cloud, Cloud.ru, MWS, REG.RU Облако | `server/src/cloud/`, `src/features/integrations/cloud/` |
 | Домены | Проверка занятости (`domain.check`), кабинеты REG.RU / Beget / Timeweb Cloud (`domain.list`) и настройка DNS агентом с разрешения пользователя (`domain.request`, переключатель в карточке) | `server/src/domains/`, `server/src/tools/domain-tools.ts` |
-| Сервисы с ключом | 21 российский сервис: файлы (S3), почта, оплата, AI, карты, CRM — с проверкой ключа и переносом переменных в проект | `server/src/services/`, `src/features/integrations/services/` |
+| Сервисы с ключом | 29 российских сервисов: файлы (S3), почта, оплата, аналитика, AI, карты, CRM, поддержка, доставка, учёт, SMS, защита — с проверкой ключа и переносом переменных в проект | `server/src/services/`, `src/features/integrations/services/` |
 | Вход | Email + пароль, Yandex ID, VK ID; телефонный вход отменён навсегда | `server/src/auth/`, `src/features/auth/` |
 | AI агента | Платформенный провайдер (`PLATFORM_AI_*`) + свой ключ | `docs/PLATFORM_AI.md` |
 | Секреты | Зашифрованное хранилище + модалка `secrets.request` для ключей в проект | `server/src/secrets/` |

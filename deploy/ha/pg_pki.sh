@@ -199,9 +199,16 @@ ensure_remote() {
   command -v ssh >/dev/null 2>&1 || fail "нет ssh"
   [ -n "${SSH_OPTS+x}" ] || {
     NODE2_SSH_KEY=$(ssh_key_path) || fail "нет SSH-ключа к node-2 (NODE2_SSH_KEY)"
-    SSH_OPTS=(-i "$NODE2_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+    # Ключ node-2 уже закреплён в known_hosts у root на node-1. `accept-new` доверял бы
+    # первому контакту, а через этот канал едут PostgreSQL-сертификаты и CA.
+    SSH_OPTS=(-i "$NODE2_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
   }
-  if ! ssh2 true; then
+  if ! ssh_error=$(ssh2 true 2>&1); then
+    case "$ssh_error" in
+      *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION HAS CHANGED"*)
+        fail "ключ node-2 не совпадает с ~/.ssh/known_hosts — проверьте отпечаток"
+        ;;
+    esac
     fail "node-2 недоступна по SSH ($NODE2_USER@$NODE2_HOST)"
   fi
 }

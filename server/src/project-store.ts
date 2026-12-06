@@ -594,6 +594,8 @@ function normalizeReasoningBlock(value:unknown):ReasoningBlock|null{
     ...(typeof block.parentId==="string"&&block.parentId?{parentId:block.parentId}:{}),
     kind:block.kind==="subagent"?"subagent":"step",
     title:typeof block.title==="string"&&block.title.trim()?block.title:"Шаг "+step,
+    ...(typeof block.label==="string"&&block.label.trim()?{label:block.label}:{}),
+    ...(typeof block.repeats==="number"&&Number.isFinite(block.repeats)&&block.repeats>0?{repeats:Math.floor(block.repeats)}:{}),
     text:block.text,
     step,
     status:block.status==="running"||block.status==="error"?block.status:"done",

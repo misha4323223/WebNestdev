@@ -4,6 +4,10 @@ import type { ChatMessage, ReasoningBlock } from "../../lib/types";
 export type ReasoningTraceStep = {
   id: string;
   title: string;
+  /** Номер шага и части подписи: у старых блоков label/repeats отсутствуют. */
+  step?: number;
+  label?: string;
+  repeats?: number;
   text: string;
   /** Этот шаг пишется прямо сейчас. */
   running?: boolean;
@@ -43,6 +47,9 @@ function buildBlockTree(blocks: Array<{ index: number; block: ReasoningBlock }>,
     return {
       id: item.block.id,
       title: item.block.title,
+      step: item.block.step,
+      ...(item.block.label ? { label: item.block.label } : {}),
+      ...(item.block.repeats ? { repeats: item.block.repeats } : {}),
       text: item.block.text,
       running: item.block.status === "running" && item.index === liveIndex,
       ...(nested.length ? { children: nested.map(child => toStep(child, nextSeen)) } : {}),

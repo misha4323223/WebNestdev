@@ -16,6 +16,9 @@ export type AgentSocketEvent={
   /** Структурированный reasoning: блок открывается, растёт дельтами и закрывается. */
   blockId?:string;
   title?:string;
+  /** Структурированные части подписи шага: клиент не разбирает title. */
+  label?:string;
+  repeats?:number;
   parentId?:string;
   blockKind?:"step"|"subagent";
   status?:"running"|"done"|"error";

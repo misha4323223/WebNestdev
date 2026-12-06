@@ -57,7 +57,10 @@ printf '%s' "$IMAGE_REF" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]*:[A-Za-z0-9._-]
   log "недопустимый тег образа: $IMAGE_REF"; exit 2; }
 [ -f "$NODE3_SSH_KEY" ] || { log "нет ключа $NODE3_SSH_KEY"; exit 2; }
 
-ssh_opts=(-i "$NODE3_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10
+# Ключ node-3 закреплён в known_hosts заранее, как у основного деплоя: `accept-new`
+# оставлял бы окно, в котором первый же контакт мог подменить хост и получить env-файлы.
+# Если ключа нет или он изменился, ssh падает — это правильное поведение, а не пропуск.
+ssh_opts=(-i "$NODE3_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
   -o ServerAliveInterval=30 -o ServerAliveCountMax=30)
 # Вложенный ssh не должен читать stdin: скрипт может прийти по `ssh node-1 "bash -s" < …`.
 ssh3(){ ssh "${ssh_opts[@]}" "$NODE3_USER@$NODE3_HOST" "$@" < /dev/null; }
@@ -65,24 +68,76 @@ ssh3_stdin(){ ssh "${ssh_opts[@]}" "$NODE3_USER@$NODE3_HOST" "$@"; }
 
 # node-3 — ёмкость и арбитр, а не часть HA-контура базы: её выключение по стоимости не
 # должно валить выкатку. Осознанное исключение — NODE3_ALLOW_ABSENT=1 в workflow.
-if [ "$DRY_RUN" != "1" ] && ! ssh3 true >/dev/null 2>&1; then
-  if [ "$NODE3_ALLOW_ABSENT" = "1" ]; then
-    log "node-3 ($NODE3_USER@$NODE3_HOST) недоступна (выключена?) — выкатку пропускаю"
-    exit 0
+if [ "$DRY_RUN" != "1" ]; then
+  if ! ssh_error=$(ssh3 true 2>&1); then
+    case "$ssh_error" in
+      *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION HAS CHANGED"*)
+        # Выключенная нода и подменённый ключ для NODE3_ALLOW_ABSENT выглядят одинаково.
+        # Ключ — это отказ безопасности: пропускать его нельзя, иначе выкатка зелёная,
+        # а секреты уже ушли не туда.
+        log "ключ node-3 не совпадает с ~/.ssh/known_hosts — проверьте ключ и повторите выкатку"
+        exit 1
+        ;;
+    esac
+    if [ "$NODE3_ALLOW_ABSENT" = "1" ]; then
+      log "node-3 ($NODE3_USER@$NODE3_HOST) недоступна (выключена?) — выкатку пропускаю"
+      exit 0
+    fi
+    log "node-3 ($NODE3_USER@$NODE3_HOST) недоступна по SSH"; exit 1
   fi
-  log "node-3 ($NODE3_USER@$NODE3_HOST) недоступна по SSH"; exit 1
 fi
 log "выкатываю $IMAGE_REF на node-3 ($NODE3_HOST)"
 
 sync_file(){
-  local name="$1" src="${2:-$APP_DIR/$1}"
+  local name="$1" src="${2:-$APP_DIR/$1}" secret="${3:-0}"
   [ -f "$src" ] || { log "$name нет на этой ВМ — оставляю версию node-3"; return 0; }
   local local_sum remote_sum
   local_sum=$(sha256sum "$src" | cut -d' ' -f1)
   remote_sum=$(ssh3 "sha256sum '$NODE3_APP_DIR/$name' 2>/dev/null | cut -d' ' -f1" || true)
-  if [ "$local_sum" = "$remote_sum" ]; then return 0; fi
+  if [ "$local_sum" = "$remote_sum" ]; then
+    # Права чинятся и тогда, когда содержимое не менялось: файл мог приехать с 644.
+    if [ "$secret" = "1" ]; then
+      run ssh3 "chmod 600 '$NODE3_APP_DIR/$name' 2>/dev/null || true"
+    fi
+    return 0
+  fi
   log "обновляю $name на node-3"
-  run ssh3_stdin "cat > '$NODE3_APP_DIR/$name'" < "$src"
+  if [ "$secret" = "1" ]; then
+    # umask 077 — файл создаётся сразу с 600, а не открывается на время записи всем.
+    run ssh3_stdin "umask 077; cat > '$NODE3_APP_DIR/$name'" < "$src"
+    run ssh3 "chmod 600 '$NODE3_APP_DIR/$name'"
+  else
+    run ssh3_stdin "cat > '$NODE3_APP_DIR/$name'" < "$src"
+  fi
+}
+
+# node-3, как и node-2, запускает compose с `--env-file runtime.env --env-file node3.env`.
+# `.env` ей не нужен: это лишняя копия платформенных секретов на ещё одной ВМ. Если файл
+# остался от первой настройки, удаляем его; compose от этого не меняется.
+remove_unused_dotenv(){
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: удалил бы неиспользуемый .env на node-3"
+    return 0
+  fi
+  # Если .env явно добавили в NODE3_ENV_FILES, его использует compose: не трогаем.
+  case " $NODE3_ENV_FILES " in
+    *" .env "*) log ".env указан в NODE3_ENV_FILES — оставляю его"; return 0 ;;
+  esac
+  if ssh3 "test -f '$NODE3_APP_DIR/.env'"; then
+    log "удаляю неиспользуемый .env на node-3 (compose читает runtime.env и node3.env)"
+    ssh3 "rm -f '$NODE3_APP_DIR/.env'" || { log "не удалось удалить .env на node-3"; exit 1; }
+  fi
+}
+
+# node3.env создаётся на самой ноде и не приезжает из node-1, поэтому sync_file его не
+# трогает. Права 600 нужны всем env-файлам: в них пароли базы, токены и ключи сервисов.
+harden_env_files(){
+  if [ "$DRY_RUN" = "1" ]; then return 0; fi
+  local file
+  for file in $NODE3_ENV_FILES; do
+    ssh3 "test -f '$NODE3_APP_DIR/$file' && chmod 600 '$NODE3_APP_DIR/$file'" \
+      || log "не удалось выставить 600 на $file"
+  done
 }
 
 #
@@ -170,8 +225,8 @@ sync_file docker-compose.yml "${COMPOSE_SRC:-$APP_DIR/docker-compose.yml}"
 sync_file Caddyfile "${CADDY_SRC:-$APP_DIR/Caddyfile}"
 sync_file preview-tls.caddy "${PREVIEW_TLS_SRC:-$APP_DIR/preview-tls.caddy}"
 sync_file host-tls.caddy
-sync_file runtime.env
-sync_file .env
+sync_file runtime.env "$APP_DIR/runtime.env" 1
+remove_unused_dotenv
 render_override || exit 1
 sync_witness
 
@@ -219,6 +274,7 @@ pin_image(){
   fi
 }
 pin_image
+harden_env_files
 install_sandbox_slice_node3 || { log "slice песочниц на node-3 не установлен — выкатка не принята"; exit 1; }
 
 compose_cmd(){

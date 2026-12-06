@@ -1,7 +1,8 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { ArrowLeft, ArrowUpRight, Clock } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
-import { LEGAL_FOOTER_LINKS, SITE, SELLER, legalDoc, legalPath } from "../../lib/legal";
+import { PublicFooter } from "../../components/PublicFooter";
+import { openCookieSettings } from "../legal/CookieConsent";
 import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
@@ -70,22 +71,7 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
     </main>
 
     <footer className="legal-footer">
-      <div className="legal-footer-main">
-        <div className="legal-footer-brand">
-          <BrandWordmark size="sm" alt=""/>
-          <div>
-            <span>Среда разработки с ИИ-агентом</span>
-          </div>
-        </div>
-        <nav className="legal-footer-links" aria-label="Документы">
-          {LEGAL_FOOTER_LINKS.map(id => <a key={id} href={legalPath(id)}>{legalDoc(id).short}</a>)}
-        </nav>
-      </div>
-      <div className="legal-footer-meta">
-        <span>© {new Date().getFullYear()} {SITE.name}</span>
-        <span>Редакция {SITE.version} · {SITE.updated}</span>
-        <span>ИНН {SELLER.inn}</span>
-      </div>
+      <PublicFooter onCookieSettings={openCookieSettings}/>
     </footer>
   </div>;
 }

@@ -38,9 +38,11 @@ export function DevNotice() {
   if (!open) return null;
 
   return <aside className="home-dev-notice" aria-label="О работе сервиса">
-    <p>NestDev находится в активной разработке и регулярно обновляется.</p>
-    <p>Возможны временные ошибки и сбои в работе отдельных функций. Мы следим за стабильностью платформы и оперативно устраняем возникающие проблемы.</p>
-    <p>Продолжая пользоваться платформой, вы соглашаетесь с <a href="/legal/terms" target="_blank" rel="noopener noreferrer">Пользовательским соглашением</a> и <a href="/legal/offer" target="_blank" rel="noopener noreferrer">Публичной офертой</a>. Обработка персональных данных осуществляется в соответствии с <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Политикой обработки персональных данных</a>.</p>
+    <div className="home-dev-notice-body">
+      <p>NestDev находится в активной разработке и регулярно обновляется.</p>
+      <p>Возможны временные ошибки и сбои в работе отдельных функций. Мы следим за стабильностью платформы и оперативно устраняем возникающие проблемы.</p>
+      <p>Продолжая пользоваться платформой, вы соглашаетесь с <a href="/legal/terms" target="_blank" rel="noopener noreferrer">Пользовательским соглашением</a> и <a href="/legal/offer" target="_blank" rel="noopener noreferrer">Публичной офертой</a>. Обработка персональных данных осуществляется в соответствии с <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Политикой обработки персональных данных</a>.</p>
+    </div>
     <button type="button" className="icon-button home-dev-notice-close" onClick={close} aria-label="Закрыть уведомление" title="Закрыть"><X size={14}/></button>
   </aside>;
 }

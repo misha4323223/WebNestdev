@@ -253,7 +253,9 @@ printf '%s' "$IMAGE_REF" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]*:[A-Za-z0-9._-]
 }
 [ -f "$NODE2_SSH_KEY" ] || skip_or_fail "нет ключа $NODE2_SSH_KEY"
 
-ssh_opts=(-i "$NODE2_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10
+# Ключ node-2 закреплён в known_hosts заранее, как у основного деплоя: `accept-new`
+# доверял бы первому контакту и мог отдать env-файлы подменённому хосту.
+ssh_opts=(-i "$NODE2_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
   -o ServerAliveInterval=30 -o ServerAliveCountMax=30)
 # Этот скрипт сам приходит по SSH на stdin (`ssh node-1 "bash -s" < node2-sync.sh`), а вложенный
 # ssh по умолчанию читает stdin — он съедал остаток скрипта, и синхронизация молча обрывалась на
@@ -262,8 +264,18 @@ ssh_opts=(-i "$NODE2_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-n
 ssh2(){ ssh "${ssh_opts[@]}" "$NODE2_USER@$NODE2_HOST" "$@" < /dev/null; }
 ssh2_stdin(){ ssh "${ssh_opts[@]}" "$NODE2_USER@$NODE2_HOST" "$@"; }
 
-if [ "$DRY_RUN" != "1" ] && ! ssh2 true >/dev/null 2>&1; then
-  skip_or_fail "node-2 ($NODE2_USER@$NODE2_HOST) недоступна по SSH"
+if [ "$DRY_RUN" != "1" ]; then
+  if ! ssh_error=$(ssh2 true 2>&1); then
+    case "$ssh_error" in
+      *"Host key verification failed"*|*"REMOTE HOST IDENTIFICATION HAS CHANGED"*)
+        # Подменённый ключ нельзя пропускать даже при SYNC_NODE2=auto: это не выключенная
+        # нода, а отказ безопасности.
+        log "ключ node-2 не совпадает с ~/.ssh/known_hosts — проверьте ключ и повторите выкатку"
+        exit 1
+        ;;
+    esac
+    skip_or_fail "node-2 ($NODE2_USER@$NODE2_HOST) недоступна по SSH"
+  fi
 fi
 log "выкатываю $IMAGE_REF на node-2 ($NODE2_HOST)"
 
@@ -403,11 +415,27 @@ pin_platform_flag(){
 }
 pin_platform_flag CUSTOM_DOMAINS_ENABLED "$CUSTOM_DOMAINS_ENABLED"
 
+# env-файлы node-2 — такие же секреты, как на node-1: пароли базы, токены, ключи.
+# `sed -i` в pin_image/pin_platform_flag может пересоздать файл с umask хоста, поэтому
+# права выставляются после всех правок и перед пересозданием контейнеров.
+harden_env_files(){
+  if [ "$DRY_RUN" = "1" ]; then return 0; fi
+  local file
+  for file in $NODE2_ENV_FILES; do
+    ssh2 "test -f '$NODE2_APP_DIR/$file' && chmod 600 '$NODE2_APP_DIR/$file'" \
+      || log "не удалось выставить 600 на $file"
+  done
+}
+harden_env_files
+
 # Этап 4 обязан быть одинаковым на обеих нодах. node-2 не проходит через vm-deploy, а её
 # runtime.env — файл на ноде, а не в git: без этих строк флаги жили ручной правкой и могли
 # исчезнуть при переустановке. Значение можно переопределить окружением выкатки.
 pin_platform_flag AGENT_MODEL_ROUTER "${AGENT_MODEL_ROUTER:-1}"
 pin_platform_flag AGENT_MULTI_WRITER "${AGENT_MULTI_WRITER:-1}"
+
+# pin_platform_flag тоже пишет env-файлы; повторить chmod после последней правки.
+harden_env_files
 
 #
 # Пересоздание сервиса. `--env-file` передаётся по одному на файл: именно так контейнеры node-2

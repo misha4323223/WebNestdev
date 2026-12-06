@@ -105,7 +105,7 @@ async function prerenderedPanel() {
   await mkdir(path.join(dir, "blog", "connectors"), { recursive: true });
   await writeFile(path.join(dir, "index.html"), DOCUMENT);
   await writeFile(path.join(dir, "assets", "app-1a2b3c.js"), "console.log(1);\n");
-  await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/blog", "/blog/connectors"] }));
+  await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/blog", "/blog/connectors", "/blog/missing-file"] }));
   await writeFile(path.join(dir, "blog", "index.html"), BLOG_PAGE);
   await writeFile(path.join(dir, "blog", "connectors", "index.html"), POST_PAGE);
   await writeFile(path.join(dir, "404.html"), NOT_FOUND_PAGE);
@@ -123,11 +123,27 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
     const blog = await app.inject({ method: "GET", url: "/blog" });
     assert.equal(blog.statusCode, 200);
     assert.equal(blog.body, BLOG_PAGE);
-    assert.equal(blog.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
+    assert.equal(blog.headers["cache-control"], "public, max-age=60, must-revalidate");
+    assert.ok(blog.headers.etag, "публичная страница должна подтверждаться по etag");
+    assert.ok(blog.headers["last-modified"], "у публичной страницы должен быть last-modified");
+
+    const conditional = await app.inject({
+      method: "GET",
+      url: "/blog",
+      headers: { "if-none-match": String(blog.headers.etag) },
+    });
+    assert.equal(conditional.statusCode, 304);
+    assert.equal(conditional.body, "");
 
     const post = await app.inject({ method: "GET", url: "/blog/connectors?utm_source=mail" });
     assert.equal(post.statusCode, 200);
     assert.equal(post.body, POST_PAGE);
+
+    // Страница есть в манифесте, но файла нет: ошибка не должна получить публичный кэш.
+    const broken = await app.inject({ method: "GET", url: "/blog/missing-file" });
+    assert.equal(broken.statusCode, 404);
+    assert.equal(broken.body, NOT_FOUND_PAGE);
+    assert.equal(broken.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
 
     const slash = await app.inject({ method: "GET", url: "/blog/?utm_source=mail" });
     assert.equal(slash.statusCode, 301);
@@ -136,6 +152,23 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
     const upper = await app.inject({ method: "GET", url: "/Blog" });
     assert.equal(upper.statusCode, 301);
     assert.equal(upper.headers.location, "/blog");
+
+    // HEAD — тот же контракт: краулер и мониторинг должны видеть 301, а не 404 от статики.
+    const slashHead = await app.inject({ method: "HEAD", url: "/blog/?utm_source=mail" });
+    assert.equal(slashHead.statusCode, 301);
+    assert.equal(slashHead.headers.location, "/blog?utm_source=mail");
+    assert.equal(slashHead.body, "");
+
+    const upperHead = await app.inject({ method: "HEAD", url: "/Blog" });
+    assert.equal(upperHead.statusCode, 301);
+    assert.equal(upperHead.headers.location, "/blog");
+    assert.equal(upperHead.body, "");
+
+    const pageHead = await app.inject({ method: "HEAD", url: "/blog" });
+    assert.equal(pageHead.statusCode, 200);
+    assert.equal(pageHead.body, "");
+    assert.equal(pageHead.headers["cache-control"], "public, max-age=60, must-revalidate");
+    assert.ok(pageHead.headers.etag);
 
     const favicon = await app.inject({ method: "GET", url: "/favicon.ico" });
     assert.equal(favicon.statusCode, 301);
@@ -147,6 +180,11 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
       assert.equal(missing.body, NOT_FOUND_PAGE, url);
       assert.equal(missing.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0", url);
     }
+
+    const missingHead = await app.inject({ method: "HEAD", url: "/no-such-page" });
+    assert.equal(missingHead.statusCode, 404);
+    assert.equal(missingHead.body, "");
+    assert.equal(missingHead.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
 
     // Главная остаётся приложением: это документ сборки, а не пререндеренная страница.
     const home = await app.inject({ method: "GET", url: "/?verify_email=abc" });

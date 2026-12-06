@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Sparkles, Trash2, UserRound } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
 import { TemplatePreview, type TemplatePreviewKind } from "./TemplatePreview";
 import { deleteProject, listProjects, renameProject, type Project } from "../../lib/project-api";
 import type { PlanId } from "../../lib/billing-api";
@@ -13,7 +13,7 @@ import { ProjectIcon } from "../../components/ProjectIcon";
 import { PlanPickerModal } from "../billing/PlanPickerModal";
 import { SubscriptionPage } from "../billing/SubscriptionPage";
 import { conversationMemoryKey } from "../workspace/useWorkspace";
-import { LEGAL_FOOTER_LINKS, SELLER, legalDoc, legalPath } from "../../lib/legal";
+import { SELLER, legalDoc, legalPath } from "../../lib/legal";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { startProjectWithAgent } from "../../lib/start-project";
 import { NotificationsBell } from "../notifications/NotificationsBell";
@@ -123,7 +123,7 @@ const homeTabs: Array<{ id: HomeTab; label: string; icon: typeof Home }> = [
   { id: "home", label: "Главная", icon: Home },
   { id: "integrations", label: "Интеграции", icon: Plug },
   { id: "projects", label: "Проекты", icon: FolderGit2 },
-  { id: "account", label: "Аккаунт", icon: UserRound },
+  { id: "account", label: "Настройки", icon: Settings },
   { id: "billing", label: "Оплата", icon: CreditCard },
 ];
 
@@ -595,17 +595,33 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           {/* Подвал — единственное место на главной, где документы видны без открытия меню.
               Ссылки открываются в новой вкладке: черновик идеи и очередь запуска не теряются. */}
           <footer className="home-footer">
-            <span>© {new Date().getFullYear()} NestDev</span>
-            <nav className="home-footer-legal" aria-label="Юридические документы">
-              {LEGAL_FOOTER_LINKS.map(id => <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>)}
-              {/* Информационный раздел живёт отдельным адресом: на главной только вход в него. */}
-              <a className="home-footer-guide" href="/blog">Блог</a>
-            </nav>
-            <span className="home-footer-note">Создавайте быстрее. Оставайтесь в контроле.</span>
-            {/* В подвале оставляем только почту: полные реквизиты доступны на странице
-                «Реквизиты и контакты» в юридическом разделе. */}
-            <div className="home-footer-requisites">
-              <a href={"mailto:" + SELLER.email}>{SELLER.email}</a>
+            <div className="home-footer-groups">
+              <section className="home-footer-group" aria-labelledby="home-footer-platform">
+                <h2 id="home-footer-platform">Платформа</h2>
+                <a href="/blog">Блог</a>
+                <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
+              </section>
+              <section className="home-footer-group" aria-labelledby="home-footer-documents">
+                <h2 id="home-footer-documents">Документы</h2>
+                {(["offer", "terms", "privacy", "cookies", "copyright"] as const).map(id => (
+                  <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
+                ))}
+              </section>
+              <section className="home-footer-group" aria-labelledby="home-footer-support">
+                <h2 id="home-footer-support">Поддержка</h2>
+                {(["abuse", "security"] as const).map(id => (
+                  <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
+                ))}
+              </section>
+              <section className="home-footer-group" aria-labelledby="home-footer-contacts">
+                <h2 id="home-footer-contacts">Контакты</h2>
+                <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>
+                <a href={legalPath("contacts")} target="_blank" rel="noopener noreferrer">{legalDoc("contacts").short}</a>
+              </section>
+            </div>
+            <div className="home-footer-meta">
+              <span>© {new Date().getFullYear()} NestDev</span>
+              <span className="home-footer-note">Создавайте быстрее. Оставайтесь в контроле.</span>
             </div>
           </footer>
         </div>

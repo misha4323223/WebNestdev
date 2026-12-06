@@ -2,7 +2,7 @@ import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { applyNoStoreToReply,isFreshOnlyResponse } from "./cache-headers.js";
+import { applyNoStoreToReply,isFreshOnlyResponse,PUBLIC_PAGE_CACHE_CONTROL } from "./cache-headers.js";
 import { decidePublicRequest,loadPublicSite,type PublicSite } from "../site/public-routes.js";
 
 /**
@@ -17,6 +17,9 @@ import { decidePublicRequest,loadPublicSite,type PublicSite } from "../site/publ
  *   **без валидаторов**: с `etag` посредник имеет право ответить `304 Not Modified`, и вкладка
  *   остаётся на документе прошлой сборки вместе со ссылками на её ассеты. Именно так «старая
  *   версия» и переживала выкатки;
+ * - пререндеренные публичные страницы (блог, документы) — короткий `public, max-age=60,
+ *   must-revalidate` с `etag`/`last-modified`: это не документ панели, после истечения срока они
+ *   ревалидируются и получают `304`, а не полное тело;
  * - файлы сборки в `assets/` — наоборот, надолго и с `immutable`: у них хэш в имени, поэтому новая
  *   сборка приходит с новыми именами, а старые остаются валидными и не перекачиваются;
  * - всё остальное (иконки и прочее без хэша в имени) — `no-cache`: хранить можно, но спрашивать
@@ -25,6 +28,9 @@ import { decidePublicRequest,loadPublicSite,type PublicSite } from "../site/publ
  * Адреса публичных страниц разбираются не здесь, а в `site/public-routes.ts`: этот файл только
  * исполняет решение — отдаёт готовый HTML, делает 301 или отвечает 404.
  */
+/** Ответы пререндеренных публичных страниц: их нельзя обрабатывать как документ панели. */
+const publicPageReplies = new WeakSet<FastifyReply>();
+
 export async function registerPanelFiles(app: FastifyInstance, rootDir: string): Promise<boolean> {
   if (!existsSync(rootDir)) return false;
   const site = loadPublicSite(rootDir);
@@ -33,6 +39,16 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
   // поэтому правило должно срабатывать позже них — здесь. Этот же хук защищает документ предпросмотра,
   // если приложение внутри него отдаёт HTML напрямую (прокси ещё и ставит no-store сам).
   app.addHook("onSend", async (_request, reply) => {
+    if (publicPageReplies.has(reply)) {
+      publicPageReplies.delete(reply);
+      // Ошибка вместо публичной страницы (файл пропал) не должна унаследовать её кэш.
+      if (reply.statusCode === 200 || reply.statusCode === 304) {
+        reply.header("cache-control", PUBLIC_PAGE_CACHE_CONTROL);
+        reply.removeHeader("pragma");
+        reply.removeHeader("expires");
+        return;
+      }
+    }
     if (isFreshOnlyResponse(String(reply.getHeader("content-type") ?? ""))) applyNoStoreToReply(reply);
   });
 
@@ -41,12 +57,16 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
   // одним 301. Хук висит на этом же экземпляре и поэтому применяется только к файлам панели, а
   // не к `/api`: те маршруты зарегистрированы раньше.
   app.addHook("onRequest", async (request, reply) => {
-    if (request.method !== "GET") return;
+    if (request.method !== "GET" && request.method !== "HEAD") return;
     const url = request.raw.url ?? "";
     if (url.startsWith("/api")) return;
     const decision = decidePublicRequest(site, url);
-    if (decision.kind === "redirect") return reply.redirect(decision.location, 301);
-    if (decision.kind === "page") return sendDocument(reply, decision.file);
+    if (decision.kind === "redirect") {
+      // HEAD получает тот же 301 и Location, но без тела: краулер и мониторинг видят тот же адрес.
+      if (request.method === "HEAD") return reply.code(301).header("location", decision.location).send();
+      return reply.redirect(decision.location, 301);
+    }
+    if (decision.kind === "page") return sendPublicPage(reply, decision.file);
     // `shell` и `notFound` остаются статике: файл может существовать (ассет, иконка), а главную
     // отдаёт сам `index.html` сборки.
   });
@@ -56,6 +76,9 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
     maxAge: "30d",
     immutable: true,
     setHeaders: (reply, filePath) => {
+      // Публичная страница уже получила свои ETag/Last-Modified от sendFile; onSend заменит
+      // только cache-control. Иначе общий HTML-запрет снова снял бы валидаторы.
+      if (publicPageReplies.has(reply)) return;
       if (filePath.endsWith(".html")) {
         applyNoStoreToReply(reply);
         return;
@@ -68,13 +91,13 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
 
   app.setNotFoundHandler((request, reply) => {
     const url = request.raw.url ?? "";
-    if (request.method !== "GET" || url.startsWith("/api")) {
+    if ((request.method !== "GET" && request.method !== "HEAD") || url.startsWith("/api")) {
       return reply.code(404).send({ error: "Not Found" });
     }
     // Сборка без пререндера (нет манифеста) ведёт себя по-старому: адрес внутри приложения
     // получает документ панели, а не 404.
     if (!site.known) return sendDocument(reply, "index.html");
-    return sendNotFound(reply, site);
+    return sendNotFound(reply, site, request.method === "HEAD");
   });
 
   return true;
@@ -87,12 +110,21 @@ function sendDocument(reply: FastifyReply, file: string) {
 }
 
 /**
+ * Публичная страница: короткий общий кэш и валидаторы. `onSend` ставит окончательный
+ * `cache-control` уже после `sendFile`, поэтому время жизни не зависит от опций плагина.
+ */
+function sendPublicPage(reply: FastifyReply, file: string) {
+  publicPageReplies.add(reply);
+  return reply.sendFile(file, { maxAge: 60_000, immutable: false, etag: true, lastModified: true });
+}
+
+/**
  * Неизвестный адрес: статус 404 и страница с навигацией, а не 200 с приложением. Иначе каждый
  * битый внешний адрес выглядит для поисковика как ещё одна страница сайта.
  */
-function sendNotFound(reply: FastifyReply, site: PublicSite) {
+function sendNotFound(reply: FastifyReply, site: PublicSite, head = false) {
   if (site.notFoundHtml === null) return reply.code(404).send({ error: "Not Found" });
   applyNoStoreToReply(reply);
   reply.code(404).header("content-type", "text/html; charset=utf-8");
-  return reply.send(site.notFoundHtml);
+  return head ? reply.send() : reply.send(site.notFoundHtml);
 }

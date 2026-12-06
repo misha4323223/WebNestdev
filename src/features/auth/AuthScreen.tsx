@@ -5,8 +5,10 @@ import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
 
-/** Арт для правой половины десктопного входа: на телефоне он скрыт, там важнее форма. */
-const AUTH_ART = "/brand/file_000000005ed481f4a60f669dea9ef0ed.webp";
+/** Арт для правой половины десктопного входа. */
+const AUTH_ART = "/brand/nestdev-login-right.webp";
+/** Портретный арт для мобильного входа: лежит под стеклянной формой на весь экран. */
+const AUTH_MOBILE_ART = "/brand/nestdev-login-mobile.webp";
 
 /**
  * What the Yandex callback puts in `?yandex_login=…`. A successful return never shows
@@ -253,8 +255,10 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     setVerificationNotice("");
   }
 
-  function switchEmailMode() {
-    setEmailMode(current => current === "login" ? "register" : "login");
+  /** Переключатель «Войти / Создать аккаунт»: смена вкладки не должна тащить старые ошибки. */
+  function chooseEmailMode(next: "login" | "register") {
+    if (next === emailMode) return;
+    setEmailMode(next);
     setVerificationToken(null);
     setError("");
     setResendNotice("");
@@ -263,13 +267,16 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
 
   const yandexUnavailable = yandex?.configured === false;
   const vkUnavailable = vk?.configured === false;
+  // Над заголовком нет технической подписи «АККАУНТ»: обычный вход и регистрация говорят сами
+  // за себя, а служебные экраны (почта, подтверждение, восстановление) остаются подписанными.
+  const headingLabel = resetToken ? "ВОССТАНОВЛЕНИЕ" : verificationToken ? "ПОДТВЕРЖДЕНИЕ" : resetSentTo || pendingEmail || forgotMode ? "ПОЧТА" : "";
 
   return <main className="auth-screen">
     <section className="auth-card">
       <div className="auth-card-inner">
         <div className="brand auth-brand"><BrandWordmark size="lg"/></div>
         <div className="auth-heading">
-          <span className="eyebrow">{resetToken ? "ВОССТАНОВЛЕНИЕ" : verificationToken ? "ПОДТВЕРЖДЕНИЕ" : resetSentTo || pendingEmail || forgotMode ? "ПОЧТА" : "АККАУНТ"}</span>
+          {headingLabel && <span className="eyebrow">{headingLabel}</span>}
           <h1>{resetToken ? "Новый пароль" : verificationToken ? "Подтвердите почту" : resetSentTo || pendingEmail ? "Проверьте почту" : forgotMode ? "Восстановление пароля" : emailMode === "register" ? "Создайте аккаунт" : "Вход в аккаунт"}</h1>
           {resetToken
             ? <p>Придумайте новый пароль. После сохранения все старые входы завершатся, а этот откроется сразу.</p>
@@ -281,7 +288,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
                   ? <p>Мы отправили ссылку на <strong>{pendingEmail}</strong>. Она действует 24 часа.</p>
                   : forgotMode
                     ? <p>Укажите почту, на которую зарегистрирован аккаунт. Пришлём ссылку для нового пароля.</p>
-                    : emailMode === "login" && <p>Введите почту и пароль от аккаунта NestDev.</p>}
+                    : null}
         </div>
 
         {resetToken ? (
@@ -352,6 +359,10 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         ) : (
           <>
             {verificationNotice && <div className="auth-error auth-verification-notice">{verificationNotice}</div>}
+            <div className="auth-mode-toggle" role="group" aria-label="Вход или регистрация">
+              <button type="button" className={emailMode === "login" ? "active" : ""} aria-pressed={emailMode === "login"} onClick={() => chooseEmailMode("login")}>Войти</button>
+              <button type="button" className={emailMode === "register" ? "active" : ""} aria-pressed={emailMode === "register"} onClick={() => chooseEmailMode("register")}>Создать аккаунт</button>
+            </div>
             <div className="auth-oauth-buttons">
               <button type="button" className="auth-yandex" onClick={signInWithYandex} disabled={yandexUnavailable}>
                 <span className="auth-yandex-mark" aria-hidden="true">Я</span>
@@ -376,10 +387,6 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
               <button className="send-button auth-submit" disabled={busy || !email.trim() || password.length < 8}>
                 {busy ? (emailMode === "register" ? "Создаём аккаунт…" : "Входим…") : emailMode === "register" ? "Зарегистрироваться" : "Войти"}
               </button>
-              <div className="auth-switch">
-                <span>{emailMode === "register" ? "Уже есть аккаунт?" : "Впервые здесь?"}</span>
-                <button type="button" className="ghost-button" onClick={switchEmailMode}>{emailMode === "register" ? "Войти" : "Создать аккаунт"}</button>
-              </div>
               {emailMode === "login" && <div className="auth-switch">
                 <span>Забыли пароль?</span>
                 <button type="button" className="ghost-button" onClick={startForgot}>Восстановить</button>
@@ -391,6 +398,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         {/* Подвал входа: то, что человек вправе прочитать до регистрации. Ссылки открываются в
             новой вкладке, чтобы введённые данные не потерялись. */}
         <div className="auth-legal">
+          <a href="/blog" target="_blank" rel="noopener noreferrer">О платформе</a>
           <a href={legalPath("offer")} target="_blank" rel="noopener noreferrer">Оферта</a>
           <a href={legalPath("terms")} target="_blank" rel="noopener noreferrer">Соглашение</a>
           <a href={legalPath("privacy")} target="_blank" rel="noopener noreferrer">Персональные данные</a>
@@ -399,7 +407,10 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
       </div>
     </section>
     <aside className="auth-visual" aria-hidden="true">
-      <img src={AUTH_ART} alt="" loading="eager" decoding="async"/>
+      <picture>
+        <source media="(max-width: 900px)" srcSet={AUTH_MOBILE_ART}/>
+        <img src={AUTH_ART} alt="" loading="eager" decoding="async"/>
+      </picture>
     </aside>
   </main>;
 }

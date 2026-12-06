@@ -4,6 +4,7 @@ import type { AgentContext } from "./types.js";
 import { consumeUsageForCurrentPlan } from "../account/usage-store.js";
 import { assertWithinCurrentPlan, recordStorageMutation } from "../account/storage-quota.js";
 import { assertDiskCanGrow } from "../sandbox/disk-guard.js";
+import { commandMayGrowDisk } from "../sandbox/disk-growth.js";
 
 /**
  * Инструменты, которые могут выйти за квоту хранилища. `terminal.start` и `git.pull` здесь не
@@ -33,8 +34,9 @@ const heavyStorageMutationTools = new Set(["terminal.exec", "terminal.start", "n
 /**
  * Инструменты, которые добавляют байты на диск ноды. Проверяются на заполненность отдельно от
  * квоты аккаунта: квота ограничивает одного пользователя, а диск — всех вместе.
- * `fs.write`, `fs.edit` и `terminal.exec` здесь намеренно нет: сохранение работы, правка и
- * удаление файлов должны работать и на заполненном диске, иначе освободить место нечем.
+ * `fs.write` и `fs.edit` здесь намеренно нет: сохранение работы и правка должны работать и на
+ * заполненном диске, иначе освободить место нечем. `terminal.exec` — произвольная оболочка,
+ * поэтому он проверяется по тексту команды: уборка проходит, установка и сборка — нет.
  */
 const growthTools = new Set(["npm.install", "pip.install", "net.download", "git.pull", "terminal.start", "image.generate", "video.generate"]);
 /**
@@ -82,9 +84,10 @@ export async function executeTool(call:ProviderToolCall,context:AgentContext){
     await assertWithinCurrentPlan(context.request.userId);
   }
   // Тормоз по свободному месту хоста: при занятости выше порога установка, сборка и скачивание
-  // не начинаются вовсе. Известный обход — `terminal.exec` с той же командой: он остаётся
-  // доступным сознательно, потому что через него же удаляют мусор с полного диска.
-  if(growthTools.has(call.name)){
+  // не начинаются вовсе. `terminal.exec` проверяется по тексту команды: `rm`, `find -delete` и
+  // чтение проходят, а узнанная установка или сборка — нет, иначе это был бы обход тормоза.
+  const terminalCommand=typeof (call.arguments as {command?:unknown}|null)?.command==="string"?(call.arguments as {command:string}).command:"";
+  if(growthTools.has(call.name)||(call.name==="terminal.exec"&&commandMayGrowDisk(terminalCommand))){
     await assertDiskCanGrow();
   }
   // Разговоры с пользователем (модальное окно секретов) идут через тот же поток событий запуска,

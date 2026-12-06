@@ -1,6 +1,6 @@
 /**
  * Каталог сервисов, которые подключаются ключом из кабинета провайдера: файлы, почта, оплата,
- * AI, карты, CRM. Ни у одного из них нет GitHub-подобного «войди и разреши», поэтому карточка
+ * аналитика, AI, карты, CRM, поддержка, доставка, учёт, SMS и защита. Ни у одного из них нет GitHub-подобного «войди и разреши», поэтому карточка
  * работает как у облаков: шаги, ссылка на кабинет, проверка ключа до сохранения.
  *
  * Правило проверки: ключ сохраняется после того, как провайдер его принял. Там, где безопасной
@@ -11,7 +11,22 @@
  * (см. docs/INTEGRATIONS_ROADMAP.md).
  */
 
-export type ServiceCategoryId = "storage" | "email" | "payments" | "ai" | "maps" | "crm" | "mobile";
+import { EXTRA_SERVICES } from "./catalog-extra.js";
+
+export type ServiceCategoryId =
+  | "storage"
+  | "email"
+  | "payments"
+  | "analytics"
+  | "ai"
+  | "maps"
+  | "crm"
+  | "support"
+  | "delivery"
+  | "inventory"
+  | "sms"
+  | "security"
+  | "mobile";
 
 export type ServiceCategory = {
   id: ServiceCategoryId;
@@ -23,9 +38,15 @@ export const SERVICE_CATEGORIES: ServiceCategory[] = [
   { id: "storage", name: "Файлы", note: "Хранилище файлов приложения: картинки, документы, аватары" },
   { id: "email", name: "Почта", note: "Письма из приложения: подтверждение, сброс пароля, уведомления" },
   { id: "payments", name: "Оплата", note: "Приём денег: магазины, донаты, подписки внутри приложения" },
+  { id: "analytics", name: "Аналитика", note: "Счётчики и цели: видно, откуда приходят посетители" },
   { id: "ai", name: "AI", note: "Модели внутри приложения: чат, генерация текста" },
   { id: "maps", name: "Карты", note: "Адреса, доставка, карта точек на странице" },
   { id: "crm", name: "CRM", note: "Заявки с формы сайта уходят менеджеру" },
+  { id: "support", name: "Поддержка", note: "Чат на сайте: посетитель сразу пишет менеджеру" },
+  { id: "delivery", name: "Доставка", note: "Расчёт доставки, пункты выдачи и заказы" },
+  { id: "inventory", name: "Учёт", note: "Товары, остатки и заказы в учётной системе" },
+  { id: "sms", name: "SMS", note: "Уведомления из приложения: коды и сообщения клиентам" },
+  { id: "security", name: "Защита", note: "Капча в формах: отсекает спам и ботов" },
   { id: "mobile", name: "Мобильные приложения", note: "Сборки Android и iOS через EAS Build" },
 ];
 
@@ -84,7 +105,7 @@ const S3_OPTIONAL: ServiceField[] = [
   { key: "region", label: "Регион (необязательно)", placeholder: "по умолчанию — регион провайдера", optional: true },
 ];
 
-export const SERVICES: ServiceDefinition[] = [
+const BASE_SERVICES: ServiceDefinition[] = [
   // ── Файлы ─────────────────────────────────────────────────────────────────
   {
     id: "selectel-storage",
@@ -546,6 +567,9 @@ export const SERVICES: ServiceDefinition[] = [
     verificationNote: "Проверяем текущим пользователем Expo. Ключи подписи приложения остаются в EAS и агенту не показываются.",
   },
 ];
+
+/** Базовый каталог и новые карточки из отдельного модуля — один список для API и агента. */
+export const SERVICES: ServiceDefinition[] = [...BASE_SERVICES, ...EXTRA_SERVICES];
 
 export function findService(id: string): ServiceDefinition | undefined {
   return SERVICES.find(service => service.id === id);

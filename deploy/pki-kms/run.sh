@@ -59,11 +59,13 @@ esac
 case "$REMOVE_OLD_KEY" in 0|1) ;; *) fail "REMOVE_OLD_KEY должен быть 0 или 1" ;; esac
 case "$KMS_KEY_ID" in *[!A-Za-z0-9_-]*) fail "недопустимый KMS_KEY_ID" ;; esac
 
+# known_hosts закреплён до запуска: workflow pki-kms пишет его из DEPLOY_KNOWN_HOSTS.
+# `accept-new` доверял бы первому контакту, а через этот канал идёт управление CA.
 SSH_OPTS=(
   -i "$DEPLOY_SSH_KEY"
   -p "$DEPLOY_PORT"
   -o BatchMode=yes
-  -o StrictHostKeyChecking=accept-new
+  -o StrictHostKeyChecking=yes
   -o ConnectTimeout=15
   -o ServerAliveInterval=30
   -o ServerAliveCountMax=20

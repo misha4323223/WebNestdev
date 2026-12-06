@@ -1090,6 +1090,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             ...(event.parentId?{parentId:event.parentId}:{}),
             kind:event.blockKind??"step",
             title:event.title??"Шаг "+step,
+            ...(event.label!==undefined?{label:event.label}:{}),
+            ...(event.repeats!==undefined?{repeats:event.repeats}:{}),
             text:"",
             step,
             status:"running",
@@ -1121,6 +1123,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
               ? blocks.map((block,i)=>i===index?{...block,text:block.text+delta,status:"running" as const}:block)
               : [...blocks,{
                 id:blockId,runId:event.runId??"",kind:"step" as const,title:"Шаг "+(event.step??1),
+                ...(event.label!==undefined?{label:event.label}:{}),
+                ...(event.repeats!==undefined?{repeats:event.repeats}:{}),
                 text:delta,step:event.step??1,status:"running" as const,startedAt:new Date().toISOString(),
               }]
             : target.reasoningBlocks;
@@ -1141,6 +1145,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
               ...block,
               ...(event.text?{text:event.text}:{}),
               ...(event.title?{title:event.title}:{}),
+              ...(event.label!==undefined?{label:event.label}:{}),
+              ...(event.repeats!==undefined?{repeats:event.repeats}:{}),
               status:event.status??"done",
               finishedAt:event.finishedAt??new Date().toISOString(),
             }:block),

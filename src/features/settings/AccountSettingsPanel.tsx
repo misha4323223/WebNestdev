@@ -5,9 +5,9 @@ import { applyPreferences, type UserPreferences } from "../../lib/preferences";
 import {
   balanceLabel,
   bytesLabel,
+  creditsLabel,
   dateLabel,
   getBilling,
-  moneyLabel,
   paymentNotice,
   refreshStorage,
   rubLabel,
@@ -35,8 +35,6 @@ type AccountData = {
 };
 
 const initialPreferences: Preferences = { language: "ru", compactMode: false, emailNotifications: true, productUpdates: false };
-const tokenLabel = (value: number) => value.toLocaleString("ru-RU");
-const cachePercent = (cached: number, prompt: number) => prompt > 0 ? Math.min(100, Math.max(0, Math.round(cached / prompt * 100))) : 0;
 const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
 
 /**
@@ -294,13 +292,15 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
       setRefreshingStorage(false);
     }
   };
-  const tokensToday = billing ? billing.cost.promptTokens + billing.cost.completionTokens : 0;
-  const cachedToday = billing?.cost.cachedPromptTokens ?? 0;
-  const cacheTodayPercent = billing ? cachePercent(cachedToday, billing.cost.promptTokens) : 0;
   const historyDays = billing?.history?.days ?? [];
+  // На платных тарифах график считает кредиты, на «Старте» — запуски: это то, что видит человек.
+  const creditChart = Boolean(billing?.credits && billing.credits.limit > 0);
+  const chartValue = (day: { credits: number; agentRuns: number }) => creditChart ? (day.credits ?? 0) : day.agentRuns;
   // Высота столбика — вся активность дня; шкала общая, иначе график сравнивал бы дни между собой нечестно.
-  const historyMax = Math.max(1, ...historyDays.map(day => day.agentRuns));
-  const weekSpend = historyDays.reduce((sum, day) => sum + (day.costEstimate ?? 0), 0);
+  const historyMax = Math.max(1, ...historyDays.map(chartValue));
+  const todayCredits = historyDays[historyDays.length - 1]?.credits ?? 0;
+  const weekCredits = historyDays.reduce((sum, day) => sum + (day.credits ?? 0), 0);
+  const weekRuns = historyDays.reduce((sum, day) => sum + day.agentRuns, 0);
   const payments = billing?.payments ?? [];
   const profile = account?.profile ?? null;
   // Телефон и почта — разные строки: служебный адрес …@phone.webnestdev.local не показывается,
@@ -396,7 +396,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
                 </div>
               </div>
             : <div className="account-section billing-section">
-            <span className="eyebrow">БИЛЛИНГ</span><h3>Тариф, подписка и расходы</h3>
+            <span className="eyebrow">БИЛЛИНГ</span><h3>Тариф, подписка и кредиты</h3>
             <p className="account-muted">{paymentNotice(billing)}</p>
             <div className="billing-cards">
               <article className="billing-card">
@@ -412,9 +412,11 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
                   : "Пополнение не нужно: оплачивается подписка"}</small>
               </article>
               <article className="billing-card">
-                <span className="billing-card-top"><Receipt size={12}/> Расходы сегодня</span>
-                <strong>{billing?.cost.pricesConfigured ? moneyLabel(billing.cost.costEstimate, billing.cost.currency) : "—"}</strong>
-                <small>{billing ? billing.cost.runs + " прогонов · " + tokenLabel(tokensToday) + " токенов" + (cachedToday > 0 ? " · из кэша " + cacheTodayPercent + "%" : "") : "—"}</small>
+                <span className="billing-card-top"><Receipt size={12}/> {creditChart ? "Кредиты сегодня" : "Запуски сегодня"}</span>
+                <strong>{billing ? (creditChart ? creditsLabel(todayCredits) : billing.usage.agentRuns) : "—"}</strong>
+                <small>{billing ? (creditChart
+                  ? billing.cost.runs + " прогонов · за месяц " + creditsLabel(billing.credits?.used ?? 0) + " из " + creditsLabel(billing.credits?.limit ?? 0)
+                  : "на неделе " + billing.usage.agentRunsWeek + " из " + (billing.limits.agentRunsPerWeek ?? 10) + " · сброс в понедельник") : "—"}</small>
               </article>
             </div>
             {paid && subscription && <div className="account-toggle subscription-renew">
@@ -433,20 +435,21 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
             </div>}
             {billing && <UsageOverview billing={billing} paid={paid} onTopUp={() => setTopUpOpen(true)} onRefreshStorage={() => void refreshStorageSize()} refreshingStorage={refreshingStorage}/>}
             <p className="account-muted">На бесплатном тарифе действует 10 запусков в неделю на встроенной модели, сброс — в понедельник в 00:00 UTC. На платных тарифах запуски ограничены месячными кредитами. Свой AI-провайдер доступен на «Плюсе» и «Премиуме».</p>
-            <div className="usage-meter-list"><div className="usage-meter-title"><strong>Последние 7 дней</strong><small>{billing?.cost.pricesConfigured ? moneyLabel(weekSpend, billing.cost.currency) + " за неделю" : "цены модели не заданы"}</small></div>
+            <div className="usage-meter-list"><div className="usage-meter-title"><strong>Последние 7 дней</strong><small>{billing ? (creditChart ? creditsLabel(weekCredits) + " кредитов за 7 дней" : weekRuns + " запусков за 7 дней") : "—"}</small></div>
               <div className="billing-bars">{historyDays.map(day => {
-                return <div className="billing-bar" key={day.date} title={shortDayLabel(day.date) + ": " + day.agentRuns + " запусков" + (day.costEstimate != null ? ", " + moneyLabel(day.costEstimate, billing?.cost.currency ?? "USD") : "")}>
+                const value = chartValue(day);
+                return <div className="billing-bar" key={day.date} title={shortDayLabel(day.date) + ": " + value + (creditChart ? " кредитов" : " запусков") + " · " + day.agentRuns + " прогонов"}>
+                  <b className={"billing-bar-value" + (value === 0 ? " is-zero" : "")}>{value}</b>
                   <span className="billing-bar-track">
                     <span className="billing-bar-stack">
-                      <span className="billing-seg runs" style={{ height: `${day.agentRuns / historyMax * 100}%` }}/>
+                      <span className={"billing-seg " + (creditChart ? "credits" : "runs")} style={{ height: `${value / historyMax * 100}%` }}/>
                     </span>
                   </span>
                   <small>{shortDayLabel(day.date)}</small>
                 </div>;
               })}</div>
-              <div className="billing-legend"><span><i className="billing-dot runs"/>запуски</span></div>
+              <div className="billing-legend"><span><i className={"billing-dot " + (creditChart ? "credits" : "runs")}/>{creditChart ? "кредиты" : "запуски"}</span></div>
             </div>
-            {billing?.cost.lastRun && <div className="usage-meter-list"><div className="usage-meter-title"><strong>Последний прогон</strong><small>{billing.cost.pricesConfigured ? (billing.cost.exact ? "по данным провайдера" : "оценка по объёму") : "цены не заданы"}</small></div><div className="usage-meter"><div><span>Токены</span><strong>{tokenLabel(billing.cost.lastRun.promptTokens)} вход / {tokenLabel(billing.cost.lastRun.completionTokens)} выход</strong></div></div>{billing.cost.lastRun.cachedPromptTokens > 0 && <div className="usage-meter"><div><span>Из кэша</span><strong>{tokenLabel(billing.cost.lastRun.cachedPromptTokens)} ({cachePercent(billing.cost.lastRun.cachedPromptTokens, billing.cost.lastRun.promptTokens)}% входа)</strong></div></div>}<div className="usage-meter"><div><span>Стоимость</span><strong>{moneyLabel(billing.cost.lastRun.costEstimate, billing.cost.currency)}</strong></div></div></div>}
 
             <PaymentHistory payments={payments}/>
 

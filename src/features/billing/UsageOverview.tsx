@@ -3,16 +3,14 @@ import { Plus, RefreshCw } from "lucide-react";
 import {
   bytesLabel,
   creditsLabel,
-  tokensLabel,
   type BillingData,
-  type CostModel,
 } from "../../lib/billing-api";
 import { getAccountClientDatabase, type ClientDatabaseStatus } from "../../lib/client-database-api";
 
 /**
- * Один блок вместо отдельных карточек: кредиты агента, хранилище аккаунта, встроенная база
- * и расход по публичным моделям NestDev. Так в кабинете видно, что именно закончится раньше,
- * без переключения между шкалами. Upstream-модель сюда не попадает — только имя продукта.
+ * Один блок вместо отдельных карточек: кредиты агента, хранилище аккаунта и встроенная база.
+ * Так в кабинете видно, что именно закончится раньше, без переключения между шкалами.
+ * Токены здесь не показываются: пользователь считает кредиты.
  */
 export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refreshingStorage = false }: {
   billing: BillingData;
@@ -86,9 +84,6 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
                 : "База в режиме только для чтения, хотя данные ещё не превышают квоту. Обновите страницу: статус сверит квоту с фактическим размером."
               : "PostgreSQL для данных приложения. Одна схема на аккаунт.";
 
-  const modelRows = modelUsageRows(billing.cost.models ?? []);
-  const hasModelUsage = modelRows.some(model => model.promptTokens + model.completionTokens > 0);
-
   return <section className="usage-overview">
     <div className="usage-overview-head">
       <div>
@@ -101,8 +96,12 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
     <div className="usage-overview-grid">
       <article className={"usage-resource" + (creditState === "ok" ? "" : " is-" + creditState)}>
         <header>
-          <span>Кредиты агента</span>
-          <strong>{creditLimit > 0 ? creditsLabel(creditUsed) + " / " + creditsLabel(creditLimit) : "—"}</strong>
+          <span>{creditLimit > 0 ? "Кредиты агента" : "Запуски на неделе"}</span>
+          <strong>{creditLimit > 0
+            ? creditsLabel(creditUsed) + " / " + creditsLabel(creditLimit)
+            : runsLimit != null
+              ? runsUsed + " / " + runsLimit
+              : "—"}</strong>
         </header>
         {creditLimit > 0
           ? <div className="usage-meter-track"><span style={{ width: `${Math.min(100, creditUsed / Math.max(1, creditLimit) * 100)}%` }}/></div>
@@ -111,11 +110,16 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
             : null}
         <div className="usage-resource-meta">
           {creditLimit > 0
-            ? <span><em>Осталось</em><b>{creditsLabel(creditRemaining)}</b></span>
+            ? <>
+                <span><em>Осталось</em><b>{creditsLabel(creditRemaining)}</b></span>
+                <span><em>Докуплено</em><b>{creditsLabel(purchased)}</b></span>
+              </>
             : runsLimit != null
-              ? <span><em>Запуски на неделе</em><b>{runsUsed} / {runsLimit}</b></span>
+              ? <>
+                  <span><em>Осталось</em><b>{Math.max(0, runsLimit - runsUsed)}</b></span>
+                  <span><em>Лимит</em><b>{runsLimit} в неделю</b></span>
+                </>
               : <span><em>Кредиты</em><b>не подключены</b></span>}
-          <span><em>Докуплено</em><b>{creditsLabel(purchased)}</b></span>
         </div>
         <p className="usage-resource-note">{creditLimit > 0
           ? "Месячный лимит сбрасывается 1-го числа. Докупленные кредиты не сгорают."
@@ -176,37 +180,6 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
       </article>}
     </div>
 
-    <div className="usage-models">
-      <div className="usage-models-head">
-        <strong>Модели NestDev сегодня</strong>
-        <small>вход / выход токенов</small>
-      </div>
-      <table>
-        <thead><tr><th>Модель</th><th>Вход</th><th>Выход</th><th>Запуски</th></tr></thead>
-        <tbody>{modelRows.map(model => <tr key={model.id}>
-          <th scope="row">{model.name}</th>
-          <td>{tokensLabel(model.promptTokens)}</td>
-          <td>{tokensLabel(model.completionTokens)}</td>
-          <td>{model.runs}</td>
-        </tr>)}</tbody>
-      </table>
-      {!hasModelUsage && <p className="usage-models-empty">Сегодня запусков на моделях NestDev ещё не было.</p>}
-    </div>
     <p className="usage-overview-hint">Кредиты считаются только для моделей платформы. Свой AI-провайдер доступен на платных тарифах и не тратит кредиты NestDev.</p>
   </section>;
-}
-
-/** Публичные строки: Mini и Max видны всегда, остальные — только если на них были запуски. */
-function modelUsageRows(models: CostModel[]): CostModel[] {
-  const known: CostModel[] = [
-    { id: "nestdev", name: "NestDev", promptTokens: 0, completionTokens: 0, runs: 0 },
-    { id: "mini", name: "NestDev Mini", promptTokens: 0, completionTokens: 0, runs: 0 },
-    { id: "max", name: "NestDev Max", promptTokens: 0, completionTokens: 0, runs: 0 },
-  ];
-  const used = new Map(models.map(model => [model.id, model]));
-  const rows = known.map(model => used.get(model.id) ?? model);
-  for (const model of models) {
-    if (!rows.some(row => row.id === model.id) && model.promptTokens + model.completionTokens > 0) rows.push(model);
-  }
-  return rows;
 }

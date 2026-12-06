@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { BarChart3, Check, Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { BarChart3, Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 
 /**
- * В баннере и в окне настроек есть ссылки на политику cookie и политику данных: выбор делается
- * с открытыми условиями, а не вслепую.
+ * Баннер короткий: одна фраза, ссылка на политику cookie и три действия. Полные категории
+ * и пояснения — в окне настроек, чтобы плашка не закрывала экран.
  *
  * Согласие на cookie по умолчанию спрашивается один раз и запоминается на устройстве.
  * Обязательные cookie (сессия входа и защита запросов) работают всегда; аналитика и
@@ -101,24 +101,19 @@ export function CookieConsent() {
   const bannerVisible = choice === null && !open;
 
   return <>
-    {bannerVisible && <aside className="cookie-banner" aria-label="Согласие на использование cookie">
-      <div className="cookie-banner-glow" aria-hidden="true"/>
-      <div className="cookie-head">
-        <span className="cookie-icon"><Cookie size={18}/></span>
-        <div className="cookie-title">
-          <strong>Cookie и приватность</strong>
-          <span>Необходимые cookie нужны для входа и защиты аккаунта. Аналитика и удобства — только с вашего согласия. Подробно — в <a href="/legal/cookies" target="_blank" rel="noopener noreferrer">Политике cookie</a> и <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Политике обработки данных</a>.</span>
-        </div>
-      </div>
+    {bannerVisible && <aside className="cookie-banner" aria-label="Использование cookie">
+      <p className="cookie-copy">
+        Мы используем cookie для входа и защиты аккаунта. Аналитика и удобства — только с вашего согласия. <a href="/legal/cookies" target="_blank" rel="noopener noreferrer">Подробнее</a>
+      </p>
       <div className="cookie-actions">
         <button type="button" className="cookie-action cookie-primary" onClick={() => decide({ analytics: true, functional: true })}>
-          <Check size={13}/> Принять все
+          Принять все
         </button>
         <button type="button" className="cookie-action cookie-secondary" onClick={() => decide({ analytics: false, functional: false })}>
           Только необходимые
         </button>
         <button type="button" className="cookie-action cookie-customize" onClick={() => setOpen(true)}>
-          <SlidersHorizontal size={12}/> Настроить
+          Настроить
         </button>
       </div>
     </aside>}

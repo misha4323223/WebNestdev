@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { stepParts } from "./step-parts";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import {
   Activity,
@@ -807,34 +808,17 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
  * Пока модель не прислала ни строчки размышления, остаётся та же надпись без стрелки: разворачивать
  * нечего. Выбор пользователя сильнее умолчания: если блок свернули руками, он таким и останется.
  */
-type ThinkingStep = { id: string; title: string; text: string; running?: boolean; children?: ThinkingStep[] };
+type ThinkingStep = { id: string; title: string; step?: number; label?: string; repeats?: number; text: string; running?: boolean; children?: ThinkingStep[] };
 
 function countThinkingSteps(steps: ThinkingStep[]): number {
   return steps.reduce((sum, step) => sum + 1 + countThinkingSteps(step.children ?? []), 0);
-}
-
-/**
- * Заголовок шага приходит одной строкой («Шаг 3 · запись файла +1»). Для строки таймлайна он
- * режется на номер, действие и счётчик повторов: номер живёт в маленькой плашке, счётчик — в
- * капсуле. Незнакомый заголовок остаётся целиком — без номера, но и без потери текста.
- */
-function stepParts(title: string) {
-  const match = /^Шаг\s+(\d+)\s*·\s*(.+)$/.exec(title);
-  if (!match) return null;
-  const rest = match[2]!;
-  const repeats = /\s\+(\d+)$/.exec(rest);
-  return {
-    index: match[1]!,
-    label: repeats ? rest.slice(0, repeats.index) : rest,
-    repeats: repeats ? Number(repeats[1]) : 0,
-  };
 }
 
 /** Один шаг внутри раскрытого блока размышлений; дочерние узлы уже готовы к субагентам. */
 function ThinkingStepView({ step }: { step: ThinkingStep }) {
   const [open, setOpen] = useState(Boolean(step.running));
   useEffect(() => { if (step.running) setOpen(true); }, [step.running]);
-  const parts = stepParts(step.title);
+  const parts = stepParts(step);
   return <div className={"thinking-step" + (open ? " thinking-step-open" : "") + (step.running ? " thinking-step-live" : "")}>
     <button type="button" className="thinking-step-head" title={open ? "Свернуть шаг" : "Развернуть шаг"} onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={step.title}>
       {parts

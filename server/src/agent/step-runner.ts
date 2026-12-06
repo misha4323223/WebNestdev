@@ -8,7 +8,7 @@ import { ProviderHttpError,describeProviderFailure } from "../provider/provider-
 import { providerRetryPolicy,withProviderRetry } from "../provider/provider-retry.js";
 import { promptCacheKey } from "../provider/prompt-caching.js";
 import type { AgentContext } from "./types.js";
-import { createReasoningBlock, reasoningBlockTitle } from "./reasoning-blocks.js";
+import { createReasoningBlock, reasoningBlockParts, reasoningBlockTitle } from "./reasoning-blocks.js";
 import { collectInlineImages, describeImages, dropInlineImages, isImageRejection, markModelTextOnly, withImageDescription } from "./attachments.js";
 import { agentSafetySwitch } from "./features.js";
 import { forgetReadPaths } from "../tools/read-cache.js";
@@ -78,7 +78,7 @@ export async function runAgentStep(provider:Provider,messages:ChatMessage[],mode
         if(!reasoningBlock){
           const block=createReasoningBlock({runId:context.runId,step,text:""});
           reasoningBlock={id:block.id,startedAt:block.startedAt};
-          context.emit({type:"reasoning.start",runId:context.runId,blockId:block.id,step,title:block.title,startedAt:block.startedAt,blockKind:"step"});
+          context.emit({type:"reasoning.start",runId:context.runId,blockId:block.id,step,title:block.title,label:block.label,repeats:block.repeats,startedAt:block.startedAt,blockKind:"step"});
         }
         reasoning+=chunk.text;streamed=true;
         context.emit({type:"reasoning.delta",runId:context.runId,delta:chunk.text,blockId:reasoningBlock.id,step});
@@ -89,7 +89,8 @@ export async function runAgentStep(provider:Provider,messages:ChatMessage[],mode
   }catch(error){
     // Модель успела подумать и оборвалась: узел закрывается как ошибочный, чтобы в дереве не
     // осталась вечно бегущая строка.
-    if(reasoningBlock)context.emit({type:"reasoning.end",runId:context.runId,blockId:reasoningBlock.id,status:"error",finishedAt:new Date().toISOString(),text:reasoning});
+    const parts=reasoningBlockParts(calls);
+    if(reasoningBlock)context.emit({type:"reasoning.end",runId:context.runId,blockId:reasoningBlock.id,status:"error",finishedAt:new Date().toISOString(),label:parts.label,repeats:parts.repeats,text:reasoning});
     // Отказ посреди потока: часть ответа уже показана и в панели, и в сессии, поэтому повтор прислал
     // бы её второй раз. Такой сбой остаётся ошибкой запуска (у пользователя есть «Продолжить»),
     // а повторяются только отказы до первого байта — их и лечит provider-retry.ts.
@@ -103,7 +104,8 @@ export async function runAgentStep(provider:Provider,messages:ChatMessage[],mode
     }});
     throw error;
   }
-  if(reasoningBlock)context.emit({type:"reasoning.end",runId:context.runId,blockId:reasoningBlock.id,status:"done",finishedAt:new Date().toISOString(),title:reasoningBlockTitle(step,calls),text:reasoning});
+  const endParts=reasoningBlockParts(calls);
+  if(reasoningBlock)context.emit({type:"reasoning.end",runId:context.runId,blockId:reasoningBlock.id,status:"done",finishedAt:new Date().toISOString(),title:reasoningBlockTitle(step,calls),label:endParts.label,repeats:endParts.repeats,text:reasoning});
   const usage:StepUsage=reported??{
     promptTokens:estimateTokens(messages),
     completionTokens:estimateTokensOfText(text+JSON.stringify(calls)),

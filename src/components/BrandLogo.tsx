@@ -36,6 +36,11 @@ export type BrandId =
   | "retailcrm"
   | "bitrix24"
   | "amocrm"
+  | "jivo"
+  | "cdek"
+  | "moysklad"
+  | "smsru"
+  | "smsaero"
   | "expo";
 
 type BrandSpec = {
@@ -74,6 +79,11 @@ const BRAND_LOGOS: Record<BrandId, BrandSpec> = {
   retailcrm: { src: "/brand/logos/retailcrm.svg", shape: "wordmark" },
   bitrix24: { src: "/brand/logos/bitrix24.svg", shape: "wordmark" },
   amocrm: { src: "/brand/logos/amocrm.png" },
+  jivo: { src: "/brand/logos/jivo.svg" },
+  cdek: { src: "/brand/logos/cdek.svg", shape: "wordmark" },
+  moysklad: { src: "/brand/logos/moysklad.svg", shape: "wordmark" },
+  smsru: { src: "/brand/logos/smsru.png", shape: "wordmark" },
+  smsaero: { src: "/brand/logos/smsaero.png" },
   expo: { src: "/brand/logos/expo.svg" },
 };
 

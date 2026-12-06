@@ -162,11 +162,13 @@ jobs:
           mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/deploy_key"
-          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
-            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          else
-            ssh-keyscan -H "$DEPLOY_HOST" > "$HOME/.ssh/known_hosts" 2>/dev/null
+          # Ключ хоста берётся только из заранее заданного значения: ssh-keyscan
+          # доверял бы первому контакту и пускал MITM к выкатке и секретам.
+          if [ -z "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            echo "::error::Не задан DEPLOY_KNOWN_HOSTS — добавьте ключ хоста в Secrets или Variables"
+            exit 1
           fi
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
       # Origin-сертификат `*.host.nestdev.ru`: CDN ходит на NLB, поэтому он нужен обеим нодам.

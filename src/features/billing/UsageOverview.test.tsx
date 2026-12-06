@@ -91,11 +91,10 @@ describe("UsageOverview", () => {
     expect(screen.getByText(/10 запусков в неделю/)).toBeTruthy();
   });
 
-  it("показывает строки моделей NestDev и честную пустоту за день", () => {
+  it("не показывает токены и таблицу моделей", () => {
     render(<UsageOverview billing={billing()} paid={false} />);
 
-    expect(screen.getByText("NestDev Mini")).toBeTruthy();
-    expect(screen.getByText("NestDev Max")).toBeTruthy();
-    expect(screen.getByText(/Сегодня запусков на моделях NestDev ещё не было/)).toBeTruthy();
+    expect(document.querySelector(".usage-models")).toBeNull();
+    expect(screen.queryByText(/вход \/ выход токенов/)).toBeNull();
   });
 });

@@ -332,6 +332,8 @@ test("размышление приходит структурными собы�
   assert.equal(start.step, 3);
   assert.equal(typeof start.blockId, "string");
   assert.match(start.title, /Шаг 3/);
+  assert.equal(start.label, "ответ");
+  assert.equal(start.repeats, 0);
 
   const deltas = events.filter((event): event is Extract<AgentEvent, { type: "reasoning.delta" }> => event.type === "reasoning.delta");
   assert.equal(deltas.length, 2);
@@ -343,4 +345,6 @@ test("размышление приходит структурными собы�
   assert.equal(end.status, "done");
   assert.equal(end.text, "сначала посмотрю файл");
   assert.match(end.title ?? "", /Шаг 3/);
+  assert.equal(end.label, "ответ");
+  assert.equal(end.repeats, 0);
 });

@@ -666,7 +666,7 @@ Repository secrets (Settings → Secrets and variables → Actions → **Secrets
 | `DEPLOY_USER` | SSH user on the VM |
 | `DEPLOY_SSH_KEY` | private key (the public one goes to `~/.ssh/authorized_keys`) |
 | `DEPLOY_PORT` | SSH port, optional, default 22 |
-| `DEPLOY_KNOWN_HOSTS` | optional; without it the runner runs `ssh-keyscan` |
+| `DEPLOY_KNOWN_HOSTS` | required for GitHub-hosted runners; contents of `~/.ssh/known_hosts` for `DEPLOY_HOST` (the workflow fails without it) |
 | `YANDEX_SA_KEY_JSON` | optional; the whole service account key file. The deploy writes it to `/var/lib/webnestdev/secrets/yandex-sa-key.json` (mode 600), points `YANDEX_SA_KEY_FILE` at it and removes the temporary copy, so Postbox and other Yandex integrations do not depend on someone placing the file by hand. Legacy SMS readiness is not a deploy criterion |
 | `YANDEX_SEARCH_API_KEY` | optional; API key of the service account with the `yc.search-api.execute` scope. This is the web search of paid plans (Yandex Search API v2), not the SMS key |
 | `YANDEX_SEARCH_FOLDER_ID` | optional; the folder where that account has the `search-api.webSearch.user` role. Empty — the server falls back to `YANDEX_FOLDER_ID` |
@@ -702,10 +702,10 @@ ssh-keygen -t ed25519 -f deploy_key -N ''
 # public half goes to the deploy user on the VM:
 ssh-copy-id -i deploy_key.pub <DEPLOY_USER>@<DEPLOY_HOST>
 # private half (deploy_key) goes into the DEPLOY_SSH_KEY secret
-ssh-keyscan -H <DEPLOY_HOST>   # DEPLOY_KNOWN_HOSTS, optional
+ssh-keyscan -H <DEPLOY_HOST>   # verify the fingerprint, then save the output as DEPLOY_KNOWN_HOSTS
 ```
 
-`DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_PORT` are the address, login and port you already use to reach the VM; `DEPLOY_KNOWN_HOSTS` is optional, without it the runner runs `ssh-keyscan` itself. With a self-hosted runner (`DEPLOY_RUNNER` set) the SSH secrets are not needed at all — the script runs on the VM itself. The `ci.yml` and `production-ci.yml` workflows need no secrets: `GITHUB_TOKEN` is issued automatically.
+`DEPLOY_HOST`, `DEPLOY_USER` and `DEPLOY_PORT` are the address, login and port you already use to reach the VM; `DEPLOY_KNOWN_HOSTS` is required for GitHub-hosted runners — the workflow fails rather than run `ssh-keyscan` itself. With a self-hosted runner (`DEPLOY_RUNNER` set) the SSH secrets are not needed at all — the script runs on the VM itself. The `ci.yml` and `production-ci.yml` workflows need no secrets: `GITHUB_TOKEN` is issued automatically.
 
 Application secrets are **not** copied into GitHub, with three deliberate exceptions: the Yandex service account key may be set as the `YANDEX_SA_KEY_JSON` repository secret, the web-search keys (`YANDEX_SEARCH_API_KEY`, `YANDEX_SEARCH_FOLDER_ID`, `TAVILY_API_KEY`) may be set as repository secrets, and the cold-tier bucket pair (`PLATFORM_S3_ACCESS_KEY_ID`, `PLATFORM_S3_SECRET_ACCESS_KEY`, plus the endpoint/bucket/region variables) may be set the same way — the deploy writes them into `.env` on the VM, where Compose passes them to the server. The service account key is a multi-line file rather than a one-line value, and hand-placing it on the VM was a recurring failure (`YANDEX_SA_KEY_FILE=/app/yandex-sa-key.json` is a path inside the image). The deploy installs it and points the variable at the installed file; without the secret the step says so and changes nothing. It is used by Postbox and other Yandex integrations; legacy SMS keys are not part of the product scope. Everything else — `WEBNESTDEV_ENCRYPTION_KEY`, OAuth client secrets and AI-provider keys — belongs to the server and stays only in the `.env` inside `DEPLOY_APP_DIR` on the VM: Compose reads them there, and the deploy workflow never sees them — it builds the image, runs the tests (they set the key they need themselves, no real secret required) and restarts the service. A second copy in Actions would add another place to leak and to rotate without giving the pipeline anything. The one GitHub-side credential the VM may need is a one-time `docker login ghcr.io` with a token that can `read:packages` — entered on the VM and kept there. Alternatively make the GHCR package public in the package settings, and no login is needed.
 

@@ -89,11 +89,13 @@ jobs:
           mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
           chmod 600 "$HOME/.ssh/deploy_key"
-          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
-            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          else
-            ssh-keyscan -H "$host" > "$HOME/.ssh/known_hosts" 2>/dev/null
+          # Ключ хоста берётся только из заранее заданного значения: ssh-keyscan
+          # доверял бы первому контакту и пускал MITM к управлению CA.
+          if [ -z "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            echo "::error::Не задан DEPLOY_KNOWN_HOSTS — добавьте ключ хоста в Secrets или Variables"
+            exit 1
           fi
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
           {
             echo "DEPLOY_HOST=$host"
@@ -107,8 +109,9 @@ jobs:
         if: ${{ github.event_name == 'schedule' || inputs.mode == 'auto' }}
         run: |
           set -euo pipefail
+          # known_hosts уже записан шагом Prepare SSH to node-1; не доверяем первому контакту.
           ssh_opts=(-i "$DEPLOY_SSH_KEY" -p "$DEPLOY_PORT" -o BatchMode=yes
-            -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
           now=$(date -u +%s)
           min=""
           for node in node-1 node-2; do

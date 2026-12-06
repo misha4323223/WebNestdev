@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Trash2, UserRound } from "lucide-react";
+import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Settings, Trash2 } from "lucide-react";
 import { IntegrationsList } from "../integrations/IntegrationsList";
 import { ProjectRenameForm } from "./ProjectRename";
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { type Project } from "../../lib/project-api";
 import { getAccountClientDatabase, type ClientDatabaseStatus } from "../../lib/client-database-api";
-import { balanceLabel, bytesLabel, creditsLabel, getBilling, moneyLabel, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
+import { balanceLabel, bytesLabel, creditsLabel, getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
 import { getAccountHosts, type AccountHost, type AccountHosts } from "../../lib/hosting-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 import { SupportButton } from "../support/SupportDialog";
@@ -33,7 +33,6 @@ export type HomeRailProps = {
 const nav: Array<{ id: RailSection; label: string; icon: typeof Plug }> = [
   { id: "integrations", label: "Интеграции", icon: Plug },
   { id: "projects", label: "Проекты", icon: FolderGit2 },
-  { id: "account", label: "Аккаунт", icon: UserRound },
   { id: "billing", label: "Оплата и подписка", icon: CreditCard },
 ];
 
@@ -137,8 +136,8 @@ export function HomeRail(props: HomeRailProps) {
       </section>}
 
       {section === "account" && <section className="rail-section">
-        <div className="rail-section-head"><span className="eyebrow">АККАУНТ</span><strong>Профиль и тарифы</strong></div>
-        <p className="account-muted">Полные настройки аккаунта открыты в основной области: профиль, тарифы, база данных и безопасность.</p>
+        <div className="rail-section-head"><span className="eyebrow">НАСТРОЙКИ</span><strong>Профиль и тарифы</strong></div>
+        <p className="account-muted">Настройки открыты в основной области: профиль, тарифы, база данных и безопасность.</p>
       </section>}
 
       {section === "billing" && <RailBilling billing={billing} choice={planChoice} error={billingError} onOpenPlans={onOpenPlans} onOpenSubscriptions={onOpenSubscriptions}/>}
@@ -156,8 +155,20 @@ export function HomeRail(props: HomeRailProps) {
         </span>
         <ArrowRight size={13} className="rail-upsell-go"/>
       </button>
-      {/* Поддержка — действие аккаунта; выход теперь в разделе «Аккаунт». */}
+      {/* Поддержка — действие аккаунта; выход теперь в разделе «Настройки». */}
       <SupportButton variant="rail"/>
+      {/* Настройки — третья иконка снизу, под поддержкой. Кнопка выше из оглавления убрана:
+          в доке она всегда на одном месте и не спорит за место с разделами аккаунта. */}
+      <button
+        type="button"
+        className={"rail-nav-item rail-account-entry" + (section === "account" ? " active" : "")}
+        aria-expanded={section === "account"}
+        aria-label="Настройки — открыть настройки аккаунта"
+        title="Настройки"
+        onClick={() => { onSection("account"); setRenaming(""); }}
+      >
+        <Settings size={18}/> <span>Настройки</span>
+      </button>
     </div>
   </aside>;
 }
@@ -171,6 +182,8 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
   const storageUsed = billing?.storage?.usedBytes ?? 0;
   const runsLimit = billing?.limits.agentRunsPerWeek ?? null;
   const runsUsed = billing?.usage.agentRunsWeek ?? 0;
+  const creditPlan = Boolean(billing?.credits && billing.credits.limit > 0);
+  const todayCredits = billing?.history?.days?.[billing.history.days.length - 1]?.credits ?? 0;
   // The plan the user selected is what they want to move to, so it is written next
   // to the current plan here as well, not only inside the pricing screens.
   const chosen = billing && choice ? billing.plans.find(item => item.id === choice) : undefined;
@@ -240,7 +253,7 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
       </div>
       <div className="rail-money">
         <div><span>Баланс</span><strong>{balanceLabel(billing.balance)}</strong></div>
-        <div><span>Расходы сегодня</span><strong>{billing.cost.pricesConfigured ? moneyLabel(billing.cost.costEstimate, billing.cost.currency) : "—"}</strong></div>
+        <div><span>{creditPlan ? "Кредиты сегодня" : "Запуски сегодня"}</span><strong>{creditPlan ? creditsLabel(todayCredits) : billing.usage.agentRuns}</strong></div>
       </div>
       {subscription?.renewsAt && <div className="rail-chosen">
         <span>{paid ? (subscription.autoRenew ? "Подписка · автопродление" : "Подписка · без автопродления") : "Тариф"}</span>
