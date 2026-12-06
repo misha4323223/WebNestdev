@@ -67,6 +67,17 @@ if ! mkdir -p "$PREVIEW_CACHE_DIR" 2>/dev/null; then
 fi
 chmod 0775 "$PREVIEW_CACHE_DIR" 2>/dev/null || true
 
+# Метрики установок: файл `installs.jsonl` пишет сам сервер, поэтому каталог должен
+# существовать на хосте и принадлежать uid 1000 — иначе Docker создаст его от root и
+# запись молча не удастся (метрика не должна ломать установку, поэтому ошибки там глотаются).
+INSTALL_METRICS_DIR="${INSTALL_METRICS_DIR:-/var/lib/webnestdev/webnestdev-metrics}"
+if ! mkdir -p "$INSTALL_METRICS_DIR" 2>/dev/null; then
+  echo "каталог $INSTALL_METRICS_DIR недоступен для записи. Выполните один раз:" >&2
+  echo "  sudo mkdir -p $INSTALL_METRICS_DIR && sudo chown 1000:1000 $INSTALL_METRICS_DIR && sudo chmod 0775 $INSTALL_METRICS_DIR" >&2
+  exit 1
+fi
+chmod 0775 "$INSTALL_METRICS_DIR" 2>/dev/null || true
+
 # docker-compose.yml requires POSTGRES_PASSWORD: the postgres service and the server's
 # DATABASE_URL are both built from it, and without it `docker compose up` refuses to start.
 # It is reused when present — postgres only reads it while creating the data volume, so a
@@ -140,6 +151,7 @@ if ! printf '%s\n' "$CARRY" | grep -q '^ACME_EMAIL='; then ACME="nestdev@mail.ru
   printf 'WEBNESTDEV_DATA_DIR=%s\n' "$DATA_DIR"
   printf 'SANDBOX_DIR=%s\n' "$SANDBOX_DIR"
   if ! printf '%s\n' "$CARRY" | grep -q '^PREVIEW_CACHE_DIR='; then printf 'PREVIEW_CACHE_DIR=%s\n' "$PREVIEW_CACHE_DIR"; fi
+  if ! printf '%s\n' "$CARRY" | grep -q '^INSTALL_METRICS_DIR='; then printf 'INSTALL_METRICS_DIR=%s\n' "$INSTALL_METRICS_DIR"; fi
   # Пилот стартует выключенным: включите после DNS/TLS-проверки. Уже опубликованные сайты
   # Caddy продолжает отдавать и при HOSTING_ENABLED=0.
   if ! printf '%s\n' "$CARRY" | grep -q '^HOSTING_ENABLED='; then printf 'HOSTING_ENABLED=0\n'; fi

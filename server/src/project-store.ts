@@ -27,6 +27,8 @@ export type GitHubRepositoryRef = {
 export type Project = {
   id:string;
   name:string;
+  /** Иконка продукта: идентификатор из `project-icon.ts`; пусто — не выбрана. */
+  icon?:string;
   createdAt:string;
   updatedAt:string;
   github?:GitHubRepositoryRef;
@@ -52,8 +54,8 @@ export async function getProject(projectId:string):Promise<Project|null>{
     // The `node` column is added by initializeStorage's migration. Waiting here is what keeps a
     // request that arrives immediately after deploy from selecting a column that does not exist yet.
     await initializeStorage();
-    const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
-      SELECT id,name,created_at,updated_at,github_json,user_id,node,
+    const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;icon:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
+      SELECT id,name,icon,created_at,updated_at,github_json,user_id,node,
              workspace_mode,workspace_epoch,snapshot_key,snapshot_at,workspace_bytes
       FROM ${ydbQuery().identifier(getTable("projects"))}
       WHERE id = ${projectId}
@@ -65,6 +67,7 @@ export async function getProject(projectId:string):Promise<Project|null>{
       id:row.id,name:row.name,createdAt:row.created_at,updatedAt:row.updated_at,userId:row.user_id,
       ...(row.github_json ? {github:JSON.parse(row.github_json) as GitHubRepositoryRef} : {}),
       ...(row.node ? {node:row.node} : {}),
+      ...(row.icon ? {icon:row.icon} : {}),
       workspaceMode:row.workspace_mode==="local"?"local":"shared",
       workspaceEpoch:Number(row.workspace_epoch??0)||0,
       ...(row.snapshot_key?{snapshotKey:row.snapshot_key}:{}),
@@ -78,8 +81,8 @@ export async function getProject(projectId:string):Promise<Project|null>{
 export async function listProjects(userId:string){
   if(isYdbEnabled()){
     await initializeStorage();
-    const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
-      SELECT id,name,created_at,updated_at,github_json,user_id,node,
+    const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;icon:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
+      SELECT id,name,icon,created_at,updated_at,github_json,user_id,node,
              workspace_mode,workspace_epoch,snapshot_key,snapshot_at,workspace_bytes
       FROM ${ydbQuery().identifier(getTable("projects"))}
       WHERE user_id = ${userId}
@@ -89,6 +92,7 @@ export async function listProjects(userId:string){
       id:row.id,name:row.name,createdAt:row.created_at,updatedAt:row.updated_at,userId:row.user_id,
       ...(row.github_json ? {github:JSON.parse(row.github_json) as GitHubRepositoryRef} : {}),
       ...(row.node ? {node:row.node} : {}),
+      ...(row.icon ? {icon:row.icon} : {}),
       workspaceMode:row.workspace_mode==="local"?"local" as const:"shared" as const,
       workspaceEpoch:Number(row.workspace_epoch??0)||0,
       ...(row.snapshot_key?{snapshotKey:row.snapshot_key}:{}),
@@ -176,8 +180,8 @@ async function persistProject(project:Project){
   if(isYdbEnabled()){
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("projects"))}
-        (id,name,created_at,updated_at,github_json,user_id,node,workspace_mode,workspace_epoch,workspace_bytes)
-      VALUES (${project.id},${project.name},${project.createdAt},${project.updatedAt},${project.github ? JSON.stringify(project.github) : ""},${project.userId},${project.node ?? ""},${project.workspaceMode ?? "shared"},${project.workspaceEpoch ?? 0},${project.workspaceBytes ?? 0})
+        (id,name,created_at,updated_at,github_json,user_id,node,workspace_mode,workspace_epoch,workspace_bytes,icon)
+      VALUES (${project.id},${project.name},${project.createdAt},${project.updatedAt},${project.github ? JSON.stringify(project.github) : ""},${project.userId},${project.node ?? ""},${project.workspaceMode ?? "shared"},${project.workspaceEpoch ?? 0},${project.workspaceBytes ?? 0},${project.icon ?? ""})
     `;
     return project;
   }
@@ -285,8 +289,8 @@ export async function createProjectWithinLimit(
       `;
       await tx`
         INSERT INTO ${projectsTable}
-          (id,name,created_at,updated_at,github_json,user_id,node,workspace_mode,workspace_epoch,workspace_bytes)
-        VALUES (${project.id},${project.name},${project.createdAt},${project.updatedAt},${project.github?JSON.stringify(project.github):""},${project.userId},${project.node??""},${project.workspaceMode??"shared"},${project.workspaceEpoch??0},${project.workspaceBytes??0})
+          (id,name,created_at,updated_at,github_json,user_id,node,workspace_mode,workspace_epoch,workspace_bytes,icon)
+        VALUES (${project.id},${project.name},${project.createdAt},${project.updatedAt},${project.github?JSON.stringify(project.github):""},${project.userId},${project.node??""},${project.workspaceMode??"shared"},${project.workspaceEpoch??0},${project.workspaceBytes??0},${project.icon??""})
       `;
     });
     return project;
@@ -437,10 +441,6 @@ export async function linkProjectGithub(projectId:string,userId:string,github:Gi
 }
 
 /**
- * Renames a project and bumps its updated time. Returns null when the project is
- * missing or belongs to another account.
- */
-/**
  * Move a project pin without touching its files. Used only after a node is declared offline
  * and the caller has proved that no live preview/job still owns a container there. The hot
  * workspace is shared, so the new runner sees the same directory; the cold archive is untouched.
@@ -467,15 +467,28 @@ export async function reassignProjectNode(projectId:string,userId:string,node:st
   return updated;
 }
 
-export async function renameProject(projectId:string,userId:string,name:string):Promise<Project|null>{
+/**
+ * Меняет название и иконку проекта и поднимает время обновления: по нему список на главной
+ * сортируется. `undefined` оставляет поле как есть, пустая иконка — «не выбрана». Возвращает
+ * null, если проект не найден или принадлежит другому аккаунту.
+ */
+export async function updateProject(
+  projectId:string,
+  userId:string,
+  patch:{name?:string;icon?:string},
+):Promise<Project|null>{
   const project=await getProject(projectId);
   if(!project||project.userId!==userId)return null;
-  const nextName=name.trim().slice(0,120)||project.name;
-  const updated:Project={...project,name:nextName,updatedAt:new Date().toISOString()};
+  const updated:Project={...project,updatedAt:new Date().toISOString()};
+  if(patch.name!==undefined)updated.name=patch.name.trim().slice(0,120)||project.name;
+  if(patch.icon!==undefined){
+    if(patch.icon)updated.icon=patch.icon;
+    else delete updated.icon;
+  }
   if(isYdbEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("projects"))}
-      SET name=${updated.name},updated_at=${updated.updatedAt}
+      SET name=${updated.name},icon=${updated.icon??""},updated_at=${updated.updatedAt}
       WHERE id=${projectId}
     `;
     return updated;
@@ -483,6 +496,11 @@ export async function renameProject(projectId:string,userId:string,name:string):
   await mkdir(path.join(root,"projects"),{recursive:true});
   await writeFile(path.join(root,"projects",projectId+".json"),JSON.stringify(updated,null,2));
   return updated;
+}
+
+/** Переименование без смены иконки: прежний вызов для остальных мест. */
+export async function renameProject(projectId:string,userId:string,name:string):Promise<Project|null>{
+  return updateProject(projectId,userId,{name});
 }
 
 async function writeSecretJsonAtomic(file:string,value:unknown){

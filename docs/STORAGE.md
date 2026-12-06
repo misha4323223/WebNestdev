@@ -147,8 +147,13 @@ What happens:
    and notes — everything except `node_modules` and derived caches) and uploaded to the bucket.
    `node_modules` is excluded on purpose: dependencies are reproducible, and thousands of small
    files on shared storage made a wake-up take tens of seconds. The preview installs them on its
-   first start (`preview/dependencies.ts`); the code archive itself is small and unpacks in about
-   two seconds. `dist`/build output stays, so a static preview opens without a build. Excluded too:
+   first start (`preview/dependencies.ts`) into the node-local cache mounted at
+   `/workspace/node_modules`, keyed by a hash of `package.json`, the lock and the image
+   (`preview/dependency-cache.ts`): a restored project is installed once, not on every start, and
+   `npm.install` writes the same marker after it succeeds — `npm ci` deletes `node_modules` first,
+   so without that marker the next preview would install the same tree again. The code archive
+   itself is small and unpacks in about two seconds. `dist`/build output stays, so a static
+   preview opens without a build. Excluded too:
    `.next/cache`, `.turbo`, `coverage`, `*.tsbuildinfo` and `.webnestdev/screenshots` — they are
    rebuilt or retaken on demand, while costing tens to hundreds of megabytes and thousands of files.
 2. The server checks the stored object's size with `HEAD` and only then deletes the local directory.
@@ -187,7 +192,7 @@ Configuration (`PLATFORM_S3_*` — the platform's own bucket, **not** a user's k
 | `PLATFORM_S3_REGION` | no | signing region, `ru-1` by default |
 | `PLATFORM_S3_PREFIX` | no | key prefix, `webnestdev` by default |
 | `PLATFORM_S3_ALLOW_HTTP` | no | `1` allows `http://` — only for a local MinIO |
-| `PROJECT_ARCHIVE_ENABLED` | no | `1` turns the idle-project sweeper on; off by default |
+| `PROJECT_ARCHIVE_ENABLED` | no | `1` turns the idle-project sweeper on. `0` in `docker-compose.yml`, **`1` in production**: archiving works (05.12.2026 — `archivedSinceStart: 1`, 32.2 MB freed, no errors) |
 | `PROJECT_ARCHIVE_IDLE_MINUTES` | no | minutes without writes before archiving, `180` (three hours) by default |
 | `PROJECT_ARCHIVE_IDLE_DAYS` | no | legacy alternative (days); ignored when minutes are set |
 | `PROJECT_ARCHIVE_START_DELAY_MS` | no | delay before the first sweep, 5 minutes by default |
@@ -202,6 +207,19 @@ Configuration (`PLATFORM_S3_*` — the platform's own bucket, **not** a user's k
 | `WEBNESTDEV_NODE_ADDRESS` | no | private runner address stored in the node registry; empty for the local node |
 | `WEBNESTDEV_NODE_HEARTBEAT_MS` | no | local node heartbeat interval, 30 seconds by default (minimum 5 seconds) |
 | `WEBNESTDEV_NODE_STALE_MS` | no | how long a node may miss heartbeats before placement excludes it, 2 minutes by default |
+| `WEBNESTDEV_DISK_GROWTH_LIMIT_PERCENT` | no | disk occupancy that stops growth; `85` by default (clamped to 50–99) |
+| `WEBNESTDEV_INSTALL_METRICS_DIR` | no | where `dependency installs` are recorded: `installs.jsonl` with duration and cache hit. Defaults to `webnestdev-metrics` next to the dependency cache; `docker-compose.yml` and `update-runner.sh` mount it from the host, so `server: npm run cache:stats -- <dir>/installs.jsonl` sees live numbers |
+
+Disk growth brake. At or above `WEBNESTDEV_DISK_GROWTH_LIMIT_PERCENT` the server refuses what
+adds bytes: `npm.install`, `pip.install`, `net.download`, `git.pull`, `terminal.start`,
+`image.generate`, `video.generate` (`DiskGrowthLimitError`, `507`, `DISK_GROWTH_LIMIT`) and the
+preview's own dependency install (the panel shows the same reason). Deleting and editing files and
+`terminal.exec` stay available on purpose: with a full disk the user must still be able to remove
+`node_modules`, old builds or a project, and the brake lifts by itself once occupancy drops below
+the threshold. The limit is a percentage, not gigabytes, because nodes have different disks that
+grow (48 GB and 19 GB today) and one percentage is the same rule on every machine. An unreadable
+`statfs` does not block work — health reports the disk as "not measured" instead. Known bypass:
+a command run through `terminal.exec` can still install packages.
 
 All five Russian providers from «Интеграции» → «Файлы (S3)» work here (Selectel, VK Cloud, Yandex
 Object Storage, Timeweb Cloud, Cloud.ru), МТС Web Services and MinIO for a local run. For МВС the
@@ -244,8 +262,9 @@ several replicas each one runs its own job (the marker is shared, the staging di
 The archive marker is now shared, but the sandbox directory itself is still local to a
 host, so a second machine can restore a project from the bucket only after the project is archived;
 the access guard is per process, so with several replicas a project opened on one of them can still
-be archived by another — run the sweeper on one replica (it is off by default) until the sandbox
-directory itself is shared. Legacy JSON markers left on a second host can be re-imported after a
+be archived by another — keep the sweeper on a single replica until the sandbox directory itself is
+  shared. Production runs it enabled: any additional API replica that serves the same projects must
+  start with `PROJECT_ARCHIVE_ENABLED=0`. Legacy JSON markers left on a second host can be re-imported after a
 restore cleared the row; remove them when moving fully to PostgreSQL. Archives are one object per
 project, so a multi-hundred-MB project is downloaded in full on the first access — that is the price
 of the cheap tier, and a project under active use stays on disk.

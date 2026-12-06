@@ -7,9 +7,12 @@ import type { PlanId } from "./plans.js";
  * Числа (проекты, кредиты, хранилище) остаются в `plans.ts`.
  *
  * Границы важны:
- * - `interactiveTerminal` — терминал панели, который человек открывает сам. Агентские
- *   `terminal.exec`/`terminal.start` остаются инструментами сборки и не входят сюда, иначе
- *   Плюс не сможет собрать и проверить проект.
+ * - `interactiveTerminal` — терминал панели, который человек открывает сам. Агентский
+ *   `terminal.exec` остаётся инструментом сборки на всех тарифах, иначе Плюс не сможет
+ *   собрать и проверить проект.
+ * - `backgroundTerminal` — `terminal.start`: команда уходит в отдельный контейнер и держит
+ *   память хоста до 30 минут. Только «Премиум»: на «Плюсе» сборка и тесты укладываются в
+ *   `terminal.exec` с поднятым `timeoutMs`.
  * - `containerPreview` — dev-сервер и hybrid preview. Статический preview разрешён всем.
  * - `serverlessFunctions` — публикация и исполнение функций на своём хосте.
  * - `backgroundJobs` — очередь фоновых заданий после HTTP-ответа; отдельный пул, только «Премиум».
@@ -20,6 +23,7 @@ export type PlanFeature =
   | "staticHosting"
   | "serverlessFunctions"
   | "backgroundJobs"
+  | "backgroundTerminal"
   | "interactiveTerminal"
   | "containerPreview"
   | "ownAiProvider";
@@ -35,6 +39,7 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     staticHosting: true,
     serverlessFunctions: false,
     backgroundJobs: false,
+    backgroundTerminal: false,
     interactiveTerminal: false,
     containerPreview: false,
     ownAiProvider: false,
@@ -43,6 +48,7 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     staticHosting: true,
     serverlessFunctions: true,
     backgroundJobs: false,
+    backgroundTerminal: false,
     interactiveTerminal: false,
     containerPreview: false,
     ownAiProvider: true,
@@ -51,6 +57,7 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     staticHosting: true,
     serverlessFunctions: true,
     backgroundJobs: true,
+    backgroundTerminal: true,
     interactiveTerminal: true,
     containerPreview: true,
     ownAiProvider: true,
@@ -61,6 +68,7 @@ export const PLAN_FEATURE_LABELS: Readonly<Record<PlanFeature, string>> = Object
   staticHosting: "статические сайты",
   serverlessFunctions: "serverless-функции",
   backgroundJobs: "фоновые задания",
+  backgroundTerminal: "фоновые команды",
   interactiveTerminal: "терминал",
   containerPreview: "контейнерный предпросмотр",
   ownAiProvider: "свой AI-провайдер",
@@ -71,6 +79,7 @@ const REQUIRED_PLAN: Readonly<Record<PlanFeature, PlanId>> = Object.freeze({
   staticHosting: "free",
   serverlessFunctions: "pro",
   backgroundJobs: "team",
+  backgroundTerminal: "team",
   interactiveTerminal: "team",
   containerPreview: "team",
   ownAiProvider: "pro",

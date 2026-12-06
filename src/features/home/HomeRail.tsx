@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Trash2, UserRound } from "lucide-react";
 import { IntegrationsList } from "../integrations/IntegrationsList";
 import { ProjectRenameForm } from "./ProjectRename";
+import { ProjectIcon } from "../../components/ProjectIcon";
 import { type Project } from "../../lib/project-api";
 import { getAccountClientDatabase, type ClientDatabaseStatus } from "../../lib/client-database-api";
 import { balanceLabel, bytesLabel, creditsLabel, getBilling, moneyLabel, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
@@ -20,7 +21,7 @@ export type HomeRailProps = {
   section: RailSection | null;
   onSection: (section: RailSection) => void;
   onOpen: (project: Project) => void;
-  onRename: (project: Project, name: string) => Promise<boolean>;
+  onRename: (project: Project, name: string, icon?: string) => Promise<boolean>;
   onDelete: (project: Project) => void;
   onOpenPlans: () => void;
   onOpenSubscriptions: () => void;
@@ -120,10 +121,10 @@ export function HomeRail(props: HomeRailProps) {
           ? <p className="account-muted">Проектов пока нет. Опишите идею на главной — проект появится здесь.</p>
           : <ul className="rail-projects">{projects.map(project => <li key={project.id} className={project.id === activeProjectId ? "active" : ""}>
               {renaming === project.id
-                ? <ProjectRenameForm initial={project.name} onSubmit={name => { void onRename(project, name).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
+                ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name, icon) => { void onRename(project, name, icon).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
                 : <>
                   <button className="rail-project-open" onClick={() => onOpen(project)} title={"Открыть проект «" + project.name + "»"}>
-                    <span className="rail-project-icon"><FolderGit2 size={12}/></span>
+                    <span className="rail-project-icon"><ProjectIcon icon={project.icon} size={12}/></span>
                     <strong>{project.name}</strong>
                   </button>
                   <div className="rail-project-tools">

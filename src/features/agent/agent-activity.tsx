@@ -813,13 +813,35 @@ function countThinkingSteps(steps: ThinkingStep[]): number {
   return steps.reduce((sum, step) => sum + 1 + countThinkingSteps(step.children ?? []), 0);
 }
 
+/**
+ * Заголовок шага приходит одной строкой («Шаг 3 · запись файла +1»). Для строки таймлайна он
+ * режется на номер, действие и счётчик повторов: номер живёт в маленькой плашке, счётчик — в
+ * капсуле. Незнакомый заголовок остаётся целиком — без номера, но и без потери текста.
+ */
+function stepParts(title: string) {
+  const match = /^Шаг\s+(\d+)\s*·\s*(.+)$/.exec(title);
+  if (!match) return null;
+  const rest = match[2]!;
+  const repeats = /\s\+(\d+)$/.exec(rest);
+  return {
+    index: match[1]!,
+    label: repeats ? rest.slice(0, repeats.index) : rest,
+    repeats: repeats ? Number(repeats[1]) : 0,
+  };
+}
+
 /** Один шаг внутри раскрытого блока размышлений; дочерние узлы уже готовы к субагентам. */
 function ThinkingStepView({ step }: { step: ThinkingStep }) {
   const [open, setOpen] = useState(Boolean(step.running));
   useEffect(() => { if (step.running) setOpen(true); }, [step.running]);
+  const parts = stepParts(step.title);
   return <div className={"thinking-step" + (open ? " thinking-step-open" : "") + (step.running ? " thinking-step-live" : "")}>
-    <button type="button" className="thinking-step-head" title={open ? "Свернуть шаг" : "Развернуть шаг"} onClick={() => setOpen(value => !value)} aria-expanded={open}>
-      <span className="thinking-step-title">{step.title}</span>
+    <button type="button" className="thinking-step-head" title={open ? "Свернуть шаг" : "Развернуть шаг"} onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={step.title}>
+      {parts
+        ? <><span className="thinking-step-index">{parts.index}</span>
+          <span className="thinking-step-title">{parts.label}</span>
+          {parts.repeats > 0 && <span className="thinking-step-more">+{parts.repeats}</span>}</>
+        : <span className="thinking-step-title">{step.title}</span>}
       <span className="thinking-step-toggle"><ChevronDown size={11}/></span>
     </button>
     {open && <div className="thinking-step-body">

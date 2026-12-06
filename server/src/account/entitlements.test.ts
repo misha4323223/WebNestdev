@@ -14,16 +14,18 @@ test("Старт получает только статический хости
     staticHosting: true,
     serverlessFunctions: false,
     backgroundJobs: false,
+    backgroundTerminal: false,
     interactiveTerminal: false,
     containerPreview: false,
     ownAiProvider: false,
   });
 });
 
-test("Плюс добавляет функции, но не терминал и не контейнерный предпросмотр", () => {
+test("Плюс добавляет функции, но не фоновые команды, терминал и контейнерный предпросмотр", () => {
   assert.equal(planAllows("pro", "staticHosting"), true);
   assert.equal(planAllows("pro", "serverlessFunctions"), true);
   assert.equal(planAllows("pro", "backgroundJobs"), false);
+  assert.equal(planAllows("pro", "backgroundTerminal"), false);
   assert.equal(planAllows("pro", "interactiveTerminal"), false);
   assert.equal(planAllows("pro", "containerPreview"), false);
   assert.equal(planAllows("pro", "ownAiProvider"), true);
@@ -34,6 +36,7 @@ test("Премиум открывает все возможности", () => {
     staticHosting: true,
     serverlessFunctions: true,
     backgroundJobs: true,
+    backgroundTerminal: true,
     interactiveTerminal: true,
     containerPreview: true,
     ownAiProvider: true,
@@ -51,6 +54,7 @@ test("матрица не меняется через возвращённый �
 test("отказ называет тариф, возможность и нужный тариф", () => {
   assert.equal(requiredPlanFor("serverlessFunctions"), "pro");
   assert.equal(requiredPlanFor("backgroundJobs"), "team");
+  assert.equal(requiredPlanFor("backgroundTerminal"), "team");
   assert.equal(requiredPlanFor("interactiveTerminal"), "team");
   assert.equal(requiredPlanFor("containerPreview"), "team");
   assert.equal(requiredPlanFor("ownAiProvider"), "pro");

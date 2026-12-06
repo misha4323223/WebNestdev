@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
-import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, renameProject } from "../project-store.js";
+import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, updateProject } from "../project-store.js";
+import { isProjectIcon } from "../project-icon.js";
 import type { Conversation } from "../project-store.js";
 import { limitsForPlan } from "../account/plans.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -74,8 +75,13 @@ export async function registerProjectRoutes(app:FastifyInstance){
   app.patch("/api/projects/:id",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const body=z.object({name:z.string().trim().min(1,"Название не может быть пустым").max(120)}).parse(request.body);
-    const project=await renameProject(p.id,user.id,body.name);
+    // Иконка меняется тем же запросом, что и название: в интерфейсе это одна форма.
+    const body=z.object({
+      name:z.string().trim().min(1,"Название не может быть пустым").max(120).optional(),
+      icon:z.string().trim().max(40).optional(),
+    }).refine(value=>value.name!==undefined||value.icon!==undefined,{message:"Нечего сохранять"}).parse(request.body);
+    if(body.icon&&!isProjectIcon(body.icon))return reply.code(400).send({error:"Неизвестная иконка проекта"});
+    const project=await updateProject(p.id,user.id,body);
     if(!project)return reply.code(404).send({error:"Проект не найден"});
     return project;
   });

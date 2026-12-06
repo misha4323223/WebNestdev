@@ -577,6 +577,10 @@ services:
       WEBNESTDEV_PREVIEW_CACHE_DIR: ${PREVIEW_CACHE_DIR:-/var/lib/webnestdev/preview-cache}
       WEBNESTDEV_PREVIEW_CACHE_HOST_DIR: ${PREVIEW_CACHE_DIR:-/var/lib/webnestdev/preview-cache}
       WEBNESTDEV_PREVIEW_CACHE_TTL_DAYS: ${PREVIEW_CACHE_TTL_DAYS:-30}
+      # Метрики установок (`installs.jsonl`: сколько длилась установка, была ли из кэша).
+      # Путь должен совпадать с монтированием ниже: иначе файл остаётся внутри контейнера,
+      # пропадает при пересоздании, и живых цифр установок на хосте нет.
+      WEBNESTDEV_INSTALL_METRICS_DIR: ${INSTALL_METRICS_DIR:-/var/lib/webnestdev/webnestdev-metrics}
       # Stable identity of this execution node. Multiple machines must set different values;
       # the node registry and the archive marker read the same variable.
       WEBNESTDEV_NODE_ID: ${WEBNESTDEV_NODE_ID:-local}
@@ -751,6 +755,11 @@ services:
       SANDBOX_MAX_QUEUE: ${SANDBOX_MAX_QUEUE:-32}
       SANDBOX_QUEUE_TIMEOUT_MS: ${SANDBOX_QUEUE_TIMEOUT_MS:-180000}
       BROWSER_MAX_CONCURRENT: ${BROWSER_MAX_CONCURRENT:-1}
+      # Тормоз по свободному месту: при занятости диска ≥ этого процента не запускаются установка
+      # зависимостей, сборки предпросмотра, скачивание и фоновая сборка. Удаление и правка файлов,
+      # терминал работают — иначе с полного диска нельзя было бы убрать мусор. Проценты, а не
+      # гигабайты: диски нод разные и растут, один процент — одно правило на любой машине.
+      WEBNESTDEV_DISK_GROWTH_LIMIT_PERCENT: ${WEBNESTDEV_DISK_GROWTH_LIMIT_PERCENT:-85}
     # Наружу смотрит только Caddy (80/443). Порт приложения нужен лишь для health-check и
     # диагностики на самой ВМ: публикация на 0.0.0.0 обходила HTTPS, Origin-проверку и
     # отдавала API по http любому, кто дотянется до адреса хоста.
@@ -768,6 +777,11 @@ services:
       # Локальный кэш node_modules на диске этой ВМ. Не общий том: после переезда проекта
       # на другую ноду зависимости один раз установятся там.
       - ${PREVIEW_CACHE_DIR:-/var/lib/webnestdev/preview-cache}:${PREVIEW_CACHE_DIR:-/var/lib/webnestdev/preview-cache}
+      # Метрики установок — рядом с кэшем, но не внутри него: кэш проектов чистится по TTL,
+      # а цифры нужны дольше. Читать на хосте: `cd server && npm run cache:stats --
+      # /var/lib/webnestdev/webnestdev-metrics/installs.jsonl` (без пути скрипт искал бы файл
+      # по умолчанию, а этот каталог задаётся только в окружении контейнера).
+      - ${INSTALL_METRICS_DIR:-/var/lib/webnestdev/webnestdev-metrics}:${INSTALL_METRICS_DIR:-/var/lib/webnestdev/webnestdev-metrics}
       # Ключ сервисного аккаунта Yandex Cloud лежит файлом: это JSON с переносами строк,
       # в .env он неудобен и легко обрезается. Читается тем же путём внутри контейнера,
       # поэтому YANDEX_SA_KEY_FILE=/var/lib/webnestdev/secrets/yandex-sa-key.json.

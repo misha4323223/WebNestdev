@@ -19,7 +19,7 @@ const SettingsHub = lazy(() => import("../settings/SettingsHub").then(module => 
 const DeploymentWizard = lazy(() => import("../deployment/DeploymentWizard").then(module => ({ default: module.DeploymentWizard })));
 
 export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>void;onAgentState?:(state:{running:boolean;projectName:string}|null)=>void;active?:boolean}){
-  const {projectId,conversationId,projectName,loading,error,retry,openConversation,renameCurrentProject}=useWorkspace();
+  const {projectId,conversationId,projectName,projectIcon,loading,error,retry,openConversation,renameCurrentProject}=useWorkspace();
   const [view,setView]=useState<WorkspaceView>("agent");
   // Право на терминал — серверное, здесь только подсказка интерфейсу. Пока ответ не пришёл,
   // вкладку не показываем: иначе на Плюсе она мигнёт и исчезнет после загрузки.
@@ -230,7 +230,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
 
   // Пока проект просыпается, панели не монтируются: файлы, терминал и предпросмотр всё равно
   // получили бы 409, а панель агента открыла бы сокет на полупустой каталог.
-  return <LayoutShell projectId={projectId} projectName={projectName} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewOpen||!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
+  return <LayoutShell projectId={projectId} projectName={projectName} projectIcon={projectIcon} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewOpen||!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
     <main className={"main"+(previewCollapsed?" preview-collapsed":"")}>
       <div className="workspace-main">
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">

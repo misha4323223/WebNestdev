@@ -1,9 +1,10 @@
 import { useCallback,useEffect,useState } from "react";
-import { createConversation,createProject,listConversations,renameProject } from "../../lib/project-api";
+import { createConversation,createProject,getProject,listConversations,renameProject } from "../../lib/project-api";
 
 const projectKey="webnestdev.projectId";
 const conversationKey="webnestdev.conversationId";
 const projectNameKey="webnestdev.projectName";
+const projectIconKey="webnestdev.projectIcon";
 /** The chat the user left open, remembered per project so the choice survives the home screen. */
 export const conversationMemoryKey=(projectId:string)=>"webnestdev.conversation."+projectId;
 
@@ -36,6 +37,7 @@ export function useWorkspace(){
     }catch{return ""}
   });
   const [projectName,setProjectName]=useState(()=>localStorage.getItem(projectNameKey)??"Новый проект");
+  const [projectIcon,setProjectIcon]=useState(()=>localStorage.getItem(projectIconKey)??"");
   const [loading,setLoading]=useState(()=>!Boolean(projectId&&conversationId));
   const [error,setError]=useState("");
 
@@ -50,14 +52,18 @@ export function useWorkspace(){
   },[]);
 
   /**
-   * Название проекта меняется из шапки рабочей области и сразу обновляет подпись: имя хранится
-   * и на сервере, и в браузере, поэтому оба места пишутся одним действием. Подпись на главной
-   * перечитает список проектов сама, когда человек туда вернётся.
+   * Название и иконка проекта меняются из колонки и сразу обновляют подпись: они хранятся
+   * и на сервере, и в браузере, поэтому оба места пишутся одним действием. Список на главной
+   * перечитает проекты сам, когда человек туда вернётся.
    */
-  const renameCurrentProject=useCallback(async(name:string)=>{
-    const updated=await renameProject(projectId,name);
+  const renameCurrentProject=useCallback(async(name:string,icon:string)=>{
+    const updated=await renameProject(projectId,name,icon);
     setProjectName(updated.name);
-    try{localStorage.setItem(projectNameKey,updated.name)}catch{}
+    setProjectIcon(updated.icon??"");
+    try{
+      localStorage.setItem(projectNameKey,updated.name);
+      localStorage.setItem(projectIconKey,updated.icon??"");
+    }catch{}
     return updated;
   },[projectId]);
 
@@ -69,6 +75,17 @@ export function useWorkspace(){
     setError("");
     try{
       if(projectId){
+        // Название и иконку читаем с сервера: их могли изменить в другой вкладке, а браузерная
+        // копия тогда молча показывала бы старое название и чужую иконку.
+        const project=await getProject(projectId).catch(()=>null);
+        if(project){
+          setProjectName(project.name);
+          setProjectIcon(project.icon??"");
+          try{
+            localStorage.setItem(projectNameKey,project.name);
+            localStorage.setItem(projectIconKey,project.icon??"");
+          }catch{}
+        }
         let remembered="";
         try{remembered=localStorage.getItem(conversationMemoryKey(projectId))??""}catch{}
         // Список чатов решает, какой открыть, даже когда идентификатор уже лежит в браузере:
@@ -87,10 +104,12 @@ export function useWorkspace(){
       const conversation=await createConversation(project.id);
       setProjectId(project.id);
       setProjectName(project.name);
+      setProjectIcon("");
       openConversation(conversation.id);
       try{
         localStorage.setItem(projectKey,project.id);
         localStorage.setItem(projectNameKey,project.name);
+        localStorage.setItem(projectIconKey,"");
         localStorage.setItem(conversationMemoryKey(project.id),conversation.id);
       }catch{}
     }catch(error){
@@ -107,5 +126,5 @@ export function useWorkspace(){
     void initialize();
   },[initialize]);
 
-  return {projectId,conversationId,projectName,loading,error,retry:initialize,openConversation,renameCurrentProject};
+  return {projectId,conversationId,projectName,projectIcon,loading,error,retry:initialize,openConversation,renameCurrentProject};
 }

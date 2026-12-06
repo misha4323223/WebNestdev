@@ -54,7 +54,8 @@ expensive one must be raised — Kling 3.0 at 10 ₽/s needs 51 credits per seco
 
 The tier capabilities are a separate matrix in `server/src/account/entitlements.ts`, not a
 rewording of `features`. Static hosting is open on every plan. Serverless functions start on
-«Плюс». Background jobs, the interactive terminal and container/hybrid preview start on «Премиум».
+«Плюс». Background jobs, background terminal commands (`terminal.start`), the interactive terminal
+and container/hybrid preview start on «Премиум».
 Production hosting accepts static files and short-lived serverless functions only; a container runs
 for development preview and is not a production hosting target.
 Background jobs are declared in the `jobs` array of `nestdev.functions.json`, enqueued from an HTTP
@@ -62,8 +63,10 @@ function response and run after it in the same isolated executor (60 seconds, 51
 They are not a permanent worker: video, OCR and long-running polling still need a separate service.
 The contract and limits are in [BACKGROUND_JOBS.md](BACKGROUND_JOBS.md). The terminal in
 this matrix is the panel's own terminal (`POST /api/projects/:id/terminal`); the agent's internal
-`terminal.exec`/`terminal.start` and package installs are build tools and stay available on «Плюс»,
-otherwise the agent could not build or verify a static site or a function. Those tools refuse a
+`terminal.exec` and package installs are build tools and stay available on «Плюс», otherwise the
+agent could not build or verify a static site or a function. `terminal.start` is not: a background
+job keeps a container and the host's memory for up to 30 minutes, so it is a plan feature
+(`backgroundTerminal`) and begins on «Премиум». Those tools refuse a
 build/start command for a project whose deployment profile is a permanent server on a plan without
 container preview: otherwise «Плюс» would spend a build on something it cannot run. Tests, linters,
 installs and static builds are not refused. A static frontend build in the root (`vite build`, or a

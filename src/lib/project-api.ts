@@ -2,7 +2,7 @@ import { apiJson, apiUrl } from "./api";
 import { rememberScreen } from "./screen";
 import type { ChatMessage, FileEntry, PlanState, PreviewState } from "./types";
 
-export type Project={id:string;name:string;createdAt:string;updatedAt:string};
+export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string};
 /** Одна точка истории проекта: коммит, к которому можно вернуться. */
 export type ChangeCheckpoint={
   sha:string;
@@ -32,8 +32,9 @@ export type ProjectSecrets={file:string;variables:ProjectSecret[]};
 export type ConversationSummary={id:string;projectId:string;title:string;label:string;preview:string;messageCount:number;createdAt:string;updatedAt:string};
 
 export const listProjects=()=>apiJson<{projects:Project[]}>("/api/projects");
+export const getProject=(projectId:string)=>apiJson<Project>("/api/projects/"+projectId);
 export const createProject=(name="Новый проект")=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
-export const renameProject=(projectId:string,name:string)=>apiJson<Project>("/api/projects/"+projectId,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
+export const renameProject=(projectId:string,name:string,icon?:string)=>apiJson<Project>("/api/projects/"+projectId,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({name,...(icon!==undefined?{icon}:{})})});
 export const deleteProject=(projectId:string)=>apiJson<{deleted:boolean;mediaDeleted?:number;mediaFailed?:number}>("/api/projects/"+projectId,{method:"DELETE"});
 export const createConversation=(projectId:string,title="Новая сессия")=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
 /** Deletes one saved chat; the project and its other chats stay. */

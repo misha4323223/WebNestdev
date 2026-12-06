@@ -176,6 +176,18 @@ export function dependencyEnsureCommand(hash: string): string {
   ].join("\n");
 }
 
+/**
+ * Команда, которая ставит метку кэша после установки, выполненной инструментом `npm.install`.
+ * Метка — тот же контракт, что проверяет `dependencyEnsureCommand`: иначе следующий запуск
+ * предпросмотра ставит пакеты заново, хотя дерево уже готово (`npm ci` к тому же удаляет
+ * `node_modules` вместе с меткой).
+ */
+export function dependencyMarkerCommand(hash: string): string {
+  // Хэш уходит в shell. Принимаем только sha256 в hex: другой строке там не место.
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("метка кэша зависимостей: ожидается sha256 в hex");
+  return 'mkdir -p node_modules && printf "%s" "' + hash + '" > "node_modules/' + DEPENDENCY_CACHE_MARKER + '"';
+}
+
 export function dependencyCacheHit(output: string): boolean {
   return /\bwebnestdev-deps:\s*cached\b/.test(output);
 }

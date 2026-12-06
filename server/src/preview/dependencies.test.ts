@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ensureProjectDependencies, missingDependencies, readDeclaredDependencies } from "./dependencies.js";
+import { ensureProjectDependencies, markDependencyCache, missingDependencies, readDeclaredDependencies } from "./dependencies.js";
 import type { SandboxConfig } from "../sandbox-manager.js";
 
 /** Проект на диске: только то, что важно проверке — `package.json` и `node_modules`. */
@@ -76,6 +76,38 @@ test("без package.json ставить нечего", async t => {
   assert.equal(await missingDependencies(root), null);
   const result = await ensureProjectDependencies(config(root), recorder().run);
   assert.deepEqual(result, { ok: true, installed: false, log: "" });
+});
+
+test("после npm.install метка кэша ставится в корне проекта, а не в подкаталоге", async t => {
+  const root = await project({
+    "package.json": JSON.stringify({ dependencies: { vite: "^8.0.0" } }),
+    "package-lock.json": "{}",
+    "ui/package.json": JSON.stringify({ dependencies: { react: "^19.0.0" } }),
+  });
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const atRoot = recorder();
+  assert.equal(await markDependencyCache(config(root), root, atRoot.run), true);
+  assert.equal(atRoot.calls.length, 1);
+  assert.match(atRoot.calls[0].command, /node_modules\/\.webnestdev-deps/);
+  assert.equal(atRoot.calls[0].cwd, root);
+  // Сеть для метки не включается: она пишет файл в локальный кэш.
+  assert.equal(atRoot.calls[0].network, undefined);
+
+  // Кэш смонтирован в `/workspace/node_modules`, то есть в корень: метка из подкаталога
+  // относилась бы к другому дереву и не совпала с проверкой предпросмотра.
+  const fromSub = recorder();
+  assert.equal(await markDependencyCache(config(root), path.join(root, "ui"), fromSub.run), false);
+  assert.equal(fromSub.calls.length, 0);
+});
+
+test("без npm-lock-файла метка не ставится: npm создаёт его после установки", async t => {
+  const root = await project({ "package.json": JSON.stringify({ dependencies: { vite: "^8.0.0" } }) });
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const { calls, run } = recorder();
+  assert.equal(await markDependencyCache(config(root), root, run), false);
+  assert.equal(calls.length, 0);
 });
 
 test("совпавший маркер локального кэша не запускает npm install повторно", async t => {

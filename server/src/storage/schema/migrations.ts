@@ -1,4 +1,5 @@
 import { applyBaselineSchema } from "./001-baseline.js";
+import { addProjectIcon, dropProjectIcon } from "./002-project-icon.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -9,6 +10,7 @@ import type { SchemaMigration } from "./runner.js";
  */
 export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 1, name: "baseline", up: applyBaselineSchema },
+  { version: 2, name: "project-icon", up: addProjectIcon, down: dropProjectIcon },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

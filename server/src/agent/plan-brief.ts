@@ -31,6 +31,7 @@ export function agentPlanBrief(plan: PlanId | undefined): string {
   const limits = limitsForPlan(plan);
   const functions = planAllows(plan, "serverlessFunctions");
   const background = planAllows(plan, "backgroundJobs");
+  const backgroundTerminal = planAllows(plan, "backgroundTerminal");
   const terminal = planAllows(plan, "interactiveTerminal");
   const container = planAllows(plan, "containerPreview");
   const push = repositoryPushAllowedFor(plan);
@@ -71,6 +72,7 @@ export function agentPlanBrief(plan: PlanId | undefined): string {
   const unavailable: string[] = [];
   if (!functions) unavailable.push("serverless functions, background jobs and a functions manifest");
   else if (!background) unavailable.push("background jobs after the HTTP response");
+  if (!backgroundTerminal) unavailable.push("background terminal commands (terminal.start) for long builds and test suites: run them with terminal.exec and raise its timeoutMs instead");
   if (!container) unavailable.push("container and hybrid preview and any long-running dev server");
   if (!terminal) unavailable.push("the panel terminal");
   if (!push) unavailable.push("pushing commits back to a repository");
@@ -87,7 +89,7 @@ export function agentPlanBrief(plan: PlanId | undefined): string {
     "For an imported repository or uploaded project files, inspect the stack, entry points, scripts and backend needs before doing anything else. If the project needs a long-running server or container preview and this plan does not allow it, do not start a dev server and do not try to bypass the limit: say plainly that running it needs «Премиум» and offer analysis or a static build on the current plan.",
   );
   lines.push(
-    "When the request needs something this plan does not have, say plainly what is missing and which plan provides it (serverless functions start on «Плюс», background jobs, the panel terminal and container preview start on «Премиум»), then continue with the part that is allowed. Never try to reach a plan feature through a workaround: no second project or account, no splitting one project across several projects to dodge a quota, no deleting node_modules or build output to hide real usage, and no external free tier used to imitate a paid platform feature.",
+    "When the request needs something this plan does not have, say plainly what is missing and which plan provides it (serverless functions start on «Плюс», background jobs, background terminal commands, the panel terminal and container preview start on «Премиум»), then continue with the part that is allowed. Never try to reach a plan feature through a workaround: no second project or account, no splitting one project across several projects to dodge a quota, no deleting node_modules or build output to hide real usage, and no external free tier used to imitate a paid platform feature.",
   );
   lines.push(
     "Quotas stop work, they do not fail silently: when a limit is reached, stop, name the exact limit and tell the user what frees it (delete a project, empty storage, wait for the UTC reset, buy credits or move to a higher plan). Do not retry the same refused action with a different tool.",

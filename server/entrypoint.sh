@@ -21,9 +21,20 @@ if [ "${WEBNESTDEV_RUNNER:-0}" = "1" ]; then
     /*) ;;
     *) echo "[entrypoint] WEBNESTDEV_PREVIEW_CACHE_DIR должен быть абсолютным: $runner_cache" >&2; exit 1 ;;
   esac
+  # Метрики установок: файл `installs.jsonl` пишет сам runner, поэтому каталог тоже должен
+  # существовать до Docker и принадлежать uid 1000 — иначе источник монтирования создаётся
+  # root и запись молча не удаётся (метрика не ломает установку, ошибки там глотаются).
+  runner_metrics="${WEBNESTDEV_INSTALL_METRICS_DIR:-$(dirname "$runner_cache")/webnestdev-metrics}"
+  case "$runner_metrics" in
+    ""|"/") echo "[entrypoint] небезопасный WEBNESTDEV_INSTALL_METRICS_DIR=$runner_metrics" >&2; exit 1 ;;
+    /*) ;;
+    *) echo "[entrypoint] WEBNESTDEV_INSTALL_METRICS_DIR должен быть абсолютным: $runner_metrics" >&2; exit 1 ;;
+  esac
   if [ "$(id -u)" = "0" ]; then
     mkdir -p "$runner_cache"
     chown -h "${WEBNESTDEV_UID:-1000}:${WEBNESTDEV_GID:-1000}" "$runner_cache" 2>/dev/null || true
+    mkdir -p "$runner_metrics"
+    chown -h "${WEBNESTDEV_UID:-1000}:${WEBNESTDEV_GID:-1000}" "$runner_metrics" 2>/dev/null || true
   fi
   exec "$@"
 fi
@@ -35,6 +46,9 @@ sandbox="${WEBNESTDEV_SANDBOX_DIR:-$data/sandboxes}"
 # Локальный кэш node_modules. По умолчанию внутри данных сервера; в production compose
 # задаёт отдельный каталог на диске ВМ, чтобы кэш не попадал в общий Gluster.
 preview_cache="${WEBNESTDEV_PREVIEW_CACHE_DIR:-$data/preview-cache}"
+# Метрики установок (`installs.jsonl`). По умолчанию рядом с кэшем — там же, где их ищет
+# installMetricsRoot() без явной переменной.
+metrics="${WEBNESTDEV_INSTALL_METRICS_DIR:-$(dirname "$preview_cache")/webnestdev-metrics}"
 # Релизы статических сайтов. Caddy монтирует этот же путь read-only; сервер обязан писать сюда
 # от uid 1000, иначе первая публикация падает на EACCES после успешной сборки.
 hosting="${WEBNESTDEV_SITES_DIR:-/srv/sites}"
@@ -72,6 +86,11 @@ esac
 # каталога кэша мог бы затронуть проекты.
 case "$preview_cache" in
   "$sandbox"|"$sandbox"/*) echo "[entrypoint] WEBNESTDEV_PREVIEW_CACHE_DIR не должен лежать внутри песочницы: $preview_cache" >&2; exit 1 ;;
+esac
+case "$metrics" in
+  ""|"/") echo "[entrypoint] небезопасный WEBNESTDEV_INSTALL_METRICS_DIR=$metrics" >&2; exit 1 ;;
+  /*) ;;
+  *) echo "[entrypoint] WEBNESTDEV_INSTALL_METRICS_DIR должен быть абсолютным: $metrics" >&2; exit 1 ;;
 esac
 case "$sandbox" in
   "$preview_cache"/*) echo "[entrypoint] песочница не должна лежать внутри кэша зависимостей: $sandbox" >&2; exit 1 ;;
@@ -130,6 +149,8 @@ mkdir -p "$data"
 mkdir -p "$hosting"
 mkdir -p "$preview_cache"
 chown -h "$uid:$gid" "$preview_cache" 2>/dev/null || true
+mkdir -p "$metrics"
+chown -h "$uid:$gid" "$metrics" 2>/dev/null || true
 
 # Данные сервера: аккаунты, шифрованные секреты, ключи платформы, состояние алертов. Размер
 # небольшой, поэтому рекурсивный chown здесь дешевле, чем разбираться с EACCES на первом запросе.

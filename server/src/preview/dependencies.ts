@@ -1,11 +1,18 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { runInSandbox, type CommandResult, type SandboxRunOptions } from "../sandbox-worker.js";
 import type { SandboxConfig } from "../sandbox-manager.js";
 import { npmInstallTimeoutMs, sandboxImage } from "../sandbox/config.js";
 import { nodeId } from "../nodes/identity.js";
 import { setPreviewStartProgress } from "./preview-start-progress.js";
-import { dependencyCacheHit, dependencyEnsureCommand, dependencyLockHash } from "./dependency-cache.js";
+import { diskGrowthLimitReason } from "../sandbox/disk-guard.js";
+import {
+  dependencyCacheEnabled,
+  dependencyCacheHit,
+  dependencyEnsureCommand,
+  dependencyLockHash,
+  dependencyMarkerCommand,
+} from "./dependency-cache.js";
 import { recordInstallMetric } from "./install-metrics.js";
 import { npmInstallEnv } from "./npm-registry.js";
 import { seedStarterLayer } from "./starter-layer.js";
@@ -94,6 +101,12 @@ export async function ensureProjectDependencies(
   const hash = await dependencyLockHash(config.root).catch(() => null);
   if (hash === null) return { ok: true, installed: false, log: "" };
 
+  // Установка — главный источник роста на диске ноды, и начинать её на заполненном диске значит
+  // гарантированно получить ENOSPC посреди дерева пакетов. Предпросмотр отвечает причиной, а не
+  // исключением: панель показывает её как обычную ошибку запуска.
+  const diskReason = await diskGrowthLimitReason();
+  if (diskReason) return { ok: false, reason: diskReason };
+
   // Предустановленный слой: если набор на ноде совпал с проектом до байта, дерево приезжает
   // жёсткими ссылками, а маркер получает хэш проекта — проверка ниже увидит «cached» и
   // npm install не запустится. Проект со своими версиями (человек написал промт, агент выбрал
@@ -152,6 +165,41 @@ export async function ensureProjectDependencies(
   const installed = !dependencyCacheHit(output);
   await report("ok", !installed);
   return { ok: true, installed, log: installed ? installLog(result) : "" };
+}
+
+/** Отметка кэша — не установка: короткая команда, установочный предел ей не нужен. */
+const MARKER_TIMEOUT_MS = 30_000;
+
+/**
+ * Поставить метку локального кэша после установки, выполненной инструментом `npm.install`.
+ *
+ * `npm ci` удаляет `node_modules` целиком — вместе с меткой, а метка и есть признак готового
+ * дерева для `dependencyEnsureCommand`. Без неё следующий запуск предпросмотра ставит пакеты
+ * повторно, хотя дерево уже собрано. Отмечается только корень проекта (кэш монтируется ровно
+ * туда) и только проект с npm-lock-файлом: без него `npm install` создаёт lock уже после
+ * установки, и записанный хэш разошёлся бы с тем, что посчитает предпросмотр. `false` здесь —
+ * «метка не нужна или не поставлена», а не ошибка установки.
+ */
+export async function markDependencyCache(
+  config: SandboxConfig,
+  cwd: string,
+  run: (config: SandboxConfig, command: string, cwd: string, options: SandboxRunOptions) => Promise<CommandResult> = runInSandbox,
+): Promise<boolean> {
+  if (!dependencyCacheEnabled()) return false;
+  const [root, target] = await Promise.all([
+    realpath(config.root).catch(() => config.root),
+    realpath(cwd).catch(() => cwd),
+  ]);
+  if (root !== target) return false;
+  const [lock, shrinkwrap] = await Promise.all([
+    stat(path.join(root, "package-lock.json")).catch(() => null),
+    stat(path.join(root, "npm-shrinkwrap.json")).catch(() => null),
+  ]);
+  if (!lock && !shrinkwrap) return false;
+  const hash = await dependencyLockHash(root).catch(() => null);
+  if (hash === null) return false;
+  const result = await run(config, dependencyMarkerCommand(hash), root, { timeoutMs: MARKER_TIMEOUT_MS });
+  return result.ok;
 }
 
 /** `$ npm install …` с причиной установки и последней строкой отказа, когда она не прошла. */

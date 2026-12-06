@@ -82,20 +82,45 @@ fi
 cache_bind="$cache_dir:$cache_dir"
 local_dir="${WEBNESTDEV_LOCAL_WORKSPACE_DIR:-/var/lib/webnestdev/workspaces}"
 local_bind="$local_dir:$local_dir"
+# Метрики установок: runner исполняет установки удалённых проектов, и без каталога на хосте
+# цифры оставались внутри его контейнера. Каталог тот же, что монтирует API.
+metrics_dir="${INSTALL_METRICS_DIR:-/var/lib/webnestdev/webnestdev-metrics}"
+case "$metrics_dir" in
+  ""|"/") log "небезопасный INSTALL_METRICS_DIR=$metrics_dir"; exit 2 ;;
+  /*) ;;
+  *) log "INSTALL_METRICS_DIR должен быть абсолютным: $metrics_dir"; exit 2 ;;
+esac
+if [ ! -d "$metrics_dir" ]; then
+  mkdir -p "$metrics_dir" 2>/dev/null || sudo -n mkdir -p "$metrics_dir" 2>/dev/null || true
+fi
+if [ -d "$metrics_dir" ]; then
+  if [ "$(id -u)" = "0" ]; then
+    chown -h 1000:1000 "$metrics_dir" 2>/dev/null || true
+  else
+    sudo -n chown -h 1000:1000 "$metrics_dir" 2>/dev/null || true
+  fi
+  chmod 0775 "$metrics_dir" 2>/dev/null || sudo -n chmod 0775 "$metrics_dir" 2>/dev/null || true
+fi
+metrics_bind="$metrics_dir:$metrics_dir"
 has_local_bind=0
 has_cache_bind=0
+has_metrics_bind=0
 binds=()
 while IFS= read -r bind; do
   [ -n "$bind" ] || continue
   binds+=(-v "$bind")
   [ "$bind" = "$cache_bind" ] && has_cache_bind=1
   [ "$bind" = "$local_bind" ] && has_local_bind=1
+  [ "$bind" = "$metrics_bind" ] && has_metrics_bind=1
 done < <(docker inspect --format '{{range .HostConfig.Binds}}{{println .}}{{end}}' "$runner")
 if [ "$has_cache_bind" = "0" ]; then
   binds+=(-v "$cache_bind")
 fi
 if [ "$has_local_bind" = "0" ]; then
   binds+=(-v "$local_bind")
+fi
+if [ "$has_metrics_bind" = "0" ]; then
+  binds+=(-v "$metrics_bind")
 fi
 
 cmd=()
@@ -138,6 +163,7 @@ ensure_env(){
 ensure_env WEBNESTDEV_PREVIEW_CACHE_DIR "$cache_dir"
 ensure_env WEBNESTDEV_PREVIEW_CACHE_HOST_DIR "$cache_dir"
 ensure_env WEBNESTDEV_PREVIEW_CACHE_TTL_DAYS "${PREVIEW_CACHE_TTL_DAYS:-30}"
+ensure_env WEBNESTDEV_INSTALL_METRICS_DIR "$metrics_dir"
 # cgroup-родитель команд и заданий: тот же slice с MemoryMax, что у API. Runner создаёт
 # контейнеры на этом же хосте, и без него они шли бы мимо общего потолка — при упоре в память
 # ядро выбирало бы жертву по всей машине, а не внутри песочниц. Значение приходит из выкатки;
@@ -158,12 +184,12 @@ if [ -n "${WEBNESTDEV_LOCAL_PROJECTS:-}" ]; then
   ensure_env WEBNESTDEV_LOCAL_WORKSPACE_HOST_DIR "$local_dir"
 fi
 
-if [ "$current" = "$IMAGE_REF" ] && [ "$has_cache_bind" = "1" ] && [ "$has_local_bind" = "1" ] && [ "$env_added" = "0" ]; then
+if [ "$current" = "$IMAGE_REF" ] && [ "$has_cache_bind" = "1" ] && [ "$has_local_bind" = "1" ] && [ "$has_metrics_bind" = "1" ] && [ "$env_added" = "0" ]; then
   log "$runner уже работает на $IMAGE_REF с локальным кэшем $cache_dir"
   exit 0
 fi
 if [ "$current" = "$IMAGE_REF" ]; then
-  log "$runner уже на $IMAGE_REF, но конфигурация кэша/local-каталога неполная — пересоздаю с $cache_dir"
+  log "$runner уже на $IMAGE_REF, но конфигурация кэша/local-каталога/метрик неполная — пересоздаю с $cache_dir"
 else
   log "$runner работает на ${current:-неизвестном образе} — перевожу на $IMAGE_REF"
 fi

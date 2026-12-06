@@ -211,17 +211,12 @@ button,textarea{font:inherit}button{color:inherit}
 .agent-mode-switch.active .agent-mode-pill>span{transform:translateX(11px);background:#ded9d0}
 /* Бегунок в переписке спрятан: прокрутка живёт на полоске закладок справа, она и есть ползунок. */
 .messages{flex:1;min-height:0;overflow:auto;padding:22px 7%;scrollbar-width:none}
-.messages::-webkit-scrollbar{display:none}.message-row{display:flex;gap:10px;margin:0 auto 18px;max-width:760px;align-items:flex-start}
-/* Агент слева, пользователь справа: разные стороны, разные пузыри, сразу видно, кто говорит. */
-.message-row.user{flex-direction:row-reverse}
-.message-avatar{flex:none;width:27px;height:27px;border-radius:7px;background:#191d23;color:#9ca3ad;display:grid;place-items:center;font-size:9px}
-.assistant .message-avatar{background:#e8ebef;color:#171a1e}
-.user .message-avatar{background:#22303f;color:#c9d8e6;border:1px solid var(--line-warm-strong)}
+.messages::-webkit-scrollbar{display:none}.message-row{margin:0 auto 18px;max-width:760px}
 .message-content{min-width:0;max-width:min(660px,88%);padding:10px 13px;border:1px solid var(--edge);border-radius:14px;background:#0f1319}
-.message-row.assistant .message-content{border-bottom-left-radius:5px}
-.message-row.user .message-content{background:linear-gradient(180deg,#101e2b,#0b1620);border-color:var(--line-warm-strong);border-bottom-right-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.025),0 1px 0 rgba(0,0,0,.3)}
-.message-role{font-size:10px;font-weight:650;color:#858c96;margin:0 0 6px}
-.message-row.user .message-role{text-align:right;color:#8296a9}
+/* Агент слева, пользователь справа: фон у обоих общий, различие — сторона и цвет контура:
+   у ответа агента холодный стальной, у сообщения пользователя — тёплое золото сайта. */
+.message-row.assistant .message-content{border-bottom-left-radius:5px;border-color:#5b6875;box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 0 0 3px rgba(145,168,192,.07),0 1px 0 rgba(0,0,0,.3)}
+.message-row.user .message-content{border-color:#947138;border-bottom-right-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 0 0 3px rgba(187,147,78,.08),0 1px 0 rgba(0,0,0,.3)}
 .message-text{font-size:13px;line-height:1.65;color:#d5d8dd;white-space:pre-wrap;overflow-wrap:anywhere}
 .user .message-text{color:#f0f1f3}
 /*
@@ -359,26 +354,32 @@ button,textarea{font:inherit}button{color:inherit}
 .thinking-open .thinking-toggle{transform:rotate(180deg)}
 .thinking-body{margin:8px 0 2px;border-left:1px solid #403624;max-height:260px;overflow:auto;scrollbar-width:thin}
 .thinking-text{position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 2px 4px 12px;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
-.thinking-cursor{display:inline-block;width:6px;height:11px;margin-left:2px;vertical-align:-1px;background:#7ea6d4;animation:thinking-blink 1s steps(2,start) infinite}
+.thinking-cursor{display:inline-block;width:6px;height:11px;margin-left:2px;vertical-align:-1px;background:#c2a469;animation:thinking-blink 1s steps(2,start) infinite}
 @keyframes thinking-blink{50%{opacity:0}}
 @keyframes thinking-breathe{0%,100%{opacity:.72}50%{opacity:1}}
 /* Пока модель не прислала ни строчки размышления, видно только слово: разворачивать пока нечего. */
 .thinking-waiting{display:flex;align-items:center;margin:0 0 10px;color:#c0b9ac;font-size:11.5px;font-weight:600}
 /* Несколько шагов одного запуска: родительская строка остаётся такой же тихой, а шаги
    раскрываются внутри неё. Подшаг — не отдельный ответ, поэтому у него нет своей карточки. */
-.thinking-count{margin-left:2px;color:#7f7668;font-size:10px;font-weight:500;letter-spacing:.01em}
-.thinking-trace-body{padding:2px 0 4px 10px}
-.thinking-step{border-top:1px solid var(--line-warm-soft)}
-.thinking-step:first-child{border-top:0}
-.thinking-step-head{display:flex;align-items:center;gap:7px;width:100%;padding:6px 2px 6px 0;border:0;background:transparent;color:#b6ada0;font-size:10.5px;cursor:pointer;text-align:left}
-.thinking-step-head:hover{color:#ddd7cb}
-.thinking-step-title{font-weight:600}
-.thinking-step-live .thinking-step-title{color:#d0c8ba;animation:thinking-breathe 2.4s ease-in-out infinite}
-.thinking-step-toggle{display:grid;place-items:center;margin-left:auto;color:#8e7f66;transition:transform .18s ease}
+.thinking-count{margin-left:2px;padding:1px 7px;border:1px solid #332c23;border-radius:99px;background:#141210;color:#a2957f;font-size:9.5px;font-weight:500;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.thinking-trace-body{padding:4px 0 6px 10px}
+/* Шаг — строка таймлайна, а не таблица: номер в плашке, действие, капсула повторов.
+   Вместо линеек-разделителей строка подсвечивается, а стрелка появляется по наведению. */
+.thinking-step{border-top:0}
+.thinking-step+.thinking-step{margin-top:1px}
+.thinking-step-head{display:flex;align-items:center;gap:8px;width:100%;padding:6px 7px;border:0;border-radius:7px;background:transparent;color:#c1b8aa;font-size:11px;cursor:pointer;text-align:left;transition:background .14s ease,color .14s ease}
+.thinking-step-head:hover{background:#171412;color:#e7e3da}
+.thinking-step-index{flex:none;min-width:20px;display:grid;place-items:center;padding:2px 4px;border:1px solid #3a3129;border-radius:5px;background:#141210;color:#ab9c83;font:600 9.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+.thinking-step-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;letter-spacing:.004em}
+.thinking-step-more{flex:none;padding:1px 6px;border:1px solid #463823;border-radius:99px;background:#1d1710;color:#c9aa74;font-size:9.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.thinking-step-live .thinking-step-index{border-color:#6d5729;background:#241c0d;color:#e2ca97}
+.thinking-step-live .thinking-step-title{color:#ded7cb;animation:thinking-breathe 2.4s ease-in-out infinite}
+.thinking-step-toggle{display:grid;place-items:center;margin-left:auto;color:#8e7f66;opacity:.4;transition:transform .18s ease,opacity .16s ease}
+.thinking-step-head:hover .thinking-step-toggle,.thinking-step-open .thinking-step-toggle{opacity:1}
 .thinking-step-open .thinking-step-toggle{transform:rotate(180deg)}
-.thinking-step-body{padding:0 2px 7px 0}
+.thinking-step-body{padding:0 8px 8px 35px}
 .thinking-step-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:0;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
-.thinking-step-children{margin:5px 0 0 10px;padding-left:8px;border-left:1px solid #332b22}
+.thinking-step-children{margin:5px 0 0 4px;padding-left:8px;border-left:1px solid #332b22}
 /* Промежуточный итог: текст, после которого запуск продолжился. По умолчанию свёрнут и подписан,
    чтобы два «готово» подряд не читались как два разных результата одной задачи. */
 .message-interim{margin:0 0 2px}
@@ -1071,6 +1072,18 @@ button,textarea{font:inherit}button{color:inherit}
 .project-rename-actions{display:flex;gap:6px}
 .project-rename-actions .icon-button{width:28px;height:28px;border-color:var(--line-warm);background:#15181e}
 .project-rename-actions .icon-button:hover{background:#1b2027;border-color:var(--line-warm-strong)}
+/* Иконка проекта: при переименовании выбирают тип продукта — сайт, магазин, B2B, SaaS,
+   приложение, игру или AI, а не первую букву названия. */
+.project-rename-icons{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
+.project-icon-choice{width:22px;height:22px;flex:none;display:grid;place-items:center;padding:0;border:1px solid var(--line-warm);border-radius:5px;background:#12151a;color:#98a0aa;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.project-icon-choice:hover{border-color:#8a6f3c;background:#1a1611;color:#e6d7bd}
+.project-icon-choice.is-active{border-color:#b08b52;background:#221b13;color:#f0dcb8}
+.project-icon-choice:focus-visible{outline:2px solid #524836;outline-offset:1px}
+/* В узких формах поле и кнопки остаются в строке, а ряд иконок переносится под них целиком. */
+.recent-card .project-rename,.rail-projects .project-rename,.chat-side-rename .project-rename{flex-wrap:wrap}
+.recent-card .project-rename-actions,.rail-projects .project-rename-actions,.chat-side-rename .project-rename-actions{order:2}
+.recent-card .project-rename-icons,.rail-projects .project-rename-icons,.chat-side-rename .project-rename-icons{order:3;flex:1 0 100%}
+.recent-card .project-icon-choice{width:20px;height:20px}
 
 .pref-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 6px;padding:11px 0;border-bottom:1px solid var(--line-warm)}
 .pref-label{color:#d6dae0;font-size:11px;font-weight:550}
@@ -1811,18 +1824,21 @@ button,textarea{font:inherit}button{color:inherit}
 .changes-footnote{margin:16px 2px 0;color:#626a75;font-size:10px;line-height:1.55}
 
 /* Строка над полем ввода после задачи: куда записаны изменения и ушло ли это на GitHub. */
-/* Точка истории — карточкой в переписке, сразу после ответа агента, а не полоской у поля ввода. */
-.changes-card{display:grid;gap:10px;max-width:100%}
-.changes-card-head{display:flex;align-items:flex-start;gap:9px}
-.changes-card-head>svg{flex:none;margin-top:1px;color:#c2aa81}
-.changes-card-text{display:grid;gap:2px;min-width:0}
-.changes-card-text strong{color:#dcdad6;font-size:10.5px;font-weight:600;overflow-wrap:anywhere}
-.changes-card-text small{color:#c3b193;font-size:9.5px;line-height:1.5;overflow-wrap:anywhere}
-.changes-card-actions{display:flex;flex-wrap:wrap;gap:7px}
-.changes-card-actions .ghost-button{height:28px;padding:0 11px;font-size:10px}
-.changes-card-rollback{border-color:#785e32!important;color:#e0c79b!important}
-.changes-card-cancel{color:#8d8171!important}
-.changes-card-open{color:#bdad91}
+/* Точка истории — карточкой в переписке, сразу после ответа агента, а не полоской у поля ввода.
+   Одна строка: значок, номер точки и число файлов, справа — два действия. */
+.changes-card{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;max-width:100%}
+.changes-card-icon{flex:none;width:22px;height:22px;display:grid;place-items:center;border:1px solid #332c23;border-radius:6px;background:#141210;color:#c2aa81}
+.changes-card-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;min-width:0}
+.changes-card-title strong{color:#dcdad6;font-size:10.5px;font-weight:600;overflow-wrap:anywhere}
+.changes-card-files{color:#8d8171;font-size:9.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.changes-card-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.changes-card .ghost-button{height:26px;padding:0 10px;border-radius:7px;font-size:10px}
+.changes-card-rollback{border-color:#785e32;background:#1d170e;color:#e0c79b}
+.changes-card-rollback:hover{background:#241c0f;border-color:#8d7040;color:#f0dcb6}
+.changes-card-cancel{color:#8d8171}
+.changes-card-cancel:hover{border-color:#332c23;background:#171412;color:#b3a695}
+.changes-card-open{border-color:#332c23;background:#141210;color:#bdad91}
+.changes-card-open:hover{background:#1b1710;border-color:#6b5729;color:#e3d3b6}
 @media(max-width:650px){.changes-repo{align-items:flex-start}.changes-scroll{padding:12px 10px 20px}.change-push{margin-left:0}.change-link{margin-left:0}.changes-connect{align-items:flex-start}.changes-connect-form{width:100%}.changes-connect-form input{flex:1;min-width:0}}
 /*
  * Вопрос агента — модальное окно в том же техно-стиле, что и запрос ключа: агент уже остановился
@@ -2080,6 +2096,23 @@ button,textarea{font:inherit}button{color:inherit}
 .cookie-modal-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
 .cookie-modal .cookie-action{height:32px}
 
+/* Уведомление о состоянии сервиса наверху главной: полоса в потоке страницы, а не окно.
+   Ничего не перекрывает, не блокирует прокрутку; закрывается только крестиком. */
+.home-dev-notice{position:relative;width:100%;margin:18px 0 0;display:grid;gap:5px;padding:12px 40px 12px 14px;border:1px solid #3a3223;border-radius:10px;background:linear-gradient(180deg,#1a1610,#0f1216)}
+/* Весь текст одинаковый по цвету и размеру: это одна записка, а не заголовок с пояснением.
+   Длина строки ограничена: в колонке главной текст во всю ширину читается плохо. */
+.home-dev-notice p{margin:0;max-width:860px;color:#9b948a;font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
+.home-dev-notice a{color:#cfbd94;text-decoration:none;border-bottom:1px solid rgba(207,189,148,.32)}
+.home-dev-notice a:hover{color:#efdfb6;border-bottom-color:#cfbd94}
+.home-dev-notice-close{position:absolute;top:9px;right:9px;width:24px;height:24px;color:#8b867e;border-radius:6px}
+.home-dev-notice-close:hover{background:rgba(255,255,255,.045);border-color:#3a3223;color:#d8d4ce}
+.home-dev-notice-close:focus-visible{outline:2px solid rgba(207,189,148,.4);outline-offset:1px}
+@media(max-width:650px){
+  .home-dev-notice{margin-top:12px;padding:11px 34px 11px 12px;gap:4px}
+  .home-dev-notice p{font-size:11px}
+  .home-dev-notice-close{top:7px;right:7px}
+}
+
 .auth-legal{display:flex;justify-content:center;margin-top:18px;padding-top:12px;border-top:1px solid var(--line-warm)}
 .auth-legal .ghost-button{height:26px;color:#6f7782;font-size:10px}
 .account-pref-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:16px}
@@ -2113,13 +2146,9 @@ button,textarea{font:inherit}button{color:inherit}
 :root{--line-warm:#2e2822;--line-warm-soft:#241f1a;--line-warm-strong:#3a3129}
 .messages{scrollbar-gutter:auto}
 .chat-status{scrollbar-gutter:stable both-edges}
-/* Аватар переехал в строку автора: карточка ответа занимает ту же ширину, что и панели,
-   поэтому левый и правый края колонки агента совпадают с «Планом задач» и «Действиями». */
-.message-row{display:block}
-.message-row.user{display:flex;flex-direction:row;justify-content:flex-end}
-.message-avatar{width:19px;height:19px;border-radius:5px;border:1px solid var(--line-warm);background:#15181c;color:#a3acb6}
-.message-role{display:flex;align-items:center;gap:6px;margin:0 0 7px;line-height:1}
-.message-row.user .message-role{justify-content:flex-end;text-align:right}
+/* Карточка ответа занимает ту же ширину, что и панели, поэтому левый и правый края
+   колонки агента совпадают с «Планом задач» и «Действиями»; сообщение пользователя — справа. */
+.message-row.user{display:flex;justify-content:flex-end}
 .message-content{max-width:100%;border-color:var(--line-warm)}
 .message-row.user .message-content{max-width:min(84%,660px)}
 .run-panel{border-color:var(--line-warm)}
@@ -3531,6 +3560,7 @@ button,textarea{font:inherit}button{color:inherit}
 .chat-side-project-button:hover{background:#151a20;border-color:var(--line-warm-soft)}
 .chat-side-project-button:focus-visible{outline:2px solid #524836;outline-offset:1px}
 .chat-side-project-button strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d4d9df;font-size:11.5px;font-weight:600;letter-spacing:-.01em}
+.chat-side-project-icon{flex:none;display:grid;place-items:center;width:16px;height:16px;border:1px solid var(--line-warm);border-radius:5px;background:#14171c;color:#b7a68b}
 .chat-side-project-dot{flex:none;width:5px;height:5px;border-radius:50%;background:#5b6570}
 .chat-side-project-dot.is-live{background:#cfbc9c;box-shadow:0 0 0 3px rgba(207,188,156,.13);animation:topbar-dot 2s ease-out infinite}
 .chat-side-project-pencil{flex:none;margin-left:auto;color:#6f7883;opacity:.45;transition:opacity .15s ease,color .15s ease}
@@ -4112,7 +4142,7 @@ button,textarea{font:inherit}button{color:inherit}
 
 .home-section{width:min(980px,100%);margin:0 auto 34px}
 .home-section-head{align-items:end;margin:0 0 14px}
-.home-section-head h2{margin:6px 0 0;font-size:22px;letter-spacing:-.035em;font-weight:600;color:#ecebe6}
+.home-section-head h2{margin:0;font-size:22px;letter-spacing:-.035em;font-weight:600;color:#ecebe6}
 .home-section-note{max-width:240px;color:#747c76;font-size:10px;line-height:1.5}
 .home-starters{width:min(980px,100%);margin:12px auto 30px}
 /* Заголовок стоит по центру полки, над рядом кнопок — там же, где заголовок шапки. */
@@ -4260,7 +4290,7 @@ button,textarea{font:inherit}button{color:inherit}
 }
 .home-screen .recent-card:hover{border-color:rgba(216,178,122,.4);transform:translateY(-1px);box-shadow:0 10px 22px rgba(0,0,0,.16)}
 .home-screen .recent-open{display:flex;align-items:flex-start;gap:9px;width:100%;min-height:84px;padding:9px 9px 27px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
-.home-screen .recent-thumb{width:32px;height:32px;flex:none;border-radius:11px 4px 11px 4px;border-color:rgba(216,178,122,.22);background:radial-gradient(circle at 30% 0,rgba(216,178,122,.2),#171b1d);color:#e1c9a3;font:650 14px/1 ui-monospace,SFMono-Regular,Menlo,monospace}
+.home-screen .recent-thumb{width:32px;height:32px;flex:none;border-radius:11px 4px 11px 4px;border-color:rgba(216,178,122,.22);background:radial-gradient(circle at 30% 0,rgba(216,178,122,.2),#171b1d);color:#e1c9a3}
 .home-screen .recent-copy{flex:1;min-width:0;display:grid;gap:4px;padding:1px 14px 0 0}
 .home-screen .recent-index{color:#6e756e;font:7.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.13em;text-transform:uppercase}
 .home-screen .recent-open strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3;color:#dfe2dc;white-space:normal}
@@ -4317,7 +4347,7 @@ button,textarea{font:inherit}button{color:inherit}
   .home-screen .recent-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   .home-screen .recent-card{min-height:76px;border-radius:12px}
   .home-screen .recent-open{min-height:76px;padding:8px 7px 24px;gap:7px}
-  .home-screen .recent-thumb{width:27px;height:27px;border-radius:9px 3px 9px 3px;font-size:11.5px}
+  .home-screen .recent-thumb{width:27px;height:27px;border-radius:9px 3px 9px 3px}
   .home-screen .recent-copy{padding-right:8px;gap:2px}
   .home-screen .recent-index{font-size:6.5px;letter-spacing:.1em}
   .home-screen .recent-open strong{font-size:10.5px}
@@ -4632,12 +4662,12 @@ button,textarea{font:inherit}button{color:inherit}
  * Чекпоинт — часть ответа агента, а не отдельная строка в конце чата: карточка стоит под тем
  * сообщением, после которого создана точка истории, и не исчезает при следующем запуске.
  */
-.message-checkpoint{margin-top:10px;padding:10px 11px;border:1px solid var(--line-warm);border-radius:8px;background:linear-gradient(180deg,#11161b,#0d1116);box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
-.message-checkpoint .changes-card{gap:8px}
-.message-checkpoint .changes-card-text strong{font-size:10.5px}
+.message-checkpoint{margin-top:8px;padding:7px 8px 7px 9px;border:1px solid var(--line-warm);border-radius:8px;background:linear-gradient(180deg,#11161b,#0d1116);box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
 @media(max-width:650px){
-  .message-checkpoint{margin-top:8px;padding:9px}
-  .message-checkpoint .changes-card-actions .ghost-button{height:30px}
+  .message-checkpoint{margin-top:7px;padding:7px 8px}
+  /* На телефоне две кнопки делят строку поровну: строка не рвётся вкось и попасть пальцем проще. */
+  .message-checkpoint .changes-card-actions{width:100%;margin-left:0;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .message-checkpoint .changes-card-actions .ghost-button{width:100%;height:30px;justify-content:center}
 }
 
 /* ---------------------------------------------------------------------------

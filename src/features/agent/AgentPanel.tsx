@@ -452,15 +452,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    * Кнопка «Продолжить» передаёт это модели, чтобы она не запрашивала тот же ключ снова.
    */
   const recoveredSecretRef=useRef<{variable:string;file:string;status:"saved"|"skipped"}|null>(null);
-  // Список сообщений: открытие проекта начинается с самого верха переписки, а не с её конца, и
-  // ответ работающего агента остаётся в поле зрения, пока пользователь у нижнего края.
+  // Список сообщений: открытый проект показывает конец переписки, а не её начало, и ответ
+  // работающего агента остаётся в поле зрения, пока пользователь у нижнего края.
   const messagesBoxRef=useRef<HTMLDivElement|null>(null);
   /**
    * Пользователь у нижнего края переписки: только тогда новые сообщения подхватываются сами.
-   * Открытый чат стоит в начале, поэтому сразу после входа это false — иначе первый же ответ агента
-   * утащил бы список вниз, и проект снова открывался бы с конца чата.
+   * При открытии проекта флаг включён: загруженная история сразу ставится на последнее сообщение,
+   * а отлиставший вверх человек выключает его обычной прокруткой.
    */
-  const pinnedToEndRef=useRef(false);
+  const pinnedToEndRef=useRef(true);
   /**
    * Кнопка «вниз» в строке вкладок должна знать, осталось ли что-то ниже: колбэк хранится в ref,
    * чтобы измерение не переподписывало обработчик прокрутки на каждом рендере родителя.
@@ -579,8 +579,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     chatEndRef.current?.(true);
   },[scrollSignal]);
 
-  // Открытая переписка стоит на самом начале и не выделяет прокрутку, поэтому положение
-  // измеряется после загрузки: иначе кнопка «вниз» не появилась бы над длинной историей.
+  // Положение измеряется после загрузки: история приходит уже прокрученной к концу, и кнопка
+  // «вниз» должна появиться только в том случае, если человек сам ушёл выше.
   useEffect(()=>{
     if(!loaded)return;
     const timer=window.setTimeout(()=>{
@@ -591,7 +591,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     return ()=>window.clearTimeout(timer);
   },[loaded]);
 
-  /** Прокрутка к началу: у открытого проекта первым видно самое раннее сообщение переписки. */
+  /**
+   * Сброс прокрутки при смене чата: пока грузится новая история, список не должен показывать
+   * место прошлой переписки. Дальше панель сама встаёт у последнего сообщения.
+   */
   function scrollMessagesToTop(){
     const box=messagesBoxRef.current;
     if(box)box.scrollTop=0;
@@ -616,9 +619,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   }
 
   /**
-   * Новые сообщения показываются сразу, но только тому, кто читает последнее. Открытый чат стоит
-   * в начале, поэтому ответ агента не сдвигает список, пока пользователь сам не ушёл вниз или не
-   * отправил сообщение.
+   * Новые сообщения показываются сразу, но только тому, кто читает последнее: отлиставший вверх
+   * человек не выдёргивается обратно на каждый ответ агента.
    */
   // biome-ignore lint/correctness/useExhaustiveDependencies: messages and loaded are triggers: they ask to keep the view pinned to the end
   useEffect(()=>{
@@ -782,8 +784,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Итог прошлой задачи принадлежит прошлому чату: в другом разговоре он не про эту работу.
     setCheckpointNotices(new Map());
     retryNoticeRef.current=false;
-    // Другой чат — с самого верха: место прокрутки прошлой переписки к новой не относится.
-    pinnedToEndRef.current=false;
+    // Другой чат открывается у последнего сообщения: историю не нужно каждый раз прокручивать
+    // сверху до свежего ответа. Прокрутка прошлой переписки к новой не относится, поэтому
+    // список сначала сбрасывается к началу, а затем встаёт у конца.
+    pinnedToEndRef.current=true;
     scrollMessagesToTop();
     cancelAutoResume();
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
@@ -2036,9 +2040,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // поэтому левый и правый края совпадают.
         return <div className={"message-row "+m.role+(jumpedIndex===i?" is-jumped":"")} key={i} data-message-index={i}>
           <div className="message-content">
-            {/* Подпись автора осталась только у пользователя: над ответом агента ни имя, ни
-                значок не нужны — карточка и так читается как ответ. */}
-            {m.role==="user"&&<div className="message-role"><span>Вы</span></div>}
             {/* Размышление — над ответом, в своём контейнере, который можно свернуть и развернуть.
                 Несколько шагов одного запуска показываются одним родительским блоком с подшагами. */}
             {trace

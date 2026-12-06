@@ -53,6 +53,11 @@ function saveChoice(draft: CookieDraft): CookieChoice {
   return next;
 }
 
+/** Решение по cookie уже принято: баннер согласия на экране не висит. */
+export function hasCookieDecision() {
+  return readChoice() !== null;
+}
+
 /** Открыть окно cookie-настроек из любого экрана: согласие можно изменить в любой момент. */
 export function openCookieSettings() {
   try { window.dispatchEvent(new Event(SETTINGS_EVENT)); } catch {}

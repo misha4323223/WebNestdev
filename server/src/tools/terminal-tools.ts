@@ -8,8 +8,11 @@ import { commandNeedsNetwork, isPackageInstall, networkHint, networkHintForLogs,
 import { registerTool } from "../tool-registry.js";
 import { npmInstallTimeoutMs } from "../sandbox/config.js";
 import { egressDenyHint } from "../egress/deny-hint.js";
+import { markDependencyCache } from "../preview/dependencies.js";
 import { installCommandFor, NODE_LOCKFILES, packageManagerFor } from "./package-manager.js";
 import { checkPlanCanBuildProject, PlanWorkRefusedError } from "../agent/plan-work-guard.js";
+import { assertPlanFeature, planAllows } from "../account/entitlements.js";
+import { accountPlanFor } from "../billing/store.js";
 import { recordStorageMutation } from "../account/storage-quota.js";
 
 /**
@@ -142,7 +145,22 @@ registerTool({
     } catch (error) {
       // Таймаут команды и таймаут runner'а должны дать не голую ошибку, а готовый следующий шаг.
       const fallback=timeoutFallback(error, command, value.cwd?.trim()||undefined);
-      if(fallback)return fallback;
+      if(fallback){
+        // На тарифах без фоновых команд подсказка «запустите через terminal.start» вела бы
+        // агента в тупик, а кнопка фонового запуска — пользователя в отказ. Здесь остаётся
+        // честный путь: больший timeoutMs или разбить работу на короткие шаги.
+        const plan=await accountPlanFor(context.userId).catch(()=>"free" as const);
+        if(planAllows(plan,"backgroundTerminal"))return fallback;
+        return {
+          ok:false as const,
+          exitCode:null,
+          signal:null,
+          stdout:"",
+          stderr:fallback.stderr,
+          truncated:false as const,
+          hint:"Команда не завершилась в пределах таймаута. Фоновых команд на этом тарифе нет: поднимите timeoutMs (до 30 минут) или разбейте работу на короткие шаги терминала.",
+        };
+      }
       // Главный симптом выключенной сети — не отказ, а исчерпанный таймаут: установка «висит».
       // Без объяснения агент повторяет её и тратит ещё один срок.
       const hint = isPackageInstall(command) ? PACKAGE_INSTALL_HINT : commandNeedsNetwork(command) ? NO_NETWORK_HINT : undefined;
@@ -166,7 +184,8 @@ registerTool({
     "The command runs in the same isolated container (no network, no Docker, secret env files masked) and does not survive a server restart. " +
     "There is no outbound network in a background job either: it is for builds and tests that need no downloads, while packages must be installed first with npm.install. " +
     "Read its output with terminal.tail {jobId}; stop it with terminal.stop. At most one job per account and two per host run at once, and the sandbox has limited memory. " +
-    "If a job is refused because the account already has one or there is no free memory, keep doing the rest of the task (terminal.jobs, terminal.tail show what is running) and start it again later; do not launch a parallel replacement and do not retry in a loop.",
+    "If a job is refused because the account already has one or there is no free memory, keep doing the rest of the task (terminal.jobs, terminal.tail show what is running) and start it again later; do not launch a parallel replacement and do not retry in a loop. " +
+    "Premium-only: on «Плюс» and «Старт» this tool is refused and the refusal names the replacement, so run the command with terminal.exec there instead of trying again.",
   parameters: { type: "object", additionalProperties: false, required: ["command"], properties: {
     command: { type: "string", description: "Одна команда оболочки, например `npm test`" },
     cwd: { type: "string", description: "Рабочий каталог внутри проекта; по умолчанию корень проекта" },
@@ -177,6 +196,9 @@ registerTool({
     if (!command) throw new Error("не указана команда");
     const refusal = containerCommandRefusal(command);
     if (refusal) return refusal;
+    // Задание живёт отдельным контейнером до 30 минут и держит память хоста: это возможность
+    // «Премиума». Отказ читает агент (а не пользователь) и получает замену — terminal.exec.
+    assertPlanFeature(await accountPlanFor(context.userId).catch(() => "free" as const), "backgroundTerminal");
     const sandbox = await getSandbox(context.projectId, context.userId);
     const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: context.userId, command });
     if (!plan.allowed) throw new PlanWorkRefusedError(plan.reason);
@@ -281,6 +303,12 @@ registerTool({
     // Сеть у этой установки есть, поэтому обычная подсказка «сеть выключена» здесь соврала бы:
     // если установка упала на отказе прокси, причина — домен в фильтре, а не песочница.
     const hint = result.ok ? undefined : egressDenyHint(result.stdout + "\n" + result.stderr);
+    // `npm ci` удаляет `node_modules` вместе с меткой локального кэша, и без метки следующий
+    // запуск предпросмотра ставит пакеты заново. Отметка идёт после успешной установки, только
+    // для npm и только в корне проекта; её ошибка не делает установку неуспешной.
+    if (result.ok && packageManager === "npm") {
+      await markDependencyCache(sandbox, cwd).catch(() => false);
+    }
     return { ...result, packageManager, installCommand: command, ...(hint ? { hint } : {}) };
   },
 });

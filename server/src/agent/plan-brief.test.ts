@@ -14,6 +14,7 @@ test("«Старт» получает лимиты и запреты своег�
   assert.match(brief, /repository import up to 50 MB/);
   assert.match(brief, /Not available on this plan: .*serverless functions/);
   assert.match(brief, /the panel terminal/);
+  assert.match(brief, /background terminal commands \(terminal\.start\)/);
   assert.match(brief, /container and hybrid preview/);
   assert.match(brief, /pushing commits back to a repository/);
   assert.match(brief, /custom domains/);
@@ -38,6 +39,7 @@ test("«Плюс» получает кредиты, функции и домен
   assert.match(brief, /pushing commits to a connected repository/);
   assert.match(brief, /a custom domain group \(apex \+ www\) per site/);
   assert.match(brief, /Not available on this plan: background jobs after the HTTP response/);
+  assert.match(brief, /background terminal commands \(terminal\.start\)/);
   assert.match(brief, /container and hybrid preview/);
   assert.match(brief, /Not available on this plan: .*the panel terminal/);
 });
@@ -53,6 +55,7 @@ test("«Премиум» получает всё, что продаёт ката
   assert.match(brief, /repository import up to 1024 MB/);
   assert.match(brief, /unlimited keyed services/);
   assert.doesNotMatch(brief, /Not available on this plan/);
+  assert.doesNotMatch(brief, /background terminal commands \(terminal\.start\)/);
 });
 
 test("памятка запрещает обходы и содержит контракт хостинга", () => {

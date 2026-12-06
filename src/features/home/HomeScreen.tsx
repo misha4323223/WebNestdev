@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Sparkles, Trash2, UserRound } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Sparkles, Trash2, UserRound } from "lucide-react";
 import { TemplatePreview, type TemplatePreviewKind } from "./TemplatePreview";
 import { deleteProject, listProjects, renameProject, type Project } from "../../lib/project-api";
 import type { PlanId } from "../../lib/billing-api";
@@ -9,6 +9,7 @@ import { HomeRail, type RailSection } from "./HomeRail";
 import { AccountSettingsPanel } from "../settings/AccountSettingsPanel";
 import { NestLoader } from "../../components/NestLoader";
 import { ProjectRenameForm } from "./ProjectRename";
+import { ProjectIcon } from "../../components/ProjectIcon";
 import { PlanPickerModal } from "../billing/PlanPickerModal";
 import { SubscriptionPage } from "../billing/SubscriptionPage";
 import { conversationMemoryKey } from "../workspace/useWorkspace";
@@ -16,6 +17,7 @@ import { LEGAL_FOOTER_LINKS, SELLER, legalDoc, legalPath } from "../../lib/legal
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { startProjectWithAgent } from "../../lib/start-project";
 import { NotificationsBell } from "../notifications/NotificationsBell";
+import { DevNotice } from "../notice/DevNotice";
 
 type TemplateTier = "free" | "pro" | "team";
 type Template = { name: string; note: string; prompt: string; preview: TemplatePreviewKind; tier?: Exclude<TemplateTier, "free">; why?: string; featured?: boolean };
@@ -298,13 +300,16 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   }
 
   /** Returns true when the new name was stored, so inline forms know to close. */
-  async function rename(project:Project,name:string):Promise<boolean>{
+  async function rename(project:Project,name:string,icon?:string):Promise<boolean>{
     setError("");
     try{
-      const updated=await renameProject(project.id,name);
+      const updated=await renameProject(project.id,name,icon);
       setProjects(current=>current.map(item=>item.id===updated.id?updated:item));
       // Keep the open workspace label in sync when the renamed project is the active one.
-      if(localStorage.getItem(activeProjectKey)===updated.id)localStorage.setItem("webnestdev.projectName",updated.name);
+      if(localStorage.getItem(activeProjectKey)===updated.id){
+        localStorage.setItem("webnestdev.projectName",updated.name);
+        localStorage.setItem("webnestdev.projectIcon",updated.icon??"");
+      }
       setRenaming("");
       return true;
     }catch(e){
@@ -421,6 +426,8 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
         </nav>
 
         <div className={"home-main" + (activeRun ? " has-run" : "")}>
+          {/* Уведомление о состоянии сервиса: полоса в потоке страницы, ничего не перекрывает. */}
+          <DevNotice/>
           {/* Аккаунт — не краткая справка в узкой колонке, а тот же полный раздел
               «Настройки аккаунта», что и в рабочем кабинете: профиль, тарифы, база, безопасность. */}
           {tab === "account" && <div className="home-account-view">
@@ -567,14 +574,13 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           </section>
 
           {projects.length>0&&<section className="home-section">
-            <div className="home-section-head"><div><span className="eyebrow">ВАШИ ПРОЕКТЫ</span><h2>Последние проекты</h2></div><button className="home-link" onClick={()=>void start("Новый проект")}>Новый проект <ArrowRight size={13}/></button></div>
+            <div className="home-section-head"><h2>Ваши проекты</h2></div>
             <div className="recent-grid">{projects.slice(0,6).map((project,index)=>{
-              const initial=project.name.trim().slice(0,1).toUpperCase()||"N";
               return <div key={project.id} className="recent-card">
                 {renaming===project.id
-                  ? <ProjectRenameForm initial={project.name} onSubmit={name=>void rename(project,name)} onCancel={()=>setRenaming("")}/>
+                  ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name,icon)=>void rename(project,name,icon)} onCancel={()=>setRenaming("")}/>
                   : <button className="recent-open" onClick={()=>open(project)} title={"Открыть проект «"+project.name+"»"}>
-                      <span className="recent-thumb" aria-hidden="true">{initial}</span>
+                      <span className="recent-thumb" aria-hidden="true"><ProjectIcon icon={project.icon} size={15}/></span>
                       <span className="recent-copy"><span className="recent-index">Проект {String(index+1).padStart(2,"0")}</span><strong>{project.name}</strong></span>
                       <ArrowUpRight size={13} className="recent-go" aria-hidden="true"/>
                     </button>}

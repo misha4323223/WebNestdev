@@ -344,7 +344,7 @@ export async function initializeStorage(): Promise<void> {
 const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
   users: ["id", "email", "password_hash", "created_at", "email_verified"],
   sessions: ["id", "user_id", "expires_at", "last_seen_at"],
-  projects: ["id", "name", "user_id", "created_at", "updated_at", "node", "workspace_epoch"],
+  projects: ["id", "name", "user_id", "created_at", "updated_at", "node", "workspace_epoch", "icon"],
   jobs: [
     "id", "kind", "project_id", "user_id", "state", "run_after", "locked_until", "locked_by",
     "attempts", "progress_done", "progress_total",

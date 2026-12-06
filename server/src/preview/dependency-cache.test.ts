@@ -11,6 +11,7 @@ import {
   dependencyNodePaths,
   dependencyEnsureCommand,
   dependencyLockHash,
+  dependencyMarkerCommand,
   ensureDependencyCacheLocal,
 } from "./dependency-cache.js";
 
@@ -52,6 +53,16 @@ test("the install command checks the local marker and only installs on a miss", 
   assert.match(command, /webnestdev-deps: cached/);
   assert.match(command, /npm install --no-audit --no-fund/);
   assert.match(command, /printf "%s" "hash-1"/);
+});
+
+test("метка после npm.install — тот же файл, который проверяет установка", () => {
+  const hash = "a".repeat(64);
+  assert.equal(
+    dependencyMarkerCommand(hash),
+    'mkdir -p node_modules && printf "%s" "' + hash + '" > "node_modules/.webnestdev-deps"',
+  );
+  // Хэш уходит в shell, поэтому всё, кроме sha256 в hex, — ошибка, а не команда.
+  assert.throws(() => dependencyMarkerCommand("hash-1"), /sha256/);
 });
 
 test("the lock hash changes with package.json and is absent without it", async () => {

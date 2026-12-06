@@ -4,6 +4,10 @@ import type { CheckpointNotice } from "./checkpoint-cards";
 /**
  * Карточка чекпоинта живёт внутри ответа агента, который завершил запуск. Она не исчезает
  * при следующем сообщении и восстанавливается вместе с историей чата.
+ *
+ * Одна строка: что сохранено, номер точки и сколько файлов, а справа — два действия. Объяснение
+ * «это точка истории, можно откатиться» убрано: карточка стоит под только что законченным
+ * ответом, и человеку достаточно номера точки и самих кнопок.
  */
 export function CheckpointCard({
   checkpoint,
@@ -23,19 +27,12 @@ export function CheckpointCard({
   onOpenChanges?: () => void;
 }) {
   return <div className="changes-card">
-    <div className="changes-card-head">
-      <History size={14}/>
-      <div className="changes-card-text">
-        <strong>Изменения сохранены · {checkpoint.shortSha}</strong>
-        <small>
-          {checkpoint.filesChanged > 0 ? "Файлов: " + checkpoint.filesChanged + ". " : ""}
-          {target
-            ? "Вернуть файлы к точке " + target.shortSha + "? Всё, что было после неё, останется в истории."
-            : "Точка истории проекта. Если этот запуск что-то сломал, можно откатиться."}
-        </small>
-      </div>
-    </div>
-    <div className="changes-card-actions">
+    <span className="changes-card-icon"><History size={13}/></span>
+    <span className="changes-card-title">
+      <strong>{target ? "Вернуть к " + target.shortSha + "?" : "Изменения сохранены · " + checkpoint.shortSha}</strong>
+      {!target && checkpoint.filesChanged > 0 && <span className="changes-card-files">Файлов: {checkpoint.filesChanged}</span>}
+    </span>
+    <span className="changes-card-actions">
       {target
         ? <>
             <button type="button" className="ghost-button changes-card-rollback" onClick={onRollback} disabled={busy}>
@@ -47,6 +44,6 @@ export function CheckpointCard({
             <button type="button" className="ghost-button changes-card-rollback" onClick={onPrepare} disabled={busy}>Откатить</button>
             {onOpenChanges && <button type="button" className="ghost-button changes-card-open" onClick={onOpenChanges}>Открыть историю</button>}
           </>}
-    </div>
+    </span>
   </div>;
 }

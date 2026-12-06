@@ -4,6 +4,7 @@ import { SidebarAccount } from "./SidebarAccount";
 import { SidebarBanner } from "./SidebarBanner";
 import { NestLoader } from "../../components/NestLoader";
 import { ProjectRenameForm } from "../home/ProjectRename";
+import { ProjectIcon } from "../../components/ProjectIcon";
 import { bytesLabel, getBilling } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 import { CHAT_GROUP_LABELS, formatSessionTime, groupChats, readPinnedChats, writePinnedChats } from "../agent/ChatSessions";
@@ -131,7 +132,7 @@ export type SidebarChats={
  * Закрепление поднимает чат над датами: у долгой работы бывает один главный разговор, к
  * которому возвращаются чаще остальных.
  */
-export function Sidebar({open,projectName,projectRunning,chats,onSettings,onSecrets,onRenameProject}:{open:boolean;projectName:string;projectRunning?:boolean;chats:SidebarChats;onSettings:()=>void;onSecrets:()=>void;onRenameProject:(name:string)=>Promise<unknown>}){
+export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSettings,onSecrets,onRenameProject}:{open:boolean;projectName:string;projectIcon?:string;projectRunning?:boolean;chats:SidebarChats;onSettings:()=>void;onSecrets:()=>void;onRenameProject:(name:string,icon:string)=>Promise<unknown>}){
   const plan=usePlanInfo();
   const [pinned,setPinned]=useState<string[]>(()=>readPinnedChats(chats.projectId));
   const [busy,setBusy]=useState(false);
@@ -160,10 +161,10 @@ export function Sidebar({open,projectName,projectRunning,chats,onSettings,onSecr
   }
 
   /** Enter сохраняет, Escape отменяет; ошибка остаётся у формы, чтобы название не потерялось. */
-  async function submitRename(name:string){
+  async function submitRename(name:string,icon:string){
     setRenameError("");
     try{
-      await onRenameProject(name);
+      await onRenameProject(name,icon);
       setRenaming(false);
     }catch(error){
       setRenameError(error instanceof Error?error.message:"Не удалось переименовать проект");
@@ -208,7 +209,7 @@ export function Sidebar({open,projectName,projectRunning,chats,onSettings,onSecr
         <small>Проект</small>
         {renaming
           ? <div className="chat-side-rename">
-              <ProjectRenameForm initial={projectName} onSubmit={name=>void submitRename(name)} onCancel={()=>{setRenaming(false);setRenameError("")}}/>
+              <ProjectRenameForm initial={projectName} initialIcon={projectIcon} onSubmit={(name,icon)=>void submitRename(name,icon)} onCancel={()=>{setRenaming(false);setRenameError("")}}/>
               {renameError&&<span className="chat-side-rename-error" role="alert">{renameError}</span>}
             </div>
           : <button
@@ -218,8 +219,9 @@ export function Sidebar({open,projectName,projectRunning,chats,onSettings,onSecr
               title={"Переименовать проект «"+projectName+"»"}
               aria-label={"Переименовать проект «"+projectName+"»"}
             >
-              <span className={"chat-side-project-dot"+(projectRunning?" is-live":"")} aria-hidden="true"/>
+              <span className="chat-side-project-icon" aria-hidden="true"><ProjectIcon icon={projectIcon} size={11}/></span>
               <strong>{projectName}</strong>
+              <span className={"chat-side-project-dot"+(projectRunning?" is-live":"")} aria-hidden="true"/>
               <Pencil size={10} className="chat-side-project-pencil" aria-hidden="true"/>
             </button>}
       </div>
