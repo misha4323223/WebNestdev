@@ -15,6 +15,11 @@ import { DOMAIN_REGISTRARS, findDomainRegistrar } from "./domains/providers.js";
 const CABINET_ENTRIES = new Set([
   "app.notisend.ru", // кабинет NotiSend: ключ живёт в «Автоматизация» → «API и SMTP»
   "merchant.cloudpayments.ru", // кабинет CloudPayments: Public ID и пароль API — у сайта
+  "app.jivosite.com", // кабинет Jivo: идентификатор виджета берётся в канале сайта
+  "lk.cdek.ru", // кабинет СДЭК: ключи API — в настройках кабинета
+  "dostavka.yandex.ru", // кабинет Яндекс Доставки: токен — в разделе «Интеграции»
+  "online.moysklad.ru", // кабинет МойСклад: токен — в настройках пользователя
+  "sms.ru", // кабинет SMS.RU: api_id показан на главной странице кабинета
 ]);
 
 type KeyEntry = { id: string; keyUrl: string; docsUrl: string; steps: string[] };
