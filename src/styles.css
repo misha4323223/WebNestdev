@@ -550,7 +550,11 @@ button,textarea{font:inherit}button{color:inherit}
 .auth-mode-toggle button:hover{color:#e8e5dc}
 .auth-mode-toggle button.active{border-color:rgba(216,178,122,.28);background:linear-gradient(180deg,rgba(216,178,122,.14),rgba(216,178,122,.05));color:#f1e7d6;box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
 .auth-mode-toggle button:focus-visible{outline:2px solid var(--line-warm-strong);outline-offset:1px}
-.auth-form{display:grid;gap:14px;margin-top:22px}.auth-form label{display:grid;gap:6px;color:#9da5af;font-size:10px}.auth-form input{height:36px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#e8eaed;padding:0 10px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}.auth-form input:focus{border-color:var(--line-warm-strong);box-shadow:0 0 0 3px rgba(204,195,178,.07)}.auth-submit{width:100%;height:36px;margin-top:3px}.auth-error{padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px;line-height:1.4}
+.auth-form{display:grid;gap:14px;margin-top:22px}.auth-form label{display:grid;gap:6px;color:#9da5af;font-size:10px}.auth-form input{height:36px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#e8eaed;padding:0 10px;outline:none;transition:border-color .15s ease,box-shadow .15s ease}.auth-form input:focus{border-color:var(--line-warm-strong);box-shadow:0 0 0 3px rgba(204,195,178,.07)}/* Кнопка входа — того же золотого цвета, что главная кнопка «Создать» на главной:
+   светлый прямоугольник на тёмном арте читался как неактивный элемент. */
+.auth-submit{width:100%;height:36px;margin-top:3px;background:#d8b27a;border-color:#d8b27a;color:#17130e}
+.auth-submit:hover:not(:disabled){background:#e4c494;border-color:#e4c494;color:#17130e}
+.auth-error{padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px;line-height:1.4}
 /* Sign-in: Yandex ID and VK ID — тёмные кнопки в палитре сайта: бренд остаётся иконкой,
    а не заливкой на пол-карточки. Рамка, тёплый подъём на hover и без внешнего ореола. */
 .auth-oauth-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:22px}
@@ -2085,6 +2089,11 @@ button,textarea{font:inherit}button{color:inherit}
 @keyframes cookie-rise-right{from{opacity:0;transform:translateX(30px) scale(.985)}to{opacity:1;transform:none}}
 /* Телефон: компактная полоса мягко поднимается снизу. */
 @keyframes cookie-sheet-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* Вход на ПК: баннер встаёт по центру колонки с формой (колонка 492px, карточка 410px),
+   а не поверх арта справа. Низ страницы оставлен, чтобы не закрывать поля ввода. */
+@media(min-width:901px){
+  body:has(.auth-screen) .cookie-banner{left:41px;right:auto}
+}
 
 .cookie-backdrop{z-index:70}
 .cookie-modal{width:min(580px,100%);border-color:#3a3223;background:linear-gradient(170deg,#19150e,#0d1114 60%,#0b0e11)}
@@ -4419,7 +4428,7 @@ button,textarea{font:inherit}button{color:inherit}
    большая карточка первого материала, сетка остальных и сама статья. */
 .blog-main{max-width:1040px}
 .blog-hero{max-width:760px}
-.blog-featured{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);margin:0 0 14px;border:1px solid var(--line-warm);border-radius:18px;overflow:hidden;background:linear-gradient(168deg,#12171a,#0d1014 76%);color:inherit;text-decoration:none;transition:border-color .16s ease,transform .16s ease}
+.blog-featured{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);margin:0 0 22px;border:1px solid var(--line-warm);border-radius:18px;overflow:hidden;background:linear-gradient(168deg,#12171a,#0d1014 76%);color:inherit;text-decoration:none;transition:border-color .16s ease,transform .16s ease}
 .blog-featured:hover{border-color:rgba(216,178,122,.4);transform:translateY(-1px)}
 .blog-featured img{display:block;width:100%;height:100%;min-height:250px;object-fit:cover}
 .blog-featured-body{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px}
@@ -4427,7 +4436,7 @@ button,textarea{font:inherit}button{color:inherit}
 .blog-featured-body p{margin:0;color:#8c95a0;font-size:12px;line-height:1.65}
 .blog-tag{align-self:flex-start;padding:2px 8px;border:1px solid rgba(216,178,122,.24);border-radius:999px;background:rgba(216,178,122,.055);color:#c9b28e;font-size:8.5px;letter-spacing:.05em;text-transform:uppercase}
 .blog-more{display:inline-flex;align-items:center;gap:5px;margin-top:2px;color:#d8b27a;font-size:10.5px}
-.blog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.blog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
 .blog-card{display:flex;flex-direction:column;border:1px solid var(--line-warm);border-radius:14px;overflow:hidden;background:linear-gradient(168deg,#111518,#0d1014 76%);color:inherit;text-decoration:none;transition:border-color .16s ease,transform .16s ease}
 .blog-card:hover{border-color:rgba(216,178,122,.38);transform:translateY(-1px)}
 .blog-card img{display:block;width:100%;height:168px;object-fit:cover;border-bottom:1px solid rgba(204,195,178,.12)}
@@ -4772,7 +4781,7 @@ button,textarea{font:inherit}button{color:inherit}
   .home-deck{grid-template-columns:minmax(0,1fr) var(--branch);margin-bottom:44px}
   .home-starters{grid-column:1;grid-row:1;align-self:start;width:100%;margin:0;padding:24px 34px 30px}
   /* Колонка контента уже шапки на ширину рукава, поэтому подпись сдвигаем на неё:
-     её центр совпадает с центром заголовка «От идеи – в живой продукт». */
+     её центр совпадает с центром заголовка «От идеи до готового проекта». */
   .starter-dock{padding-left:var(--branch)}
   .home-bridge{grid-column:2;grid-row:1;align-self:stretch;height:auto}
   .home-composer-wrap{grid-column:1/-1;grid-row:2;justify-self:end;margin:0}
@@ -5023,24 +5032,54 @@ button,textarea{font:inherit}button{color:inherit}
       0 0 26px -14px var(--home-frame-glow),
       0 14px 34px rgba(0,0,0,.26);
   }
+  /* Рамку поля перебивало старое правило `.home-screen .home-composer` с тёмным
+     цветом: нижние дуги поля оставались почти чёрными, и золотая линия на них
+     обрывалась. Возвращаем полю тот же металл, что у всего контура. */
+  .home-screen .home-composer{border-color:var(--home-frame-line)}
+  /* Верхняя кромка поля шла только до рукава, и над кнопкой «Создать»
+     оставался незакрытый прогал. Теперь линия доходит до правой стены. */
   .home-composer::before{
+    right:0;
     background:linear-gradient(90deg,rgba(243,212,159,.3),var(--home-frame-line-strong));
   }
   .home-composer:focus-within{
     border-color:var(--home-frame-line-strong);
     box-shadow:0 16px 40px rgba(0,0,0,.32),0 0 30px -12px var(--home-frame-glow),0 0 0 3px rgba(243,212,159,.08);
   }
-  /* Левая стена идёт вдоль всей колонки; низ и правый край закрывает поле идеи. */
+  /* Левая стена идёт вдоль всей колонки, без затухания: линия гасла за 150 px
+     до подвала и обрывалась раньше конца страницы. */
   .home-main::before{
     background:linear-gradient(180deg,var(--home-frame-line-strong),rgba(243,212,159,.34) 70%,var(--home-frame-line));
     box-shadow:0 0 12px var(--home-frame-glow);
+    -webkit-mask-image:none;
+    mask-image:none;
   }
+  /* Низ плиты идёт по её нижней кромке, а правый отвесный отрезок закрывает
+     зазор под полем идеи: контур замыкают нижние дуги самого поля. */
   .home-launch::after{
+    inset:0;
     background:
       linear-gradient(90deg,var(--home-frame-line),var(--home-frame-line-strong)) 0 100%/100% 1px no-repeat,
       linear-gradient(180deg,var(--home-frame-line),var(--home-frame-line-strong)) 100% 100%/1px 44px no-repeat;
     filter:drop-shadow(0 0 5px var(--home-frame-glow));
   }
+  /* Колонка иконок — sticky, но внутри прокручиваемого `.home-screen` она не
+     держится и уезжает вверх: её левая кромка обрывается на высоте экрана, а
+     внешняя стена висит в воздухе. Продолжаем её на всю высоту макета. */
+  .home-layout::before{
+    content:"";position:absolute;z-index:3;inset:16px auto 0 0;width:1px;pointer-events:none;
+    background:linear-gradient(180deg,var(--home-frame-line-strong),rgba(243,212,159,.34) 70%,var(--home-frame-line));
+    box-shadow:0 0 12px var(--home-frame-glow);
+  }
+  /* «Ваши проекты» начинались ровно на линии контура: заголовок и карточки
+     садились на кромку. Тот же отступ, что у журнала, отводит их внутрь. */
+  .home-section{padding:0 18px 0 20px}
+  /* «Ознакомление и детали» стоит по центру полосы, а не у левой кромки: колонки
+     по бокам одинаковые, поэтому середина заголовка совпадает с серединой карточек,
+     ссылка «Все материалы» остаётся у правого края. */
+  .home-journal-branch{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .home-journal-branch h2{grid-column:2;text-align:center}
+  .home-journal-all{grid-column:3;justify-self:end}
   /* Журнал продолжают тот же контур: слева, справа и снизу, с мягким нижним углом. */
   .home-journal{position:relative}
   .home-journal::after{

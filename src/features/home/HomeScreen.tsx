@@ -447,7 +447,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           <section className="home-stage">
           <div className="home-hero">
             <div className="home-hero-copy">
-              <h1 className="home-title">От идеи – в <em>живой продукт.</em></h1>
+              <h1 className="home-title">От идеи до <em>готового проекта.</em></h1>
             </div>
           </div>
           </section>

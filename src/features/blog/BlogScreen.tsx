@@ -80,12 +80,6 @@ function BlogHub({ linkProps }: { linkProps: (to: string) => { href: string; onC
   const [featured, ...rest] = BLOG_POSTS;
 
   return <>
-    <section className="legal-hero blog-hero">
-      <span className="eyebrow">БЛОГ</span>
-      <h1>Что можно сделать и как это работает</h1>
-      <p>Материалы о платформе: что на ней собирается, как выходит публикация, какие лимиты у тарифов и что агент проверяет перед сдачей.</p>
-    </section>
-
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
       <img src={featured.cover} width="1392" height="752" alt="" loading="eager" />
       <div className="blog-featured-body">
