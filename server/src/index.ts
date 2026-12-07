@@ -95,6 +95,9 @@ import { registerAdminPruneRoutes } from "./routes/admin-prune.js";
 import { registerAdminReleasesRoutes } from "./routes/admin-releases.js";
 import { registerAdminMailRoutes } from "./routes/admin-mail.js";
 import { registerAdminUserActionRoutes } from "./routes/admin-users.js";
+import { registerAdminUserDeletionRoutes } from "./routes/admin-user-deletion.js";
+import { registerAdminUserNodeRoutes } from "./routes/admin-user-node.js";
+import { runAccountDeletionJob } from "./account/user-deletion-job.js";
 import { registerAdminBillingRoutes } from "./routes/admin-billing.js";
 import { registerAdminOnboardingRoutes } from "./routes/admin-onboarding.js";
 import { registerAdminCreditRoutes } from "./routes/admin-credits.js";
@@ -485,6 +488,10 @@ await registerAdminMailRoutes(app);
 // Действия над аккаунтом: сеансы, блокировка, тариф без оплаты, надбавка к пулу токенов.
 // Каждое — с `confirm: true`, записью в журнал безопасности и запретом на свой аккаунт.
 await registerAdminUserActionRoutes(app);
+// Удаление аккаунта: предпросмотр (что затронется и что мешает) и само действие двумя режимами.
+await registerAdminUserDeletionRoutes(app);
+// Массовый перенос проектов аккаунта на один узел: одна запись в аудит и одна транзакция.
+await registerAdminUserNodeRoutes(app);
 // Реестр платежей и подписок плюс калибровка пула: сколько токенов реально выбирают.
 await registerAdminBillingRoutes(app);
 await registerAdminOnboardingRoutes(app);
@@ -732,7 +739,7 @@ startOrphanProjectSweeper();
 if (process.env.JOBS_INLINE_WORKER !== "0") {
   startJobWorker({
     concurrency: Number(process.env.JOBS_CONCURRENCY ?? 2),
-    kinds: ["project.archive", "project.restore"],
+    kinds: ["project.archive", "project.restore", "account.delete"],
     workerId: "archive:" + process.pid,
     handlers: {
       "project.archive": async job => {
@@ -740,6 +747,8 @@ if (process.env.JOBS_INLINE_WORKER !== "0") {
         return { done: result.bytes, total: result.bytes };
       },
       "project.restore": (job, context) => runQueuedRestore(job.projectId, job.userId, context.report),
+      // Уборка архивов удалённого аккаунта: записи проектов уже удалены, остались объекты в бакете.
+      "account.delete": job => runAccountDeletionJob(job),
     },
   });
 }

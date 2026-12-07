@@ -522,6 +522,10 @@ export type BillingHistoryDay = {
   cachedPromptTokens: number;
   /** Списано кредитов за день; старые строки без кредитов оцениваются по токенам. */
   credits: number;
+  /** Из них — за генерацию картинок: у неё нет токенов, только кредиты. */
+  imageCredits: number;
+  /** Из них — за генерацию видео: цена считается по секундам ролика, токенов тоже нет. */
+  videoCredits: number;
   costEstimate: number | null;
 };
 
@@ -533,6 +537,18 @@ export type BillingHistory = {
 };
 
 type PlatformPricing = { inputPerMillion: number; outputPerMillion: number; currency: string };
+
+/**
+ * Картинки и видео пишутся теми же строками `model_usage`, что и запуски агента, с моделью
+ * `image` / `video` и нулевыми токенами. Без этого разбора график показывал бы одну общую сумму
+ * и человек не видел бы, сколько ушло на генерацию, а сколько — на агента.
+ */
+function generationKind(model: string, modelId: string): "image" | "video" | null {
+  const name = (modelId || model).trim().toLowerCase();
+  if (name === "image" || name.startsWith("image")) return "image";
+  if (name === "video" || name.startsWith("video")) return "video";
+  return null;
+}
 
 function utcDaysBack(days: number, now = new Date()) {
   const dates: string[] = [];
@@ -554,12 +570,12 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
   const from = dates[0] ?? utcDay(now);
   const to = dates[dates.length - 1] ?? utcDay(now);
   const counters = new Map<string, { agentRuns: number; browserChecks: number; webSearches: number }>();
-  const usageByDay = new Map<string, { runs: number; promptTokens: number; completionTokens: number; cachedPromptTokens: number; credits: number; costEstimate: number }>();
+  const usageByDay = new Map<string, { runs: number; promptTokens: number; completionTokens: number; cachedPromptTokens: number; credits: number; imageCredits: number; videoCredits: number; costEstimate: number }>();
   const pricing = platformPricing();
 
   for (const date of dates) {
     counters.set(date, { agentRuns: 0, browserChecks: 0, webSearches: 0 });
-    usageByDay.set(date, { runs: 0, promptTokens: 0, completionTokens: 0, cachedPromptTokens: 0, credits: 0, costEstimate: 0 });
+    usageByDay.set(date, { runs: 0, promptTokens: 0, completionTokens: 0, cachedPromptTokens: 0, credits: 0, imageCredits: 0, videoCredits: 0, costEstimate: 0 });
   }
 
   if (isYdbEnabled()) {
@@ -590,13 +606,17 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
       day.promptTokens += promptTokens;
       day.completionTokens += completionTokens;
       day.cachedPromptTokens += Number(row.cached_prompt_tokens ?? 0);
-      day.credits += creditsForRecord({
+      const charged = creditsForRecord({
         credits: Number(row.credits ?? 0),
         model: row.model,
         modelId: row.model_id ?? "",
         promptTokens,
         completionTokens,
       });
+      day.credits += charged;
+      const kind = generationKind(row.model, row.model_id ?? "");
+      if (kind === "image") day.imageCredits += charged;
+      else if (kind === "video") day.videoCredits += charged;
       day.costEstimate += costFor({ promptTokens, completionTokens }, pricing) ?? 0;
     }
   } else {
@@ -616,7 +636,11 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
         spend.promptTokens += record.promptTokens;
         spend.completionTokens += record.completionTokens;
         spend.cachedPromptTokens += record.cachedPromptTokens ?? 0;
-        spend.credits += creditsForRecord(record);
+        const charged = creditsForRecord(record);
+        spend.credits += charged;
+        const kind = generationKind(record.model, record.modelId);
+        if (kind === "image") spend.imageCredits += charged;
+        else if (kind === "video") spend.videoCredits += charged;
         spend.costEstimate += costFor(record, pricing) ?? 0;
       }
     }

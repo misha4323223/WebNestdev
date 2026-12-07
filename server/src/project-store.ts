@@ -420,6 +420,46 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
 }
 
 /**
+ * Массовый перенос закреплений на один узел: либо переехали все перечисленные проекты, либо ни
+ * один. В PostgreSQL это одна транзакция с `RETURNING`; в JSON-режиме — проверка всех проектов
+ * до первой записи, чтобы половина списка не уехала при ошибке на середине.
+ *
+ * Бросает `PROJECT_CHANGED`, если набор изменился между чтением и записью: вызывающий отвечает
+ * 409 и просит обновить карточку, а не сообщает о частичном успехе.
+ */
+export async function reassignProjectNodesAtomic(projectIds:string[],userId:string,node:string):Promise<number>{
+  const ids=[...new Set(projectIds)];
+  if(!ids.length)return 0;
+  const now=new Date().toISOString();
+  if(isYdbEnabled()){
+    const sql=ydbQuery();
+    let moved=0;
+    await sql.transaction({idempotent:true},async tx=>{
+      const [rows]=await tx<Array<{id:string}>>`
+        UPDATE ${tx.identifier(getTable("projects"))}
+           SET node=${node},updated_at=${now}
+         WHERE user_id=${userId} AND id = ANY(${ids})
+        RETURNING id
+      `;
+      moved=rows.length;
+      if(moved!==ids.length)throw new Error("PROJECT_CHANGED");
+    });
+    return moved;
+  }
+  const selected:Project[]=[];
+  for(const projectId of ids){
+    const project=await getProject(projectId);
+    if(!project||project.userId!==userId)throw new Error("PROJECT_CHANGED");
+    selected.push(project);
+  }
+  await mkdir(path.join(root,"projects"),{recursive:true});
+  for(const project of selected){
+    await writeFile(path.join(root,"projects",project.id+".json"),JSON.stringify({...project,node,updatedAt:now},null,2));
+  }
+  return selected.length;
+}
+
+/**
  * Привязывает проект к репозиторию GitHub. Так проект, созданный в приложении, получает
  * место, куда «Изменения» отправляют коммиты.
  */

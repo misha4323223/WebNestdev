@@ -19,7 +19,7 @@ import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/
  * и процессов обычно один; для боевого режима есть PostgreSQL.
  */
 
-export type JobKind = "project.archive" | "project.restore" | "hosting.job";
+export type JobKind = "project.archive" | "project.restore" | "hosting.job" | "account.delete";
 export type JobState = "queued" | "running" | "done" | "failed";
 
 export type JobRecord = {

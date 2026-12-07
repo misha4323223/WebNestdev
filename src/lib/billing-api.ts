@@ -103,6 +103,10 @@ export type BillingHistoryDay = {
   cachedPromptTokens: number;
   /** Списано кредитов за день; на бесплатном тарифе всегда 0. */
   credits: number;
+  /** Из них — за генерацию картинок (только кредиты, без токенов). */
+  imageCredits?: number;
+  /** Из них — за генерацию видео (цена по секундам ролика). */
+  videoCredits?: number;
   costEstimate: number | null;
 };
 export type BillingHistory = { currency: string; pricesConfigured: boolean; days: BillingHistoryDay[] };

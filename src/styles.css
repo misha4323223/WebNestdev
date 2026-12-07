@@ -876,6 +876,9 @@ button,textarea{font:inherit}button{color:inherit}
 .billing-seg{width:100%;flex:none;min-height:0}
 .billing-seg.runs{background:#c4ac82}
 .billing-seg.credits{background:#d8bd8a}
+/* Генерация картинок и видео: другие цвета, чтобы отделить её от расхода агента. */
+.billing-seg.images{background:#7fa8d9}
+.billing-seg.video{background:#a98bd6}
 .billing-seg.checks{background:#6f90b3}
 .billing-seg.searches{background:#c9a34d}
 .billing-bar-value{color:#d9c49c;font-size:8.5px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
@@ -885,6 +888,7 @@ button,textarea{font:inherit}button{color:inherit}
 .billing-legend span{display:flex;align-items:center;gap:5px}
 .billing-dot{width:6px;height:6px;border-radius:2px;display:inline-block}
 .billing-dot.runs{background:#c4ac82}.billing-dot.credits{background:#d8bd8a}.billing-dot.checks{background:#6f90b3}.billing-dot.searches{background:#c9a34d}
+.billing-dot.images{background:#7fa8d9}.billing-dot.video{background:#a98bd6}
 /* Платежи: строка на счёт — номер, тариф, сумма и состояние. Это история денег, а не трат модели. */
 .billing-payments{display:grid;gap:6px;margin:12px 0 4px}
 .billing-payment{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;border:1px solid var(--line-warm);border-radius:7px;background:#0d1014}
@@ -4750,7 +4754,9 @@ button,textarea{font:inherit}button{color:inherit}
   /* Заголовок стоит по центру шапки по обеим осям; толщина шапки не меняется. */
   .home-stage .home-title{margin:0}
   .home-stage::after{inset:0;width:auto;height:auto;background:radial-gradient(90% 120% at 100% 0,rgba(216,178,122,.16),transparent 60%)}
-  .home-stage::before{content:"";position:absolute;inset:auto 0 -1px var(--fillet);right:calc(var(--branch) + var(--fillet));height:1px;border-radius:0;box-shadow:none;pointer-events:none;background:linear-gradient(90deg,rgba(216,178,122,.24),rgba(216,178,122,.32))}
+  /* Кромку шапки рисует та же рамка, что и дугу (ниже): одна линия на оба
+     участка, поэтому стыка между ними нет в принципе. */
+  .home-stage::before{content:none}
   /* Угол у логотипа не прямой: шапка переходит в рукав дугой того же радиуса.
      Уголок залит цветом обеих поверхностей, по его краю идёт та же тёплая кромка. */
   /* Заливка угла берёт тот же градиент, что у рукава, и растянута на всю его высоту —
@@ -4758,11 +4764,22 @@ button,textarea{font:inherit}button{color:inherit}
   .home-bridge::after{content:"";position:absolute;top:0;left:calc(-1 * var(--fillet));width:var(--fillet);height:var(--fillet);pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230e1114'/%3E%3Cstop offset='.38' stop-color='%23101519'/%3E%3Cstop offset='.68' stop-color='%2312181c'/%3E%3Cstop offset='1' stop-color='%23141a1e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 0A64 64 0 0 1 64 64L64 0Z' fill='url(%23g)'/%3E%3Cpath d='M0 0A64 64 0 0 1 64 64' fill='none' stroke='%23d8b27a' stroke-opacity='.3' stroke-width='1'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
   .home-bridge::before{top:calc(var(--fillet) - 1px)}
   /* Слева шапка так же уходит вниз дугой, только не в рукав, а в левую панель:
-     от нижней кромки шапки к правому краю колонки. Заливка угла — цвет самой
-     колонки, поэтому стык остаётся литым, а по краю идёт та же тёплая кромка. */
-  /* Дуга угла — штрих в SVG, а не радиальный градиент под маской: у градиента
-     с жёсткими стопами края не сглаживаются, и линия в 1 px выходила рваной. */
-  .home-launch::before{content:"";position:absolute;top:var(--stage-h);left:0;width:var(--fillet);height:var(--fillet);pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M64 0A64 64 0 0 0 0 64L0 0Z' fill='%2311161a'/%3E%3Cpath d='M64 0A64 64 0 0 0 0 64' fill='none' stroke='%23d8b27a' stroke-opacity='.3' stroke-width='1'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+     от нижней кромки шапки к правому краю колонки. Это кромка самой плиты тела:
+     левая граница со скруглением верхнего левого угла. Верх дуги всегда стоит
+     на низу шапки (плита идёт сразу за ней), низ — на стене колонки, поэтому
+     шапка, дуга и панель — один контур, а не накладная деталь. */
+  .home-deck{position:relative}
+  /* Угол — сплошной материал колонки: заливка идёт радиальным градиентом вокруг
+     дуги и без border-radius, иначе радиус обрезал бы фон, в углу осталась бы
+     тёмная выемка и стена колонки торчала бы в ней прямым концом. */
+  .home-deck::before{content:"";position:absolute;z-index:2;top:0;left:0;width:var(--fillet);height:var(--fillet);pointer-events:none;background:radial-gradient(circle var(--fillet) at 100% 100%,transparent calc(var(--fillet) - 1px),#11161a var(--fillet))}
+  /* Дуга — тот же радиус, но отдельной линией: 1 px, как у кромки шапки и стены,
+     поэтому она читается продолжением контура, а не накладной деталью. */
+  /* Нижняя кромка шапки и дуга — одна рамка одного прямоугольника: верхняя граница
+     переходит в левую через радиус того же размера, поэтому линия не может
+     оторваться от дуги или дать ступеньку. Правый конец обрывается там, где
+     начинается дуга рукава. */
+  .home-deck::after{content:"";position:absolute;z-index:3;top:0;left:0;right:calc(var(--branch) + var(--fillet) - 2px);height:var(--fillet);pointer-events:none;border-top:1px solid rgba(216,178,122,.28);border-left:1px solid rgba(216,178,122,.28);border-top-left-radius:var(--fillet)}
   /* Кромка плиты была обведена не целиком: у шапки и рукава линия есть, а левая
      стена ниже дуги и низ плиты оставались голыми — контур обрывался на дуге.
      Левую стену ведём по краю колонки иконок до конца колонки контента (она же
@@ -4770,9 +4787,10 @@ button,textarea{font:inherit}button{color:inherit}
      снизу ещё поле 44 px, из-за которого линия висела в пустоте. */
   .home-main{position:relative}
   .home-main::before{content:"";position:absolute;top:calc(var(--stage-h) + var(--fillet));bottom:0;left:0;width:1px;pointer-events:none;background:linear-gradient(180deg,rgba(216,178,122,.3),rgba(216,178,122,.16) 70%,rgba(216,178,122,.22));-webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 150px),transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 150px),transparent 100%)}
-  /* Короткий вертикальный отрезок справа закрывает зазор под полем идеи: правый
-     край плиты обрывался на скруглении поля, а низ плиты — на 44 px ниже. */
-  .home-launch::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(216,178,122,.26),rgba(216,178,122,.2)) 0 100%/100% 1px no-repeat,linear-gradient(180deg,rgba(216,178,122,.24),rgba(216,178,122,.3)) 100% 100%/1px 44px no-repeat}
+  /* Низ плиты — одна горизонтальная кромка над «Ознакомление и детали».
+     Отвесного отрезка справа нет: он висел в воздухе короткой полоской между
+     плитой и журналом, ничего не замыкая. */
+  .home-launch::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(216,178,122,.26),rgba(216,178,122,.2)) 0 100%/100% 1px no-repeat}
   /* Оглавление быстрых стартов занимает пустую область панели слева от рукава:
      надпись, подпись и фильтры стоят между шапкой и полем идеи. Полка карточек
      остаётся ниже, вне панели. */
@@ -5007,14 +5025,10 @@ button,textarea{font:inherit}button{color:inherit}
       0 26px 40px -34px rgba(0,0,0,.9),
       inset 0 1px 0 rgba(255,255,255,.055);
   }
-  .home-stage::before{
-    background:linear-gradient(90deg,var(--home-frame-line),var(--home-frame-line-strong));
-    box-shadow:0 0 10px var(--home-frame-glow);
-    /* На два пикселя длиннее с обеих сторон: концы линии заходят под начало дуг,
-       и между прямой и дугой не остаётся волосяного зазора (на стыке справа
-       был виден пропуск в один пиксель — «угол»). */
-    left:calc(var(--fillet) - 2px);
-    right:calc(var(--branch) + var(--fillet) - 2px);
+  /* Кромка шапки и дуга — одна рамка: цвет задаётся здесь для обеих частей сразу. */
+  .home-deck::after{
+    border-color:var(--home-frame-line-strong);
+    filter:drop-shadow(0 0 4px var(--home-frame-glow));
   }
   /* Рукав и его дуга: та же линия, без разрыва на стыке с шапкой. */
   .home-bridge{
@@ -5028,21 +5042,8 @@ button,textarea{font:inherit}button{color:inherit}
   .home-bridge::after{
     background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%230e1114'/%3E%3Cstop offset='.38' stop-color='%23101519'/%3E%3Cstop offset='.68' stop-color='%2312181c'/%3E%3Cstop offset='1' stop-color='%23141a1e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 0A64 64 0 0 1 64 64L64 0Z' fill='url(%23g)'/%3E%3Cpath d='M0 0A64 64 0 0 1 64 64' fill='none' stroke='%23f3d49f' stroke-opacity='.95' stroke-width='1.25'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
   }
-  .home-launch::before{
-    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M64 0A64 64 0 0 0 0 64L0 0Z' fill='%2311161a'/%3E%3Cpath d='M64 0A64 64 0 0 0 0 64' fill='none' stroke='%23f3d49f' stroke-opacity='.95' stroke-width='1.25'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
-  }
-  /* Дуги были бледнее стенок (.62 против .98) и садились на полпикселя мимо оси
-     прямых линий. Тот же металл, та же толщина, а концы дуг ложатся на ось прямых
-     линий (нижняя кромка шапки и левая стена). Свечения у дуг нет:
-     drop-shadow считался от заливки угла и повторял её прямые края — над дугой
-     проступала призрачная прямая линия и читался второй, прямоугольный угол. */
+  /* Правая дуга остаётся с заливкой рукава: её конец ложится на ось стены. */
   .home-bridge::after{left:calc(-1 * var(--fillet) + .5px)}
-  /* Внутри левого угла стена проступала рядом с дугой прямой линией — читался
-     второй, прямой угол. Причина — в полпикселе: край заливки дуги начинался правее
-     оси стены, и стена просвечивала на четверть яркости. Теперь заливка начинается
-     на полпикселя левее стены и закрывает её до точки касания дуги, а ниже стена
-     продолжается как обычно: прямая начинается там, где кончается дуга. */
-  .home-launch::before{top:var(--stage-h);left:-.5px;width:calc(var(--fillet) + .5px)}
   /* Поле идеи: кромка не теряется на фоне, фокус делает её ещё ярче.
      Внешнего кольца здесь нет: его верхняя дуга ложилась волосяной линией на стык
      с правой полосой, и поле с полосой читались двумя разными панелями. Свечение
@@ -5084,12 +5085,9 @@ button,textarea{font:inherit}button{color:inherit}
   }
   /* Низ плиты — по низу `.home-launch`, то есть на 44 px ниже поля идеи, а не по
      нижней кромке поля: линия стоит с воздухом и читается кромкой над
-     «Ознакомление и детали». Отвесный отрезок справа той же длины закрывает
-     угол от поля до этой линии. */
+     «Ознакомление и детали». */
   .home-launch::after{
-    background:
-      linear-gradient(90deg,var(--home-frame-line),var(--home-frame-line-strong)) 0 100%/100% 1px no-repeat,
-      linear-gradient(180deg,var(--home-frame-line),var(--home-frame-line-strong)) 100% 100%/1px 44px no-repeat;
+    background:linear-gradient(90deg,var(--home-frame-line),var(--home-frame-line-strong)) 0 100%/100% 1px no-repeat;
     filter:drop-shadow(0 0 5px var(--home-frame-glow));
   }
   /* Колонка иконок — sticky, но внутри прокручиваемого `.home-screen` она не

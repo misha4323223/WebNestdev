@@ -107,6 +107,21 @@ export async function saveUserProfile(userId: string, input: OnboardingInput): P
 }
 
 /**
+ * Удаление профиля вместе с аккаунтом: контакты и согласия — данные человека, а не проекта,
+ * поэтому они уходят и в режиме `account`, когда проекты остаются платформе.
+ */
+export async function deleteUserProfile(userId: string): Promise<void> {
+  if (isYdbEnabled()) {
+    await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("user_profiles"))} WHERE user_id = ${userId}`;
+    return;
+  }
+  const all = await readJson<Record<string, OnboardingProfile>>(profilesFile, {});
+  if (!(userId in all)) return;
+  delete all[userId];
+  await writeJsonAtomic(profilesFile, all);
+}
+
+/**
  * Правка уже сохранённого профиля: почта, имя и согласия меняются по одному полю, остальные
  * остаются как были. `null` — знакомство ещё не пройдено, менять нечего.
  */

@@ -5,6 +5,7 @@ import { transferSiteOwners } from "../hosting/site-store.js";
 import { transferProjectStorage } from "./storage-quota.js";
 import { transferArchiveOwners } from "../storage/project-archive-state.js";
 import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { PLATFORM_OWNER_ID, platformOwnerEmail } from "./platform-owner.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 
 /**
@@ -94,7 +95,9 @@ export async function transferProjects(input: ProjectTransferInput): Promise<Pro
   if (!source) {
     throw new ProjectTransferError("USER_NOT_FOUND", "Аккаунт-источник не найден", 404);
   }
-  if (!target) {
+  // Получатель-платформа строки в `users` не имеет: это владелец без входа, к которому
+  // переходят проекты удалённого аккаунта в режиме `account`.
+  if (!target && toUserId !== PLATFORM_OWNER_ID) {
     throw new ProjectTransferError("USER_NOT_FOUND", "Аккаунт-получатель не найден", 404);
   }
 
@@ -183,7 +186,7 @@ export async function transferProjects(input: ProjectTransferInput): Promise<Pro
   const [fromProjects, toProjects] = await Promise.all([listProjects(fromUserId), listProjects(toUserId)]);
   return {
     from: { id: source.id, email: source.email },
-    to: { id: target.id, email: target.email },
+    to: { id: target?.id ?? toUserId, email: target?.email ?? platformOwnerEmail() },
     transferred: selected.map(project => ({ id: project.id, name: project.name })),
     counts: { from: fromProjects.length, to: toProjects.length },
     moved,

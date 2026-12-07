@@ -300,6 +300,10 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
   const historyMax = Math.max(1, ...historyDays.map(chartValue));
   const todayCredits = historyDays[historyDays.length - 1]?.credits ?? 0;
   const weekCredits = historyDays.reduce((sum, day) => sum + (day.credits ?? 0), 0);
+  // Картинки и видео списываются кредитами, но токенов не тратят: в графике это отдельные
+  // доли того же столбика, чтобы было видно, куда уходит бюджет.
+  const weekImageCredits = historyDays.reduce((sum, day) => sum + (day.imageCredits ?? 0), 0);
+  const weekVideoCredits = historyDays.reduce((sum, day) => sum + (day.videoCredits ?? 0), 0);
   const weekRuns = historyDays.reduce((sum, day) => sum + day.agentRuns, 0);
   const payments = billing?.payments ?? [];
   const profile = account?.profile ?? null;
@@ -438,17 +442,32 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
             <div className="usage-meter-list"><div className="usage-meter-title"><strong>Последние 7 дней</strong><small>{billing ? (creditChart ? creditsLabel(weekCredits) + " кредитов за 7 дней" : weekRuns + " запусков за 7 дней") : "—"}</small></div>
               <div className="billing-bars">{historyDays.map(day => {
                 const value = chartValue(day);
-                return <div className="billing-bar" key={day.date} title={shortDayLabel(day.date) + ": " + value + (creditChart ? " кредитов" : " запусков") + " · " + day.agentRuns + " прогонов"}>
+                const imageCredits = creditChart ? (day.imageCredits ?? 0) : 0;
+                const videoCredits = creditChart ? (day.videoCredits ?? 0) : 0;
+                // Остаток столбика — работа агента: картинки и видео только доли общей суммы.
+                const agentCredits = creditChart ? Math.max(0, value - imageCredits - videoCredits) : 0;
+                const segments: Array<{ kind: string; amount: number }> = creditChart
+                  ? [{ kind: "credits", amount: agentCredits }, { kind: "images", amount: imageCredits }, { kind: "video", amount: videoCredits }]
+                  : [{ kind: "runs", amount: value }];
+                const detail = creditChart
+                  ? value + " кредитов" + (imageCredits ? " · картинки " + imageCredits : "") + (videoCredits ? " · видео " + videoCredits : "")
+                  : value + " запусков";
+                return <div className="billing-bar" key={day.date} title={shortDayLabel(day.date) + ": " + detail + " · " + day.agentRuns + " прогонов"}>
                   <b className={"billing-bar-value" + (value === 0 ? " is-zero" : "")}>{value}</b>
                   <span className="billing-bar-track">
                     <span className="billing-bar-stack">
-                      <span className={"billing-seg " + (creditChart ? "credits" : "runs")} style={{ height: `${value / historyMax * 100}%` }}/>
+                      {segments.filter(segment => segment.amount > 0).map(segment =>
+                        <span key={segment.kind} className={"billing-seg " + segment.kind} style={{ height: `${segment.amount / historyMax * 100}%` }}/>)}
                     </span>
                   </span>
                   <small>{shortDayLabel(day.date)}</small>
                 </div>;
               })}</div>
-              <div className="billing-legend"><span><i className={"billing-dot " + (creditChart ? "credits" : "runs")}/>{creditChart ? "кредиты" : "запуски"}</span></div>
+              <div className="billing-legend">
+                <span><i className={"billing-dot " + (creditChart ? "credits" : "runs")}/>{creditChart ? "агент" : "запуски"}</span>
+                {creditChart && weekImageCredits > 0 && <span><i className="billing-dot images"/>картинки · {weekImageCredits}</span>}
+                {creditChart && weekVideoCredits > 0 && <span><i className="billing-dot video"/>видео · {weekVideoCredits}</span>}
+              </div>
             </div>
 
             <PaymentHistory payments={payments}/>

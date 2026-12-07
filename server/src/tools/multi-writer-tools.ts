@@ -53,7 +53,8 @@ registerTool({
     "Run 2–3 scoped implementer subagents with separate contexts and disjoint file lists. Use it only when a task genuinely splits into independent file groups (for example two different pages or modules); " +
     "do not use it for one file, for files two writers would share, or for work that needs a decision from the whole task. " +
     "Each writer may read any project file and edit only its own files; shell, installs, network and git are unavailable to writers. " +
-    "Writers run one after another and return a short summary each. Input: {task:string, assignments:[{title:string, files:string[], instructions:string}]}.",
+    "When a private copy of the project can be made, the writers run in parallel and their patches are merged afterwards; otherwise they run one after another in the shared tree and each result says isolation: 'shared'. " +
+    "Each writer returns a short summary. Input: {task:string, assignments:[{title:string, files:string[], instructions:string}]}.",
   parameters: DELEGATE_PARAMETERS,
   execute: async (input, context) => {
     if (!context.writer) {

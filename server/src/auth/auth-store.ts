@@ -666,6 +666,39 @@ export async function migrateLegacySessions(){
 }
 
 /**
+ * Сколько входов у аккаунта. Нужно предпросмотру удаления: админка показывает, что именно
+ * закроется, до подтверждения действия.
+ */
+export async function countUserSessions(userId:string):Promise<number>{
+  if(isYdbEnabled()){
+    const [rows]=await ydbQuery()<Array<{n:number|string|bigint}>>`
+      SELECT COUNT(*) AS n
+      FROM ${ydbQuery().identifier(getTable("sessions"))}
+      WHERE user_id = ${userId}
+    `;
+    return Number(rows?.[0]?.n ?? 0) || 0;
+  }
+  const sessions = await readJson<StoredSession[]>(sessionsFile, []);
+  return sessions.filter(item => item.userId === userId).length;
+}
+
+/**
+ * Удаление входа после удаления аккаунта: строка пользователя, сессии и одноразовые ссылки.
+ * Платежи, расход моделей и журналы не трогаются — их читает `deleteUserAccount`.
+ */
+export async function deleteAccountCredentials(userId:string):Promise<void>{
+  await deleteUserSessions(userId);
+  await deleteEmailVerification(userId);
+  await deletePasswordReset(userId);
+  if(isYdbEnabled()){
+    await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("users"))} WHERE id = ${userId}`;
+    return;
+  }
+  const users = await readJson<StoredUser[]>(usersFile, []);
+  await writeJson(usersFile, users.filter(item => item.id !== userId));
+}
+
+/**
  * Отзыв всех сессий пользователя — «выйти на всех устройствах» и завершение угнанного входа.
  * Возвращает число отозванных, чтобы ответ говорил, что именно произошло.
  */

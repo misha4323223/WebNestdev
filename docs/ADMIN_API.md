@@ -1692,6 +1692,53 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 его тариф, уже существующие проекты продолжат работать, но создание следующего упрётся в лимит.
 Об этом стоит предупредить человека до переноса.
 
+### 7.14.1. Удаление аккаунта и массовый перенос проектов на узел
+
+Код: `server/src/routes/admin-user-deletion.ts`, `server/src/routes/admin-user-node.ts`, логика —
+`server/src/account/user-deletion.ts`, `server/src/account/project-transfer.ts`. Тесты:
+`server/src/routes/admin-user-lifecycle.test.ts`.
+
+| Метод и путь | Тело | Что делает |
+|---|---|---|
+| `GET /api/admin/users/:id/deletion-preview` | — | только чтение: что удалится и что мешает |
+| `POST /api/admin/users/:id/delete` | `{confirm: true, mode, reason?, transferProjectsToUserId?}` | удаляет вход или вход вместе с данными |
+| `POST /api/admin/users/:id/projects/node` | `{confirm: true, node, projectIds: [...]}` | переносит закрепления проектов на узел |
+
+Предпросмотр отдаёт `user`, `counts` (`projects`, `sites`, `releases`, `domains`, `sessions`,
+`files`, `storageBytes`), `active` (`runs`, `previews`), `blockers` (`code` + `message`) и
+`canDelete`. Счётчики читаются из хранилищ, а не пишутся нулями; файлы проекта считаются
+ограниченным обходом без `node_modules`, `.git` и каталогов сборки. Домены входят в `counts`,
+хотя не удаляются: они отвязываются от сайтов, а запись в регистраторе остаётся у владельца.
+Аудит предпросмотр не пишет.
+
+Режимы удаления:
+
+- `account` — удаляются вход, профиль, сессии и одноразовые ссылки; проекты, сайты и файлы
+  остаются, а владелец меняется на константу `platform` (`account/platform-owner.ts`). Если в
+  теле передан `transferProjectsToUserId`, проекты уходят этому аккаунту, а не платформе.
+- `account_and_data` — каскадом удаляются проекты с диалогами, провайдерами, секретами, сайтами,
+  релизами и файлами песочниц; холодные архивы и медиа убирает фоновое задание `account.delete`,
+  поэтому ответ содержит `jobId` и `queued: true`. Платежи и журналы сохраняются.
+
+Ошибки:
+
+| Код | `code` | Когда |
+|---|---|---|
+| `400` | `CONFIRM_REQUIRED` | нет `confirm: true`, `mode` или лишнее поле |
+| `403` | `SELF_DELETE_FORBIDDEN` | попытка удалить собственную админ-сессию |
+| `404` | `USER_NOT_FOUND` | аккаунта нет (повторное удаление тоже сюда) |
+| `404` | `TRANSFER_TARGET_NOT_FOUND` | получатель проектов не найден |
+| `409` | `USER_BUSY` | активная работа; в `blockers` — `ACTIVE_RUNS`, `ACTIVE_PREVIEWS`, `ACTIVE_JOBS` |
+| `400` | `SAME_USER` | получатель проектов совпадает с удаляемым аккаунтом |
+
+Перенос на узел проверяет узел до первого изменения (`NODE_NOT_FOUND`, `NODE_NOT_ONLINE`,
+`NODE_STALE` — все ответы 409/404 и ни один проект не двигается). Чужой проект в списке даёт
+`403 PROJECT_NOT_OWNED`, несуществующий — `400 PROJECT_NOT_FOUND` с перечнем. Проект с живым
+предпросмотром, идущим прогоном или командой песочницы попадает в `failed` с причиной, остальные
+переезжают одной транзакцией (`reassignProjectNodesAtomic`); при изменении списка между чтением
+и записью — `409 PROJECT_CHANGED`. Успешная операция пишет одно событие `user.projects.node`,
+удаление аккаунта — одно событие `user.deleted` (раздел 9).
+
 ### 7.15. Интернет-поиск агента
 
 Код: `server/src/routes/admin-search.ts`, состояние — `server/src/web/search-settings.ts`,
