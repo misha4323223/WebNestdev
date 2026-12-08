@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, CreditCard, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   dateLabel,
   paymentNotice,
+  previewPromoCode,
+  rubLabel,
   startCheckout,
   type BillingData,
   type Plan,
+  type PromoPreview,
 } from "../../lib/billing-api";
 import { writePlanChoice } from "../../lib/plan-choice";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
@@ -28,12 +31,26 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState(false);
+  const [promoCode, setPromoCode] = useState("");
+  const [promo, setPromo] = useState<PromoPreview | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState("");
   const enabled = Boolean(billing.paymentsEnabled);
   const recurring = Boolean(billing.subscription?.recurringAvailable);
   const paidPlan = plan.id !== "free";
   const subscription = billing.subscription;
   const activePaid = active && paidPlan;
   const activeUntil = activePaid ? subscription?.renewsAt ?? null : null;
+
+  // Токен предпросмотра привязан к тарифу: при переходе на другой тариф старый код нужно
+  // проверить заново, иначе сервер отклонит счёт как устаревший.
+  useEffect(() => {
+    // `plan.id` — сама причина сброса: токен предпросмотра действителен только для своего тарифа.
+    void plan.id;
+    setPromo(null);
+    setPromoCode("");
+    setPromoError("");
+  }, [plan.id]);
 
   async function pay() {
     if (!consent.ready) {
@@ -43,13 +60,35 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
     setPaying(true);
     setError("");
     try {
-      const checkout = await startCheckout(plan.id as "pro" | "team", consent.autoRenew);
+      const checkout = await startCheckout(plan.id as "pro" | "team", consent.autoRenew, promo?.token);
       writePlanChoice(plan.id);
       window.location.assign(checkout.paymentUrl);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setPaying(false);
     }
+  }
+
+  /** Предпросмотр ничего не резервирует: код занимает лимит только выставленный счёт. */
+  async function applyPromo() {
+    const value = promoCode.trim();
+    if (!value) return;
+    setPromoBusy(true);
+    setPromoError("");
+    try {
+      setPromo(await previewPromoCode(value, plan.id as "pro" | "team"));
+    } catch (failure) {
+      setPromo(null);
+      setPromoError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setPromoBusy(false);
+    }
+  }
+
+  function clearPromo() {
+    setPromo(null);
+    setPromoCode("");
+    setPromoError("");
   }
 
   /** Пока оплата не подключена, выбор сохраняется и включится вместе с ней. */
@@ -102,12 +141,38 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
         </div>
         {onTopUp && <button type="button" className="ghost-button" onClick={onTopUp}>{t("billing.plan.topUp")}</button>}
       </div> : paidPlan && enabled ? <>
+        <div className="promo-box">
+          {promo ? <div className="promo-applied">
+            <div>
+              <strong>{t("billing.promo.applied", { code: promo.codeHint, percent: String(promo.discountPercent) })}</strong>
+              <span>{t("billing.promo.amount", { amount: rubLabel(promo.amount) })}</span>
+              {promo.savings === 0 && <span>{t("billing.promo.noSavings")}</span>}
+            </div>
+            <button type="button" className="ghost-button" onClick={clearPromo}>{t("billing.promo.remove")}</button>
+          </div> : <div className="promo-row">
+            <input
+              className="promo-input"
+              value={promoCode}
+              onChange={event => { setPromoCode(event.target.value); setPromoError(""); }}
+              onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void applyPromo(); } }}
+              placeholder={t("billing.promo.placeholder")}
+              aria-label={t("billing.promo.label")}
+              maxLength={64}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="button" className="ghost-button" onClick={() => void applyPromo()} disabled={promoBusy || !promoCode.trim()}>
+              {promoBusy ? t("billing.promo.checking") : t("billing.promo.apply")}
+            </button>
+          </div>}
+          {promoError && <div className="settings-error promo-error">{promoError}</div>}
+        </div>
         <CheckoutConsent recurring={recurring} onChange={setConsent}/>
         {error && <div className="settings-error">{error}</div>}
         <button type="button" className="send-button plan-pay-button" onClick={() => void pay()} disabled={paying || !consent.ready} title={consent.ready ? undefined : t("billing.plan.consentTitle")}>
           {paying
             ? <><RefreshCw size={13} className="spin"/> {t("billing.plan.opening")}</>
-            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: plan.priceLabel })}</>}
+            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: promo ? rubLabel(promo.amount) : plan.priceLabel })}</>}
         </button>
         <p className="checkout-consent-note">{t("billing.plan.checkoutNote")}</p>
       </> : paidPlan ? <>

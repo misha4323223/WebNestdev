@@ -102,6 +102,7 @@ import { registerAdminBillingRoutes } from "./routes/admin-billing.js";
 import { registerAdminOnboardingRoutes } from "./routes/admin-onboarding.js";
 import { registerAdminCreditRoutes } from "./routes/admin-credits.js";
 import { registerAdminPlanRoutes } from "./routes/admin-plans.js";
+import { registerAdminPromoCodesRoutes } from "./routes/admin-promo-codes.js";
 import { registerAdminAiRoutes } from "./routes/admin-ai.js";
 import { registerAdminAiImageRoutes } from "./routes/admin-ai-image.js";
 import { registerAdminAiVideoRoutes } from "./routes/admin-ai-video.js";
@@ -129,6 +130,7 @@ import { registerPhoneAuthRoutes } from "./routes/phone-auth.js";
 import { registerAccountRoutes } from "./routes/account.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import { registerBillingRoutes } from "./routes/billing.js";
+import { registerBillingPromoRoutes } from "./routes/billing-promo.js";
 import { registerSupportRoutes } from "./routes/support.js";
 import { registerDonationRoutes } from "./routes/donations.js";
 import { startBillingSweeper, stopBillingSweeper } from "./billing/recurring.js";
@@ -499,6 +501,8 @@ await registerAdminOnboardingRoutes(app);
 await registerAdminCreditRoutes(app);
 // Витрина тарифов: название, описание, цена и скидка. Меняется и из панели, и из внешней админки.
 await registerAdminPlanRoutes(app);
+// Промокоды: создание, даты, тарифы, лимиты, отзыв и история применений — только API.
+await registerAdminPromoCodesRoutes(app);
 // Главный AI-провайдер: чтение, проверка черновика и переключение из внешней админки.
 await registerAdminAiRoutes(app);
 // Генерация изображений: свой Base URL, модель и токен сервиса — без правки .env.
@@ -526,6 +530,8 @@ await registerAccountRoutes(app);
 // Уведомления аккаунта: подаренные токены и выданный тариф. Пишет админка, читает человек.
 await registerNotificationRoutes(app);
 await registerBillingRoutes(app);
+// Предпросмотр промокода: сумма и подписанный токен, без резерва до выставления счёта.
+await registerBillingPromoRoutes(app);
 await registerSupportRoutes(app);
 await registerDonationRoutes(app);
 await registerProjectRoutes(app);

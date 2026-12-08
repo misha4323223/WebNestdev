@@ -165,6 +165,8 @@ const PK_BY_TABLE: Record<string, string[]> = {
   billing_payments: ["inv_id"],
   billing_subscriptions: ["user_id"],
   billing_counters: ["id"],
+  promo_codes: ["id"],
+  promo_redemptions: ["id"],
   credit_purchases: ["inv_id"],
   credit_ledger: ["id"],
 };
@@ -353,7 +355,9 @@ const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
   credit_ledger: ["id", "user_id", "kind", "credits", "created_at"],
   nodes: ["id", "address", "status", "last_seen_at"],
   sites: ["id", "user_id", "status", "node_id"],
-  billing_payments: ["inv_id", "user_id", "status", "amount"],
+  billing_payments: ["inv_id", "user_id", "status", "amount", "base_amount", "promo_code_id", "promo_discount"],
+  promo_codes: ["id", "code_hash", "discount_percent", "enabled"],
+  promo_redemptions: ["id", "code_id", "user_id", "inv_id", "status", "expires_at"],
 };
 
 /**

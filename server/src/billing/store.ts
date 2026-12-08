@@ -36,6 +36,12 @@ export type BillingPayment = {
    * продление; сама подписка продлевается только по этой отметке (см. 376-ФЗ о подписках).
    */
   autoRenew: boolean;
+  /** Цена тарифа до скидки по промокоду; null — платёж без промокода. */
+  baseAmount: number | null;
+  /** Промокод, который дал скидку на этот счёт. */
+  promoCodeId: string | null;
+  /** Процент промокода: по нему видно, почему сумма ниже витрины. */
+  promoDiscount: number | null;
 };
 
 export type SubscriptionRecord = {
@@ -128,6 +134,10 @@ export async function createPayment(input: {
   parentInvId?: number | null;
   /** Согласие на автопродление: приходит от человека при оформлении счёта, по умолчанию его нет. */
   autoRenew?: boolean;
+  /** Цена до скидки и само применение кода: нужны отчёту и разбору спорных сумм. */
+  baseAmount?: number | null;
+  promoCodeId?: string | null;
+  promoDiscount?: number | null;
 }): Promise<BillingPayment> {
   const payment: BillingPayment = {
     invId: await nextInvId(),
@@ -141,12 +151,15 @@ export async function createPayment(input: {
     paidAt: null,
     attempts: 0,
     autoRenew: input.autoRenew === true,
+    baseAmount: input.baseAmount ?? null,
+    promoCodeId: input.promoCodeId ?? null,
+    promoDiscount: input.promoDiscount ?? null,
   };
   if (isYdbEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("billing_payments"))}
-        (inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew)
-      VALUES (${payment.invId}, ${payment.userId}, ${payment.plan}, ${payment.amount}, ${payment.status}, ${payment.kind}, ${payment.parentInvId}, ${payment.createdAt}, ${payment.paidAt}, ${payment.attempts}, ${payment.autoRenew})
+        (inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount)
+      VALUES (${payment.invId}, ${payment.userId}, ${payment.plan}, ${payment.amount}, ${payment.status}, ${payment.kind}, ${payment.parentInvId}, ${payment.createdAt}, ${payment.paidAt}, ${payment.attempts}, ${payment.autoRenew}, ${payment.baseAmount}, ${payment.promoCodeId}, ${payment.promoDiscount})
     `;
     return payment;
   }
@@ -170,6 +183,9 @@ type PaymentRow = {
   paid_at: string | null;
   attempts: number | string | bigint | null;
   auto_renew: boolean | null;
+  base_amount: number | string | bigint | null;
+  promo_code_id: string | null;
+  promo_discount: number | string | bigint | null;
 };
 
 function paymentFromRow(row: PaymentRow): BillingPayment {
@@ -185,13 +201,16 @@ function paymentFromRow(row: PaymentRow): BillingPayment {
     paidAt: row.paid_at || null,
     attempts: Number(row.attempts ?? 0),
     autoRenew: Boolean(row.auto_renew),
+    baseAmount: row.base_amount == null ? null : Number(row.base_amount),
+    promoCodeId: row.promo_code_id || null,
+    promoDiscount: row.promo_discount == null ? null : Number(row.promo_discount),
   };
 }
 
 export async function getPayment(invId: number): Promise<BillingPayment | null> {
   if (isYdbEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
-      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew
+      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
       WHERE inv_id = ${invId}
       LIMIT 1
@@ -205,7 +224,7 @@ export async function getPayment(invId: number): Promise<BillingPayment | null> 
 export async function listPayments(userId: string, limit = 20): Promise<BillingPayment[]> {
   if (isYdbEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
-      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew
+      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
       WHERE user_id = ${userId}
       ORDER BY created_at DESC
@@ -229,7 +248,7 @@ export async function listAllPayments(options: { sinceIso: string; limit?: numbe
   const limit = Math.max(1, Math.min(1000, Math.trunc(options.limit ?? 200)));
   if (isYdbEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
-      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew
+      SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
       WHERE created_at >= ${options.sinceIso}
       ORDER BY created_at DESC
@@ -402,11 +421,11 @@ export async function markPaymentPaid(invId: number, now = new Date()): Promise<
         UPDATE ${tx.identifier(getTable("billing_payments"))}
         SET status = 'paid', paid_at = ${paidAt}
         WHERE inv_id = ${invId} AND status <> 'paid'
-        RETURNING inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew
+        RETURNING inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       `;
       if (!claimed[0]) {
         const [existing] = await tx<PaymentRow[]>`
-          SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew
+          SELECT inv_id, user_id, plan, amount, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
           FROM ${tx.identifier(getTable("billing_payments"))}
           WHERE inv_id = ${invId}
           LIMIT 1

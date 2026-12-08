@@ -3,6 +3,7 @@ import { renewalNoticeDays } from "./notify.js";
 import { chargeRecurring, planPriceRub, robokassaConfig } from "./robokassa.js";
 import { sendRenewalNotice } from "./notify.js";
 import { createPayment, hasPendingPayment, listDueSubscriptions, listSubscriptionsForNotice, markNoticeSent, markPaymentFailed, postponeRenewal, type SubscriptionRecord } from "./store.js";
+import { reconcilePromoRedemptions } from "./promo-codes.js";
 
 /**
  * Автопродление подписок.
@@ -98,10 +99,22 @@ export async function notifyUpcomingRenewals(
   return { notified };
 }
 
-/** Один цикл: сначала предупреждения, потом списания — именно в этом порядке их требует закон. */
+/**
+ * Один цикл: предупреждения, списания и сверка промокодов. Просроченный резерв кода
+ * освобождает лимит, а резерв по уже оплаченному счёту становится применением — это не
+ * зависит от того, успел ли ResultURL записать подтверждение.
+ */
 export async function billingSweep(now = new Date()) {
   await notifyUpcomingRenewals(now);
-  return renewDueSubscriptions(now);
+  const renewal = await renewDueSubscriptions(now);
+  try {
+    const promo = await reconcilePromoRedemptions(now);
+    if (promo.applied || promo.released) console.log("[billing] промокоды: подтверждено " + promo.applied + ", освобождено " + promo.released);
+  } catch (error) {
+    // Сбой сверки не должен останавливать продление подписок: следующий цикл повторит.
+    console.error("[billing] сверка промокодов: " + (error instanceof Error ? error.message : String(error)));
+  }
+  return renewal;
 }
 
 let timer: NodeJS.Timeout | null = null;

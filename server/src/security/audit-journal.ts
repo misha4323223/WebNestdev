@@ -39,6 +39,9 @@ export const AUDIT_ACTIONS = {
   "platform.ai_model.deleted": "Удалена модель платформы",
   "platform.ai_model.tested": "Проверена модель платформы",
   "billing.plans.updated": "Изменены тарифы и скидки",
+  "billing.promo.created": "Создан промокод",
+  "billing.promo.updated": "Изменён промокод",
+  "billing.promo.deleted": "Удалён промокод",
   "billing.credits.updated": "Изменена цена и границы докупки кредитов",
   "project.deleted": "Удалён проект",
   // Удаление аккаунта: одна запись на действие, включая режим, причину и переданные проекты.

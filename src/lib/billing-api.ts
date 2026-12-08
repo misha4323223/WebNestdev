@@ -192,6 +192,22 @@ export type BillingData = {
   creditPurchases?: CreditPurchase[];
 };
 export type Checkout = { invId: number; paymentUrl: string; amount: number; currency: string; test: boolean };
+/**
+ * Ответ предпросмотра промокода. `token` не задаёт сумму: сервер проверяет его и заново
+ * считает цену при создании счёта, поэтому подменить скидку в запросе нельзя.
+ */
+export type PromoPreview = {
+  valid: true;
+  codeHint: string;
+  discountPercent: number;
+  effectiveDiscountPercent: number;
+  baseAmount: number;
+  planAmount: number;
+  amount: number;
+  savings: number;
+  token: string;
+  expiresInSeconds: number;
+};
 import { formatDate, formatNumber } from "./i18n/format";
 import { t } from "./i18n/translate";
 
@@ -218,12 +234,20 @@ export function bytesLabel(value: number): string {
 
 /**
  * Счёт на оплату: сумму и ссылку на платёжную страницу считает сервер, а `autoRenew` — отдельное
- * согласие человека на регулярные списания; без него счёт разовый.
+ * согласие человека на регулярные списания; без него счёт разовый. `promoToken` получен
+ * предпросмотром и лишь подтверждает, какой код проверял человек.
  */
-export const startCheckout = (plan: "pro" | "team", autoRenew: boolean) => apiJson<Checkout>("/api/billing/checkout", {
+export const startCheckout = (plan: "pro" | "team", autoRenew: boolean, promoToken?: string) => apiJson<Checkout>("/api/billing/checkout", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ plan, autoRenew }),
+  body: JSON.stringify({ plan, autoRenew, ...(promoToken ? { promoToken } : {}) }),
+});
+
+/** Предпросмотр промокода: сервер отвечает итоговой суммой и короткоживущим токеном. */
+export const previewPromoCode = (code: string, plan: "pro" | "team") => apiJson<PromoPreview>("/api/billing/promo/preview", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ code, plan }),
 });
 
 /** Докупка кредитов — разовый платёж; количество выбирает человек, цену считает сервер. */

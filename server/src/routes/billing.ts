@@ -9,6 +9,8 @@ import { createCreditPurchase, getCreditPurchase, markCreditPurchasePaid } from 
 import { isSameOriginRequest, sameOriginRefusal } from "../security/same-origin.js";
 import {
   buildPaymentUrl,
+  planBasePriceRub,
+  planDiscountPercent,
   planPriceRub,
   publicPlans,
   resultSignatureBase,
@@ -22,9 +24,20 @@ import {
   getPayment,
   getSubscriptionRecord,
   isSubscriptionLive,
+  markPaymentFailed,
   markPaymentPaid,
   setAutoRenew,
 } from "../billing/store.js";
+import {
+  applyPromoRedemption,
+  getPromoCode,
+  promoReady,
+  promoSecret,
+  promoUsage,
+  reservePromoRedemption,
+} from "../billing/promo-codes.js";
+import { promoPrice, promoRefusal, promoRefusalMessage, PromoRefusal } from "../billing/promo-rules.js";
+import { verifyPromoToken } from "../billing/promo-token.js";
 import { autoRenewRefusal, notifyCreditPurchasePaid, notifyPaymentPaid, reachableEmailFor } from "../billing/notify.js";
 import { getDonationByInvoice, markDonationPaid } from "../support/donation-store.js";
 
@@ -44,6 +57,11 @@ const checkoutSchema = z.object({
   plan: z.enum(["pro", "team"]),
   /** Отдельное согласие на автопродление; без него счёт разовый. */
   autoRenew: z.boolean().optional(),
+  /**
+   * Токен из `/api/billing/promo/preview`. Сумму он не задаёт: сервер заново читает код и
+   * считает цену, а токен лишь доказывает, что предпросмотр был для этого аккаунта и тарифа.
+   */
+  promoToken: z.string().trim().min(1).max(2048).optional(),
 });
 const renewSchema = z.object({ autoRenew: z.boolean() });
 const creditCheckoutSchema = z.object({
@@ -127,8 +145,11 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     if (!config.configured) {
       return reply.code(503).send({ error: "Оплата пока не подключена. Попробуйте позже." });
     }
-    const amount = planPriceRub(body.plan);
-    if (!(amount > 0)) return reply.code(409).send({ error: "Для этого тарифа не задана цена" });
+    const baseAmount = planBasePriceRub(body.plan);
+    const planAmount = planPriceRub(body.plan);
+    if (!(planAmount > 0)) return reply.code(409).send({ error: "Для этого тарифа не задана цена" });
+    let amount = planAmount;
+    let promo: { codeId: string; discountPercent: number } | null = null;
     // Один и тот же тариф нельзя оплатить повторно, пока оплаченный период действует: иначе
     // срок молча сдвигается на месяц вперёд, и человек платит за то, чем ещё не пользуется.
     // Смена тарифа остаётся доступной — блокируется только повторная покупка текущего.
@@ -150,7 +171,60 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     // Отметка на сайте решает две вещи: попадёт ли в платёж `Recurring=true` и включится ли
     // продление у новой подписки. Магазин должен уметь периодические платежи, а согласие — быть.
     const autoRenew = Boolean(body.autoRenew && config.recurring);
-    const payment = await createPayment({ userId: user.id, plan: body.plan, amount, autoRenew });
+    // Промокод перепроверяется здесь, а не принимается на слово из токена: между предпросмотром
+    // и счётом код могли отключить, лимит — исчерпать, а скидку тарифа — изменить.
+    if (body.promoToken) {
+      if (!promoReady()) return reply.code(503).send({ error: "Промокоды пока не настроены" });
+      const token = verifyPromoToken(body.promoToken, promoSecret());
+      if (!token || token.userId !== user.id || token.plan !== body.plan) {
+        return reply.code(409).send({ error: "Промокод устарел — проверьте его заново" });
+      }
+      const code = await getPromoCode(token.codeId);
+      if (!code || code.discountPercent !== token.discountPercent) {
+        return reply.code(409).send({ error: "Промокод изменился — проверьте его заново" });
+      }
+      const refusal = promoRefusal(code, body.plan, await promoUsage(code.id, user.id));
+      if (refusal) return reply.code(409).send({ error: promoRefusalMessage(refusal) });
+      amount = promoPrice({
+        baseAmount,
+        planDiscountPercent: planDiscountPercent(body.plan),
+        promoDiscountPercent: code.discountPercent,
+      }).amount;
+      promo = { codeId: code.id, discountPercent: code.discountPercent };
+    }
+    const payment = await createPayment({
+      userId: user.id,
+      plan: body.plan,
+      amount,
+      autoRenew,
+      baseAmount: promo ? baseAmount : null,
+      promoCodeId: promo?.codeId ?? null,
+      promoDiscount: promo?.discountPercent ?? null,
+    });
+    // Счёт уже создан, поэтому у резерва есть InvId для ResultURL. Если код успели исчерпать
+    // между проверкой и вставкой, платёж закрывается как failed и ссылка человеку не уходит.
+    if (promo) {
+      try {
+        await reservePromoRedemption({
+          codeId: promo.codeId,
+          userId: user.id,
+          invId: payment.invId,
+          plan: body.plan,
+          discountPercent: promo.discountPercent,
+          baseAmount,
+          amount,
+        });
+      } catch (error) {
+        await markPaymentFailed(payment.invId);
+        const reason = error instanceof PromoRefusal ? error.reason : "error";
+        request.log.warn({ invId: payment.invId, codeId: promo.codeId, reason }, "billing: промокод не зарезервирован");
+        return reply.code(409).send({
+          error: error instanceof PromoRefusal
+            ? promoRefusalMessage(error.reason)
+            : "Не удалось применить промокод. Попробуйте ещё раз.",
+        });
+      }
+    }
     const planName = planDisplayName(body.plan);
     // Для входа по телефону адрес аккаунта служебный: Robokassa не должна отправлять чек на
     // несуществующий ящик. Берём настоящую почту из контактов, а без неё поле не передаём.
@@ -165,8 +239,19 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       ...(email ? { email } : {}),
       recurring: autoRenew,
     });
-    request.log.info({ invId: payment.invId, plan: body.plan, amount, test: config.testMode }, "billing: счёт создан");
-    return { invId: payment.invId, paymentUrl: link.url, amount, currency: "RUB", test: config.testMode };
+    request.log.info({ invId: payment.invId, plan: body.plan, amount, promoCodeId: promo?.codeId, test: config.testMode }, "billing: счёт создан");
+    return {
+      invId: payment.invId,
+      paymentUrl: link.url,
+      amount,
+      currency: "RUB",
+      test: config.testMode,
+      ...(promo ? {
+        discountPercent: promo.discountPercent,
+        baseAmount,
+        savings: Math.max(0, planAmount - amount),
+      } : {}),
+    };
   });
 
   /**
@@ -299,6 +384,15 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     const result = await markPaymentPaid(invId);
     if (result?.alreadyPaid) request.log.info({ invId }, "billing: повторное уведомление, платёж уже закрыт");
     else request.log.info({ invId, plan: payment.plan, userId: payment.userId, until: result?.subscription.renewsAt }, "billing: оплата подтверждена");
+    // Резерв промокода превращается в применение только здесь: до подтверждения денег код
+    // лишь занят. Ошибка записи не отменяет ответ Робокассе — свипер сверит резерв по платежу.
+    if (result && !result.alreadyPaid && payment.promoCodeId) {
+      try {
+        await applyPromoRedemption(invId);
+      } catch (error) {
+        request.log.error({ invId, codeId: payment.promoCodeId }, "billing: применение промокода не записалось: " + (error instanceof Error ? error.message : String(error)));
+      }
+    }
     // Письмо об оплате — отдельный шаг после подтверждения денег: Робокасса ждёт `OK`, и отказ
     // почты не должен менять ответ ей. Ошибка письма видна в логе, платёж уже закрыт.
     if (result && !result.alreadyPaid) {

@@ -1628,6 +1628,16 @@ button,textarea{font:inherit}button{color:inherit}
 .plan-detail-checkout{display:grid;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line-warm-soft)}
 .plan-detail-checkout .checkout-consent{margin:0}
 .plan-detail-checkout .settings-error{margin:0}
+/* Промокод перед оплатой: поле и кнопка в одну строку, применённый код — отдельной плашкой. */
+.promo-row{display:flex;align-items:center;gap:8px}
+.promo-input{flex:1;min-width:0;height:32px;border:1px solid var(--line-warm);border-radius:7px;background:#0b0d10;color:#e5e8ec;padding:0 10px;font:inherit;font-size:11px;letter-spacing:.04em;text-transform:uppercase;outline:none}
+.promo-input:focus{border-color:var(--line-warm-strong);box-shadow:0 0 0 3px rgba(204,195,178,.07)}
+.promo-row .ghost-button{flex:none;height:32px;border-color:var(--line-warm);font-size:10.5px}
+.promo-applied{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid #3a4a36;border-radius:7px;background:#111a12}
+.promo-applied strong{display:block;color:#cfe0cb;font-size:10.5px;font-weight:600}
+.promo-applied span{display:block;margin-top:3px;color:#8fa08b;font-size:10px;line-height:1.45}
+.promo-applied .ghost-button{flex:none;border-color:#3d4a38;font-size:10px}
+.promo-error{margin:0}
 .plan-pay-button{width:100%;height:40px;justify-content:center;gap:8px;border-radius:8px;font-size:11.5px;font-weight:650}
 .plan-select-button{width:100%;justify-content:center;min-height:38px;border-radius:8px;font-size:11.5px}
 .plan-select-button:disabled{cursor:default;opacity:.6}
