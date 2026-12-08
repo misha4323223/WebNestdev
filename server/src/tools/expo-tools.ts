@@ -57,6 +57,18 @@ function shellQuote(value: string) {
   return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
+/**
+ * Сколько сборка идёт (или шла) по часам EAS. Ни ETA, ни позиции в очереди EAS не отдаёт,
+ * поэтому честное число — разница `createdAt`/`completedAt`, а не прогноз.
+ */
+function buildElapsedMs(summary: { createdAt?: string | null; completedAt?: string | null }) {
+  const started = summary.createdAt ? Date.parse(summary.createdAt) : Number.NaN;
+  if (!Number.isFinite(started)) return null;
+  const ended = summary.completedAt ? Date.parse(summary.completedAt) : Date.now();
+  if (!Number.isFinite(ended) || ended < started) return null;
+  return ended - started;
+}
+
 /** Сеть и контейнер — только для этого вызова; токен берём из карточки или секретов проекта. */
 async function prepare(projectId: string, userId: string, relativeCwd = "") {
   const sandbox = await getSandbox(projectId, userId);
@@ -384,7 +396,8 @@ registerTool({
 registerTool({
   name: "expo.build_status",
   description:
-    "Read one EAS build (or the latest build when buildId is omitted): status, error, artifacts, expo.dev link, and optionally the tail of the build log. " +
+    "Read one EAS build: status, error, artifacts, expo.dev link, elapsedMs since createdAt, and optionally the tail of the build log. " +
+    "Without buildId it reads the latest build through `eas build:list --limit 1 --json`: the interactive build picker needs a TTY and fails in the container. " +
     "Input: {buildId?: id returned by expo.build, logs?: boolean (default true), cwd?: project subdirectory}. " +
     "The link and log tail are safe to show to the user. Use it after expo.build and again when the user asks whether the build finished. " +
     "Logs come from EAS through the server; the Expo token is never included in the result.",
@@ -406,14 +419,24 @@ registerTool({
     if (!project.projectId) {
       throw new Error("Проект Expo не связан с EAS. Вызовите expo.setup, затем повторите сборку.");
     }
-    const args = buildId ? ["build:view", buildId, "--json"] : ["build:view", "--json"];
+    // Без id `build:view` открывает интерактивный выбор сборки, а в контейнере нет TTY: команда
+    // падала на «no build selected». `build:list --limit 1` отвечает неинтерактивно всегда.
+    const args = buildId
+      ? ["build:view", buildId, "--json"]
+      : ["build:list", "--limit", "1", "--non-interactive", "--json"];
     const result = await runEas(sandbox, directory, credential.token, args, {}, 4 * 60_000);
     if (!result.ok) {
       throw new Error("Не удалось прочитать сборку EAS: " + tail(result.stderr || result.stdout) + easNetworkHint(result.stderr || result.stdout));
     }
     const raw = parseEasJson(result.stdout);
     const build = allBuilds(raw)[0];
-    if (!build) throw new Error("EAS не вернул сборку: " + tail(result.stdout));
+    if (!build) {
+      throw new Error(
+        buildId
+          ? "EAS не вернул сборку " + buildId + ": " + tail(result.stdout)
+          : "У приложения ещё нет сборок в EAS. Запустите expo.build и повторите expo.build_status.",
+      );
+    }
     const summary = buildSummary(build);
     if (summary.id) {
       // Статус в хранилище обновляется молча: это подсказка для expo.status, а не результат.
@@ -436,6 +459,7 @@ registerTool({
     return {
       ok: true,
       build: summary,
+      elapsedMs: buildElapsedMs(summary),
       logs,
       note: !withLogs
         ? "Логи не запрашивались. Передайте logs:true, чтобы прочитать хвост."

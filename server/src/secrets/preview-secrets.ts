@@ -6,6 +6,7 @@ import {
 } from "../database/client-db/runtime-ca.js";
 import { hostPathFor, sandboxRootDir } from "../sandbox/config.js";
 import { openDirForSandbox, openFileForSandbox } from "../sandbox/permissions.js";
+import { ensureRuntimeDir } from "../sandbox/runtime-dirs.js";
 import type { SandboxConfig } from "../sandbox/sandbox-types.js";
 import { encodeEnvValue } from "./env-value.js";
 import { isProjectSecretFile, loadProjectSecretFiles } from "./project-secrets.js";
@@ -78,8 +79,9 @@ export async function previewSecretMounts(config: SandboxConfig): Promise<Previe
     return { mounts: ca.mounts, cleanup: ca.cleanup };
   }
 
-  await mkdir(dir, { recursive: true });
-  await openDirForSandbox(dir);
+  // Родительский `.secret-runtime` создаётся здесь же: без него `mkdir` каталога проекта падал
+  // с EACCES, который называл только каталог проекта (см. sandbox/runtime-dirs.ts).
+  await ensureRuntimeDir(dir);
   acquireRuntimeDir(dir);
   let released = false;
   /** Освободить каталог; удаляет его только последний запуск. */

@@ -116,7 +116,7 @@ export async function resolveChecks(
 registerTool({
   name: "project.check",
   description:
-    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, dir?:string, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. `dir` checks a nested app by its own package.json and tsconfig (for example `mobile`): the web Preview does not build that app, so this is how its types are actually checked. In an Expo app `dir` also runs `expo export --platform web` (disable with `build:false`), which is the only local build this platform can do for a mobile app: it proves that imports, assets and navigation bundle, while native modules and a real phone build still need expo.build (EAS). It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime.",
+    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, dir?:string, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. `dir` checks a nested app by its own package.json and tsconfig (for example `mobile`): the web Preview does not build that app, so this is how its types are actually checked. In an Expo app `dir` also runs `expo export --platform web` (disable with `build:false`), which is the only local build this platform can do for a mobile app: it proves that imports, assets and navigation bundle, while native modules and a real phone build still need expo.build (EAS). It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime. When `lint:true` is requested but the project declares no lint script, the result says so in `lint` instead of asking you to fix output that does not exist.",
   parameters: {
     type: "object",
     additionalProperties: false,
@@ -200,6 +200,13 @@ registerTool({
 
     const failed = outcomes.find(check => check.status === "failed");
     const configured = outcomes.some(check => check.status !== "not_configured");
+    // Провал без вывода — это не ошибка в коде, а недоступная команда: подсказка не должна
+    // отправлять агента искать строку в пустом выводе.
+    const failedOutput = failed?.stdout || failed?.stderr;
+    const lintNote =
+      want.lint && outcomes.some(check => check.name === "lint" && check.status === "not_configured")
+        ? "Скрипт lint в package.json не объявлен, поэтому линтер не запускался. Добавьте, например, \"lint\": \"biome check .\" (или eslint) и повторите project.check: инструмент не устанавливает и не выбирает линтер сам."
+        : undefined;
     return {
       ok: !failed,
       configured,
@@ -208,11 +215,20 @@ registerTool({
       ...(failed
         ? {
             reason: failed.name + " не прошёл: " + (failed.reason ?? (failed.stderr?.split("\n").find(Boolean) ?? "exit code " + failed.exitCode)),
-            nextAction: "Исправьте первую ошибку в выводе и запустите project.check снова. Не считайте сборку доказательством типов.",
+            nextAction: failedOutput
+              ? "Исправьте первую ошибку в выводе и запустите project.check снова. Не считайте сборку доказательством типов."
+              : "Проверка не дошла до вывода: " + (failed.reason ?? "exit code " + failed.exitCode) + ". Устраните причину (например, npm.install) и повторите project.check.",
+            ...(lintNote ? { lint: lintNote } : {}),
           }
         : configured
-          ? { nextAction: "Проверки прошли. Теперь можно запускать project.verify и browser.runtime." }
-          : { note: "В проекте нет настроенной проверки TypeScript или lint. Это не ошибка: не выдумывайте результат, а скажите пользователю, что проверка не настроена." }),
+          ? {
+              nextAction: "Проверки прошли. Теперь можно запускать project.verify и browser.runtime.",
+              ...(lintNote ? { lint: lintNote } : {}),
+            }
+          : {
+              note: "В проекте нет настроенной проверки TypeScript или lint. Это не ошибка: не выдумывайте результат, а скажите пользователю, что проверка не настроена.",
+              ...(lintNote ? { lint: lintNote } : {}),
+            }),
     };
   },
 });

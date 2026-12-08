@@ -1,7 +1,8 @@
-import { lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hostPathFor, sandboxRootDir } from "../../sandbox/config.js";
-import { openDirForSandbox, openFileForSandbox } from "../../sandbox/permissions.js";
+import { openFileForSandbox } from "../../sandbox/permissions.js";
+import { ensureRuntimeDir } from "../../sandbox/runtime-dirs.js";
 import type { SandboxConfig } from "../../sandbox/sandbox-types.js";
 import { CLIENT_DB_CA_CONTAINER_PATH, CLIENT_DB_CA_DEFAULT_FILE } from "./config.js";
 
@@ -48,8 +49,9 @@ export async function clientDatabaseCaMount(
   const targetInProject = path.join(config.root, PLACEHOLDER);
   let placeholder = false;
   try {
-    await mkdir(dir, { recursive: true });
-    await openDirForSandbox(dir);
+    // Родительский каталог создаётся здесь же: на ноде без sandbox-ownership.sh его нет, и
+    // голый `mkdir` падал с EACCES, называя только каталог проекта.
+    await ensureRuntimeDir(dir);
     await writeFile(runtimeFile, pem, { mode: 0o600 });
     await openFileForSandbox(runtimeFile);
 

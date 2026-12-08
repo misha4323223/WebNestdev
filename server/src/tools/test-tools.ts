@@ -21,6 +21,8 @@ const MAX_TIMEOUT_MS = 300_000;
 const MAX_AFFECTED_TESTS = 30;
 const MAX_AFFECTED_COMMAND_CHARS = 3500;
 const APPENDABLE_RUNNER = /\b(?:vitest|jest|node\s+--test|tsx\s+--test)\b/i;
+/** Имя скрипта из package.json: значение подставляется в команду, поэтому только имя. */
+const SCRIPT_NAME = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,63}$/;
 const DEFAULT_TIMEOUT_MS = 300_000;
 const LOCKFILES = ["pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "package-lock.json"] as const;
 const CHANGED_FILE_LIMIT = 200;
@@ -66,9 +68,36 @@ async function packageManager(root: string, pkg: PackageJson | null) {
 /**
  * Pick the project's own test entry point. A missing `scripts.test` is reported as
  * `not_configured` instead of silently running a tool that the project never chose.
+ *
+ * `requested` — точное имя скрипта, когда `scripts.test` нет (например `test:web`): проект
+ * объявил этот скрипт сам, и запускается он, а не угаданный раннер.
  */
-export async function detectTestCommand(root: string, cwd = root): Promise<DetectedTestCommand> {
+export async function detectTestCommand(root: string, cwd = root, requested = ""): Promise<DetectedTestCommand> {
   const pkg = await readPackage(cwd);
+  const wanted = requested.trim();
+  if (wanted) {
+    const declared = typeof pkg?.scripts?.[wanted] === "string" ? pkg.scripts[wanted].trim() : "";
+    if (!declared) {
+      const available = Object.keys(pkg?.scripts ?? {}).filter(name => /^test\b/i.test(name));
+      return {
+        status: "not_configured",
+        reason:
+          "В package.json нет скрипта «" + wanted + "». " +
+          (available.length
+            ? "Тестовые скрипты проекта: " + available.join(", ") + "."
+            : "Других скриптов с именем на test тоже нет.") +
+          " Передайте точное имя в script или добавьте scripts.test.",
+      };
+    }
+    const manager = await packageManager(cwd, pkg);
+    return {
+      status: "configured",
+      kind: "node",
+      command: manager === "bun" ? "bun run " + wanted : manager + " run " + wanted,
+      packageManager: manager,
+      testScript: declared,
+    };
+  }
   const script = typeof pkg?.scripts?.test === "string" ? pkg.scripts.test.trim() : "";
   if (script) {
     const manager = await packageManager(cwd, pkg);
@@ -321,8 +350,9 @@ export function scopedTestCommand(
 registerTool({
   name: "project.test",
   description:
-    "Run the test command declared by the project, once, with a five-minute limit. Input: {cwd?:string,changed?:string[],timeoutMs?:number}. " +
+    "Run the test command declared by the project, once, with a five-minute limit. Input: {cwd?:string,script?:string,changed?:string[],timeoutMs?:number}. " +
     "It reads package.json scripts.test (npm/pnpm/yarn/bun) or uses pytest when the project has a pytest config or tests directory. " +
+    "When the package declares no scripts.test, pass `script` with the exact script name (for example `test:web`); only a name declared in package.json is accepted, never a raw command. " +
     "It never installs packages, never guesses a runner and never appends files to an arbitrary test script. " +
     "When `changed` is provided, the result also lists the existing tests affected through the import graph; `onlyAffected:true` runs only those paths for Vitest, Jest, node --test or pytest, and falls back to the full suite when that cannot be done safely. " +
     "`sandbox:true` is the low-memory mode: it takes changed paths from git status when `changed` is omitted, runs only affected tests with concurrency=1, and reports why it did not run instead of silently launching the full suite.",
@@ -331,6 +361,7 @@ registerTool({
     additionalProperties: false,
     properties: {
       cwd: { type: "string", description: "Каталог проекта или workspace-пакета; по умолчанию корень" },
+      script: { type: "string", description: "Имя скрипта из package.json, если scripts.test нет (например test:web); не команда" },
       changed: {
         type: "array",
         maxItems: 50,
@@ -343,11 +374,17 @@ registerTool({
     },
   },
   execute: async (input, context) => {
-    const value = (input ?? {}) as { cwd?: unknown; changed?: unknown; onlyAffected?: unknown; sandbox?: unknown; timeoutMs?: unknown };
+    const value = (input ?? {}) as { cwd?: unknown; script?: unknown; changed?: unknown; onlyAffected?: unknown; sandbox?: unknown; timeoutMs?: unknown };
+    const requestedScript = typeof value.script === "string" ? value.script.trim() : "";
+    if (requestedScript && !SCRIPT_NAME.test(requestedScript)) {
+      throw new Error(
+        "project.test: script — это имя скрипта из package.json (буквы, цифры, ':', '.', '-', '_'), а не команда.",
+      );
+    }
     const sandbox = await getSandbox(context.projectId, context.userId);
     const requestedCwd = typeof value.cwd === "string" ? value.cwd : "";
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + requestedCwd);
-    const detected = await detectTestCommand(sandbox.root, cwd);
+    const detected = await detectTestCommand(sandbox.root, cwd, requestedScript);
     const sandboxMode = value.sandbox === true;
     let changed = Array.isArray(value.changed)
       ? value.changed.filter(item => typeof item === "string").map(item => item.trim()).filter(Boolean).slice(0, 50)

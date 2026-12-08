@@ -29,6 +29,25 @@ test("npm test определяется по scripts.test", async () => {
   }
 });
 
+test("явный script запускает объявленный скрипт вместо отсутствующего scripts.test", async () => {
+  const root = await project({ "package.json": JSON.stringify({ scripts: { "test:web": "vitest run" } }) });
+  try {
+    assert.deepEqual(await detectTestCommand(root, root, "test:web"), {
+      status: "configured",
+      kind: "node",
+      command: "npm run test:web",
+      packageManager: "npm",
+      testScript: "vitest run",
+    });
+    const missing = await detectTestCommand(root, root, "test:api");
+    assert.equal(missing.status, "not_configured");
+    // Причина называет скрипты, которые проект действительно объявил, а не угаданный раннер.
+    assert.match(missing.status === "not_configured" ? missing.reason : "", /test:web/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("pnpm-lock и packageManager выбирают правильный менеджер", async () => {
   const pnpm = await project({
     "package.json": JSON.stringify({ scripts: { test: "vitest run" } }),
