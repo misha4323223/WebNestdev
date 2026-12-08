@@ -3,6 +3,8 @@ import {
   AlertTriangle, Check, Clock3, Copy, ExternalLink, FileCode2, Globe2, Loader2,
   Pencil, RefreshCw, Rocket, ShieldCheck, Trash2, EyeOff, X,
 } from "lucide-react";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import {
   createHosting, deleteHosting, getHosting, getHostingReleaseLog, publishHosting,
   rollbackHosting, unpublishHosting, updateHostingSlug, type HostingRelease, type HostingState,
@@ -10,12 +12,32 @@ import {
 import { CustomDomainCard } from "./CustomDomainCard";
 import { SeoCard } from "./SeoCard";
 
+type SiteStatus = "draft" | "live" | "unpublished" | "suspended" | "deleted";
+
+const STATUS_KEYS: Record<SiteStatus, MessageKey> = {
+  draft: "hosting.status.draft",
+  live: "hosting.status.live",
+  unpublished: "hosting.status.unpublished",
+  suspended: "hosting.status.suspended",
+  deleted: "hosting.status.deleted",
+};
+
+const RELEASE_STATUS_KEYS: Record<HostingRelease["status"], MessageKey> = {
+  ready: "hosting.releaseStatus.ready",
+  building: "hosting.releaseStatus.building",
+  failed: "hosting.releaseStatus.failed",
+  deleted: "hosting.releaseStatus.deleted",
+};
+
+const DATE_OPTIONS: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" };
+
 /**
  * Вкладка «Публикация». Сайт — не процесс: после публикации файлы лежат на диске и отдаются
  * Caddy, поэтому здесь нет кнопки «запустить сервер». Пока идёт сборка, панель опрашивает
  * статус; после неё показывает URL и историю релизов.
  */
 export function HostingPanel({ projectId }: { projectId: string }) {
+  const { t, tp, formatDate, formatNumber } = useI18n();
   const [state, setState] = useState<HostingState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -87,7 +109,7 @@ export function HostingPanel({ projectId }: { projectId: string }) {
   const saveSlug = () => {
     const candidate = slugValue.trim();
     if (!candidate) {
-      setError("Введите название сайта");
+      setError(t("hosting.errorSlug"));
       return;
     }
     void run("slug", async () => {
@@ -98,22 +120,22 @@ export function HostingPanel({ projectId }: { projectId: string }) {
 
   const publish = () => run("publish", () => publishHosting(projectId));
   const rollback = (release: HostingRelease) => {
-    if (!window.confirm("Переключить сайт на релиз " + release.id.slice(0, 8) + "? Текущая версия останется в истории.")) return;
+    if (!window.confirm(t("hosting.confirmRollback", { id: release.id.slice(0, 8) }))) return;
     void run("rollback", () => rollbackHosting(projectId, release.id));
   };
   const unpublish = () => {
-    if (!window.confirm("Снять сайт с публикации? Старые релизы останутся на диске до очистки.")) return;
+    if (!window.confirm(t("hosting.confirmUnpublish"))) return;
     void run("unpublish", () => unpublishHosting(projectId));
   };
   const remove = () => {
-    if (!window.confirm("Удалить сайт и все его релизы? Адрес перестанет открываться, отменить это нельзя.")) return;
+    if (!window.confirm(t("hosting.confirmDelete"))) return;
     void run("delete", () => deleteHosting(projectId));
   };
 
   const openLog = async (release: HostingRelease) => {
     try {
       const result = await getHostingReleaseLog(projectId, release.id);
-      setLog({ releaseId: release.id, text: [result.error, result.buildLog].filter(Boolean).join("\n\n") || "Лог пуст" });
+      setLog({ releaseId: release.id, text: [result.error, result.buildLog].filter(Boolean).join("\n\n") || t("hosting.logEmpty") });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }
@@ -125,9 +147,19 @@ export function HostingPanel({ projectId }: { projectId: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      setError("Не удалось скопировать адрес");
+      setError(t("hosting.copyFailed"));
     }
   };
+
+  const functionsText = (count: number) => tp("hosting.functions", count);
+  const jobsText = (count: number) => tp("hosting.jobs", count);
+  const bytesText = (bytes: number) => {
+    if (!bytes) return t("hosting.bytes.b", { value: 0 });
+    if (bytes < 1024 * 1024) return t("hosting.bytes.kb", { value: formatNumber(Math.round(bytes / 1024)) });
+    return t("hosting.bytes.mb", { value: formatNumber(bytes / 1024 / 1024, { maximumFractionDigits: 1 }) });
+  };
+  const statusText = (status: SiteStatus) => t(STATUS_KEYS[status]);
+  const releaseStatusText = (status: HostingRelease["status"]) => t(RELEASE_STATUS_KEYS[status]);
 
   const site = state?.site && state.site.status !== "deleted" ? state.site : null;
   const building = Boolean(site?.publishingReleaseId) || Boolean(state?.releases.some(release => release.status === "building"));
@@ -144,23 +176,23 @@ export function HostingPanel({ projectId }: { projectId: string }) {
     <div className="panel-title hosting-head">
       <div className="panel-title-strong">
         <Globe2 size={15}/>
-        <strong>Публикация</strong>
+        <strong>{t("hosting.title")}</strong>
       </div>
       <div className="hosting-head-actions">
-        <button className="ghost-button" onClick={() => void load()} disabled={loading || Boolean(busy)} title="Перечитать состояние">
-          <RefreshCw size={13} className={loading ? "spin" : ""}/> Обновить
+        <button className="ghost-button" onClick={() => void load()} disabled={loading || Boolean(busy)} title={t("hosting.refreshTitle")}>
+          <RefreshCw size={13} className={loading ? "spin" : ""}/> {t("hosting.refresh")}
         </button>
       </div>
     </div>
 
     <div className="hosting-scroll">
-      {loading && !state ? <div className="hosting-empty"><Loader2 size={18} className="spin"/><span>Читаем состояние сайта…</span></div> : null}
+      {loading && !state ? <div className="hosting-empty"><Loader2 size={18} className="spin"/><span>{t("hosting.loading")}</span></div> : null}
 
       {error ? <div className="hosting-alert error"><AlertTriangle size={14}/><span>{error}</span></div> : null}
 
       {state && !state.enabled ? <div className="hosting-alert warn">
         <ShieldCheck size={14}/>
-        <span>Публикация новых версий временно выключена администратором. Уже опубликованные сайты продолжают работать.</span>
+        <span>{t("hosting.disabled")}</span>
       </div> : null}
 
       {publishReason ? <div className="hosting-alert warn">
@@ -171,19 +203,19 @@ export function HostingPanel({ projectId }: { projectId: string }) {
       {!loading && state && !site ? <div className="hosting-hero">
         <div className="hosting-hero-icon"><Globe2 size={28}/></div>
         <div>
-          <span className="hosting-kicker">{project?.label ?? "Публикация в среде NestDev"}</span>
-          <h2>Сайт по адресу <em>{state.domain}</em></h2>
+          <span className="hosting-kicker">{project?.label ?? t("hosting.kicker")}</span>
+          <h2>{t("hosting.heroTitle")} <em>{state.domain}</em></h2>
           <p>{withFunctions
-            ? "Соберём статику и " + functionsLabel(functions) + " в один релиз: файлы отдадим напрямую, а обработчики запустим в изолированных serverless-контейнерах."
-            : "Соберём проект в изолированной песочнице и отдадим готовые файлы через HTTPS. Подходит для Vite, React, готового HTML и других статических сборок."}</p>
+            ? t("hosting.heroTextFunctions", { functions: functionsText(functions) })
+            : t("hosting.heroTextStatic")}</p>
         </div>
         <label className="hosting-name-field">
-          <span>Название сайта</span>
+          <span>{t("hosting.nameLabel")}</span>
           <div className="hosting-name-box">
             <input
               value={newSlug}
               onChange={event => setNewSlug(event.target.value)}
-              placeholder="moy-sayt"
+              placeholder={t("hosting.namePlaceholder")}
               maxLength={63}
               spellCheck={false}
               autoCapitalize="none"
@@ -191,14 +223,14 @@ export function HostingPanel({ projectId }: { projectId: string }) {
             />
             <span>.{state.domain}</span>
           </div>
-          <small>Латиница, цифры и дефис, 3–63 символа. Например: moy-sayt. Адрес можно будет поменять.</small>
+          <small>{t("hosting.nameHint")}</small>
         </label>
         <div className="hosting-hero-facts">
-          {withFunctions ? <span><FileCode2 size={13}/> {functionsLabel(functions)}</span> : null}
-          {jobs > 0 ? <span><Clock3 size={13}/> {jobsLabel(jobs)}</span> : null}
-          <span><Rocket size={13}/> до {Math.round(state.limits.maxReleaseBytes / 1024 / 1024)} МБ</span>
-          <span><FileCode2 size={13}/> до {state.limits.maxFiles.toLocaleString("ru-RU")} файлов</span>
-          <span><Clock3 size={13}/> храним {state.limits.keepReleases} версии</span>
+          {withFunctions ? <span><FileCode2 size={13}/> {functionsText(functions)}</span> : null}
+          {jobs > 0 ? <span><Clock3 size={13}/> {jobsText(jobs)}</span> : null}
+          <span><Rocket size={13}/> {t("hosting.limitSize", { size: formatNumber(Math.round(state.limits.maxReleaseBytes / 1024 / 1024)) })}</span>
+          <span><FileCode2 size={13}/> {tp("hosting.filesLimit", state.limits.maxFiles)}</span>
+          <span><Clock3 size={13}/> {tp("hosting.keepReleases", state.limits.keepReleases)}</span>
         </div>
         <button
           className="primary-button hosting-primary"
@@ -206,7 +238,7 @@ export function HostingPanel({ projectId }: { projectId: string }) {
           disabled={!canPublish || Boolean(busy) || !newSlug.trim()}
           title={publishReason || undefined}
         >
-          {busy === "create" || busy === "publish" ? <Loader2 size={14} className="spin"/> : <Rocket size={14}/>} Опубликовать сайт
+          {busy === "create" || busy === "publish" ? <Loader2 size={14} className="spin"/> : <Rocket size={14}/>} {t("hosting.publishHero")}
         </button>
       </div> : null}
 
@@ -214,7 +246,7 @@ export function HostingPanel({ projectId }: { projectId: string }) {
         <div className="hosting-site-card">
           <div className="hosting-site-top">
             <div>
-              <span className="hosting-kicker">Адрес сайта</span>
+              <span className="hosting-kicker">{t("hosting.address")}</span>
               {editingSlug ? <div className="hosting-slug-editor">
                 <div className="hosting-slug-input">
                   <input
@@ -229,48 +261,48 @@ export function HostingPanel({ projectId }: { projectId: string }) {
                     spellCheck={false}
                     autoCapitalize="none"
                     autoCorrect="off"
-                    aria-label="Название сайта"
+                    aria-label={t("hosting.nameLabel")}
                     disabled={busy === "slug"}
                   />
                   <span>.{state?.domain}</span>
                 </div>
                 <button className="ghost-button" onClick={saveSlug} disabled={Boolean(busy)}>
-                  {busy === "slug" ? <Loader2 size={12} className="spin"/> : <Check size={12}/>} Сохранить
+                  {busy === "slug" ? <Loader2 size={12} className="spin"/> : <Check size={12}/>} {t("hosting.save")}
                 </button>
-                <button className="icon-button" title="Отмена" aria-label="Отмена" onClick={() => { setEditingSlug(false); setError(""); }} disabled={busy === "slug"}><X size={13}/></button>
-                <small>Старый адрес перестанет открываться. Новый заработает автоматически.</small>
+                <button className="icon-button" title={t("hosting.cancel")} aria-label={t("hosting.cancel")} onClick={() => { setEditingSlug(false); setError(""); }} disabled={busy === "slug"}><X size={13}/></button>
+                <small>{t("hosting.slugChanged")}</small>
               </div> : <div className="hosting-url-row">
                 {site.url
                   ? <a href={site.url} target="_blank" rel="noreferrer" className="hosting-url">{site.url.replace(/^https?:\/\//, "")}<ExternalLink size={12}/></a>
                   : <span className="hosting-url muted">{site.slug}.{state?.domain}</span>}
-                {site.url ? <button className="icon-button" title="Скопировать адрес" aria-label="Скопировать адрес" onClick={() => void copyUrl(site.url!)}>{copied ? <Check size={13}/> : <Copy size={13}/>}</button> : null}
-                <button className="ghost-button hosting-edit-address" title="Изменить адрес" onClick={startEditSlug} disabled={Boolean(busy) || building}><Pencil size={12}/> Изменить</button>
+                {site.url ? <button className="icon-button" title={t("hosting.copyAddress")} aria-label={t("hosting.copyAddress")} onClick={() => void copyUrl(site.url!)}>{copied ? <Check size={13}/> : <Copy size={13}/>}</button> : null}
+                <button className="ghost-button hosting-edit-address" title={t("hosting.changeAddress")} onClick={startEditSlug} disabled={Boolean(busy) || building}><Pencil size={12}/> {t("hosting.changeAddress")}</button>
               </div>}
             </div>
-            <span className={"hosting-badge " + site.status}>{statusLabel(site.status)}</span>
+            <span className={"hosting-badge " + site.status}>{statusText(site.status)}</span>
           </div>
           <div className="hosting-meta">
-            <span>Релиз: <strong>{site.activeReleaseId ? shortId(site.activeReleaseId) : "нет"}</strong></span>
-            <span>Состав: <strong>{withFunctions ? "статика + " + functionsLabel(functions) : "статика"}</strong></span>
-            <span>Обновлён: <strong>{formatDate(site.updatedAt)}</strong></span>
-            <span>Хранилище: <strong>{formatBytes(state?.releases.filter(release => release.status === "ready").reduce((sum, release) => sum + release.bytes, 0) ?? 0)}</strong></span>
+            <span>{t("hosting.metaRelease")} <strong>{site.activeReleaseId ? shortId(site.activeReleaseId) : t("hosting.none")}</strong></span>
+            <span>{t("hosting.metaComposition")} <strong>{withFunctions ? t("hosting.compositionFunctions", { functions: functionsText(functions) }) : t("hosting.compositionStatic")}</strong></span>
+            <span>{t("hosting.metaUpdated")} <strong>{formatDate(site.updatedAt, DATE_OPTIONS)}</strong></span>
+            <span>{t("hosting.metaStorage")} <strong>{bytesText(state?.releases.filter(release => release.status === "ready").reduce((sum, release) => sum + release.bytes, 0) ?? 0)}</strong></span>
           </div>
-          {site.suspendReason ? <div className="hosting-note danger"><AlertTriangle size={13}/> Сайт приостановлен: {site.suspendReason}</div> : null}
-          {site.lastError ? <div className="hosting-note error"><AlertTriangle size={13}/> Последняя ошибка: {site.lastError}</div> : null}
-          {building ? <div className="hosting-building"><Loader2 size={14} className="spin"/> Собираем и проверяем файлы. Это может занять несколько минут.</div> : null}
+          {site.suspendReason ? <div className="hosting-note danger"><AlertTriangle size={13}/> {t("hosting.suspended", { reason: site.suspendReason })}</div> : null}
+          {site.lastError ? <div className="hosting-note error"><AlertTriangle size={13}/> {t("hosting.lastError", { error: site.lastError })}</div> : null}
+          {building ? <div className="hosting-building"><Loader2 size={14} className="spin"/> {t("hosting.building")}</div> : null}
           <div className="hosting-actions">
-            {site.status === "suspended" ? <span className="hosting-muted">Публикация недоступна до восстановления администратором.</span> : <>
+            {site.status === "suspended" ? <span className="hosting-muted">{t("hosting.suspendLocked")}</span> : <>
               <button
                 className="primary-button"
                 onClick={() => void publish()}
                 disabled={!canPublish || building || Boolean(busy)}
                 title={publishReason || undefined}
               >
-                {building ? <Loader2 size={14} className="spin"/> : <Rocket size={14}/>} {site.activeReleaseId ? "Опубликовать заново" : "Опубликовать"}
+                {building ? <Loader2 size={14} className="spin"/> : <Rocket size={14}/>} {site.activeReleaseId ? t("hosting.republish") : t("hosting.publish")}
               </button>
-              {site.status === "live" ? <button className="ghost-button" onClick={unpublish} disabled={building || Boolean(busy)}><EyeOff size={13}/> Снять с публикации</button> : null}
+              {site.status === "live" ? <button className="ghost-button" onClick={unpublish} disabled={building || Boolean(busy)}><EyeOff size={13}/> {t("hosting.unpublish")}</button> : null}
             </>}
-            <button className="ghost-button danger" onClick={remove} disabled={Boolean(busy)}><Trash2 size={13}/> Удалить сайт</button>
+            <button className="ghost-button danger" onClick={remove} disabled={Boolean(busy)}><Trash2 size={13}/> {t("hosting.delete")}</button>
           </div>
         </div>
 
@@ -289,20 +321,20 @@ export function HostingPanel({ projectId }: { projectId: string }) {
         /> : null}
 
         {state?.releases.length ? <div className="hosting-releases">
-          <div className="hosting-section-head"><strong>История публикаций</strong><span>{state.releases.length} из {state.limits.keepReleases} хранимых</span></div>
+          <div className="hosting-section-head"><strong>{t("hosting.history")}</strong><span>{t("hosting.historyCount", { shown: state.releases.length, total: state.limits.keepReleases })}</span></div>
           <div className="hosting-release-list">
             {state.releases.map(release => <div className={"hosting-release " + (release.id === site.activeReleaseId ? "active" : "")} key={release.id}>
               <div className="hosting-release-main">
                 <span className={"hosting-dot " + release.status}/>
                 <div>
-                  <strong>{release.id === site.activeReleaseId ? "Активная версия" : release.status === "failed" ? "Неудачная сборка" : "Релиз " + shortId(release.id)}</strong>
-                  <span>{formatDate(release.createdAt)} · {release.files} файлов · {formatBytes(release.bytes)}</span>
+                  <strong>{release.id === site.activeReleaseId ? t("hosting.releaseActive") : release.status === "failed" ? t("hosting.releaseFailed") : t("hosting.releaseNamed", { id: shortId(release.id) })}</strong>
+                  <span>{formatDate(release.createdAt, DATE_OPTIONS)} · {tp("hosting.releaseFiles", release.files)} · {bytesText(release.bytes)}</span>
                 </div>
               </div>
               <div className="hosting-release-actions">
-                <span className={"hosting-status " + release.status}>{releaseStatusLabel(release.status)}</span>
-                {site.status === "live" && release.status === "ready" && release.id !== site.activeReleaseId ? <button className="ghost-button" onClick={() => rollback(release)} disabled={building || Boolean(busy)}>Вернуть</button> : null}
-                {release.status === "failed" ? <button className="ghost-button" onClick={() => void openLog(release)}>Лог</button> : null}
+                <span className={"hosting-status " + release.status}>{releaseStatusText(release.status)}</span>
+                {site.status === "live" && release.status === "ready" && release.id !== site.activeReleaseId ? <button className="ghost-button" onClick={() => rollback(release)} disabled={building || Boolean(busy)}>{t("hosting.revert")}</button> : null}
+                {release.status === "failed" ? <button className="ghost-button" onClick={() => void openLog(release)}>{t("hosting.log")}</button> : null}
               </div>
             </div>)}
           </div>
@@ -310,57 +342,11 @@ export function HostingPanel({ projectId }: { projectId: string }) {
         </div> : null}
       </> : null}
 
-      {state ? <p className="hosting-footnote">{withFunctions
-        ? "Статика отдаётся напрямую, функции выполняются в изолированных контейнерах по запросу. Постоянный сервер и PHP не запускаются. Секреты проекта в публичную сборку не передаются; `.env`, `.git` и символические ссылки не попадают в релиз."
-        : "Файлы отдаются напрямую, без PHP и серверного процесса. Секреты проекта в публичную сборку не передаются; `.env`, `.git` и символические ссылки не попадают в релиз."}</p> : null}
+      {state ? <p className="hosting-footnote">{withFunctions ? t("hosting.footnoteFunctions") : t("hosting.footnoteStatic")}</p> : null}
     </div>
   </section>;
 }
 
-function statusLabel(status: "draft" | "live" | "unpublished" | "suspended" | "deleted") {
-  if (status === "live") return "Опубликован";
-  if (status === "draft") return "Черновик";
-  if (status === "unpublished") return "Снят";
-  if (status === "suspended") return "Приостановлен";
-  return "Удалён";
-}
-
-function releaseStatusLabel(status: HostingRelease["status"]) {
-  if (status === "ready") return "Готов";
-  if (status === "building") return "Собирается";
-  if (status === "failed") return "Ошибка";
-  return "Удалён";
-}
-
 function shortId(id: string) {
   return id.slice(0, 8);
-}
-
-function plural(count: number, one: string, few: string, many: string) {
-  const mod100 = count % 100;
-  const mod10 = count % 10;
-  if (mod100 >= 11 && mod100 <= 14) return many;
-  if (mod10 === 1) return one;
-  if (mod10 >= 2 && mod10 <= 4) return few;
-  return many;
-}
-
-function functionsLabel(count: number) {
-  return count + " " + plural(count, "функция", "функции", "функций");
-}
-
-function jobsLabel(count: number) {
-  return count + " " + plural(count, "задание", "задания", "заданий");
-}
-
-function formatBytes(bytes: number) {
-  if (!bytes) return "0 Б";
-  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " КБ";
-  return (bytes / 1024 / 1024).toFixed(1) + " МБ";
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 }

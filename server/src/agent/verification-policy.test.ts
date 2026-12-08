@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS } from "./verification-policy.js";
+
+/**
+ * Сборка в проверке не должна упираться в общий двухминутный предел команды: монорепозиторий
+ * (build:server + tsc -b + vite build) не укладывается, и таймаут выглядел упавшей сборкой.
+ */
+test("сборочная проверка получает свой предел, больше обычной команды и в рамках лимита", () => {
+  assert.ok(VERIFICATION_BUILD_TIMEOUT_MS > 120_000);
+  assert.ok(VERIFICATION_BUILD_TIMEOUT_MS <= 30 * 60_000);
+});
 
 test("routeFromMutation maps common Next.js page files to concrete smoke-test routes", () => {
   assert.equal(routeFromMutation("fs.write", { path: "pages/index.tsx" }), "/");

@@ -87,7 +87,7 @@ export function separateScopeReason(scope: SeparateChangeScope) {
 export function separateScopeNotice(scope: SeparateChangeScope) {
   return "WEB VERIFICATION NOT APPLICABLE: every changed file is inside a separate app (" + directoryList(scope) + "), " +
     "which the web build and the Preview do not build or serve, so the web pipeline proves nothing about it. " +
+    "Its own check (project.check with dir) has already run and its result is in this conversation: typecheck, plus a web build for an Expo app. " +
     "Do not call project.verify or browser.runtime for this app and do not claim that it runs. " +
-    "Verify it in its own directory — project.check with dir for TypeScript, terminal.exec for its own build or tests — " +
-    "or finish the task and say plainly that this app was not run.";
+    "Run project.check with dir again after further edits, and finish the task saying plainly that this app was checked and built for web but not run on a device; a real device or APK build is expo.build.";
 }

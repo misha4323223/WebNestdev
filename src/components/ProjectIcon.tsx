@@ -5,13 +5,13 @@ import { Bot, Briefcase, Folder, Gamepad2, Globe, LayoutDashboard, ShoppingBag, 
  * списка в колонке и рабочей области: человек выбирает его при переименовании проекта.
  */
 export const PROJECT_ICONS = [
-  { id: "globe", label: "Сайт и лендинг", Icon: Globe },
-  { id: "shopping-bag", label: "Магазин и маркетплейс", Icon: ShoppingBag },
-  { id: "briefcase", label: "B2B и внутренний сервис", Icon: Briefcase },
-  { id: "layout-dashboard", label: "SaaS и личный кабинет", Icon: LayoutDashboard },
-  { id: "smartphone", label: "Приложение и Mini App", Icon: Smartphone },
-  { id: "gamepad-2", label: "Игра и 3D", Icon: Gamepad2 },
-  { id: "bot", label: "AI и боты", Icon: Bot },
+  { id: "globe", label: "projectIcon.globe", Icon: Globe },
+  { id: "shopping-bag", label: "projectIcon.shop", Icon: ShoppingBag },
+  { id: "briefcase", label: "projectIcon.briefcase", Icon: Briefcase },
+  { id: "layout-dashboard", label: "projectIcon.saas", Icon: LayoutDashboard },
+  { id: "smartphone", label: "projectIcon.mobile", Icon: Smartphone },
+  { id: "gamepad-2", label: "projectIcon.game", Icon: Gamepad2 },
+  { id: "bot", label: "projectIcon.ai", Icon: Bot },
 ] as const;
 
 export type ProjectIconId = (typeof PROJECT_ICONS)[number]["id"];

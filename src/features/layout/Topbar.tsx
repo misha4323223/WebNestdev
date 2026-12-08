@@ -4,15 +4,7 @@ import { GitHubMark } from "../../components/GitHubMark";
 import { getProjectChanges, type ProjectChanges } from "../../lib/project-api";
 import { getGitHubStatus } from "../../lib/github-api";
 import { NotificationsBell } from "../notifications/NotificationsBell";
-
-/** «1 точка», «2 точки», «5 точек» — счётчик истории в чипе читается по-русски. */
-function pointsLabel(count: number) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return count + " точка";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return count + " точки";
-  return count + " точек";
-}
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Шапка рабочей области — полоса пути, как в IDE: знак ведёт на главную, дальше статус GitHub
@@ -28,6 +20,7 @@ function pointsLabel(count: number) {
  * списком, и иконка должна говорить об этом же.
  */
 export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDeploy,previewOpen,previewRunning,onPreviewToggle}:{projectId:string;sidebarOpen:boolean;onMenu:()=>void;onHome:()=>void;onOpenChanges:()=>void;onDeploy:()=>void;previewOpen:boolean;previewRunning:boolean;onPreviewToggle:()=>void}){
+  const { t, tp } = useI18n();
   const [changes,setChanges]=useState<ProjectChanges|null>(null);
   const [githubConnected,setGithubConnected]=useState(false);
 
@@ -58,25 +51,25 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
   // в шапке обещала бы действие, которого нет.
   const unpushed=repoConnected&&pushAllowed?(changes?.checkpoints??[]).filter(item=>!item.pushed).length:0;
   const repoTitle="GitHub"+(!repoConnected
-    ?(githubConnected?" подключён, репозиторий проекта ещё не создан":" не подключён — подключить в «Изменениях»")
-    :!pushAllowed?" · отправка закрыта на бесплатном тарифе"
-    :(unpushed>0?" · не отправлено: "+pointsLabel(unpushed):" · репозиторий проекта"));
+    ?(githubConnected?t("layout.topbar.githubNoRepo"):t("layout.topbar.githubNotConnected"))
+    :!pushAllowed?t("layout.topbar.githubPushClosed")
+    :(unpushed>0?t("layout.topbar.githubUnpushed",{count:tp("layout.topbar.points",unpushed)}):t("layout.topbar.githubRepo")));
   return <header className="topbar">
-    <button className="icon-button mobile-only menu-toggle" onClick={onMenu} aria-label={sidebarOpen?"Закрыть панель":"Открыть панель"} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar">
+    <button className="icon-button mobile-only menu-toggle" onClick={onMenu} aria-label={sidebarOpen?t("layout.topbar.closeSidebar"):t("layout.topbar.openSidebar")} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar">
       {sidebarOpen?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
     </button>
-    <button className="brand brand-home" onClick={onHome} title="На главную" aria-label="NestDev — на главную">
+    <button className="brand brand-home" onClick={onHome} title={t("layout.topbar.home")} aria-label={t("layout.topbar.homeAria")}>
       <img className="brand-wordmark" src="/brand/nestdev-wordmark.webp" width="562" height="96" alt="" decoding="async"/>
     </button>
 
     <div className="topbar-trail">
-      <button className="topbar-chip topbar-github-chip" onClick={onOpenChanges} title={repoTitle+" — открыть «Изменения»"} aria-label="GitHub и отправка изменений">
+      <button className="topbar-chip topbar-github-chip" onClick={onOpenChanges} title={t("layout.topbar.githubOpen",{title:repoTitle})} aria-label={t("layout.topbar.githubAria")}>
         <GitHubMark size={12}/>
         <span className="topbar-chip-text">GitHub</span>
         {unpushed>0&&<i className="topbar-chip-dot" aria-hidden="true"/>}
       </button>
       {/* Ноль не показывается: пустая история — это отсутствие новости, а не новость. */}
-      {points>0&&<button className="topbar-chip" onClick={onOpenChanges} title={"История изменений: "+pointsLabel(points)+" — открыть «Изменения»"}>
+      {points>0&&<button className="topbar-chip" onClick={onOpenChanges} title={t("layout.topbar.historyTitle",{points:tp("layout.topbar.points",points)})} aria-label={t("layout.topbar.historyAria")}>
         <History size={12}/>
         <span className="topbar-chip-count">{points}</span>
       </button>}
@@ -85,7 +78,7 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
     <div className="topbar-actions">
       {/* Кнопка предпросмотра есть на любой ширине: на телефоне она открывает и закрывает шторку,
           на десктопе — скрывает и раскрывает правую колонку. */}
-      <button className={"icon-button preview-toggle"+(previewOpen?" active":"")} onClick={onPreviewToggle} aria-expanded={previewOpen} aria-controls="preview-panel" aria-label={previewOpen?"Скрыть предпросмотр":"Показать предпросмотр"} title={previewOpen?"Скрыть предпросмотр":"Показать предпросмотр"}>
+      <button className={"icon-button preview-toggle"+(previewOpen?" active":"")} onClick={onPreviewToggle} aria-expanded={previewOpen} aria-controls="preview-panel" aria-label={previewOpen?t("layout.topbar.hidePreview"):t("layout.topbar.showPreview")} title={previewOpen?t("layout.topbar.hidePreview"):t("layout.topbar.showPreview")}>
         <Monitor size={16}/>
         {previewRunning&&<span className="preview-toggle-dot" aria-hidden="true"/>}
       </button>
@@ -95,7 +88,7 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
       <NotificationsBell variant="topbar"/>
       {/* Развёртывание — главное действие в шапке: квиз открывается поверх рабочей области.
           Ключи переехали в строку вкладок, где у них есть подпись. */}
-      <button className="icon-button topbar-deploy" onClick={onDeploy} title="Развернуть проект: собрать параметры и передать агенту" aria-label="Развернуть проект"><Rocket size={15}/></button>
+      <button className="icon-button topbar-deploy" onClick={onDeploy} title={t("layout.topbar.deployTitle")} aria-label={t("layout.topbar.deploy")}><Rocket size={15}/></button>
     </div>
   </header>;
 }

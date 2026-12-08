@@ -1,0 +1,26 @@
+import type { MessageKey } from "../index";
+
+export const cookies: Partial<Record<MessageKey, string>> = {
+  "cookies.bannerAria": "How cookies are used",
+  "cookies.copyPrefix": "We use cookies to sign you in and protect the account. Analytics and conveniences — only with your consent. ",
+  "cookies.learnMore": "Learn more",
+  "cookies.acceptAll": "Accept all",
+  "cookies.necessaryOnly": "Necessary only",
+  "cookies.customize": "Customize",
+  "cookies.settingsAria": "Cookie settings",
+  "cookies.eyebrow": "PRIVACY",
+  "cookies.title": "Cookie settings",
+  "cookies.close": "Close",
+  "cookies.leadPrefix": "Choose what may be stored on this device. Necessary cookies provide sign-in and security; without them the service does not work. The full list is in the ",
+  "cookies.leadLink": "Cookie policy",
+  "cookies.leadSuffix": ".",
+  "cookies.required.title": "Necessary",
+  "cookies.required.badge": "always on",
+  "cookies.required.text": "The sign-in session, request protection and keeping your choice. These cookies cannot be turned off.",
+  "cookies.analytics.title": "Analytics",
+  "cookies.analytics.text": "Anonymous usage statistics, so we know which screens are worth improving.",
+  "cookies.functional.title": "Functional",
+  "cookies.functional.text": "Remember the interface settings, so you do not have to choose them again on every visit.",
+  "cookies.note": "Optional cookies are enabled only after your choice. You can change your consent later: Settings → Account and plan → Preferences → Cookie settings, or through the link in the footer of the legal pages.",
+  "cookies.save": "Save the choice",
+};

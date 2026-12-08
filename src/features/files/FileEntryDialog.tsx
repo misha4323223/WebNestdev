@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FolderPlus, FilePlus2, Pencil, Trash2, X } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { baseName } from "./file-types";
 
 export type FileDialogState =
@@ -19,6 +20,7 @@ export function FileEntryDialog({
   onClose: () => void;
   onConfirm: (value: string) => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(state.kind === "rename" ? baseName(state.path) : "");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -29,7 +31,7 @@ export function FileEntryDialog({
 
   const deleting = state.kind === "delete";
   const renaming = state.kind === "rename";
-  const title = deleting ? "Удалить" : renaming ? "Переименовать" : state.kind === "directory" ? "Новая папка" : "Новый файл";
+  const title = deleting ? t("files.dialog.delete") : renaming ? t("files.dialog.rename") : state.kind === "directory" ? t("files.dialog.newFolder") : t("files.dialog.newFile");
   const Icon = deleting ? Trash2 : renaming ? Pencil : state.kind === "directory" ? FolderPlus : FilePlus2;
 
   function submit(event: FormEvent) {
@@ -59,19 +61,17 @@ export function FileEntryDialog({
           <small>{deleting
             ? state.path
             : renaming
-              ? "Новое имя в той же папке"
-              : "Папка: " + (state.folder === "." ? "корень проекта" : state.folder)}</small>
+              ? t("files.dialog.newName")
+              : t("files.dialog.folder", { folder: state.folder === "." ? t("files.dialog.root") : state.folder })}</small>
         </div>
-        <button type="button" className="file-dialog-close" onClick={onClose} disabled={busy} aria-label="Закрыть"><X size={14}/></button>
+        <button type="button" className="file-dialog-close" onClick={onClose} disabled={busy} aria-label={t("files.dialog.close")}><X size={14}/></button>
       </div>
       {deleting
         ? <p className="file-dialog-note">
-            {state.directory
-              ? "Папка будет удалена вместе со всем содержимым. Отменить это действие нельзя."
-              : "Файл будет удалён из проекта. Отменить это действие нельзя."}
+            {state.directory ? t("files.dialog.deleteFolderNote") : t("files.dialog.deleteFileNote")}
           </p>
         : <label className="file-dialog-field">
-            <span>{state.kind === "directory" ? "Имя папки" : "Имя файла"}</span>
+            <span>{state.kind === "directory" ? t("files.dialog.folderName") : t("files.dialog.fileName")}</span>
             <input
               ref={inputRef}
               value={name}
@@ -83,9 +83,9 @@ export function FileEntryDialog({
             />
           </label>}
       <div className="file-dialog-actions">
-        <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>Отмена</button>
+        <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>{t("files.dialog.cancel")}</button>
         <button type="submit" className={deleting ? "file-dialog-confirm danger" : "file-dialog-confirm"} disabled={busy || (!deleting && !name.trim())}>
-          {busy ? "…" : deleting ? "Удалить" : renaming ? "Переименовать" : "Создать"}
+          {busy ? "…" : deleting ? t("files.dialog.delete") : renaming ? t("files.dialog.rename") : t("files.dialog.create")}
         </button>
       </div>
     </form>

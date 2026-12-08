@@ -10,6 +10,7 @@ import {
 import { writePlanChoice } from "../../lib/plan-choice";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
+import { useI18n } from "../../lib/i18n/use-i18n";
 /**
  * Компактный экран одного тарифа. Согласия и кнопка оплаты стоят внизу, сразу под
  * описанием: на обзорной сетке их больше нет, поэтому человек не ищет галочки между
@@ -22,6 +23,7 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
   /** Активный тариф нельзя купить повторно, но кредиты докупить можно. */
   onTopUp?: () => void;
 }) {
+  const { t } = useI18n();
   const [consent, setConsent] = useState<CheckoutConsentState>({ ready: false, autoRenew: false });
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +37,7 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
 
   async function pay() {
     if (!consent.ready) {
-      setError("Отметьте согласие на обработку данных и принятие оферты — без этого оплата недоступна.");
+      setError(t("billing.plan.consentRequired"));
       return;
     }
     setPaying(true);
@@ -59,8 +61,8 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
   return <article className="plan-detail">
     <header className="plan-detail-head">
       <div className="plan-detail-badges">
-        {active ? <span className="plan-badge">Ваш тариф</span> : plan.recommended ? <span className="plan-badge">Популярный выбор</span> : <span className="plan-badge">Тариф</span>}
-        {chosen && !active && <span className="plan-badge chosen-badge">Выбран · включим с оплатой</span>}
+        {active ? <span className="plan-badge">{t("billing.badge.current")}</span> : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : <span className="plan-badge">{t("billing.badge.plan")}</span>}
+        {chosen && !active && <span className="plan-badge chosen-badge">{t("billing.plan.chosenSoonBadge")}</span>}
       </div>
       <div className="plan-detail-title">
         <div>
@@ -71,13 +73,13 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
         <div className="plan-detail-price">
           {Boolean(plan.discountPercent) && <s>{plan.basePriceLabel}</s>}
           <strong>{plan.priceLabel}</strong>
-          <small>{paidPlan ? "в месяц" : "навсегда"}</small>
+          <small>{paidPlan ? t("billing.price.perMonth") : t("billing.price.forever")}</small>
         </div>
       </div>
       {plan.audience && <p className="plan-detail-audience">{plan.audience}</p>}
       {active && subscription?.renewsAt && <div className="plan-detail-subscription">
         <ShieldCheck size={13}/>
-        <span>{subscription.autoRenew ? "Подписка с автопродлением" : "Подписка без автопродления"} · действует до {dateLabel(subscription.renewsAt)}</span>
+        <span>{subscription.autoRenew ? t("billing.plan.subscriptionAuto") : t("billing.plan.subscriptionManual")}{t("billing.plan.activeUntil", { date: dateLabel(subscription.renewsAt) })}</span>
       </div>}
     </header>
 
@@ -86,7 +88,7 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
         {plan.features.map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}
       </ul>
       {plan.details.length > 0 && <details className="plan-detail-more">
-        <summary>Подробнее о тарифе</summary>
+        <summary>{t("billing.plan.details")}</summary>
         <ul className="plan-detail-list">{plan.details.map(detail => <li key={detail}>{detail}</li>)}</ul>
       </details>}
     </div>
@@ -95,28 +97,28 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
       {activePaid ? <div className="plan-detail-active">
         <ShieldCheck size={15}/>
         <div>
-          <strong>Тариф «{plan.name}» уже активен</strong>
-          <span>{activeUntil ? "Оплачен до " + dateLabel(activeUntil) + ". " : "Оплаченный период уже действует. "}Повторно купить его можно будет после окончания периода — сейчас доступны кредиты и другие тарифы.</span>
+          <strong>{t("billing.plan.activeTitle", { plan: plan.name })}</strong>
+          <span>{activeUntil ? t("billing.plan.activePaid", { date: dateLabel(activeUntil) }) : t("billing.plan.activePeriod")}{t("billing.plan.activeTail")}</span>
         </div>
-        {onTopUp && <button type="button" className="ghost-button" onClick={onTopUp}>Докупить кредиты</button>}
+        {onTopUp && <button type="button" className="ghost-button" onClick={onTopUp}>{t("billing.plan.topUp")}</button>}
       </div> : paidPlan && enabled ? <>
         <CheckoutConsent recurring={recurring} onChange={setConsent}/>
         {error && <div className="settings-error">{error}</div>}
-        <button type="button" className="send-button plan-pay-button" onClick={() => void pay()} disabled={paying || !consent.ready} title={consent.ready ? undefined : "Отметьте обязательные согласия выше"}>
+        <button type="button" className="send-button plan-pay-button" onClick={() => void pay()} disabled={paying || !consent.ready} title={consent.ready ? undefined : t("billing.plan.consentTitle")}>
           {paying
-            ? <><RefreshCw size={13} className="spin"/> Открываем оплату…</>
-            : <><CreditCard size={14}/> Оплатить {plan.priceLabel}</>}
+            ? <><RefreshCw size={13} className="spin"/> {t("billing.plan.opening")}</>
+            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: plan.priceLabel })}</>}
         </button>
-        <p className="checkout-consent-note">Оплата проходит на стороне «Робокассы»: данные карты вводятся там и в NestDev не попадают. Чек приходит на контакт из аккаунта.</p>
+        <p className="checkout-consent-note">{t("billing.plan.checkoutNote")}</p>
       </> : paidPlan ? <>
         {error && <div className="settings-error">{error}</div>}
         <button type="button" className="plan-action plan-select-button" onClick={choose} disabled={chosen}>
-          {chosen ? "Выбран · включим с оплатой" : "Выбрать тариф"}
+          {chosen ? t("billing.plan.chosenSoonBadge") : t("billing.plan.choose")}
         </button>
         <p className="checkout-consent-note">{paymentNotice(billing)}</p>
       </> : <div className="plan-detail-free">
         <ShieldCheck size={14}/>
-        <span>{active ? "Это ваш текущий тариф" : "Бесплатный тариф входит всегда"}</span>
+        <span>{active ? t("billing.plan.currentHint") : t("billing.plan.freeAlways")}</span>
       </div>}
     </div>
   </article>;

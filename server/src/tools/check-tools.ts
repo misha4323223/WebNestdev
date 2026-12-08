@@ -4,6 +4,7 @@ import { getSandbox } from "../sandbox-manager.js";
 import { readFileInside, resolveInsideSandbox } from "../sandbox/path-guard.js";
 import { runInSandbox } from "../sandbox-worker.js";
 import { registerTool } from "../tool-registry.js";
+import { EXPO_WEB_EXPORT_TIMEOUT_MS, expoWebExportPlan } from "../expo/web-export.js";
 
 /**
  * `project.check` — проверка исходников, которую не делает `vite build`.
@@ -29,7 +30,7 @@ type PackageJson = {
 };
 
 type CheckOutcome = {
-  name: "typecheck" | "lint";
+  name: "typecheck" | "lint" | "expo-web";
   status: "passed" | "failed" | "not_configured";
   command?: string;
   exitCode?: number | null;
@@ -56,8 +57,13 @@ async function exists(target: string) {
 }
 
 /** Команды проверки выбираются один раз до запуска, чтобы отчёт называл точную команду. */
-export async function resolveChecks(root: string, packageJson: PackageJson | null, want: { typecheck: boolean; lint: boolean }) {
-  const checks: Array<{ name: "typecheck" | "lint"; command: string }> = [];
+export async function resolveChecks(
+  root: string,
+  packageJson: PackageJson | null,
+  want: { typecheck: boolean; lint: boolean; build?: boolean },
+  sandboxRoot?: string,
+) {
+  const checks: Array<{ name: "typecheck" | "lint" | "expo-web"; command: string }> = [];
   const skipped: CheckOutcome[] = [];
   const scripts = packageJson?.scripts ?? {};
 
@@ -83,6 +89,15 @@ export async function resolveChecks(root: string, packageJson: PackageJson | nul
     }
   }
 
+  // Отдельное Expo-приложение веб-предпросмотр не собирает, поэтому типовая проверка говорит
+  // только о типах. Сборка в web (`expo export`) ловит то, что типы пропускают: отсутствующий
+  // ассет, битый импорт навигации, несовместимый с Metro синтаксис.
+  if (want.build) {
+    const plan = await expoWebExportPlan({ appRoot: root, sandboxRoot: sandboxRoot ?? root, packageJson });
+    if (plan.ok) checks.push({ name: "expo-web", command: plan.command });
+    else if (!plan.notExpo) skipped.push({ name: "expo-web", status: "not_configured", reason: plan.reason });
+  }
+
   if (want.lint) {
     if (typeof scripts.lint === "string" && scripts.lint.trim()) {
       checks.push({ name: "lint", command: "npm run lint" });
@@ -101,14 +116,15 @@ export async function resolveChecks(root: string, packageJson: PackageJson | nul
 registerTool({
   name: "project.check",
   description:
-    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, dir?:string, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. `dir` checks a nested app by its own package.json and tsconfig (for example `mobile`): the web Preview does not build that app, so this is how its types are actually checked. It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime.",
+    "Check the project's source code with the checks it declares, without starting Preview. Input: {typecheck?:boolean, lint?:boolean, dir?:string, timeoutMs?:number}. By default it runs TypeScript: `npm run typecheck` when that script exists, otherwise a local `./node_modules/.bin/tsc --noEmit` when tsconfig.json and TypeScript are installed. `lint:true` also runs `npm run lint` when the script exists. `dir` checks a nested app by its own package.json and tsconfig (for example `mobile`): the web Preview does not build that app, so this is how its types are actually checked. In an Expo app `dir` also runs `expo export --platform web` (disable with `build:false`), which is the only local build this platform can do for a mobile app: it proves that imports, assets and navigation bundle, while native modules and a real phone build still need expo.build (EAS). It never installs packages and never uses npx (the sandbox has no network); a missing check is reported as `not_configured`, not as a pass. Use it after editing TS/TSX files, before project.verify or browser.runtime.",
   parameters: {
     type: "object",
     additionalProperties: false,
     properties: {
       typecheck: { type: "boolean", description: "Проверить TypeScript; по умолчанию true" },
       lint: { type: "boolean", description: "Запустить npm run lint, если скрипт объявлен; по умолчанию false" },
-      dir: { type: "string", description: "Каталог отдельного приложения внутри проекта (например mobile); по умолчанию корень проекта" },
+      build: { type: "boolean", description: "Собрать Expo-приложение в web (expo export --platform web) в каталоге dir; по умолчанию включено, когда указан dir" },
+      dir: { type: "string", description: "Каталог отдельного приложения внутри проекта (например mobile); по умолчанию корень проекта. Для Expo-приложения там же выполняется сборка в web" },
       timeoutMs: { type: "number", description: "Предел одной проверки в миллисекундах, по умолчанию 180000" },
     },
   },
@@ -116,6 +132,7 @@ registerTool({
     const value = (input && typeof input === "object" ? input : {}) as {
       typecheck?: unknown;
       lint?: unknown;
+      build?: unknown;
       dir?: unknown;
       timeoutMs?: unknown;
     };
@@ -140,7 +157,14 @@ registerTool({
       if (!info?.isDirectory()) throw new Error("каталог «" + requestedDir + "» не найден в проекте");
     }
     const packageJson = await readPackage(root);
-    const { checks, skipped } = await resolveChecks(root, packageJson, want);
+    const { checks, skipped } = await resolveChecks(
+      root,
+      packageJson,
+      // Отдельное приложение проверяется сборкой по умолчанию: веб-конвейер его не собирает, и
+      // без этого шага после правки остаётся только «типы сошлись».
+      { ...want, build: value.build === true || root !== sandbox.root },
+      sandbox.root,
+    );
     const outcomes: CheckOutcome[] = [...skipped];
 
     for (const check of checks) {
@@ -148,7 +172,8 @@ registerTool({
         const result = await runInSandbox(sandbox, check.command, root, {
           signal: context.signal,
           maskSecretEnvFiles: true,
-          timeoutMs,
+          // У сборки свой предел: Metro на первом прогоне не укладывается в 180 с типовой проверки.
+          timeoutMs: check.name === "expo-web" ? Math.max(timeoutMs, EXPO_WEB_EXPORT_TIMEOUT_MS) : timeoutMs,
         });
         const passed = result.ok === true && result.exitCode === 0 && result.signal == null;
         outcomes.push({

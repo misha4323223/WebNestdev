@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Закладки чата: полоска у правого края переписки, по одной метке на каждый запрос
@@ -80,6 +81,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
   items: ChatBookmark[];
   onJump: (index: number) => void;
 }) {
+  const { t, tp } = useI18n();
   const [marks, setMarks] = useState<Mark[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   // Раскрытая кликом группа. Живёт до первого ухода: прокрутки, курсора с рельсы или перехода
@@ -306,14 +308,14 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
         onMouseLeave={() => setHovered(current => (current === key ? null : current))}
         onFocus={() => { setHovered(key); measure(); }}
         onBlur={() => setHovered(null)}
-        aria-label={(compact && picked !== member.index ? "Показать заголовок запроса: " : "Перейти к запросу: ") + preview(textOf(member.index))}
+        aria-label={t(compact && picked !== member.index ? "agent.bookmarks.show" : "agent.bookmarks.jump", {text: preview(textOf(member.index))})}
       >
         <i aria-hidden="true"/>
         {compact && picked === member.index && <span className="chat-bookmark-label" aria-hidden="true" onPointerDown={event => event.stopPropagation()}>
           {preview(textOf(member.index), 900)}
         </span>}
         {hovered === key && !compact && <span className="chat-bookmark-tip" role="tooltip">
-          <strong>{ordinalOf(member.index)}/{items.length} · ваш запрос</strong>
+          <strong>{t("agent.bookmarks.tooltip", {position: ordinalOf(member.index), total: items.length})}</strong>
           {preview(textOf(member.index), 0)}
         </span>}
       </button>;
@@ -322,7 +324,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
 
   // Пока открыт мини-заголовок, рельса отдаёт жест браузеру: иначе её touch-action:none
   // запрещал бы прокрутку текста внутри окошка.
-  return <div className={"chat-bookmarks" + (picked !== null ? " is-picking" : "")} ref={railRef} aria-label="Прокрутка и закладки переписки" role="navigation"
+  return <div className={"chat-bookmarks" + (picked !== null ? " is-picking" : "")} ref={railRef} aria-label={t("agent.bookmarks.railAria")} role="navigation"
     onPointerDown={railPointerDown}
     // Курсор ушёл с рельсы — раскрытая кликом группа собирается обратно. На телефоне «уход»
     // наступает прокруткой, поэтому исчезновение пальца здесь ничего не закрывает.
@@ -350,17 +352,17 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
         onFocus={() => { setHovered(group.key); measure(); }}
         onBlur={() => setHovered(null)}
         aria-label={grouped
-          ? "Раскрыть группу из " + group.members.length + " запросов, первый: " + preview(textOf(lead.index))
-          : (compact && picked !== lead.index ? "Показать заголовок запроса: " : "Перейти к запросу: ") + preview(textOf(lead.index))}
+          ? t("agent.bookmarks.expandGroup", {count: group.members.length, text: preview(textOf(lead.index))})
+          : t(compact && picked !== lead.index ? "agent.bookmarks.show" : "agent.bookmarks.jump", {text: preview(textOf(lead.index))})}
       >
         <i aria-hidden="true"/>
         {compact && picked === lead.index && <span className="chat-bookmark-label" aria-hidden="true" onPointerDown={event => event.stopPropagation()}>
           {preview(textOf(lead.index), 900)}
         </span>}
         {hovered === group.key && !compact && <span className="chat-bookmark-tip" role="tooltip">
-          <strong>{countOf(group)}{grouped ? " · " + group.members.length + " запросов" : " · ваш запрос"}</strong>
+          <strong>{countOf(group)}{grouped ? " · " + tp("agent.bookmarks.requests", group.members.length) : t("agent.bookmarks.yourRequest")}</strong>
           {preview(textOf(lead.index), 0)}
-          {grouped && <em>Нажмите, чтобы раскрыть группу</em>}
+          {grouped && <em>{t("agent.bookmarks.expandHint")}</em>}
         </span>}
       </button>;
     })}

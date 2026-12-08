@@ -1,5 +1,7 @@
 import { useCallback,useEffect,useState } from "react";
 import { KeyRound } from "lucide-react";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { ConnectorCard,type ConnectorStatus } from "../integrations/ConnectorCard";
 
 type YandexStatus = {
@@ -21,15 +23,15 @@ type YandexStatus = {
 const CONSOLE_URL="https://console.yandex.cloud/";
 const CONSOLE_HINT="https://yandex.cloud/ru/docs/iam/operations/iam-token/create-for-sa";
 
-const notices: Record<string,string> = {
-  connected: "Yandex Cloud подключён. Агент может читать ресурсы этого аккаунта.",
+const notices: Record<string,MessageKey> = {
+  connected: "connect.yandex.notice.connected",
 };
 
 /** Kind of credential the user pasted, shown next to the linked account. */
-const kindLabels: Record<string,string> = {
-  key: "сервисный аккаунт",
-  iam: "IAM-токен",
-  oauth: "OAuth-токен Яндекс ID",
+const kindLabels: Record<string,MessageKey> = {
+  key: "connect.yandex.kindKey",
+  iam: "connect.yandex.kindIam",
+  oauth: "connect.yandex.kindOauth",
 };
 
 const noticeFlag = "webnestdev.yandexNotice";
@@ -41,6 +43,7 @@ const noticeFlag = "webnestdev.yandexNotice";
  * подсказок в карточке нет: путь к ключу объясняет сама консоль по кнопке «Открыть консоль».
  */
 export function YandexConnect({ locked = false }: { locked?: boolean }){
+  const { t } = useI18n();
   const [status,setStatus]=useState<ConnectorStatus>("loading");
   const [info,setInfo]=useState<YandexStatus|null>(null);
   const [busy,setBusy]=useState(false);
@@ -59,10 +62,10 @@ export function YandexConnect({ locked = false }: { locked?: boolean }){
       setInfo(data);
       return next;
     }catch(e){
-      if(!quiet)setError(e instanceof Error?e.message:"Не удалось получить состояние Yandex Cloud");
+      if(!quiet)setError(e instanceof Error?e.message:t("connect.error.status",{provider:"Yandex Cloud"}));
       return "disconnected";
     }
-  },[]);
+  },[t]);
 
   useEffect(()=>{
     // A full-page return from the server stores its result in localStorage; it is read in an
@@ -87,11 +90,11 @@ export function YandexConnect({ locked = false }: { locked?: boolean }){
       const response=await fetch("/api/yandex/disconnect",{method:"POST"});
       if(!response.ok){
         const data=await response.json().catch(()=>({})) as YandexStatus;
-        throw new Error(data.error??"Yandex Cloud не подтвердил отключение");
+        throw new Error(data.error??t("connect.error.confirmDisconnect",{provider:"Yandex Cloud"}));
       }
       setSecret("");setNotice(null);setOpen(false);
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось отключить Yandex Cloud")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.disconnect",{provider:"Yandex Cloud"}))}
     finally{setBusy(false)}
   }
 
@@ -102,11 +105,11 @@ export function YandexConnect({ locked = false }: { locked?: boolean }){
     try{
       const response=await fetch("/api/yandex/secret",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({secret:value,allowWrites:info?.allowWrites??false})});
       const data=await response.json() as YandexStatus;
-      if(!response.ok)throw new Error(data.error??"Yandex Cloud отклонил ключ");
+      if(!response.ok)throw new Error(data.error??t("connect.error.keyRejected",{provider:"Yandex Cloud"}));
       setSecret("");setOpen(false);
       setNotice("connected");
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось сохранить ключ")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.saveKey"))}
     finally{setSaving(false)}
   }
 
@@ -115,9 +118,9 @@ export function YandexConnect({ locked = false }: { locked?: boolean }){
     try{
       const response=await fetch("/api/yandex/writes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({allowWrites})});
       const data=await response.json() as YandexStatus;
-      if(!response.ok)throw new Error(data.error??"Не удалось изменить разрешение");
+      if(!response.ok)throw new Error(data.error??t("integrations.errWrites"));
       setInfo(current=>current?{...current,allowWrites}:current);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось изменить разрешение")}
+    }catch(e){setError(e instanceof Error?e.message:t("integrations.errWrites"))}
     finally{setBusy(false)}
   }
 
@@ -130,41 +133,41 @@ export function YandexConnect({ locked = false }: { locked?: boolean }){
     status={status}
     account={account}
     busy={busy}
-    busyLabel="Сохраняем…"
+    busyLabel={t("connect.yandex.busy")}
     expanded={open}
     onToggle={toggleOpen}
     locked={locked}
     onDisconnect={()=>void disconnect()}
     onRefresh={()=>void loadStatus()}
     note={<>
-      {notice&&<div className="connector-notice ok">{notices[notice]??notices.connected}</div>}
+      {notice&&<div className="connector-notice ok">{t(notices[notice]??notices.connected)}</div>}
       {error&&<div className="connector-notice">{error}</div>}
-      {connected&&info?.kind&&<span className="connector-meta-line">{kindLabels[info.kind]??info.kind}{info.folderId?" · каталог "+info.folderId:""}</span>}
+      {connected&&info?.kind&&<span className="connector-meta-line">{kindLabels[info.kind]?t(kindLabels[info.kind]):info.kind}{info.folderId?t("connect.yandex.folder",{id:info.folderId}):""}</span>}
     </>}
   >
     {open&&<div className="connector-body">
       {connected&&<label className="connector-write">
-        <strong>Разрешить агенту изменять ресурсы</strong>
+        <strong>{t("integrations.allowWrites")}</strong>
         <span className="switch"><input type="checkbox" checked={Boolean(info?.allowWrites)} disabled={busy} onChange={event=>void setWrites(event.target.checked)}/><span className="switch-track"><span className="switch-thumb"/></span></span>
       </label>}
 
       {connected&&<div className="connector-actions-row">
-        <button className="ghost-button" onClick={()=>setOpen(value=>!value)}>{open?"Скрыть поле ключа":"Заменить ключ"}</button>
-        <button className="ghost-button" onClick={openConsole}>Открыть консоль</button>
+        <button className="ghost-button" onClick={()=>setOpen(value=>!value)}>{open?t("connect.yandex.hideKey"):t("connect.yandex.replaceKey")}</button>
+        <button className="ghost-button" onClick={openConsole}>{t("connect.yandex.openConsole")}</button>
       </div>}
 
       {open&&<div className="connector-key">
         <label>
-          <span><KeyRound size={12}/> Ключ сервисного аккаунта</span>
+          <span><KeyRound size={12}/> {t("connect.yandex.keyLabel")}</span>
           <textarea rows={4} value={secret} onChange={event=>setSecret(event.target.value)} placeholder='{"id":"…","service_account_id":"…","private_key":"-----BEGIN PRIVATE KEY-----…"}'/>
         </label>
 
         <div className="connector-actions-row">
-          <button className="connector-action connector-connect" onClick={()=>void saveSecret()} disabled={!secret.trim()||saving}>{saving?"Проверяем ключ…":"Сохранить ключ"}</button>
-          {!connected&&<button className="ghost-button" onClick={openConsole}>Открыть консоль</button>}
+          <button className="connector-action connector-connect" onClick={()=>void saveSecret()} disabled={!secret.trim()||saving}>{saving?t("connect.yandex.checkingKey"):t("connect.yandex.saveKey")}</button>
+          {!connected&&<button className="ghost-button" onClick={openConsole}>{t("connect.yandex.openConsole")}</button>}
         </div>
 
-        <p className="connector-fineprint">Ключ шифруется на сервере и используется только от вашего имени. <a href={CONSOLE_HINT} target="_blank" rel="noreferrer">Инструкция Яндекса</a></p>
+        <p className="connector-fineprint">{t("connect.yandex.fineprint")}<a href={CONSOLE_HINT} target="_blank" rel="noreferrer">{t("connect.yandex.docs")}</a></p>
       </div>}
     </div>}
   </ConnectorCard>;

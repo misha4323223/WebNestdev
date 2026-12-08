@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ArrowLeft, Check, ExternalLink, FileCode, Loader2, Pencil, Sparkles } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { projectAssetUrl } from "../../lib/project-api";
 import { baseName, isImageFile, isJsonFile } from "./file-types";
 import { formatJsonText, nextEditorValue } from "./editor-aids";
@@ -36,6 +37,7 @@ export function FileEditor({
   onClose: () => void;
   onSavedChange: (saved: boolean) => void;
 }) {
+  const { t, tp } = useI18n();
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [formatError, setFormatError] = useState("");
   const sourceRef = useRef<HTMLTextAreaElement | null>(null);
@@ -90,27 +92,27 @@ export function FileEditor({
       onSavedChange(false);
       setFormatError("");
     } catch (error) {
-      setFormatError(error instanceof Error ? error.message : "JSON не разобрался");
+      setFormatError(error instanceof Error ? error.message : t("files.editor.jsonParseError"));
     }
   }
 
   return <div className="file-editor">
     <div className="editor-head">
-      <button className="editor-back" onClick={onClose} title="К списку файлов" aria-label="К списку файлов"><ArrowLeft size={13}/></button>
-      <span className="editor-mode" title="Ctrl+S сохраняет"><Pencil size={11}/> Редактор</span>
+      <button className="editor-back" onClick={onClose} title={t("files.editor.backToList")} aria-label={t("files.editor.backToList")}><ArrowLeft size={13}/></button>
+      <span className="editor-mode" title={t("files.editor.modeTitle")}><Pencil size={11}/> {t("files.editor.mode")}</span>
       <span className="editor-path" title={opened.path}>{baseName(opened.path)}</span>
       {!opened.binary && <div className="editor-actions">
-        {dirty ? <span className="editor-dirty">не сохранено</span>
-          : saved ? <span className="editor-saved"><Check size={11}/> Сохранено</span> : null}
+        {dirty ? <span className="editor-dirty">{t("files.editor.unsaved")}</span>
+          : saved ? <span className="editor-saved"><Check size={11}/> {t("files.editor.saved")}</span> : null}
         {isJsonFile(opened.path) && <button
           type="button"
           className="editor-format"
           onClick={formatJson}
-          title="Отформатировать JSON с отступами"
+          title={t("files.editor.formatTitle")}
         ><Sparkles size={11}/> JSON</button>}
-        {dirty && <button className="ghost-button editor-revert" onClick={onRevert} disabled={saving} title="Вернуть содержимое файла">Отменить</button>}
-        <button className="editor-save" onClick={onSave} disabled={!dirty || saving} title="Сохранить (Ctrl+S)">
-          {saving ? <><Loader2 size={11} className="spin"/> Сохраняем</> : "Сохранить"}
+        {dirty && <button className="ghost-button editor-revert" onClick={onRevert} disabled={saving} title={t("files.editor.revertTitle")}>{t("files.editor.revert")}</button>}
+        <button className="editor-save" onClick={onSave} disabled={!dirty || saving} title={t("files.editor.saveTitle")}>
+          {saving ? <><Loader2 size={11} className="spin"/> {t("files.editor.saving")}</> : t("files.editor.save")}
         </button>
       </div>}
     </div>
@@ -118,11 +120,11 @@ export function FileEditor({
       ? isImageFile(opened.path)
         ? <div className="file-image">
             <img src={projectAssetUrl(projectId, opened.path)} alt={baseName(opened.path)} loading="lazy"/>
-            <a href={projectAssetUrl(projectId, opened.path)} target="_blank" rel="noreferrer" title="Открыть изображение в новой вкладке">
-              <ExternalLink size={12}/> Открыть в новой вкладке
+            <a href={projectAssetUrl(projectId, opened.path)} target="_blank" rel="noreferrer" title={t("files.editor.openImageTitle")}>
+              <ExternalLink size={12}/> {t("files.editor.openInTab")}
             </a>
           </div>
-        : <div className="file-placeholder"><FileCode size={20}/><span>Двоичный файл: только просмотр.</span></div>
+        : <div className="file-placeholder"><FileCode size={20}/><span>{t("files.editor.binary")}</span></div>
       : <>
           <div className="file-editor-body">
             <div className="file-gutter" ref={gutterRef} aria-hidden="true">
@@ -140,14 +142,14 @@ export function FileEditor({
               onKeyUp={event => updateCursor(event.currentTarget)}
               onClick={event => updateCursor(event.currentTarget)}
               onScroll={event => { if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop; }}
-              aria-label={"Содержимое файла " + opened.path}
+              aria-label={t("files.editor.contentAria", { path: opened.path })}
             />
           </div>
           <div className="file-statusbar">
-            <span>Стр {cursor.line}, столб {cursor.column}</span>
-            <span>{lines} {lines % 10 === 1 && lines % 100 !== 11 ? "строка" : lines % 10 >= 2 && lines % 10 <= 4 && (lines % 100 < 12 || lines % 100 > 14) ? "строки" : "строк"}</span>
-            {formatError && <span className="file-format-error" title={formatError}>JSON не разобран</span>}
-            <span className="file-status-note">Tab, Shift+Tab, Ctrl+S; скобки закрываются сами.</span>
+            <span>{t("files.editor.cursor", { line: cursor.line, column: cursor.column })}</span>
+            <span>{tp("files.lines", lines)}</span>
+            {formatError && <span className="file-format-error" title={formatError}>{t("files.editor.jsonBroken")}</span>}
+            <span className="file-status-note">{t("files.editor.hint")}</span>
           </div>
         </>}
   </div>;

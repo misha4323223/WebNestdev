@@ -1,4 +1,5 @@
 import { ChevronRight, Download, File, FileCode, FileImage, Folder, Pencil, Search, Trash2 } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import type { FileEntry } from "../../lib/types";
 import { baseName, changeLabels, changedInside, isImageFile, isTextFile, type FileChangeState } from "./file-types";
 
@@ -39,6 +40,7 @@ export function FileTree({
   loading: boolean;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   const query = filter.trim().toLowerCase();
   const visible = entries.filter(entry => {
     const status = changes.get(entry.path);
@@ -54,9 +56,9 @@ export function FileTree({
         <input
           value={filter}
           onChange={event => onFilter(event.target.value)}
-          placeholder="Найти файл"
-          aria-label="Найти файл в папке"
-          title="Поиск по имени файла"
+          placeholder={t("files.search.placeholder")}
+          aria-label={t("files.search.aria")}
+          title={t("files.search.title")}
           spellCheck={false}
         />
       </label>
@@ -65,12 +67,12 @@ export function FileTree({
         className={"file-change-filter" + (onlyChanged ? " active" : "")}
         onClick={() => onOnlyChanged(!onlyChanged)}
         aria-pressed={onlyChanged}
-        title={onlyChanged ? "Показать все файлы" : "Показать только изменённые агентом"}
+        title={onlyChanged ? t("files.changedOnly.showAll") : t("files.changedOnly.showChanged")}
       >{changes.size}</button>}
     </div>
     <div className="file-tree-list" role="list">
       {currentPath !== "." && <div className="file-row">
-        <button className="file-item file-parent" onClick={onParent} title="На уровень выше">
+        <button className="file-item file-parent" onClick={onParent} title={t("files.up")}>
           <ChevronRight size={14}/><span>..</span>
         </button>
       </div>}
@@ -86,14 +88,14 @@ export function FileTree({
           <button
             className={"file-item " + (entry.type === "directory" ? "folder" : "file")}
             onClick={() => onOpen(entry)}
-            title={entry.type === "directory" ? "Открыть папку" : "Открыть в редакторе"}
+            title={entry.type === "directory" ? t("files.openFolder") : t("files.openInEditor")}
             aria-current={openedPath === entry.path ? true : undefined}
           >
             <Icon size={15}/>
             <span className="file-name">{entry.name}</span>
-            {status && <i className={"file-change-mark " + status} title={changeLabels[status]} aria-label={changeLabels[status]}/>}
-            {folderCount > 0 && <span className="file-change-count" title={"Изменённых файлов внутри: " + folderCount}>{folderCount}</span>}
-            {dirty && openedPath === entry.path && <i className="file-dirty-dot" title="Есть несохранённые правки"/>}
+            {status && <i className={"file-change-mark " + status} title={t(changeLabels[status])} aria-label={t(changeLabels[status])}/>}
+            {folderCount > 0 && <span className="file-change-count" title={t("files.changedInside", { count: folderCount })}>{folderCount}</span>}
+            {dirty && openedPath === entry.path && <i className="file-dirty-dot" title={t("files.unsavedDot")}/>}
             {entry.type === "directory" && <ChevronRight size={13} className="file-folder-arrow"/>}
           </button>
           <div className="file-actions">
@@ -101,28 +103,28 @@ export function FileTree({
               type="button"
               onClick={() => onDownload(entry)}
               disabled={disabled}
-              title={"Скачать «" + entry.name + "»"}
-              aria-label={"Скачать файл " + entry.name}
+              title={t("files.download", { name: entry.name })}
+              aria-label={t("files.downloadAria", { name: entry.name })}
             ><Download size={12}/></button>}
             <button
               type="button"
               onClick={() => onRename(entry)}
               disabled={disabled}
-              title={"Переименовать «" + baseName(entry.name) + "»"}
-              aria-label={"Переименовать " + entry.name}
+              title={t("files.rename", { name: baseName(entry.name) })}
+              aria-label={t("files.renameAria", { name: entry.name })}
             ><Pencil size={12}/></button>
             <button
               type="button"
               className="danger"
               onClick={() => onDelete(entry)}
               disabled={disabled}
-              title={"Удалить «" + entry.name + "»"}
-              aria-label={"Удалить " + entry.name}
+              title={t("files.delete", { name: entry.name })}
+              aria-label={t("files.deleteAria", { name: entry.name })}
             ><Trash2 size={12}/></button>
           </div>
         </div>;
       })}
-      {!visible.length && !loading && <div className="file-empty">{filter || onlyChanged ? "Ничего не нашлось" : "Папка пуста"}</div>}
+      {!visible.length && !loading && <div className="file-empty">{filter || onlyChanged ? t("files.emptyFiltered") : t("files.empty")}</div>}
     </div>
   </>;
 }

@@ -192,6 +192,9 @@ export type BillingData = {
   creditPurchases?: CreditPurchase[];
 };
 export type Checkout = { invId: number; paymentUrl: string; amount: number; currency: string; test: boolean };
+import { formatDate, formatNumber } from "./i18n/format";
+import { t } from "./i18n/translate";
+
 export type CreditCheckout = Checkout & { credits: number; packId?: string };
 
 export const getBilling = () => apiJson<BillingData>("/api/billing");
@@ -206,11 +209,11 @@ export const refreshStorage = () => apiJson<{ projects: number; measured: number
 /** Единый формат байтов для квоты: настройки, колонка и страница подписки должны читать одно и то же. */
 export function bytesLabel(value: number): string {
   // Целые гигабайты и мегабайты печатаются без «.0»: лимит тарифа читается как «500 МБ», а не «500.0 МБ».
-  const size = (amount: number) => amount.toFixed(1).replace(/\.0$/, "");
-  if (value < 1024) return value + " Б";
-  if (value < 1024 * 1024) return Math.round(value / 1024) + " КБ";
-  if (value < 1024 * 1024 * 1024) return size(value / 1024 / 1024) + " МБ";
-  return size(value / 1024 / 1024 / 1024) + " ГБ";
+  const size = (amount: number) => formatNumber(amount, { maximumFractionDigits: 1 });
+  if (value < 1024) return t("billing.bytes.b", { value: formatNumber(value) });
+  if (value < 1024 * 1024) return t("billing.bytes.kb", { value: formatNumber(Math.round(value / 1024)) });
+  if (value < 1024 * 1024 * 1024) return t("billing.bytes.mb", { value: size(value / 1024 / 1024) });
+  return t("billing.bytes.gb", { value: size(value / 1024 / 1024 / 1024) });
 }
 
 /**
@@ -246,27 +249,29 @@ export const updateAutoRenew = (autoRenew: boolean) => apiJson<{ subscription: S
  * Оплата пока не подключена. Это единственный случай, когда выбранный тариф остаётся пожеланием —
  * строка объясняет состояние одинаково на всех экранах и не показывает внутреннюю настройку сервера.
  */
-export const paymentsPendingNotice = "Оплата скоро: сейчас доступен бесплатный тариф.";
+export const paymentsPendingNotice = () => t("billing.notice.soon");
 
 export const paymentNotice = (billing: BillingData | null | undefined) => billing?.paymentsEnabled
-  ? "Оплата картой или через СБП на защищённой странице оплаты. Тариф включается сразу после подтверждения платежа."
-  : paymentsPendingNotice;
+  ? t("billing.notice.paid")
+  : paymentsPendingNotice();
 
 /** Кредиты в человеческом виде: «5 000», а не «5000» — так их читают в сравнении тарифов. */
 export function creditsLabel(value: number): string {
-  return Math.max(0, Math.round(value)).toLocaleString("ru-RU");
+  return formatNumber(Math.max(0, Math.round(value)));
 }
 
-export const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—";
-export const moneyLabel = (value: number | null, currency: string) => value == null ? "—" : (value < 0.01 ? value.toFixed(4) : value.toFixed(2)) + " " + currency;
+export const dateLabel = (value: string | null) => value ? formatDate(value, { day: "numeric", month: "long", year: "numeric" }) : "—";
+export const moneyLabel = (value: number | null, currency: string) => value == null ? "—" : formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: value < 0.01 ? 4 : 2 }) + " " + currency;
 /** Баланс — в рублях и без копеек: это счёт аккаунта, а не оценка расхода модели. */
 export const balanceLabel = (balance: Balance | undefined) => {
   if (!balance) return "—";
-  const amount = balance.amount.toLocaleString("ru-RU");
+  const amount = formatNumber(balance.amount);
   return balance.currency === "RUB" ? amount + " ₽" : amount + " " + balance.currency;
 };
 /** Сумма платежа — в рублях, без копеек: подписка стоит целое число рублей. */
-export const rubLabel = (value: number) => value.toLocaleString("ru-RU") + " ₽";
-export const paymentStatusLabel = (status: PaymentStatus) => status === "paid" ? "оплачен" : status === "failed" ? "не прошёл" : "ожидает оплаты";
+export const rubLabel = (value: number) => formatNumber(value) + " ₽";
+export const paymentStatusLabel = (status: PaymentStatus) => status === "paid"
+  ? t("billing.status.paid")
+  : status === "failed" ? t("billing.status.failed") : t("billing.status.pending");
 /** Короткая дата дня истории: «20 окт». */
-export const shortDayLabel = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
+export const shortDayLabel = (date: string) => formatDate(date + "T00:00:00Z", { day: "numeric", month: "short", timeZone: "UTC" });

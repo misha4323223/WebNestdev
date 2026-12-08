@@ -4,6 +4,10 @@ import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as lo
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import { applyLanguage } from "../../lib/preferences";
+import { LocaleSwitch } from "../../components/LocaleSwitch";
+import type { MessageKey } from "../../lib/i18n/messages";
 
 /** Арт для правой половины десктопного входа. */
 const AUTH_ART = "/brand/nestdev-login-right.webp";
@@ -11,35 +15,22 @@ const AUTH_ART = "/brand/nestdev-login-right.webp";
 const AUTH_MOBILE_ART = "/brand/nestdev-login-mobile.webp";
 
 /**
- * What the Yandex callback puts in `?yandex_login=…`. A successful return never shows
- * this screen (the session already exists), so every text here is a failure with a
- * next step: "не удалось" without a reason is exactly what makes an OAuth setup hard.
+ * What an OAuth provider puts in `?yandex_login=…` / `?vk_login=…`. A successful return never
+ * shows this screen (the session already exists), so every status here is a failure with a next
+ * step: "не удалось" without a reason is exactly what makes an OAuth setup hard.
+ *
+ * В состоянии хранится код статуса, а не готовый текст: при смене языка подсказка переводится
+ * вместе с остальным экраном.
  */
-const vkNotices: Record<string, string> = {
-  ok: "VK подтвердил вход, но сессия не сохранилась. Разрешите cookie для сайта и попробуйте ещё раз.",
-  denied: "Вы отменили вход через VK ID.",
-  not_configured: "Вход через VK ID временно недоступен. Используйте вход по почте.",
-  state_expired: "Ссылка входа через VK ID устарела. Нажмите кнопку ещё раз.",
-  token_error: "VK ID не выдал токен входа. Проверьте Redirect URL и тип приложения в кабинете VK ID.",
-  profile_error: "VK ID не отдал профиль. Проверьте доступ к личным данным в настройках приложения.",
-  error: "Не удалось завершить вход через VK ID.",
-  blocked: "Аккаунт заблокирован администратором. Напишите в поддержку.",
-};
+const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked"];
 
-const yandexNotices: Record<string, string> = {
-  // Reaching this screen with `ok` means the session cookie did not stick, otherwise
-  // AuthGate would already be showing the app.
-  ok: "Яндекс подтвердил вход, но сессия не сохранилась. Разрешите cookie для сайта и попробуйте ещё раз.",
-  denied: "Вы отменили вход через Яндекс ID.",
-  not_configured: "Вход через Яндекс ID временно недоступен. Используйте вход по почте.",
-  state_expired: "Ссылка входа через Яндекс ID устарела. Нажмите кнопку ещё раз.",
-  token_error: "Яндекс не выдал токен входа. Попробуйте ещё раз.",
-  profile_error: "Яндекс ID не отдал профиль. В приложении на oauth.yandex.ru должно быть включено право «Доступ к логину, имени и фамилии, полу» (login:info).",
-  error: "Не удалось завершить вход через Яндекс ID.",
-  blocked: "Аккаунт заблокирован администратором. Напишите в поддержку.",
-};
+function noticeKey(provider: "vk" | "yandex", status: string): MessageKey {
+  const safe = NOTICE_STATUSES.includes(status) ? status : "error";
+  return `auth.notice.${provider}.${safe}` as MessageKey;
+}
 
 export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const { t, locale } = useI18n();
   const [emailMode, setEmailMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -84,8 +75,8 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     for (const name of ["yandex_login", "vk_login", "verify_email", "reset_password"]) params.delete(name);
     const query = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (query ? "?" + query : ""));
-    if (yandexStatus) setYandexNotice(yandexNotices[yandexStatus] ?? yandexNotices.error);
-    if (vkStatus) setVkNotice(vkNotices[vkStatus] ?? vkNotices.error);
+    if (yandexStatus) setYandexNotice(yandexStatus);
+    if (vkStatus) setVkNotice(vkStatus);
     if (verifyToken) { setVerificationToken(verifyToken); setPendingEmail(null); setResetToken(null); }
     if (resetValue) { setResetToken(resetValue); setPendingEmail(null); setVerificationToken(null); setForgotMode(false); setResetSentTo(null); }
   }, []);
@@ -125,7 +116,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     } catch (e) {
       if (e instanceof ApiError && e.code === "EMAIL_NOT_VERIFIED") {
         setPendingEmail(email.trim());
-        setVerificationNotice("Почта ещё не подтверждена. Отправьте письмо ещё раз.");
+        setVerificationNotice(t("auth.verify.notYet"));
         setError("");
         return;
       }
@@ -135,7 +126,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         setError(e.message);
         return;
       }
-      setError(e instanceof Error ? e.message : emailMode === "register" ? "Не удалось создать аккаунт" : "Не удалось войти");
+      setError(e instanceof Error ? e.message : emailMode === "register" ? t("auth.error.createFailed") : t("auth.error.loginFailed"));
     } finally {
       setBusy(false);
     }
@@ -152,9 +143,9 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
       onAuthenticated();
     } catch (e) {
       if (e instanceof ApiError && e.code === "VERIFICATION_EXPIRED") {
-        setVerificationNotice("Срок ссылки подтверждения истёк. Вернитесь на экран регистрации и запросите новое письмо.");
+        setVerificationNotice(t("auth.error.verifyExpired"));
       } else {
-        setError(e instanceof Error ? e.message : "Не удалось подтвердить почту");
+        setError(e instanceof Error ? e.message : t("auth.error.verifyFailed"));
       }
     } finally {
       setBusy(false);
@@ -180,7 +171,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
       setForgotMode(false);
       setPassword("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось отправить письмо");
+      setError(e instanceof Error ? e.message : t("auth.error.sendFailed"));
     } finally {
       setBusy(false);
     }
@@ -191,16 +182,16 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     event.preventDefault();
     if (!resetToken) return;
     setError("");
-    if (resetPassword.length < 8) { setError("Пароль должен быть не короче 8 символов"); return; }
-    if (resetPassword !== resetRepeat) { setError("Пароли не совпадают"); return; }
+    if (resetPassword.length < 8) { setError(t("auth.error.passwordShort")); return; }
+    if (resetPassword !== resetRepeat) { setError(t("auth.error.passwordMismatch")); return; }
     setBusy(true);
     try {
       await confirmPasswordReset(resetToken, resetPassword);
       onAuthenticated();
     } catch (e) {
       setError(e instanceof ApiError && e.code === "PASSWORD_RESET_EXPIRED"
-        ? "Срок ссылки истёк. Запросите новое письмо на экране входа."
-        : e instanceof Error ? e.message : "Не удалось сменить пароль");
+        ? t("auth.error.resetExpired")
+        : e instanceof Error ? e.message : t("auth.error.resetFailed"));
     } finally {
       setBusy(false);
     }
@@ -236,10 +227,10 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     try {
       const result = await resendVerification(pendingEmail);
       setResendNotice(result.retryAfter
-        ? `Письмо уже отправлено. Новое можно запросить через ${result.retryAfter} с.`
-        : "Письмо отправлено повторно. Проверьте «Входящие» и «Спам».");
+        ? t("auth.resend.wait", { seconds: result.retryAfter })
+        : t("auth.resend.sent"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось отправить письмо");
+      setError(e instanceof Error ? e.message : t("auth.error.sendFailed"));
     } finally {
       setResendBusy(false);
     }
@@ -269,7 +260,10 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
   const vkUnavailable = vk?.configured === false;
   // Над заголовком нет технической подписи «АККАУНТ»: обычный вход и регистрация говорят сами
   // за себя, а служебные экраны (почта, подтверждение, восстановление) остаются подписанными.
-  const headingLabel = resetToken ? "ВОССТАНОВЛЕНИЕ" : verificationToken ? "ПОДТВЕРЖДЕНИЕ" : resetSentTo || pendingEmail || forgotMode ? "ПОЧТА" : "";
+  const headingLabel = resetToken ? t("auth.eyebrow.recovery") : verificationToken ? t("auth.eyebrow.verify") : resetSentTo || pendingEmail || forgotMode ? t("auth.eyebrow.email") : "";
+  // Код статуса из адреса переводится при рендере: смена языка не оставляет старую подсказку.
+  const yandexNoticeText = yandexNotice ? t(noticeKey("yandex", yandexNotice)) : "";
+  const vkNoticeText = vkNotice ? t(noticeKey("vk", vkNotice)) : "";
 
   return <main className="auth-screen">
     <section className="auth-card">
@@ -277,56 +271,56 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         <div className="brand auth-brand"><BrandWordmark size="lg"/></div>
         <div className="auth-heading">
           {headingLabel && <span className="eyebrow">{headingLabel}</span>}
-          <h1>{resetToken ? "Новый пароль" : verificationToken ? "Подтвердите почту" : resetSentTo || pendingEmail ? "Проверьте почту" : forgotMode ? "Восстановление пароля" : emailMode === "register" ? "Создайте аккаунт" : "Вход в аккаунт"}</h1>
+          <h1>{resetToken ? t("auth.title.newPassword") : verificationToken ? t("auth.title.verifyEmail") : resetSentTo || pendingEmail ? t("auth.title.checkEmail") : forgotMode ? t("auth.title.recovery") : emailMode === "register" ? t("auth.title.register") : t("auth.title.login")}</h1>
           {resetToken
-            ? <p>Придумайте новый пароль. После сохранения все старые входы завершатся, а этот откроется сразу.</p>
+            ? <p>{t("auth.desc.newPassword")}</p>
             : verificationToken
-              ? <p>Введите пароль, который вы указали при регистрации. Так аккаунт подтвердит именно его владелец.</p>
+              ? <p>{t("auth.desc.verifyEmail")}</p>
               : resetSentTo
-                ? <p>Если аккаунт с адресом <strong>{resetSentTo}</strong> существует, письмо со ссылкой уже отправлено. Ссылка действует 1 час.</p>
+                ? <p>{t("auth.desc.resetSent.before")}<strong>{resetSentTo}</strong>{t("auth.desc.resetSent.after")}</p>
                 : pendingEmail
-                  ? <p>Мы отправили ссылку на <strong>{pendingEmail}</strong>. Она действует 24 часа.</p>
+                  ? <p>{t("auth.desc.pendingEmail.before")}<strong>{pendingEmail}</strong>{t("auth.desc.pendingEmail.after")}</p>
                   : forgotMode
-                    ? <p>Укажите почту, на которую зарегистрирован аккаунт. Пришлём ссылку для нового пароля.</p>
+                    ? <p>{t("auth.desc.forgot")}</p>
                     : null}
         </div>
 
         {resetToken ? (
           <form onSubmit={submitReset} className="auth-form">
             {error && <div className="auth-error">{error}</div>}
-            <label><span>Новый пароль</span><input type="password" value={resetPassword} onChange={event => setResetPassword(event.target.value)} placeholder="Не меньше 8 символов" autoComplete="new-password" minLength={8} title="Новый пароль" autoFocus required /></label>
-            <label><span>Повторите пароль</span><input type="password" value={resetRepeat} onChange={event => setResetRepeat(event.target.value)} placeholder="Ещё раз" autoComplete="new-password" minLength={8} title="Повторите новый пароль" required /></label>
-            <div className="auth-hint">После смены пароля остальные устройства выйдут из аккаунта, а это — сразу войдёт.</div>
+            <label><span>{t("auth.field.newPassword")}</span><input type="password" value={resetPassword} onChange={event => setResetPassword(event.target.value)} placeholder={t("auth.field.passwordPlaceholder")} autoComplete="new-password" minLength={8} title={t("auth.field.newPassword")} autoFocus required /></label>
+            <label><span>{t("auth.field.repeatPassword")}</span><input type="password" value={resetRepeat} onChange={event => setResetRepeat(event.target.value)} placeholder={t("auth.field.repeatPlaceholder")} autoComplete="new-password" minLength={8} title={t("auth.field.repeatTitle")} required /></label>
+            <div className="auth-hint">{t("auth.reset.hint")}</div>
             <button className="send-button auth-submit" disabled={busy || resetPassword.length < 8 || resetRepeat.length < 8}>
-              {busy ? "Сохраняем…" : "Сохранить пароль"}
+              {busy ? t("auth.reset.submitting") : t("auth.reset.submit")}
             </button>
             <div className="auth-switch">
-              <span>Ссылка не подходит?</span>
-              <button type="button" className="ghost-button" onClick={cancelReset}>Вернуться ко входу</button>
+              <span>{t("auth.link.wrong")}</span>
+              <button type="button" className="ghost-button" onClick={cancelReset}>{t("auth.link.back")}</button>
             </div>
           </form>
         ) : verificationToken ? (
           <form onSubmit={submitVerification} className="auth-form">
             {verificationNotice && <div className="auth-error">{verificationNotice}</div>}
             {error && <div className="auth-error">{error}</div>}
-            <label><span>Пароль</span><input type="password" value={verificationPassword} onChange={event => setVerificationPassword(event.target.value)} placeholder="Пароль от аккаунта" autoComplete="current-password" title="Пароль от аккаунта" autoFocus required /></label>
-            <div className="auth-hint">Ссылка действует 24 часа. После подтверждения вы сразу войдёте в аккаунт.</div>
+            <label><span>{t("auth.field.password")}</span><input type="password" value={verificationPassword} onChange={event => setVerificationPassword(event.target.value)} placeholder={t("auth.field.passwordTitle")} autoComplete="current-password" title={t("auth.field.passwordTitle")} autoFocus required /></label>
+            <div className="auth-hint">{t("auth.verify.hint")}</div>
             <button className="send-button auth-submit" disabled={busy || !verificationPassword}>
-              {busy ? "Подтверждаем…" : "Подтвердить почту"}
+              {busy ? t("auth.verify.submitting") : t("auth.verify.submit")}
             </button>
             <div className="auth-switch">
-              <span>Ссылка не подходит?</span>
-              <button type="button" className="ghost-button" onClick={cancelVerification}>Вернуться ко входу</button>
+              <span>{t("auth.link.wrong")}</span>
+              <button type="button" className="ghost-button" onClick={cancelVerification}>{t("auth.link.back")}</button>
             </div>
           </form>
         ) : resetSentTo ? (
           <div className="auth-verification">
-            <div className="auth-success">Проверьте «Входящие» и «Спам». Ссылка работает один раз и действует час.</div>
-            <div className="auth-hint">Если письма нет, проверьте адрес или запросите его ещё раз через минуту. Если аккаунт создан по телефону или через Яндекс ID / VK ID, пароля у него нет — войдите тем же способом.</div>
-            <button type="button" className="send-button auth-submit" onClick={cancelReset}>Вернуться ко входу</button>
+            <div className="auth-success">{t("auth.check.success")}</div>
+            <div className="auth-hint">{t("auth.check.hint")}</div>
+            <button type="button" className="send-button auth-submit" onClick={cancelReset}>{t("auth.link.back")}</button>
             <div className="auth-switch">
-              <span>Не тот адрес?</span>
-              <button type="button" className="ghost-button" onClick={() => { setResetSentTo(null); startForgot(); }}>Изменить почту</button>
+              <span>{t("auth.link.otherEmail")}</span>
+              <button type="button" className="ghost-button" onClick={() => { setResetSentTo(null); startForgot(); }}>{t("auth.link.changeEmail")}</button>
             </div>
           </div>
         ) : pendingEmail ? (
@@ -334,62 +328,62 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
             {verificationNotice && <div className="auth-error">{verificationNotice}</div>}
             {resendNotice && <div className="auth-success">{resendNotice}</div>}
             {error && <div className="auth-error">{error}</div>}
-            <div className="auth-hint">Откройте ссылку из письма и подтвердите вход паролем. Если письма нет, проверьте «Спам» или отправьте его ещё раз.</div>
+            <div className="auth-hint">{t("auth.resend.hint")}</div>
             <button type="button" className="send-button auth-submit" onClick={() => void resendEmail()} disabled={resendBusy}>
-              {resendBusy ? "Отправляем…" : "Отправить письмо ещё раз"}
+              {resendBusy ? t("auth.resend.submitting") : t("auth.resend.submit")}
             </button>
             <div className="auth-switch">
-              <span>Не тот адрес?</span>
-              <button type="button" className="ghost-button" onClick={changeEmail}>Изменить почту</button>
+              <span>{t("auth.link.otherEmail")}</span>
+              <button type="button" className="ghost-button" onClick={changeEmail}>{t("auth.link.changeEmail")}</button>
             </div>
           </div>
         ) : forgotMode ? (
           <form onSubmit={submitForgot} className="auth-form">
             {error && <div className="auth-error">{error}</div>}
-            <label><span>Почта</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title="Почта для входа" autoFocus required /></label>
-            <div className="auth-hint">Ответ одинаковый для любого адреса: форма не показывает, зарегистрирован ли он.</div>
+            <label><span>{t("auth.field.email")}</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title={t("auth.field.emailTitle")} autoFocus required /></label>
+            <div className="auth-hint">{t("auth.forgot.hint")}</div>
             <button className="send-button auth-submit" disabled={busy || !email.trim()}>
-              {busy ? "Отправляем…" : "Отправить ссылку"}
+              {busy ? t("auth.forgot.submitting") : t("auth.forgot.submit")}
             </button>
             <div className="auth-switch">
-              <span>Вспомнили пароль?</span>
-              <button type="button" className="ghost-button" onClick={cancelReset}>Вернуться ко входу</button>
+              <span>{t("auth.forgot.remember")}</span>
+              <button type="button" className="ghost-button" onClick={cancelReset}>{t("auth.link.back")}</button>
             </div>
           </form>
         ) : (
           <>
             {verificationNotice && <div className="auth-error auth-verification-notice">{verificationNotice}</div>}
-            <div className="auth-mode-toggle" role="group" aria-label="Вход или регистрация">
-              <button type="button" className={emailMode === "login" ? "active" : ""} aria-pressed={emailMode === "login"} onClick={() => chooseEmailMode("login")}>Войти</button>
-              <button type="button" className={emailMode === "register" ? "active" : ""} aria-pressed={emailMode === "register"} onClick={() => chooseEmailMode("register")}>Создать аккаунт</button>
+            <div className="auth-mode-toggle" role="group" aria-label={t("auth.mode.aria")}>
+              <button type="button" className={emailMode === "login" ? "active" : ""} aria-pressed={emailMode === "login"} onClick={() => chooseEmailMode("login")}>{t("auth.mode.login")}</button>
+              <button type="button" className={emailMode === "register" ? "active" : ""} aria-pressed={emailMode === "register"} onClick={() => chooseEmailMode("register")}>{t("auth.mode.register")}</button>
             </div>
             <div className="auth-oauth-buttons">
               <button type="button" className="auth-yandex" onClick={signInWithYandex} disabled={yandexUnavailable}>
                 <span className="auth-yandex-mark" aria-hidden="true">Я</span>
-                Войти через Яндекс ID
+                {t("auth.oauth.yandex")}
               </button>
               <button type="button" className="auth-vk" onClick={signInWithVk} disabled={vkUnavailable}>
                 <span className="auth-vk-mark" aria-hidden="true"><img src="/brand/logos/vk.svg" alt=""/></span>
-                Войти через VK ID
+                {t("auth.oauth.vk")}
               </button>
             </div>
-            {yandexUnavailable && <div className="auth-oauth-hint">Яндекс ID сейчас недоступен — войдите по почте.</div>}
-            {vkUnavailable && <div className="auth-oauth-hint">VK ID сейчас недоступен — войдите по почте.</div>}
-            {yandexNotice && <div className="auth-error auth-yandex-error">{yandexNotice}</div>}
-            {vkNotice && <div className="auth-error auth-oauth-error">{vkNotice}</div>}
-            <div className="auth-divider">или по почте</div>
+            {yandexUnavailable && <div className="auth-oauth-hint">{t("auth.oauth.yandexUnavailable")}</div>}
+            {vkUnavailable && <div className="auth-oauth-hint">{t("auth.oauth.vkUnavailable")}</div>}
+            {yandexNoticeText && <div className="auth-error auth-yandex-error">{yandexNoticeText}</div>}
+            {vkNoticeText && <div className="auth-error auth-oauth-error">{vkNoticeText}</div>}
+            <div className="auth-divider">{t("auth.oauth.divider")}</div>
 
             <form onSubmit={submitEmail} className="auth-form">
-              <label><span>Почта</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title="Почта для входа" required /></label>
-              <label><span>Пароль</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Не меньше 8 символов" autoComplete={emailMode === "register" ? "new-password" : "current-password"} minLength={8} title="Пароль от аккаунта" required /></label>
-              {emailMode === "register" && <div className="auth-hint">Пароль должен быть не короче 8 символов. Почта станет логином после подтверждения.</div>}
+              <label><span>{t("auth.field.email")}</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title={t("auth.field.emailTitle")} required /></label>
+              <label><span>{t("auth.field.password")}</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder={t("auth.field.passwordPlaceholder")} autoComplete={emailMode === "register" ? "new-password" : "current-password"} minLength={8} title={t("auth.field.passwordTitle")} required /></label>
+              {emailMode === "register" && <div className="auth-hint">{t("auth.form.registerHint")}</div>}
               {error && <div className="auth-error">{error}</div>}
               <button className="send-button auth-submit" disabled={busy || !email.trim() || password.length < 8}>
-                {busy ? (emailMode === "register" ? "Создаём аккаунт…" : "Входим…") : emailMode === "register" ? "Зарегистрироваться" : "Войти"}
+                {busy ? (emailMode === "register" ? t("auth.submit.creating") : t("auth.submit.loggingIn")) : emailMode === "register" ? t("auth.submit.register") : t("auth.submit.login")}
               </button>
               {emailMode === "login" && <div className="auth-switch">
-                <span>Забыли пароль?</span>
-                <button type="button" className="ghost-button" onClick={startForgot}>Восстановить</button>
+                <span>{t("auth.forgot.link")}</span>
+                <button type="button" className="ghost-button" onClick={startForgot}>{t("auth.forgot.action")}</button>
               </div>}
             </form>
           </>
@@ -398,11 +392,13 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
         {/* Подвал входа: то, что человек вправе прочитать до регистрации. Ссылки открываются в
             новой вкладке, чтобы введённые данные не потерялись. */}
         <div className="auth-legal">
-          <a href="/blog" target="_blank" rel="noopener noreferrer">О платформе</a>
-          <a href={legalPath("offer")} target="_blank" rel="noopener noreferrer">Оферта</a>
-          <a href={legalPath("terms")} target="_blank" rel="noopener noreferrer">Соглашение</a>
-          <a href={legalPath("privacy")} target="_blank" rel="noopener noreferrer">Персональные данные</a>
-          <button type="button" className="ghost-button" onClick={openCookieSettings}>Cookie-настройки</button>
+          <a href="/blog" target="_blank" rel="noopener noreferrer">{t("auth.legal.about")}</a>
+          <a href={legalPath("offer")} target="_blank" rel="noopener noreferrer">{t("auth.legal.offer")}</a>
+          <a href={legalPath("terms")} target="_blank" rel="noopener noreferrer">{t("auth.legal.terms")}</a>
+          <a href={legalPath("privacy")} target="_blank" rel="noopener noreferrer">{t("auth.legal.privacy")}</a>
+          <button type="button" className="ghost-button" onClick={openCookieSettings}>{t("auth.legal.cookies")}</button>
+          {/* Язык выбирается до входа: гость, который не читает по-русски, должен понять форму. */}
+          <LocaleSwitch value={locale} onChange={applyLanguage} />
         </div>
       </div>
     </section>

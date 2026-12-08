@@ -42,10 +42,15 @@ export function timeoutFallback(error: unknown, command: string, cwd?: string) {
   if(!TIMEOUT_ERROR.test(message))return null;
   return {
     ok:false as const,
+    // Отдельное поле, а не только ненулевой код: по `ok:false` таймаут не отличить от упавшей
+    // сборки, и в памяти запуска он записывался как «сборка: ошибка» — модель начинала искать
+    // несуществующий дефект вместо того, чтобы дать команде больше времени.
+    timedOut:true as const,
     exitCode:null,
     signal:null,
     stdout:"",
     stderr:message,
+    error:"Команда превысила лимит времени и была остановлена",
     truncated:false as const,
     hint:"Команда не завершилась в пределах таймаута. Запустите её через terminal.start и читайте вывод через terminal.tail; так шаг не будет ждать её целиком.",
     background:{tool:"terminal.start" as const,arguments:{command,...(cwd?{cwd}:{})}},
@@ -153,10 +158,12 @@ registerTool({
         if(planAllows(plan,"backgroundTerminal"))return fallback;
         return {
           ok:false as const,
+          timedOut:true as const,
           exitCode:null,
           signal:null,
           stdout:"",
           stderr:fallback.stderr,
+          error:"Команда превысила лимит времени и была остановлена",
           truncated:false as const,
           hint:"Команда не завершилась в пределах таймаута. Фоновых команд на этом тарифе нет: поднимите timeoutMs (до 30 минут) или разбейте работу на короткие шаги терминала.",
         };
@@ -271,10 +278,10 @@ registerTool({
 
 registerTool({
   name: "npm.install",
-  description: "Install the project's Node dependencies in the sandbox. This is the only tool that enables outbound network access for package installation. It selects npm/pnpm/yarn/bun from package.json#packageManager and the lockfile (`npm ci` for npm with a lock). Input: {cwd?:string}. Use only when package.json exists. Use it whenever an `npm install` in the terminal failed or timed out with ENOTFOUND/EAI_AGAIN, and before preview.start on a project without node_modules.",
-  parameters: { type: "object", additionalProperties: false, properties: { cwd: { type: "string", description: "Каталог с package.json внутри проекта; по умолчанию корень проекта" } } },
+  description: "Install the project's Node dependencies in the sandbox. This is the only tool that enables outbound network access for package installation. It selects npm/pnpm/yarn/bun from package.json#packageManager and the lockfile (`npm ci` for npm with a lock). Input: {cwd?:string, workspace?:string}. Use only when package.json exists. Use it whenever an `npm install` in the terminal failed or timed out with ENOTFOUND/EAI_AGAIN, and before preview.start on a project without node_modules. In a monorepo `cwd` still installs every workspace package, because npm walks up to the root lockfile; pass `workspace` (an npm workspace name, npm only) to install just that package.",
+  parameters: { type: "object", additionalProperties: false, properties: { cwd: { type: "string", description: "Каталог с package.json внутри проекта; по умолчанию корень проекта" }, workspace: { type: "string", description: "Имя workspace-пакета npm (например admin-app): установка только его, а не всего монорепозитория" } } },
   execute: async (input, context) => {
-    const value = input as { cwd?: string };
+    const value = input as { cwd?: string; workspace?: string };
     const sandbox = await getSandbox(context.projectId, context.userId);
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (value.cwd ?? ""));
     let pkg: { packageManager?: string } | null = null;
@@ -296,7 +303,21 @@ registerTool({
     const packageManager = packageManagerFor(pkg, lockfiles);
     // npm-shrinkwrap.json и bun.lock — такие же lock-файлы, как их основные аналоги.
     const hasLockfile = lockfiles.some(name => NODE_LOCKFILES.some(entry => entry.name === name && entry.manager === packageManager));
-    const command = installCommandFor(packageManager, hasLockfile);
+    const baseCommand = installCommandFor(packageManager, hasLockfile);
+    // У монорепозитория `npm ci` в корне ставит все workspace: сотни пакетов на 1 ГБ памяти и
+    // лишние минуты, хотя задача касается одного приложения. `cwd` этого не меняет — npm всё
+    // равно поднимается к корневому lock-файлу. Сужает установку только `--workspace`.
+    const workspace = typeof value.workspace === "string" ? value.workspace.trim() : "";
+    let command = baseCommand;
+    if (workspace) {
+      if (packageManager !== "npm") {
+        throw new Error("Фильтр workspace есть только у npm: у " + packageManager + " укажите cwd пакета.");
+      }
+      if (!/^[A-Za-z0-9@._/-]+$/.test(workspace) || workspace.split("/").includes("..")) {
+        throw new Error("Некорректное имя workspace: " + workspace);
+      }
+      command += " --workspace '" + workspace.replace(/'/g, "'\\''") + "'";
+    }
     // `install` выполняет lifecycle-скрипты проекта; они тоже не должны видеть секреты.
     // Таймаут — установочный, а не общий: дерево из сотен пакетов не укладывается в 120 с.
     const result = await runInSandbox(sandbox, command, cwd, { network: "bridge", signal: context.signal, maskSecretEnvFiles: true, timeoutMs: npmInstallTimeoutMs() });
@@ -309,6 +330,6 @@ registerTool({
     if (result.ok && packageManager === "npm") {
       await markDependencyCache(sandbox, cwd).catch(() => false);
     }
-    return { ...result, packageManager, installCommand: command, ...(hint ? { hint } : {}) };
+    return { ...result, packageManager, installCommand: command, ...(workspace ? { workspace } : {}), ...(hint ? { hint } : {}) };
   },
 });

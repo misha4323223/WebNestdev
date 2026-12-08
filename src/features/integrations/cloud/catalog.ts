@@ -10,25 +10,26 @@
  */
 
 import type { BrandId } from "../../../components/BrandLogo";
+import type { MessageKey } from "../../../lib/i18n/messages";
 
 export type CloudProviderId = "timeweb" | "cloudru" | "mws" | "regru";
 
 export type CloudProviderField = {
   key: string;
-  label: string;
-  placeholder: string;
+  label: MessageKey;
+  placeholder: MessageKey;
   secret?: boolean;
   multiline?: boolean;
 };
 
 export type CloudProviderInfo = {
   id: CloudProviderId;
-  name: string;
+  name: MessageKey;
   /** Страница выдачи ключа — ссылка «Где взять ключ» ведёт ровно туда. */
   keyUrl: string;
   docsUrl: string;
   /** Короткий слоган под названием — одна строка, без абзацев. */
-  tagline: string;
+  tagline: MessageKey;
   fields: CloudProviderField[];
   /** Официальный логотип сервиса. */
   logo: BrandId;
@@ -38,41 +39,41 @@ export const CLOUD_PROVIDERS: CloudProviderInfo[] = [
   {
     id: "timeweb",
     logo: "timeweb",
-    name: "Timeweb Cloud",
+    name: "integrations.cloud.timeweb.name",
     keyUrl: "https://timeweb.cloud/docs/account-management/token",
     docsUrl: "https://timeweb.cloud/tools/api-docs",
-    tagline: "Серверы, базы и хранилище",
-    fields: [{ key: "token", label: "API-токен", placeholder: "токен из раздела «API и Terraform»", secret: true }],
+    tagline: "integrations.cloud.timeweb.tagline",
+    fields: [{ key: "token", label: "integrations.cloud.timeweb.token.label", placeholder: "integrations.cloud.timeweb.token.placeholder", secret: true }],
   },
   {
     id: "cloudru",
     logo: "cloudru",
-    name: "Cloud.ru",
+    name: "integrations.cloud.cloudru.name",
     keyUrl: "https://cloud.ru/docs/console_api/ug/topics/guides__service_accounts_key-create",
     docsUrl: "https://cloud.ru/docs/console_api/ug/topics/guides__auth_api",
-    tagline: "Облачная платформа",
+    tagline: "integrations.cloud.cloudru.tagline",
     fields: [
-      { key: "keyId", label: "Key ID", placeholder: "идентификатор ключа" },
-      { key: "secret", label: "Key Secret", placeholder: "секрет ключа", secret: true },
-      { key: "projectId", label: "ID проекта", placeholder: "ID проекта из консоли Cloud.ru" },
+      { key: "keyId", label: "integrations.cloud.cloudru.keyId.label", placeholder: "integrations.cloud.cloudru.keyId.placeholder" },
+      { key: "secret", label: "integrations.cloud.cloudru.secret.label", placeholder: "integrations.cloud.cloudru.secret.placeholder", secret: true },
+      { key: "projectId", label: "integrations.cloud.cloudru.projectId.label", placeholder: "integrations.cloud.cloudru.projectId.placeholder" },
     ],
   },
   {
     id: "mws",
     logo: "mts",
-    name: "MWS (МТС)",
+    name: "integrations.cloud.mws.name",
     keyUrl: "https://mws.ru/docs/cloud-platform/iam/general/keys-auth-create.html",
     docsUrl: "https://mws.ru/docs/cloud-platform/iam/general/sa-get-access-token.html",
-    tagline: "Облачная платформа",
-    fields: [{ key: "key", label: "Авторизованный ключ", placeholder: "содержимое key.json целиком", multiline: true, secret: true }],
+    tagline: "integrations.cloud.mws.tagline",
+    fields: [{ key: "key", label: "integrations.cloud.mws.key.label", placeholder: "integrations.cloud.mws.key.placeholder", multiline: true, secret: true }],
   },
   {
     id: "regru",
     logo: "regru",
-    name: "REG.RU Облако",
+    name: "integrations.cloud.regru.name",
     keyUrl: "https://reg.cloud/support/cloud/oblachnyye-servery/rabota-s-serverom/api-dlya-oblachnykh-serverov",
     docsUrl: "https://developers.cloudvps.reg.ru/",
-    tagline: "Облачные серверы",
-    fields: [{ key: "token", label: "API-ключ облака", placeholder: "ключ из «Настройки» → «Настройки окружения»", secret: true }],
+    tagline: "integrations.cloud.regru.tagline",
+    fields: [{ key: "token", label: "integrations.cloud.regru.token.label", placeholder: "integrations.cloud.regru.token.placeholder", secret: true }],
   },
 ];

@@ -7,9 +7,20 @@ import { ProjectRenameForm } from "../home/ProjectRename";
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { bytesLabel, getBilling } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
-import { CHAT_GROUP_LABELS, formatSessionTime, groupChats, readPinnedChats, writePinnedChats } from "../agent/ChatSessions";
+import { formatSessionTime, groupChats, readPinnedChats, writePinnedChats } from "../agent/ChatSessions";
 import { publicUserMessage } from "../../lib/agent-kickoff";
 import type { ConversationSummary } from "../../lib/project-api";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
+
+/** Подписи групп чатов: ключи лежат в словаре, чтобы «Сегодня» переводилось вместе с колонкой. */
+const GROUP_KEYS: Record<"pinned" | "today" | "yesterday" | "week" | "older", MessageKey> = {
+  pinned: "layout.sidebar.group.pinned",
+  today: "layout.sidebar.group.today",
+  yesterday: "layout.sidebar.group.yesterday",
+  week: "layout.sidebar.group.week",
+  older: "layout.sidebar.group.older",
+};
 
 /**
  * Тариф в колонке, над баннером. Раньше капсула стояла в шапке рядом с названием проекта и спорила
@@ -74,6 +85,7 @@ function usePlanInfo(){
  * после того, как запуск не стартовал. Полоса показывается только на бесплатном тарифе.
  */
 function SidebarRuns({plan}:{plan:SidebarPlanInfo|null}){
+  const { t } = useI18n();
   if(!plan)return null;
   const limit=plan.limit;
   if(plan.planId!=="free"||limit==null||limit<=0)return null;
@@ -81,29 +93,30 @@ function SidebarRuns({plan}:{plan:SidebarPlanInfo|null}){
   const percent=Math.round(ratio*100);
   const accent=stepsAccent(ratio);
   const left=Math.max(0,limit-plan.used);
-  return <div className="sidebar-steps" title={left>0?"Использовано "+plan.used+" из "+limit+" бесплатных запусков агента на этой неделе · осталось "+left:"Бесплатные запуски агента на эту неделю закончились"}>
-    <div className="sidebar-steps-head"><span>Бесплатные запуски</span><strong style={{color:accent}}>{percent}%</strong></div>
-    <div className="sidebar-steps-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={percent+"%"} aria-label="Использование бесплатных запусков агента">
+  return <div className="sidebar-steps" title={left>0?t("layout.sidebar.freeRunsLeft",{used:plan.used,limit,left}):t("layout.sidebar.freeRunsGone")}>
+    <div className="sidebar-steps-head"><span>{t("layout.sidebar.freeRuns")}</span><strong style={{color:accent}}>{percent}%</strong></div>
+    <div className="sidebar-steps-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={percent+"%"} aria-label={t("layout.sidebar.freeRunsAria")}>
       <span style={{width:percent+"%",background:"linear-gradient(90deg,#876832,"+accent+")",boxShadow:percent>0?"0 0 6px "+accent+"55":"none"}}/>
     </div>
   </div>;
 }
 
 function SidebarPlan({plan,onPlan}:{plan:SidebarPlanInfo|null;onPlan:()=>void}){
+  const { t } = useI18n();
   if(!plan)return null;
   // Хранилище показывается только когда оно близко к концу: в спокойном состоянии это
   // лишняя строка, а на 80% и 100% — новость, которую нельзя пропустить.
   const storageRatio=plan.storageLimit>0?plan.storageUsed/plan.storageLimit:0;
   const storageState=storageRatio>=1?"full":storageRatio>=0.8?"warn":"";
   return <>
-    <button className={"sidebar-plan"+(plan.chosen?" sidebar-plan-upgrade":"")} onClick={onPlan} title={"Тариф: "+plan.name+(plan.chosen?" · выбран "+plan.chosen:"")}>
+    <button className={"sidebar-plan"+(plan.chosen?" sidebar-plan-upgrade":"")} onClick={onPlan} title={plan.chosen?t("layout.sidebar.planTitleChosen",{name:plan.name,chosen:plan.chosen}):t("layout.sidebar.planTitle",{name:plan.name})}>
       <span className="sidebar-plan-icon"><CreditCard size={12}/></span>
-      <span className="sidebar-plan-copy"><small>Тариф</small><strong>{plan.name}</strong></span>
+      <span className="sidebar-plan-copy"><small>{t("layout.sidebar.plan")}</small><strong>{plan.name}</strong></span>
       {plan.chosen&&<span className="sidebar-plan-next"><ArrowUpRight size={11}/>{plan.chosen}</span>}
     </button>
-    {storageState&&<button className={"sidebar-storage "+storageState} onClick={onPlan} title={storageState==="full"?"Лимит хранилища исчерпан — агент не может писать файлы":"Занято "+bytesLabel(plan.storageUsed)+" из "+bytesLabel(plan.storageLimit)+" — откройте тариф и хранилище"}>
+    {storageState&&<button className={"sidebar-storage "+storageState} onClick={onPlan} title={storageState==="full"?t("layout.sidebar.storageFullTitle"):t("layout.sidebar.storageHint",{used:bytesLabel(plan.storageUsed),limit:bytesLabel(plan.storageLimit)})}>
       <HardDrive size={11}/>
-      <span>{storageState==="full"?"Хранилище заполнено":"Хранилище "+Math.round(storageRatio*100)+"%"}</span>
+      <span>{storageState==="full"?t("layout.sidebar.storageFull"):t("layout.sidebar.storagePercent",{percent:Math.round(storageRatio*100)})}</span>
       <small>{bytesLabel(plan.storageUsed)}</small>
     </button>}
   </>;
@@ -133,6 +146,7 @@ export type SidebarChats={
  * которому возвращаются чаще остальных.
  */
 export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSettings,onSecrets,onRenameProject}:{open:boolean;projectName:string;projectIcon?:string;projectRunning?:boolean;chats:SidebarChats;onSettings:()=>void;onSecrets:()=>void;onRenameProject:(name:string,icon:string)=>Promise<unknown>}){
+  const { t } = useI18n();
   const plan=usePlanInfo();
   const [pinned,setPinned]=useState<string[]>(()=>readPinnedChats(chats.projectId));
   const [busy,setBusy]=useState(false);
@@ -156,7 +170,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
     setBusy(true);
     setActionError("");
     try{await chats.onNew()}
-    catch(error){setActionError(error instanceof Error?error.message:"Не удалось создать чат")}
+    catch(error){setActionError(error instanceof Error?error.message:t("layout.sidebar.createFailed"))}
     finally{setBusy(false)}
   }
 
@@ -167,7 +181,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
       await onRenameProject(name,icon);
       setRenaming(false);
     }catch(error){
-      setRenameError(error instanceof Error?error.message:"Не удалось переименовать проект");
+      setRenameError(error instanceof Error?error.message:t("layout.sidebar.renameFailed"));
     }
   }
 
@@ -178,7 +192,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
   async function removeChat(session:ConversationSummary){
     if(deleting)return;
     const label=publicUserMessage(session.label||session.title).text;
-    if(!window.confirm(`Удалить чат «${label}»?\n\nПереписка и план этого чата будут удалены. Файлы проекта и остальные чаты останутся. Это действие нельзя отменить.`))return;
+    if(!window.confirm(t("layout.sidebar.deleteConfirm",{label})))return;
     setDeleting(session.id);
     setActionError("");
     try{
@@ -189,7 +203,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
         writePinnedChats(chats.projectId,next);
       }
     }catch(error){
-      setActionError(error instanceof Error?error.message:"Не удалось удалить чат");
+      setActionError(error instanceof Error?error.message:t("layout.sidebar.deleteFailed"));
     }finally{setDeleting("")}
   }
 
@@ -198,15 +212,15 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
   return <aside id="workspace-sidebar" className={"sidebar chats-sidebar"+(open?" open":"")}>
     <div className="chat-side-top">
       <SidebarRuns plan={plan}/>
-      <button className="chat-side-new" onClick={()=>void startChat()} disabled={busy} title="Новый чат в этом проекте">
+      <button className="chat-side-new" onClick={()=>void startChat()} disabled={busy} title={t("layout.sidebar.newChatTitle")}>
         {busy?<NestLoader size={14}/>:<Plus size={14}/>}
-        <span>Новый чат</span>
+        <span>{t("layout.sidebar.newChat")}</span>
       </button>
       {/* Название проекта под кнопкой: в шапке оно делит место с действиями и на телефоне
           обрезается, а в колонке видно, в каком проекте открыт чат. Клик открывает
           переименование на месте — уходить для этого на главную больше не нужно. */}
       <div className="chat-side-project">
-        <small>Проект</small>
+        <small>{t("layout.sidebar.project")}</small>
         {renaming
           ? <div className="chat-side-rename">
               <ProjectRenameForm initial={projectName} initialIcon={projectIcon} onSubmit={(name,icon)=>void submitRename(name,icon)} onCancel={()=>{setRenaming(false);setRenameError("")}}/>
@@ -216,8 +230,8 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
               type="button"
               className="chat-side-project-button"
               onClick={()=>{setRenaming(true);setRenameError("")}}
-              title={"Переименовать проект «"+projectName+"»"}
-              aria-label={"Переименовать проект «"+projectName+"»"}
+              title={t("layout.sidebar.renameProject",{name:projectName})}
+              aria-label={t("layout.sidebar.renameProject",{name:projectName})}
             >
               <span className="chat-side-project-icon" aria-hidden="true"><ProjectIcon icon={projectIcon} size={11}/></span>
               <strong>{projectName}</strong>
@@ -227,12 +241,12 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
       </div>
     </div>
 
-    <nav className="chat-side-scroll" aria-label="Чаты проекта">
+    <nav className="chat-side-scroll" aria-label={t("layout.sidebar.chatsLabel")}>
       {notice&&<div className="chat-side-error" role="alert">{notice}</div>}
-      {chats.sessions===null&&!chats.error&&<div className="chat-side-state"><NestLoader size={20}/><span>Загружаем чаты…</span></div>}
-      {chats.sessions?.length===0&&!notice&&<div className="chat-side-state">Чатов пока нет. Начните новый — он появится здесь.</div>}
+      {chats.sessions===null&&!chats.error&&<div className="chat-side-state"><NestLoader size={20}/><span>{t("layout.sidebar.loadingChats")}</span></div>}
+      {chats.sessions?.length===0&&!notice&&<div className="chat-side-state">{t("layout.sidebar.noChats")}</div>}
       {groups.map(group=><div className="chat-side-group-wrap" key={group.id}>
-        <div className="chat-side-group">{CHAT_GROUP_LABELS[group.id]}</div>
+        <div className="chat-side-group">{t(GROUP_KEYS[group.id])}</div>
         {group.items.map(session=>{
           // Название приходит из сохранённых сообщений, а первое из них бывает автозапуском с
           // инструкциями агенту. Человеку показывается тот же очищенный текст, что и в переписке.
@@ -251,16 +265,16 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
               <button
                 className={"chat-side-tool"+(isPinned?" is-on":"")}
                 onClick={()=>togglePin(session.id)}
-                title={isPinned?"Открепить чат":"Закрепить чат наверху"}
+                title={isPinned?t("layout.sidebar.unpin"):t("layout.sidebar.pin")}
                 aria-pressed={isPinned}
-                aria-label={(isPinned?"Открепить чат «":"Закрепить чат «")+label+"»"}
+                aria-label={isPinned?t("layout.sidebar.unpinNamed",{label}):t("layout.sidebar.pinNamed",{label})}
               ><Pin size={11}/></button>
               <button
                 className="chat-side-tool danger"
                 onClick={()=>void removeChat(session)}
                 disabled={Boolean(deleting)}
-                title="Удалить чат"
-                aria-label={"Удалить чат «"+label+"»"}
+                title={t("layout.sidebar.deleteChat")}
+                aria-label={t("layout.sidebar.deleteChatNamed",{label})}
               >{deleting===session.id?<NestLoader size={11}/>:<Trash2 size={11}/>}</button>
             </div>
           </div>;

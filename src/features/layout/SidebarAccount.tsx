@@ -2,13 +2,14 @@ import { useEffect,useRef,useState } from "react";
 import { ChevronDown,KeyRound,LogOut,Settings,UserRound } from "lucide-react";
 import { getAuth,logout,type AuthState } from "../../lib/auth-api";
 import { contactEmailOf } from "../../lib/account-contact";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Подпись аккаунта в колонке: имя из знакомства, а второй строкой — почта для связи или телефон.
  * Служебный адрес входа (79990000000@phone.webnestdev.local) не показывается: номер выводится
  * привычными группами, почта берётся из контактов или настоящего адреса аккаунта.
  */
-function accountLabel(state:AuthState|null){
+function accountLabel(state:AuthState|null,labels:{account:string;signedIn:string}){
   const profile=state?.onboarding?.profile;
   const email=contactEmailOf({
     profileEmail:profile?.email,
@@ -22,8 +23,8 @@ function accountLabel(state:AuthState|null){
       ?"+"+local[0]+" "+local.slice(1,4)+" "+local.slice(4,7)+"-"+local.slice(7,9)+"-"+local.slice(9,11)
       :"");
   const name=profile?.name?.trim()||phone||(email?email.split("@")[0]:"");
-  if(!name)return {name:"Аккаунт",detail:"вход выполнен"};
-  return {name,detail:email||phone||"вход выполнен"};
+  if(!name)return {name:labels.account,detail:labels.signedIn};
+  return {name,detail:email||phone||labels.signedIn};
 }
 
 /**
@@ -35,6 +36,7 @@ function accountLabel(state:AuthState|null){
  * остаётся выше и не уезжает вместе с меню.
  */
 export function SidebarAccount({onSettings,onSecrets}:{onSettings:()=>void;onSecrets:()=>void}){
+  const { t } = useI18n();
   const [open,setOpen]=useState(false);
   const [auth,setAuth]=useState<AuthState|null>(null);
   const rootRef=useRef<HTMLDivElement|null>(null);
@@ -61,7 +63,7 @@ export function SidebarAccount({onSettings,onSecrets}:{onSettings:()=>void;onSec
     };
   },[open]);
 
-  const account=accountLabel(auth);
+  const account=accountLabel(auth,{account:t("layout.account.aria"),signedIn:t("layout.account.signedIn")});
   return <div className="sidebar-account" ref={rootRef}>
     <button
       type="button"
@@ -70,27 +72,27 @@ export function SidebarAccount({onSettings,onSecrets}:{onSettings:()=>void;onSec
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls="sidebar-account-menu"
-      title={"Аккаунт: "+account.name+" — настройки и выход"}
+      title={t("layout.account.buttonTitle",{name:account.name})}
     >
       <span className="sidebar-account-avatar"><UserRound size={15}/></span>
       <span className="sidebar-account-copy"><strong>{account.name}</strong><small>{account.detail}</small></span>
       <ChevronDown size={12} className={"sidebar-account-caret"+(open?" open":"")}/>
     </button>
-    {open&&<div className="sidebar-account-menu" id="sidebar-account-menu" role="menu" aria-label="Аккаунт">
-      <span className="topbar-menu-label">АККАУНТ</span>
+    {open&&<div className="sidebar-account-menu" id="sidebar-account-menu" role="menu" aria-label={t("layout.account.aria")}>
+      <span className="topbar-menu-label">{t("layout.account.menu")}</span>
       <div className="topbar-account-head">
         <span className="topbar-account-mark"><UserRound size={14}/></span>
         <div><strong>{account.name}</strong><small>{account.detail}</small></div>
       </div>
       <button role="menuitem" className="topbar-menu-item" onClick={()=>{setOpen(false);onSettings()}}>
-        <span className="topbar-menu-name">Настройки и тариф</span><Settings size={13}/>
+        <span className="topbar-menu-name">{t("layout.account.settings")}</span><Settings size={13}/>
       </button>
       <button role="menuitem" className="topbar-menu-item" onClick={()=>{setOpen(false);onSecrets()}}>
-        <span className="topbar-menu-name">Секреты проекта</span><KeyRound size={13}/>
+        <span className="topbar-menu-name">{t("layout.account.secrets")}</span><KeyRound size={13}/>
       </button>
       <div className="topbar-menu-foot">
         <button role="menuitem" className="topbar-menu-item danger" onClick={async()=>{await logout();window.location.reload()}}>
-          <span className="topbar-menu-name">Выйти</span><LogOut size={13}/>
+          <span className="topbar-menu-name">{t("layout.account.logout")}</span><LogOut size={13}/>
         </button>
       </div>
     </div>}

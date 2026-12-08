@@ -7,6 +7,9 @@
  * Блоки хранятся данными, а не разметкой: страница статьи рендерит их одним компонентом, и новая
  * статья — это запись в массиве, а не новый экран.
  */
+import { getLocale, type Locale } from "../../lib/i18n/locale";
+import { BLOG_POSTS_EN } from "./blog-posts.en";
+
 export type BlogBlock =
   | { p: string }
   | { h2: string }
@@ -491,6 +494,11 @@ export function isBlogPath(pathname: string): boolean {
   return pathname === BLOG_PATH || pathname === BLOG_PATH + "/" || blogSlugFromPath(pathname) !== null;
 }
 
-export function blogPost(slug: string): BlogPost | undefined {
-  return BLOG_POSTS.find(post => post.slug === slug);
+/** Статьи на языке интерфейса; адреса и обложки у обеих версий одинаковые. */
+export function blogPosts(locale: Locale = getLocale()): BlogPost[] {
+  return locale === "en" ? BLOG_POSTS_EN : BLOG_POSTS;
+}
+
+export function blogPost(slug: string, locale: Locale = getLocale()): BlogPost | undefined {
+  return blogPosts(locale).find(post => post.slug === slug);
 }

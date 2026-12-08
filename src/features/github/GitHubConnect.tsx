@@ -3,6 +3,8 @@ import { KeyRound, UploadCloud } from "lucide-react";
 import { openImportedProject } from "../../lib/project-api";
 import { queuePlannerStart } from "../../lib/agent-start";
 import { importedRepositoryKickoff } from "../../lib/repo-kickoff";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { ConnectorCard,type ConnectorStatus } from "../integrations/ConnectorCard";
 
 type Repository = { id:number; name:string; full_name:string; private:boolean; default_branch:string; owner:{login:string} };
@@ -11,14 +13,14 @@ type GitHubStatus = { connected?:boolean; githubLogin?:string|null; configured?:
 /** The surface that started the flow, so a full-page return reopens the same place. */
 export type ConnectorSurface = "home" | "workspace";
 
-const notices: Record<string,string> = {
-  connected: "GitHub подключён. Репозитории можно импортировать.",
-  denied: "Доступ не подтверждён — подключение можно начать заново.",
-  not_configured: "GitHub OAuth не настроен на сервере (GITHUB_CLIENT_ID и GITHUB_CLIENT_SECRET). Подключите аккаунт личным токеном — поле ниже работает всегда.",
-  state_expired: "Ссылка авторизации устарела. Начните подключение заново.",
-  token_error: "GitHub не выдал токен доступа. Попробуйте подключиться снова.",
-  profile_error: "Не удалось получить профиль GitHub.",
-  error: "Не удалось завершить подключение GitHub.",
+const notices: Record<string,MessageKey> = {
+  connected: "connect.notice.connected",
+  denied: "connect.notice.denied",
+  not_configured: "connect.github.notice.notConfigured",
+  state_expired: "connect.notice.stateExpired",
+  token_error: "connect.notice.tokenError",
+  profile_error: "connect.notice.profileError",
+  error: "connect.notice.error",
 };
 
 const returnFlag = "webnestdev.githubReturn";
@@ -30,6 +32,7 @@ const noticeFlag = "webnestdev.githubNotice";
 const connectorWindowName = "webnestdev-github";
 
 export function GitHubConnect({surface="home",onImported=openImportedProject}:{surface?:ConnectorSurface;onImported?:(projectId:string,conversationId:string)=>void}){
+  const { t } = useI18n();
   const [status,setStatus]=useState<ConnectorStatus>("loading");
   const [login,setLogin]=useState<string|null>(null);
   const [repositories,setRepositories]=useState<Repository[]>([]);
@@ -67,10 +70,10 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
       setCallbackUrl(data.callbackUrl??null);
       return next;
     }catch(e){
-      if(!quiet)setError(e instanceof Error?e.message:"Не удалось получить состояние GitHub");
+      if(!quiet)setError(e instanceof Error?e.message:t("connect.error.status",{provider:"GitHub"}));
       return "disconnected";
     }
-  },[]);
+  },[t]);
 
   const loadRepositories=useCallback(async()=>{
     setLoadingRepos(true);setError(null);
@@ -78,9 +81,9 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
       const data=await fetch("/api/github/repositories").then(response=>response.json()) as { repositories?:Repository[]; error?:string };
       if(data.error)throw new Error(data.error);
       setRepositories(data.repositories??[]);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось загрузить репозитории")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.repositories"))}
     finally{setLoadingRepos(false)}
-  },[]);
+  },[t]);
 
   /**
    * The server derives the callback from the origin the app is open at, so the
@@ -90,7 +93,7 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
   async function copyCallback(){
     const value=callbackUrl??window.location.origin+"/api/github/callback";
     try{await navigator.clipboard.writeText(value);setCopied(true);window.setTimeout(()=>setCopied(false),1600)}
-    catch{setError("Скопируйте адрес вручную: "+value)}
+    catch{setError(t("connect.error.copy",{value}))}
   }
 
   useEffect(()=>{
@@ -157,13 +160,13 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
       const response=await fetch("/api/github/disconnect",{method:"POST"});
       if(!response.ok){
         const data=await response.json().catch(()=>({})) as {error?:string};
-        throw new Error(data.error??"GitHub не подтвердил отключение");
+        throw new Error(data.error??t("connect.error.confirmDisconnect",{provider:"GitHub"}));
       }
       setLogin(null);setRepositories([]);setSelected(null);setReposOpen(false);setNotice(null);
       // Re-read the status so a server without OAuth credentials reports that
       // instead of offering a connect button that cannot work.
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось отключить GitHub")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.disconnect",{provider:"GitHub"}))}
     finally{setBusy(false)}
   }
 
@@ -178,10 +181,10 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
     try{
       const response=await fetch("/api/github/token",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:value})});
       const data=await response.json() as GitHubStatus;
-      if(!response.ok)throw new Error(data.error??"GitHub не принял токен");
+      if(!response.ok)throw new Error(data.error??t("connect.error.tokenRejected",{provider:"GitHub"}));
       setToken("");setNotice("connected");
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось сохранить токен")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.saveToken"))}
     finally{setSavingToken(false)}
   }
 
@@ -192,7 +195,7 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
     try{
       const response=await fetch("/api/github/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner:selected.owner.login,repo:selected.name})});
       const data=await response.json() as { error?:string; project?:{id:string}; conversation?:{id:string} };
-      if(!response.ok||!data.project||!data.conversation)throw new Error(data.error??"Не удалось импортировать репозиторий");
+      if(!response.ok||!data.project||!data.conversation)throw new Error(data.error??t("connect.error.import"));
       // Планировщик и первый запрос ставятся до открытия рабочей области: иначе GitHub-импорт
       // открывал пустой чат, в отличие от GitVerse/SourceCraft, и агент ничего не спрашивал.
       queuePlannerStart(data.conversation.id, {
@@ -201,12 +204,12 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
           fullName: selected.full_name,
           defaultBranch: selected.default_branch,
         }),
-        title: "Импорт: " + selected.full_name,
+        title: t("connect.import.title",{name:selected.full_name}),
       });
       // Сразу в рабочую область с уже склонированным репозиторием: человек не должен искать
       // проект в списке после того, как импорт завершился.
       onImported(data.project.id,data.conversation.id);
-    }catch(e){setError(e instanceof Error?e.message:"Ошибка импорта")}
+    }catch(e){setError(e instanceof Error?e.message:t("connect.error.importGeneric"))}
     finally{setImporting(false)}
   }
 
@@ -225,62 +228,62 @@ export function GitHubConnect({surface="home",onImported=openImportedProject}:{s
     status={status}
     account={login}
     busy={busy}
-    busyLabel="Ждём GitHub…"
+    busyLabel={t("connect.busy",{provider:"GitHub"})}
     onConnect={connect}
     onDisconnect={()=>void disconnect()}
     onRefresh={()=>void loadStatus()}
     note={<>
-      {notice&&<div className={"connector-notice"+(notice==="connected"?" ok":"")}>{notices[notice]??notices.error}</div>}
+      {notice&&<div className={"connector-notice"+(notice==="connected"?" ok":"")}>{t(notices[notice]??notices.error,{provider:"GitHub"})}</div>}
       {error&&<div className="connector-notice">{error}</div>}
       {/* The setup steps are only useful while the server has no OAuth credentials, so
           they stay behind a button: личный токен работает без них и подключён быстрее. */}
       {status==="unavailable"&&oauthHintOpen&&<div className="connector-hint">
-        <strong>Своё OAuth-приложение GitHub — 5 минут</strong>
-        <p>1. Откройте GitHub → Settings → Developer settings → OAuth Apps → «New OAuth App». Если в меню настроек нет Developer settings, откройте форму по прямой ссылке: <code>github.com/settings/applications/new</code>.</p>
-        <p>2. <em>Application name</em> — любое понятное имя, например <code>WebNestDev</code>. <em>Homepage URL</em> — адрес приложения: <code>{appOrigin}</code>.</p>
-        <p>3. В <em>Redirect URIs</em> добавьте текущий адрес приложения с <code>/api/github/callback</code> — вот он:</p>
-        <div className="connector-copy"><code>{callbackUrl??appOrigin+"/api/github/callback"}</code><button className="ghost-button connector-toggle" onClick={()=>void copyCallback()}>{copied?"Скопировано":"Скопировать"}</button></div>
-        <p>Адресов можно добавить до 10, поэтому тем же способом годится и <code>http://localhost:5173/api/github/callback</code> для локального запуска. Если в окружении задан <code>GITHUB_CALLBACK_URL</code>, нужен именно он. Галочки <em>Allow wildcard matching</em>, <em>Enable Device Flow</em> и <em>Expire user access tokens</em> оставьте выключенными.</p>
-        <p>4. Нажмите «Register application»: на странице приложения виден <em>Client ID</em>, а кнопка «Generate a new client secret» выдаёт <em>Client secret</em>. Секрет показывается один раз — скопируйте сразу.</p>
-        <p>5. Вставьте значения в переменные окружения сервера <code>GITHUB_CLIENT_ID</code> и <code>GITHUB_CLIENT_SECRET</code> и перезапустите сервер. В Freebuff это раздел Settings → Environment.</p>
-        <p className="connector-warning">Секрет — это пароль приложения: не вставляйте его в чат и не коммитьте в репозиторий. Если он потерян, сгенерируйте новый.</p>
+        <strong>{t("connect.github.oauth.title")}</strong>
+        <p>{t("connect.github.oauth.p1")}<code>github.com/settings/applications/new</code>{t("connect.github.oauth.p1End")}</p>
+        <p>{t("connect.github.oauth.p2a")}<em>Application name</em>{t("connect.github.oauth.p2b")}<code>WebNestDev</code>{t("connect.github.oauth.p2c")}<em>Homepage URL</em>{t("connect.github.oauth.p2d")}<code>{appOrigin}</code>{t("connect.github.oauth.p2e")}</p>
+        <p>{t("connect.github.oauth.p3a")}<em>Redirect URIs</em>{t("connect.github.oauth.p3b")}<code>/api/github/callback</code>{t("connect.github.oauth.p3c")}</p>
+        <div className="connector-copy"><code>{callbackUrl??appOrigin+"/api/github/callback"}</code><button className="ghost-button connector-toggle" onClick={()=>void copyCallback()}>{copied?t("connect.copied"):t("connect.copy")}</button></div>
+        <p>{t("connect.github.oauth.p3e1")}<code>http://localhost:5173/api/github/callback</code>{t("connect.github.oauth.p3e2")}<code>GITHUB_CALLBACK_URL</code>{t("connect.github.oauth.p3e3")}<em>Allow wildcard matching</em>{t("connect.github.oauth.p3e4")}<em>Enable Device Flow</em>{t("connect.github.oauth.p3e5")}<em>Expire user access tokens</em>{t("connect.github.oauth.p3e6")}</p>
+        <p>{t("connect.github.oauth.p4a")}<em>Client ID</em>{t("connect.github.oauth.p4b")}<em>Client secret</em>{t("connect.github.oauth.p4c")}</p>
+        <p>{t("connect.github.oauth.p5a")}<code>GITHUB_CLIENT_ID</code>{t("connect.github.oauth.p5b")}<code>GITHUB_CLIENT_SECRET</code>{t("connect.github.oauth.p5c")}</p>
+        <p className="connector-warning">{t("connect.github.oauth.warning")}</p>
       </div>}
     </>}
   >
     {status!=="connected"&&<div className="connector-body">
       <div className="connector-key">
         <label>
-          <span><KeyRound size={12}/> Личный токен GitHub</span>
-          <input type="password" autoComplete="new-password" value={token} onChange={event=>setToken(event.target.value)} placeholder="ghp_… или github_pat_…"/>
+          <span><KeyRound size={12}/> {t("connect.token.label",{provider:"GitHub"})}</span>
+          <input type="password" autoComplete="new-password" value={token} onChange={event=>setToken(event.target.value)} placeholder={t("connect.github.tokenPlaceholder")}/>
         </label>
         <div className="connector-actions-row">
-          <button className="connector-action connector-connect" onClick={()=>void saveToken()} disabled={!token.trim()||savingToken}>{savingToken?"Проверяем токен…":"Сохранить токен"}</button>
-          <a className="connector-link" href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=WebNestDev" target="_blank" rel="noreferrer">Создать токен на GitHub</a>
-          {status==="unavailable"&&<button className="ghost-button" onClick={()=>setOauthHintOpen(open=>!open)}>{oauthHintOpen?"Скрыть инструкцию OAuth":"Настроить OAuth-приложение"}</button>}
+          <button className="connector-action connector-connect" onClick={()=>void saveToken()} disabled={!token.trim()||savingToken}>{savingToken?t("connect.token.checking"):t("connect.token.save")}</button>
+          <a className="connector-link" href="https://github.com/settings/tokens/new?scopes=repo,read:user&description=WebNestDev" target="_blank" rel="noreferrer">{t("connect.github.tokenLink")}</a>
+          {status==="unavailable"&&<button className="ghost-button" onClick={()=>setOauthHintOpen(open=>!open)}>{oauthHintOpen?t("connect.oauth.hideHint"):t("connect.oauth.setup")}</button>}
         </div>
-        <p className="connector-fineprint">Права: <code>repo</code> (репозитории) и <code>read:user</code> (профиль). Токен шифруется на сервере и больше не показывается.</p>
+        <p className="connector-fineprint">{t("connect.token.rights")}<code>repo</code>{t("connect.github.rightsRepo")}{t("connect.token.and")}<code>read:user</code>{t("connect.github.rightsProfile")}. {t("connect.token.encrypted")}</p>
       </div>
     </div>}
 
     {status==="connected"&&<div className="connector-body">
-      <button className="ghost-button connector-toggle" onClick={()=>setReposOpen(open=>!open)}>{reposOpen?"Скрыть репозитории":"Импортировать репозиторий"}</button>
+      <button className="ghost-button connector-toggle" onClick={()=>setReposOpen(open=>!open)}>{reposOpen?t("connect.repos.hide"):t("connect.repos.import")}</button>
       {reposOpen&&<>
         <div className="github-repository-search">
-          <input value={repoQuery} onChange={event=>setRepoQuery(event.target.value)} placeholder="Найти репозиторий по имени" aria-label="Поиск репозиториев GitHub" autoFocus/>
-          {repoQuery&&<button className="ghost-button" onClick={()=>setRepoQuery("")}>Сбросить</button>}
+          <input value={repoQuery} onChange={event=>setRepoQuery(event.target.value)} placeholder={t("connect.repos.search")} aria-label={t("connect.repos.searchAria",{provider:"GitHub"})} autoFocus/>
+          {repoQuery&&<button className="ghost-button" onClick={()=>setRepoQuery("")}>{t("connect.repos.reset")}</button>}
         </div>
         <div className="github-repositories">
           {filteredRepositories.length
             ? filteredRepositories.map(repository=><button key={repository.id} className={"github-repository"+(selected?.id===repository.id?" selected":"")} onClick={()=>setSelected(repository)}>
-                <span><strong>{repository.full_name}</strong><small>{repository.private?"Приватный":"Публичный"} · {repository.default_branch}</small></span>
+                <span><strong>{repository.full_name}</strong><small>{repository.private?t("connect.repos.private"):t("connect.repos.public")} · {repository.default_branch}</small></span>
               </button>)
-            : <span className="github-login">{loadingRepos?"Загружаем репозитории…":repositories.length?"Ничего не найдено — измените запрос":"Репозитории не найдены"}</span>}
+            : <span className="github-login">{loadingRepos?t("connect.repos.loading"):repositories.length?t("connect.repos.noMatch"):t("connect.repos.none")}</span>}
         </div>
         <div className="connector-repo-actions">
-          <button className="ghost-button" onClick={()=>void loadRepositories()} disabled={loadingRepos}>Обновить</button>
-          <button className="connector-action connector-connect" onClick={()=>void importRepository()} disabled={!selected||importing}><UploadCloud size={13}/> {importing?"Клонируем…":"Импортировать"}</button>
+          <button className="ghost-button" onClick={()=>void loadRepositories()} disabled={loadingRepos}>{t("connect.repos.refresh")}</button>
+          <button className="connector-action connector-connect" onClick={()=>void importRepository()} disabled={!selected||importing}><UploadCloud size={13}/> {importing?t("connect.repos.cloning"):t("connect.repos.importAction")}</button>
         </div>
-        {importing&&<p className="connector-fineprint">Клонируем {selected?.full_name}. Рабочая область откроется сразу после загрузки.</p>}
+        {importing&&<p className="connector-fineprint">{t("connect.repos.cloningNote",{name:selected?.full_name??""})}</p>}
       </>}
     </div>}
   </ConnectorCard>

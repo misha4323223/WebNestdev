@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, ChevronDown, Lock, Plus, RefreshCw } from "lucide-react";
 import { BrandLogo, type BrandId } from "../../components/BrandLogo";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Connection state of one service, as reported by the server.
@@ -46,14 +47,19 @@ export type ConnectorCardProps = {
  * остаётся отдельной кнопкой, и заголовок становится обычной подписью.
  */
 export function ConnectorCard({name,logo,icon,status,account,soon,busy,onConnect,onDisconnect,onRefresh,expanded,onToggle,locked,note,children}:ConnectorCardProps){
+  const { t } = useI18n();
   // Плитка одна на все карточки: логотип бренда или иконка в том же прямоугольнике, иначе
   // квадратные знаки и длинные словесные логотипы делали строки разной высоты и ширины.
   const mark = logo ? <BrandLogo brand={logo}/> : <span className="brand-logo is-glyph">{icon}</span>;
-  const state = locked ? <span className="connector-state locked"><Lock size={10}/>Доступно на платных тарифах</span>
-    : soon ? <span className="connector-state">Интеграция в разработке</span>
-    : status==="loading" ? <span className="connector-state">Проверяем подключение…</span>
-    : status==="connected" ? <span className="connector-state ok"><span className="connector-dot"/>{account?"Подключено · @"+account:"Подключено"}</span>
-    : status==="unavailable" ? <span className="connector-state">Не настроено на сервере</span>
+  // Одно и то же действие называют заголовок карточки (title/aria-label) и подпись кнопки.
+  const actionLabel = onToggle
+    ? t(expanded ? "connect.card.collapse" : "connect.card.expand", { name })
+    : t("connect.card.connect", { name });
+  const state = locked ? <span className="connector-state locked"><Lock size={10}/>{t("common.paidOnly")}</span>
+    : soon ? <span className="connector-state">{t("connect.card.soonState")}</span>
+    : status==="loading" ? <span className="connector-state">{t("connect.card.loading")}</span>
+    : status==="connected" ? <span className="connector-state ok"><span className="connector-dot"/>{account?t("connect.card.connectedAt",{account}):t("connect.card.connected")}</span>
+    : status==="unavailable" ? <span className="connector-state">{t("connect.card.unavailable")}</span>
     : null;
   const connectable = !soon && status !== "connected" && Boolean(onConnect);
   // Раскрытие важнее подключения: у GitLab и Yandex Cloud клик по строке сначала показывает
@@ -63,7 +69,7 @@ export function ConnectorCard({name,logo,icon,status,account,soon,busy,onConnect
   return <article className={"connector connector-"+status+(soon?" is-soon":"")+(locked?" is-locked":"")}>
     <div className="connector-head">
       {interactive
-        ? <button type="button" className="connector-identity" onClick={onToggle ?? onConnect} disabled={busy} title={onToggle?(expanded?"Свернуть "+name:"Раскрыть "+name):"Подключить "+name} aria-label={onToggle?(expanded?"Свернуть "+name:"Раскрыть "+name):"Подключить "+name} aria-expanded={onToggle?Boolean(expanded):undefined}>
+        ? <button type="button" className="connector-identity" onClick={onToggle ?? onConnect} disabled={busy} title={actionLabel} aria-label={actionLabel} aria-expanded={onToggle?Boolean(expanded):undefined}>
             {mark}
             <span className="connector-meta"><strong>{name}</strong>{state}</span>
             {/* Действие живёт в самом логотипе-карточке: отдельной кнопки «Подключить» больше
@@ -80,13 +86,13 @@ export function ConnectorCard({name,logo,icon,status,account,soon,busy,onConnect
               : status==="connected"&&<span className="connector-socket is-on" aria-hidden="true"><Check size={13}/></span>}
           </div>}
       {soon
-        ? <span className="soon-pill">скоро</span>
+        ? <span className="soon-pill">{t("connect.card.soonPill")}</span>
         : locked
           ? null
           : status==="connected"
             ? <div className="connector-actions">
-                {onRefresh&&<button className="icon-button" onClick={onRefresh} disabled={busy} title="Обновить состояние"><RefreshCw size={13}/></button>}
-                <button className="ghost-button connector-action" onClick={onDisconnect} disabled={busy}>Отключить</button>
+                {onRefresh&&<button className="icon-button" onClick={onRefresh} disabled={busy} title={t("connect.card.refresh")}><RefreshCw size={13}/></button>}
+                <button className="ghost-button connector-action" onClick={onDisconnect} disabled={busy}>{t("connect.card.disconnect")}</button>
               </div>
             : null}
     </div>

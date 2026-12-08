@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink, KeyRound, Lock, Minus, Plus, RefreshCw } from "lucide-react";
 import { BrandLogo, type BrandId } from "../../components/BrandLogo";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 export type KeyProviderField = {
   key: string;
-  label: string;
-  placeholder: string;
+  label: MessageKey;
+  placeholder: MessageKey;
   secret?: boolean;
   multiline?: boolean;
   /** Необязательное поле: пустым оставлять можно, сервер подставит значение по умолчанию. */
@@ -19,7 +21,7 @@ export type KeyProviderField = {
  */
 export type KeyProviderInfo = {
   id: string;
-  name: string;
+  name: MessageKey;
   /**
    * Страница, где пользователь ВЫДАЁТ ключ, а не главная сервиса: ссылка «Где взять ключ»
    * ведёт ровно туда, где создаётся ключ или пароль для API. Если кабинет не даёт постоянной
@@ -28,7 +30,7 @@ export type KeyProviderInfo = {
    */
   keyUrl: string;
   docsUrl: string;
-  tagline: string;
+  tagline: MessageKey;
   fields: KeyProviderField[];
   /** Официальный логотип сервиса — единственное, что показывает заголовок карточки. */
   logo: BrandId;
@@ -49,7 +51,7 @@ export type KeyConnectionState = {
  * объясняет страница по кнопке «Где взять ключ», а проверка видна по самому действию. Поэтому
  * раскрытая карточка — это сначала поля ключа, потом переключатель разрешения, потом действие.
  */
-export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Где взять ключ", fineprint, writes, onRefresh, refreshing, locked }: {
+export function KeyCard({ provider, state, onChanged, endpoint, keyLabel, fineprint, writes, onRefresh, refreshing, locked }: {
   provider: KeyProviderInfo;
   state: KeyConnectionState | undefined;
   onChanged: (next: KeyConnectionState) => void;
@@ -70,6 +72,9 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
   /** Тариф не даёт подключить сервис: карточка видна, но не раскрывается и не шлёт запросы. */
   locked?: boolean;
 }) {
+  const { t } = useI18n();
+  const name = t(provider.name);
+  const whereLabel = keyLabel ?? t("integrations.whereKey");
   const [open, setOpen] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -93,7 +98,7 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
         body: JSON.stringify({ fields, ...(allowWrites === undefined ? {} : { allowWrites }) }),
       });
       const data = await response.json() as { error?: string; account?: string | null; allowWrites?: boolean };
-      if (!response.ok) throw new Error(data.error ?? "Сервис отклонил доступ");
+      if (!response.ok) throw new Error(data.error ?? t("integrations.errRejected"));
       setFields({});
       setOpen(false);
       // Разрешение на изменения возвращается вместе с подключением: без него только что
@@ -104,7 +109,7 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
         ...(typeof data.allowWrites === "boolean" ? { allowWrites: data.allowWrites } : {}),
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить доступ");
+      setError(e instanceof Error ? e.message : t("integrations.errSave"));
     } finally {
       setBusy(false);
     }
@@ -119,12 +124,12 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
       // хотя ключ остался на сервере.
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(data.error ?? "Сервис не подтвердил отключение");
+        throw new Error(data.error ?? t("integrations.errDisconnectConfirm"));
       }
       setOpen(false);
       onChanged({ connected: false, account: null });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось отключить сервис");
+      setError(e instanceof Error ? e.message : t("integrations.errDisconnect"));
     } finally {
       setBusy(false);
     }
@@ -141,8 +146,8 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
         ? <div className="connector-identity connector-identity-static" aria-disabled="true">
             <BrandLogo brand={provider.logo} />
             <span className="connector-meta">
-              <strong>{provider.name}</strong>
-              <span className="connector-state locked"><Lock size={10}/>Доступно на платных тарифах</span>
+              <strong>{name}</strong>
+              <span className="connector-state locked"><Lock size={10}/>{t("common.paidOnly")}</span>
             </span>
             <span className="connector-socket is-locked" aria-hidden="true"><Lock size={13}/></span>
           </div>
@@ -152,12 +157,12 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
             onClick={() => setOpen(value => !value)}
             disabled={busy}
             aria-expanded={open}
-            aria-label={(connected ? "Доступ к " : "Подключить ") + provider.name}
+            aria-label={connected ? t("integrations.ariaAccess", { name }) : t("integrations.ariaConnect", { name })}
           >
             <BrandLogo brand={provider.logo} />
             <span className="connector-meta">
-              <strong>{provider.name}</strong>
-              <span className="connector-state">{connected ? <><span className="connector-dot"/>{state?.account ? "Подключено · " + state.account : "Подключено"}</> : provider.tagline}</span>
+              <strong>{name}</strong>
+              <span className="connector-state">{connected ? <><span className="connector-dot"/>{state?.account ? t("integrations.connectedTo", { account: state.account }) : t("integrations.connected")}</> : t(provider.tagline)}</span>
             </span>
             {/* Кружок — не отдельная кнопка, а часть той же строки: он показывает, что произойдёт
                 по нажатию (плюс раскрывает подключение, шеврон — доступ к настройкам). */}
@@ -165,19 +170,19 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
               {connected ? <ChevronDown size={14} className="connector-caret"/> : open ? <Minus size={14}/> : <Plus size={14}/>}
             </span>
           </button>}
-      {!locked && connected && <button className="ghost-button connector-action" onClick={() => void disconnect()} disabled={busy}>Отключить</button>}
+      {!locked && connected && <button className="ghost-button connector-action" onClick={() => void disconnect()} disabled={busy}>{t("integrations.disconnect")}</button>}
     </div>
 
     {!locked && connected && <div className="connector-actions-row">
-      <button className="ghost-button" onClick={() => setOpen(value => !value)}>{open ? "Скрыть доступ" : "Заменить доступ"}</button>
-      {onRefresh && <button className="ghost-button" onClick={onRefresh} disabled={busy || refreshing} title="Перечитать данные из кабинета">
-        <RefreshCw size={11} className={refreshing ? "spin" : undefined}/>{refreshing ? "Обновляем…" : "Обновить данные"}
+      <button className="ghost-button" onClick={() => setOpen(value => !value)}>{t(open ? "integrations.hideAccess" : "integrations.replaceAccess")}</button>
+      {onRefresh && <button className="ghost-button" onClick={onRefresh} disabled={busy || refreshing} title={t("integrations.refreshDataTitle")}>
+        <RefreshCw size={11} className={refreshing ? "spin" : undefined}/>{t(refreshing ? "integrations.refreshing" : "integrations.refreshData")}
       </button>}
-      <a className="ghost-button" href={provider.keyUrl} target="_blank" rel="noreferrer">{keyLabel} <ExternalLink size={11}/></a>
+      <a className="ghost-button" href={provider.keyUrl} target="_blank" rel="noreferrer">{whereLabel} <ExternalLink size={11}/></a>
     </div>}
 
     {!locked && connected && writes && <label className="connector-write">
-      <strong>Разрешить агенту изменять ресурсы</strong>
+      <strong>{t("integrations.allowWrites")}</strong>
       <span className="switch"><input type="checkbox" checked={writes.allowed} disabled={busy || writes.busy} onChange={event => writes.onToggle(event.target.checked)}/><span className="switch-track"><span className="switch-thumb"/></span></span>
     </label>}
 
@@ -187,23 +192,23 @@ export function KeyCard({ provider, state, onChanged, endpoint, keyLabel = "Гд
       {/* Сначала то, что заполняют, — поля ключа. Разрешение спрашивается после: человек уже
           понимает, какой доступ даёт ключ, и не читает абзац перед вводом. */}
       {provider.fields.map(field => <label key={field.key}>
-        <span><KeyRound size={12}/> {field.label}</span>
+        <span><KeyRound size={12}/> {t(field.label)}</span>
         {field.multiline
-          ? <textarea rows={4} value={fields[field.key] ?? ""} placeholder={field.placeholder} onChange={event => setField(field.key, event.target.value)}/>
-          : <input type={field.secret ? "password" : "text"} value={fields[field.key] ?? ""} placeholder={field.placeholder} autoComplete="off" spellCheck={false} onChange={event => setField(field.key, event.target.value)}/>}
+          ? <textarea rows={4} value={fields[field.key] ?? ""} placeholder={t(field.placeholder)} onChange={event => setField(field.key, event.target.value)}/>
+          : <input type={field.secret ? "password" : "text"} value={fields[field.key] ?? ""} placeholder={t(field.placeholder)} autoComplete="off" spellCheck={false} onChange={event => setField(field.key, event.target.value)}/>}
       </label>)}
 
       {!connected && writes && <label className="connector-write">
-        <strong>Разрешить агенту изменять ресурсы</strong>
+        <strong>{t("integrations.allowWrites")}</strong>
         <span className="switch"><input type="checkbox" checked={writesDraft} disabled={busy} onChange={event => setWritesDraft(event.target.checked)}/><span className="switch-track"><span className="switch-thumb"/></span></span>
       </label>}
 
       <div className="connector-actions-row">
-        <button className="connector-action connector-connect" onClick={() => void save()} disabled={!ready || busy}>{busy ? "Проверяем доступ…" : "Сохранить"}</button>
-        <a className="ghost-button" href={provider.keyUrl} target="_blank" rel="noreferrer">{keyLabel} <ExternalLink size={11}/></a>
+        <button className="connector-action connector-connect" onClick={() => void save()} disabled={!ready || busy}>{busy ? t("integrations.checkingAccess") : t("integrations.save")}</button>
+        <a className="ghost-button" href={provider.keyUrl} target="_blank" rel="noreferrer">{whereLabel} <ExternalLink size={11}/></a>
       </div>
 
-      <p className="connector-fineprint">{(fineprint ?? "Доступ проверяется до сохранения, шифруется на сервере и не возвращается в браузер. ")}<a href={provider.docsUrl} target="_blank" rel="noreferrer">Документация</a></p>
+      <p className="connector-fineprint">{(fineprint ?? t("integrations.fineprintCheck"))}<a href={provider.docsUrl} target="_blank" rel="noreferrer">{t("integrations.docs")}</a></p>
     </div>}
   </article>;
 }

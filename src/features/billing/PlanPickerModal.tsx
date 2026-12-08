@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, CreditCard, RefreshCw, Sparkles, X } from "lucide-react";
-import { getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
+import { dateLabel, getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 
+import { useI18n } from "../../lib/i18n/use-i18n";
 /**
  * Выбор тарифа. Здесь остаются только карточки: нажатие открывает отдельный
  * компактный экран тарифа, где внизу стоят согласия и кнопка оплаты. Так галочки
@@ -13,6 +14,7 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
   onClose: () => void;
   onChoosePlan: (plan: PlanId) => void;
 }) {
+  const { t } = useI18n();
   const [billing, setBilling] = useState<BillingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -48,32 +50,32 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
   const chosenPending = isPendingChoice(planChoice, billing);
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={() => closeRef.current()}>
-    <section className="modal plan-modal" role="dialog" aria-modal="true" aria-label="Выбор тарифа" onMouseDown={event => event.stopPropagation()}>
+    <section className="modal plan-modal" role="dialog" aria-modal="true" aria-label={t("billing.picker.aria")} onMouseDown={event => event.stopPropagation()}>
       <header className="modal-head">
         <div>
-          <span className="eyebrow">ПОДПИСКА</span>
-          <h2>Выберите тариф</h2>
+          <span className="eyebrow">{t("billing.picker.eyebrow")}</span>
+          <h2>{t("billing.picker.title")}</h2>
         </div>
-        <button className="icon-button" onClick={() => closeRef.current()} aria-label="Закрыть" title="Закрыть"><X size={16}/></button>
+        <button className="icon-button" onClick={() => closeRef.current()} aria-label={t("billing.topup.close")} title={t("billing.topup.close")}><X size={16}/></button>
       </header>
 
       <div className="modal-body">
-        <p className="modal-lead">Откройте карточку тарифа — там полное описание, условия и оплата. {paymentNotice(billing)}</p>
+        <p className="modal-lead">{t("billing.picker.lead", { notice: paymentNotice(billing) })}</p>
 
-        {loading && <div className="modal-state"><RefreshCw size={14} className="spin"/> Загружаем тарифы…</div>}
+        {loading && <div className="modal-state"><RefreshCw size={14} className="spin"/> {t("billing.picker.loading")}</div>}
 
         {billing && <>
           <div className="subscription-current">
-            <div><span>Текущий тариф</span><strong>{planName(billing, current)}</strong></div>
+            <div><span>{t("billing.page.currentPlan")}</span><strong>{planName(billing, current)}</strong></div>
             <span className="plan-pill">
-              {enabled ? <><CreditCard size={12}/> ОПЛАТА КАРТОЙ И СБП</> : <><Sparkles size={12}/> ОПЛАТА СКОРО</>}
+              {enabled ? <><CreditCard size={12}/> {t("billing.page.payByCard")}</> : <><Sparkles size={12}/> {t("billing.page.paySoon")}</>}
             </span>
           </div>
           <p className="account-muted">{billing.subscription?.renewsAt
-            ? "Тариф действует до " + new Date(billing.subscription.renewsAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) + ". Повторно оплатить этот же тариф до окончания нельзя; можно сменить тариф или докупить кредиты."
+            ? t("billing.picker.until", { date: dateLabel(billing.subscription.renewsAt) })
             : enabled
-              ? "Оплата проходит на защищённой странице; тариф включается сразу после подтверждения платежа."
-              : "Тариф можно выбрать заранее: выбор сохранится и включится вместе с оплатой."}</p>
+              ? t("billing.picker.payNow")
+              : t("billing.picker.payLater")}</p>
 
           <div className="plan-grid">
             {billing.plans.map(plan => {
@@ -84,7 +86,7 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
                 key={plan.id}
                 className={"plan-card plan-card-select plan-card-compact" + (active ? " selected" : "") + (chosen ? " chosen" : "")}
                 onClick={() => onChoosePlan(plan.id)}
-                aria-label={"Открыть описание тарифа «" + plan.name + "»"}
+                aria-label={t("billing.page.openPlanAria", { plan: plan.name })}
               >
                 <div className="plan-card-head">
                   <div><strong>{plan.name}</strong><small>{plan.description}</small></div>
@@ -94,12 +96,12 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
                   </span>
                 </div>
                 {active
-                  ? <span className="plan-badge">Ваш тариф</span>
+                  ? <span className="plan-badge">{t("billing.badge.current")}</span>
                   : chosen
-                    ? <span className="plan-badge">{enabled ? "Выбран" : "Выбран · оплата скоро"}</span>
-                    : plan.recommended ? <span className="plan-badge">Популярный выбор</span> : null}
+                    ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
+                    : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
                 <ul>{plan.features.slice(0, 3).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
-                <span className="plan-card-open">{active ? "Текущий тариф" : "Описание и оплата"} <ArrowRight size={12}/></span>
+                <span className="plan-card-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={12}/></span>
               </button>;
             })}
           </div>
@@ -109,8 +111,8 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
       </div>
 
       <footer className="modal-foot">
-        <span className="account-muted modal-foot-note">Нажмите карточку, чтобы открыть тариф.</span>
-        <button className="send-button" onClick={() => closeRef.current()}>Готово</button>
+        <span className="account-muted modal-foot-note">{t("billing.picker.hint")}</span>
+        <button className="send-button" onClick={() => closeRef.current()}>{t("billing.picker.done")}</button>
       </footer>
     </section>
   </div>;

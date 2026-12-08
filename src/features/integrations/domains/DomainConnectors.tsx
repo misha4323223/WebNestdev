@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../../lib/i18n/use-i18n";
 import { DOMAIN_REGISTRARS } from "./catalog";
 import { KeyCard, type KeyConnectionState } from "../KeyCard";
 
@@ -18,6 +19,7 @@ type WritesResponse = { error?: string; allowWrites?: boolean };
  * только это поле. Без разрешения агент читает кабинет и не трогает записи.
  */
 export function DomainConnectors({ locked = false }: { locked?: boolean }) {
+  const { t } = useI18n();
   const [states, setStates] = useState<Record<string, KeyConnectionState>>({});
   const [writesBusy, setWritesBusy] = useState<string | null>(null);
   const [refreshBusy, setRefreshBusy] = useState<string | null>(null);
@@ -35,9 +37,9 @@ export function DomainConnectors({ locked = false }: { locked?: boolean }) {
         }
         setStates(next);
       })
-      .catch(() => { if (active) setError("Не удалось получить состояние регистраторов"); });
+      .catch(() => { if (active) setError(t("integrations.domains.errorStatus")); });
     return () => { active = false; };
-  }, []);
+  }, [t]);
 
   async function refresh(id: string) {
     setRefreshBusy(id);
@@ -45,13 +47,13 @@ export function DomainConnectors({ locked = false }: { locked?: boolean }) {
     try {
       const response = await fetch("/api/domains/" + id + "/refresh", { method: "POST" });
       const data = await response.json() as { error?: string; account?: string | null };
-      if (!response.ok) throw new Error(data.error ?? "Не удалось обновить данные");
+      if (!response.ok) throw new Error(data.error ?? t("integrations.errRefreshData"));
       setStates(current => ({
         ...current,
         [id]: { ...(current[id] ?? { connected: true, allowWrites: true }), connected: true, account: data.account ?? null },
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось обновить данные");
+      setError(e instanceof Error ? e.message : t("integrations.errRefreshData"));
     } finally {
       setRefreshBusy(null);
     }
@@ -67,14 +69,14 @@ export function DomainConnectors({ locked = false }: { locked?: boolean }) {
         body: JSON.stringify({ allowWrites }),
       });
       const data = await response.json() as WritesResponse;
-      if (!response.ok) throw new Error(data.error ?? "Не удалось изменить разрешение");
+      if (!response.ok) throw new Error(data.error ?? t("integrations.errWrites"));
       const allowed = data.allowWrites ?? allowWrites;
       setStates(current => ({
         ...current,
         [id]: { ...(current[id] ?? { connected: true, account: null, allowWrites: allowed }), allowWrites: allowed },
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось изменить разрешение");
+      setError(e instanceof Error ? e.message : t("integrations.errWrites"));
     } finally {
       setWritesBusy(null);
     }
@@ -97,9 +99,6 @@ export function DomainConnectors({ locked = false }: { locked?: boolean }) {
       refreshing={refreshBusy === registrar.id}
       locked={locked}
     />)}
-    <p className="connector-fineprint">
-      С включённым разрешением агент настраивает DNS (A-записи на сервер, TXT-подтверждения) в
-      этом кабинете. Регистрация, продление и оплата остаются за вами в кабинете регистратора.
-    </p>
+    <p className="connector-fineprint">{t("integrations.domains.footnote")}</p>
   </div>;
 }

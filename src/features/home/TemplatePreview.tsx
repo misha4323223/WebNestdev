@@ -1,3 +1,6 @@
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
+
 /**
  * Превью шаблона — картинка-обложка из public/templates или, если обложки ещё нет,
  * маленькая сцена, собранная в DOM: заголовок, подпись и предмет в палитре платформы
@@ -13,23 +16,23 @@ export type TemplatePreviewKind =
   | "dashboard" | "crm" | "bot" | "ai";
 
 /** Короткая подпись внутри превью: что человек увидит в этом шаблоне. */
-const scenes: Record<TemplatePreviewKind, { title: string; note: string }> = {
-  landing: { title: "Сайт за вечер", note: "Оффер и заявка" },
-  corporate: { title: "Сайт компании", note: "Услуги и кейсы" },
-  shop: { title: "Магазин с оплатой", note: "Каталог и корзина" },
-  marketplace: { title: "Продавцы и заказы", note: "Роли и кабинеты" },
-  blog: { title: "Статьи и рубрики", note: "Поиск и подписка" },
-  mobile: { title: "Приложение", note: "Телефон и планшет" },
-  pwa: { title: "Работает офлайн", note: "Установка из браузера" },
-  telegram: { title: "Мини-приложение", note: "Внутри мессенджера" },
-  saas: { title: "Сервис с тарифами", note: "Аккаунты и кабинет" },
-  game3d: { title: "3D-сцена", note: "Управление и счёт" },
-  game2d: { title: "Аркада", note: "Уровни и рекорды" },
-  showcase3d: { title: "Витрина 3D", note: "Вращение и ракурсы" },
-  dashboard: { title: "Метрики вживую", note: "Графики и фильтры" },
-  crm: { title: "Клиенты и сделки", note: "Таблицы и роли" },
-  bot: { title: "Бот отвечает", note: "Команды и сценарии" },
-  ai: { title: "Ассистент", note: "Чат и знания" },
+const scenes: Record<TemplatePreviewKind, { title: MessageKey; note: MessageKey }> = {
+  landing: { title: "template.landing.title", note: "template.landing.note" },
+  corporate: { title: "template.corporate.title", note: "template.corporate.note" },
+  shop: { title: "template.shop.title", note: "template.shop.note" },
+  marketplace: { title: "template.marketplace.title", note: "template.marketplace.note" },
+  blog: { title: "template.blog.title", note: "template.blog.note" },
+  mobile: { title: "template.mobile.title", note: "template.mobile.note" },
+  pwa: { title: "template.pwa.title", note: "template.pwa.note" },
+  telegram: { title: "template.telegram.title", note: "template.telegram.note" },
+  saas: { title: "template.saas.title", note: "template.saas.note" },
+  game3d: { title: "template.game3d.title", note: "template.game3d.note" },
+  game2d: { title: "template.game2d.title", note: "template.game2d.note" },
+  showcase3d: { title: "template.showcase3d.title", note: "template.showcase3d.note" },
+  dashboard: { title: "template.dashboard.title", note: "template.dashboard.note" },
+  crm: { title: "template.crm.title", note: "template.crm.note" },
+  bot: { title: "template.bot.title", note: "template.bot.note" },
+  ai: { title: "template.ai.title", note: "template.ai.note" },
 };
 
 /** Шаблоны с готовой обложкой-картинкой; остальные дорисовываются сценой в DOM. */
@@ -54,6 +57,7 @@ const photos: Partial<Record<TemplatePreviewKind, string>> = {
 
 /** Предмет сцены: у каждого шаблона свой, поэтому полку видно с первого взгляда. */
 function Item({ kind }: { kind: TemplatePreviewKind }) {
+  const { t } = useI18n();
   switch (kind) {
     case "landing":
       return <span className="tpl-rings"><i/><i/></span>;
@@ -68,15 +72,15 @@ function Item({ kind }: { kind: TemplatePreviewKind }) {
     case "mobile":
       return <><span className="tpl-phone is-back"><i/></span><span className="tpl-phone"><i/></span></>;
     case "pwa":
-      return <><span className="tpl-phone"><i/></span><span className="tpl-pill">Офлайн</span></>;
+      return <><span className="tpl-phone"><i/></span><span className="tpl-pill">{t("template.pill.offline")}</span></>;
     case "telegram":
     case "bot":
       return <>
-        <span className="tpl-bubble">{kind === "bot" ? "Старт" : "Привет"}</span>
-        <span className="tpl-bubble is-mine">Готово</span>
+        <span className="tpl-bubble">{kind === "bot" ? t("template.bubble.start") : t("template.bubble.hello")}</span>
+        <span className="tpl-bubble is-mine">{t("template.bubble.done")}</span>
       </>;
     case "saas":
-      return <><span className="tpl-plans"><i/><i/></span><span className="tpl-pill">Плюс</span></>;
+      return <><span className="tpl-plans"><i/><i/></span><span className="tpl-pill">{t("template.pill.plus")}</span></>;
     case "game3d":
       return <><span className="tpl-hills"><i/><i/><i/></span><span className="tpl-spark"/></>;
     case "game2d":
@@ -86,16 +90,17 @@ function Item({ kind }: { kind: TemplatePreviewKind }) {
     case "dashboard":
       return <>
         <span className="tpl-bars"><i/><i/><i/><i/><i/></span>
-        <span className="tpl-metric"><b>24 530</b><small>посетители</small></span>
+        <span className="tpl-metric"><b>24 530</b><small>{t("template.metric.visitors")}</small></span>
       </>;
     case "crm":
-      return <><span className="tpl-rows"><i/><i/><i/></span><span className="tpl-pill">В работе</span></>;
+      return <><span className="tpl-rows"><i/><i/><i/></span><span className="tpl-pill">{t("template.pill.inProgress")}</span></>;
     case "ai":
-      return <><span className="tpl-orb"/><span className="tpl-pill">Чат</span></>;
+      return <><span className="tpl-orb"/><span className="tpl-pill">{t("template.pill.chat")}</span></>;
   }
 }
 
 export function TemplatePreview({ kind }: { kind: TemplatePreviewKind }) {
+  const { t } = useI18n();
   const photo = photos[kind];
   if (photo) {
     return <span className={"starter-shot tpl is-photo tpl-" + kind}>
@@ -104,7 +109,7 @@ export function TemplatePreview({ kind }: { kind: TemplatePreviewKind }) {
   }
   const scene = scenes[kind];
   return <span className={"starter-shot tpl tpl-" + kind}>
-    <span className="tpl-copy"><strong>{scene.title}</strong><small>{scene.note}</small></span>
+    <span className="tpl-copy"><strong>{t(scene.title)}</strong><small>{t(scene.note)}</small></span>
     <span className="tpl-art"><Item kind={kind}/></span>
   </span>;
 }

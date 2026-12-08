@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Cpu, Lock } from "lucide-react";
 import type { PlatformModelOption } from "../../lib/types";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Выбор модели у поля ввода. Это не настройки провайдера: здесь только модели платформы,
@@ -20,6 +21,7 @@ export function ModelPicker({ name, options, canChoose, freeModel, title, onSele
   onLocked: () => void;
   onOpenSettings: () => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const choosable = canChoose && options.length > 1;
@@ -69,10 +71,10 @@ export function ModelPicker({ name, options, canChoose, freeModel, title, onSele
 
     {/* На телефоне меню — нижняя шторка, как у «Режимов»: затемнение закрывает его тапом. */}
     {open && choosable && <div className="model-scrim" aria-hidden="true" onClick={() => setOpen(false)}/>}
-    {open && choosable && <div className="model-menu" role="dialog" aria-label="Выбор модели">
+    {open && choosable && <div className="model-menu" role="dialog" aria-label={t("agent.modelPicker.title")}>
       <div className="model-menu-head">
-        <span className="eyebrow">МОДЕЛЬ</span>
-        <small>Можно менять в любой момент</small>
+        <span className="eyebrow">{t("agent.modelPicker.eyebrow")}</span>
+        <small>{t("agent.modelPicker.note")}</small>
       </div>
       <div className="model-menu-list">
         {options.map(option => {
@@ -83,16 +85,16 @@ export function ModelPicker({ name, options, canChoose, freeModel, title, onSele
             aria-pressed={option.current}
             disabled={!option.locked && !option.available}
             onClick={() => choose(option)}
-            title={!option.available && !option.locked ? "Модель ещё не настроена администратором" : option.description}
+            title={!option.available && !option.locked ? t("agent.modelPicker.notConfigured") : option.description}
           >
             <span className="model-option-icon">{option.locked ? <Lock size={12}/> : <Cpu size={12}/>}</span>
             <span className="model-option-text">
               <strong>{option.name}</strong>
-              <small>{option.locked ? "Открывается на платном тарифе" : option.available ? option.description : "Пока не настроена"}</small>
+              <small>{option.locked ? t("agent.modelPicker.paid") : option.available ? option.description : t("agent.modelPicker.notSetUp")}</small>
             </span>
-            {option.creditMultiplier > 0 && <span className="model-credit-pill" title="Расход кредитов относительно основной модели">{option.creditMultiplier === 1 ? "1×" : "×" + option.creditMultiplier}</span>}
+            {option.creditMultiplier > 0 && <span className="model-credit-pill" title={t("agent.modelPicker.creditCost")}>{option.creditMultiplier === 1 ? "1×" : "×" + option.creditMultiplier}</span>}
             {option.current && !option.locked && <Check size={13} className="model-option-check"/>}
-            {option.locked && <span className="model-option-lock">Плюс</span>}
+            {option.locked && <span className="model-option-lock">{t("agent.modelPicker.plus")}</span>}
           </button>;
         })}
       </div>

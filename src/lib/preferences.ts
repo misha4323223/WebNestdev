@@ -1,4 +1,5 @@
 import { apiJson } from "./api";
+import { isLocale, setLocale, type Locale } from "./i18n/locale";
 
 export type UserPreferences = {
   language: "ru" | "en";
@@ -20,12 +21,26 @@ export function readCachedPreferences(): UserPreferences {
   }
 }
 
-/** Preferences that affect the whole interface. Density is applied to the document root. */
+/**
+ * Preferences that affect the whole interface. Density is applied to the document root, and the
+ * interface language goes to the translation module: it re-renders the translated parts at once.
+ */
 export function applyPreferences(preferences: UserPreferences) {
   const root = document.documentElement;
   root.dataset.density = preferences.compactMode ? "compact" : "comfortable";
-  root.lang = preferences.language;
-  try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {}
+  const language: Locale = isLocale(preferences.language) ? preferences.language : "ru";
+  root.lang = language;
+  setLocale(language);
+  try { localStorage.setItem(storageKey, JSON.stringify({ ...preferences, language })); } catch {}
+}
+
+/**
+ * Только язык — для экрана входа и для мгновенного переключения в настройках. Пишет тот же
+ * кеш, что и остальные предпочтения, поэтому выбранный язык переживает перезагрузку и до
+ * входа, когда сервер ещё не знает, кто это.
+ */
+export function applyLanguage(language: Locale) {
+  applyPreferences({ ...readCachedPreferences(), language });
 }
 
 /**

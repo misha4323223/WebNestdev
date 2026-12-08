@@ -13,21 +13,23 @@ import {
   type PlanLimits,
 } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { PlanDetail } from "./PlanDetail";
 import { CreditTopUpDialog } from "./CreditTopUpDialog";
 import { PaymentHistory } from "./PaymentHistory";
 import { UsageOverview } from "./UsageOverview";
 
-const faq = [
-  { question: "Как оплатить тариф?", answer: "Откройте карточку тарифа, отметьте согласия и нажмите «Оплатить» — откроется защищённая страница оплаты. Доступны карта РФ, СБП и другие способы." },
-  { question: "Когда включится тариф?", answer: "Сразу после подтверждения оплаты. Если страница оплаты закрылась, вернитесь в личный кабинет: подписка уже будет активна." },
-  { question: "Что с продлением?", answer: "Подписка действует месяц. Пока оплаченный период не закончился, тот же тариф повторно оплатить нельзя: дата окончания не сдвигается. После окончания его можно оплатить снова. Автопродление — по отдельному согласию, отключить можно в любой момент." },
-  { question: "Сколько стоит генерация видео?", answer: "На «Плюсе» и «Премиуме» пятисекундный ролик списывает 130 кредитов — 26 кредитов за секунду, поэтому более длинный клип стоит пропорционально больше. Списание происходит только после успешной загрузки файла." },
-  { question: "Можно ли докупить кредиты?", answer: "Да, на «Плюсе» и «Премиуме». Откройте «Докупить кредиты», введите количество и оплатите разовый платёж — кредиты зачислятся сразу, не сгорят и расходуются после месячного лимита тарифа." },
+const faq: Array<{ question: MessageKey; answer: MessageKey }> = [
+  { question: "billing.faq.q1", answer: "billing.faq.a1" },
+  { question: "billing.faq.q2", answer: "billing.faq.a2" },
+  { question: "billing.faq.q3", answer: "billing.faq.a3" },
+  { question: "billing.faq.q4", answer: "billing.faq.a4" },
+  { question: "billing.faq.q5", answer: "billing.faq.a5" },
 ];
 
-const limitRows: Array<{ label: string; key: keyof PlanLimits }> = [
-  { label: "Проектов одновременно", key: "projects" },
+const limitRows: Array<{ label: MessageKey; key: keyof PlanLimits }> = [
+  { label: "billing.limit.projects", key: "projects" },
 ];
 // Запуски и браузерные проверки — не отдельные шкалы тарифа: на платных тарифах расход
 // ограничен кредитами, а браузерная проверка включается режимом на конкретный запуск. Поэтому
@@ -49,6 +51,7 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
   const [error, setError] = useState("");
   // The plan the user selected is what they want to move to, so it is named here too.
   const planChoice = usePlanChoice();
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
@@ -80,17 +83,17 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
   if (selectedPlanId) {
     return <main className="subscription-page subscription-page-detail">
       <header className="subscription-top">
-        <button className="ghost-button" onClick={() => onSelectPlan(null)}><ArrowLeft size={14}/> Все тарифы</button>
-        <button className="ghost-button" onClick={onBack}>На главную</button>
+        <button className="ghost-button" onClick={() => onSelectPlan(null)}><ArrowLeft size={14}/> {t("billing.page.backAllPlans")}</button>
+        <button className="ghost-button" onClick={onBack}>{t("billing.page.toHome")}</button>
       </header>
-      {loading && <div className="modal-state plan-detail-loading"><RefreshCw size={14} className="spin"/> Загружаем тариф…</div>}
+      {loading && <div className="modal-state plan-detail-loading"><RefreshCw size={14} className="spin"/> {t("billing.page.loadingPlan")}</div>}
       {error && <div className="settings-error subscription-error">{error}</div>}
       {billing && selectedPlan && <div className="plan-detail-shell">
         <PlanDetail key={selectedPlan.id} plan={selectedPlan} billing={billing} active={selectedPlan.id === currentPlanId} onTopUp={() => setTopUpOpen(true)}/>
       </div>}
       {billing && !selectedPlan && <div className="plan-detail-shell plan-detail-missing">
-        <p>Такого тарифа больше нет в каталоге.</p>
-        <button className="ghost-button" onClick={() => onSelectPlan(null)}>Вернуться к тарифам</button>
+        <p>{t("billing.page.planGone")}</p>
+        <button className="ghost-button" onClick={() => onSelectPlan(null)}>{t("billing.page.backToPlans")}</button>
       </div>}
       <CreditTopUpDialog open={topUpOpen} onClose={() => setTopUpOpen(false)} billing={billing} paid={paid}/>
     </main>;
@@ -105,31 +108,31 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
 
   return <main className="subscription-page">
     <header className="subscription-top">
-      <button className="ghost-button" onClick={onBack}><ArrowLeft size={14}/> На главную</button>
+      <button className="ghost-button" onClick={onBack}><ArrowLeft size={14}/> {t("billing.page.toHome")}</button>
       <span className="plan-pill">
-        {enabled ? <><CreditCard size={12}/> ОПЛАТА КАРТОЙ И СБП</> : <><ShieldCheck size={12}/> ОПЛАТА СКОРО</>}
+        {enabled ? <><CreditCard size={12}/> {t("billing.page.payByCard")}</> : <><ShieldCheck size={12}/> {t("billing.page.paySoon")}</>}
       </span>
     </header>
 
     <section className="subscription-hero">
-      <span className="eyebrow">ТАРИФЫ NESTDEV</span>
-      <h1>Тарифы и подписка</h1>
-      <p>Три уровня доступа к агентной разработке: от знакомства до работы небольшой команды. Выберите карточку — откроется описание тарифа, согласия и оплата. На платных тарифах кредиты можно докупить любым количеством от {creditsLabel(billing?.creditTopUp?.minCredits ?? 1_000)}. {paymentNotice(billing)}</p>
+      <span className="eyebrow">{t("billing.page.eyebrow")}</span>
+      <h1>{t("billing.page.title")}</h1>
+      <p>{t("billing.page.lead", { min: creditsLabel(billing?.creditTopUp?.minCredits ?? 1_000), notice: paymentNotice(billing) })}</p>
       <div className="subscription-status">
-        <div><span>Текущий тариф</span><strong>{billing?.plans.find(plan => plan.id === currentPlanId)?.name ?? "Старт"}</strong></div>
-        <div><span>{paid ? "Оплачено до" : "Баланс"}</span><strong>{paid ? dateLabel(subscription?.renewsAt ?? null) : balanceLabel(billing?.balance)}</strong></div>
+        <div><span>{t("billing.page.currentPlan")}</span><strong>{billing?.plans.find(plan => plan.id === currentPlanId)?.name ?? "Старт"}</strong></div>
+        <div><span>{paid ? t("billing.page.paidUntil") : t("billing.page.balance")}</span><strong>{paid ? dateLabel(subscription?.renewsAt ?? null) : balanceLabel(billing?.balance)}</strong></div>
       </div>
       {paid && billing?.credits && billing.credits.limit > 0 && <button
         type="button"
         className="ghost-button subscription-credit-link"
         onClick={() => setTopUpOpen(true)}
-      ><Plus size={12}/> Докупить кредиты</button>}
+      ><Plus size={12}/> {t("billing.page.topUp")}</button>}
       {paid && subscription && <div className="account-toggle subscription-renew">
         <span>
-          <strong>Автопродление</strong>
+          <strong>{t("billing.page.autoRenew")}</strong>
           <small>{subscription.autoRenew
-            ? "Включено: спишем " + rubLabel(subscription.amountRub) + " " + dateLabel(subscription.renewsAt) + ". Отключить можно в любой момент."
-            : "Выключено: тариф закончится " + dateLabel(subscription.renewsAt) + " и сменится на бесплатный."}</small>
+            ? t("billing.page.renewOn", { amount: rubLabel(subscription.amountRub), date: dateLabel(subscription.renewsAt) })
+            : t("billing.page.renewOff", { date: dateLabel(subscription.renewsAt) })}</small>
         </span>
         <span className="switch">
           <input
@@ -141,10 +144,10 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
           <span className="switch-track"><span className="switch-thumb"/></span>
         </span>
       </div>}
-      {billing && chosenPending && <p className="account-muted subscription-status-text">{"Выбран тариф «" + planName(billing, chosenId) + "»" + (enabled ? " — его можно оплатить ниже." : " — включим его вместе с оплатой.")}</p>}
+      {billing && chosenPending && <p className="account-muted subscription-status-text">{t("billing.page.chosen", { plan: planName(billing, chosenId) }) + (enabled ? t("billing.page.chosenPay") : t("billing.page.chosenLater"))}</p>}
     </section>
 
-    {loading && <div className="modal-state"><RefreshCw size={14} className="spin"/> Загружаем тарифы…</div>}
+    {loading && <div className="modal-state"><RefreshCw size={14} className="spin"/> {t("billing.page.loadingPlans")}</div>}
     {error && <div className="settings-error subscription-error">{error}</div>}
 
     {billing && <>
@@ -157,56 +160,56 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
             key={plan.id}
             className={"subscription-plan" + (plan.recommended ? " recommended" : "") + (active ? " active" : "") + (chosen ? " chosen" : "")}
             onClick={() => onSelectPlan(plan.id)}
-            aria-label={"Открыть описание тарифа «" + plan.name + "»"}
+            aria-label={t("billing.page.openPlanAria", { plan: plan.name })}
           >
             <div className="subscription-plan-head">
               {active
-                ? <span className="plan-badge">Ваш тариф</span>
+                ? <span className="plan-badge">{t("billing.badge.current")}</span>
                 : chosen
-                  ? <span className="plan-badge">{enabled ? "Выбран" : "Выбран · оплата скоро"}</span>
-                  : plan.recommended ? <span className="plan-badge">Популярный выбор</span> : null}
+                  ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
+                  : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
               <h2>{plan.name}</h2>
               <span className="plan-tagline">{plan.description}</span>
               <div className="plan-price">
                 {Boolean(plan.discountPercent)&&<s className="plan-price-old">{plan.basePriceLabel}</s>}
-                {plan.priceLabel}<small>{plan.id === "free" ? "навсегда" : (enabled ? "в месяц" : "оплата скоро")}</small>
+                {plan.priceLabel}<small>{plan.id === "free" ? t("billing.price.forever") : (enabled ? t("billing.price.perMonth") : t("billing.price.soon"))}</small>
               </div>
             </div>
             <ul className="plan-feature-list">{plan.features.slice(0, 3).map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}</ul>
-            <span className="subscription-plan-open">{active ? "Текущий тариф" : "Описание и оплата"} <ArrowRight size={13}/></span>
+            <span className="subscription-plan-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={13}/></span>
           </button>;
         })}
       </section>
 
       <section className="subscription-compare">
-        <div className="subscription-section-head"><span className="eyebrow">СРАВНЕНИЕ</span><h2>Лимиты тарифов</h2></div>
+        <div className="subscription-section-head"><span className="eyebrow">{t("billing.compare.eyebrow")}</span><h2>{t("billing.compare.title")}</h2></div>
         <div className="compare-scroll">
           <table>
             <thead>
-              <tr><th>Возможность</th>{billing.plans.map(plan => <th key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.name}</th>)}</tr>
+              <tr><th>{t("billing.compare.feature")}</th>{billing.plans.map(plan => <th key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.name}</th>)}</tr>
             </thead>
             <tbody>
               {limitRows.map(row => <tr key={row.key}>
-                <th scope="row">{row.label}</th>
-                {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.limits[row.key] ?? "Без ограничений"}</td>)}
+                <th scope="row">{t(row.label)}</th>
+                {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.limits[row.key] ?? t("billing.compare.unlimited")}</td>)}
               </tr>)}
               <tr>
-                <th scope="row">Кредитов на агента в месяц</th>
+                <th scope="row">{t("billing.compare.agentCredits")}</th>
                 {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
-                  {plan.limits.agentCreditsPerMonth ? creditsLabel(plan.limits.agentCreditsPerMonth) : "по дневному лимиту"}
+                  {plan.limits.agentCreditsPerMonth ? creditsLabel(plan.limits.agentCreditsPerMonth) : t("billing.compare.byDailyLimit")}
                 </td>)}
               </tr>
               <tr>
-                <th scope="row">Цена</th>
+                <th scope="row">{t("billing.compare.price")}</th>
                 {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
                   {Boolean(plan.discountPercent) && <s className="plan-price-old">{plan.basePriceLabel}</s>}
-                  {plan.priceLabel}{plan.id === "free" ? "" : " / мес"}
+                  {plan.priceLabel}{plan.id === "free" ? "" : t("billing.compare.perMonth")}
                 </td>)}
               </tr>
             </tbody>
           </table>
         </div>
-        <p className="account-muted">Генерация видео: 130 кредитов за ролик 5 секунд, то есть 26 кредитов за секунду. Кредиты списываются только после успешной загрузки файла.</p>
+        <p className="account-muted">{t("billing.videoNote")}</p>
       </section>
 
       <section className="subscription-usage">
@@ -219,13 +222,13 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
     </>}
 
     <section className="subscription-faq">
-      <div className="subscription-section-head"><span className="eyebrow">ВОПРОСЫ</span><h2>Частые вопросы</h2></div>
-      <div className="faq-grid">{faq.map(item => <article key={item.question}><strong>{item.question}</strong><p>{item.answer}</p></article>)}</div>
+      <div className="subscription-section-head"><span className="eyebrow">{t("billing.faq.eyebrow")}</span><h2>{t("billing.faq.title")}</h2></div>
+      <div className="faq-grid">{faq.map(item => <article key={item.question}><strong>{t(item.question)}</strong><p>{t(item.answer)}</p></article>)}</div>
     </section>    <section className="subscription-cta">
-      <div><strong>{paid ? "Тариф и кредиты" : "Выберите тариф"}</strong><span>{paid ? "Повторно оплатить текущий тариф можно после окончания периода; кредиты доступны сейчас." : enabled ? "Оплата картой или через СБП на защищённой странице оплаты." : "Тариф сохранится и включится вместе с оплатой."}</span></div>
+      <div><strong>{paid ? t("billing.cta.titlePaid") : t("billing.cta.titleChoose")}</strong><span>{paid ? t("billing.cta.paid") : enabled ? t("billing.cta.pay") : t("billing.cta.later")}</span></div>
       <div className="subscription-cta-actions">
-        <button className="ghost-button" onClick={onBack}>Вернуться на главную</button>
-        <button className="send-button subscription-cta-button" onClick={() => document.getElementById("subscription-plans")?.scrollIntoView({ behavior: "smooth", block: "start" })}>К тарифам <ArrowRight size={13}/></button>
+        <button className="ghost-button" onClick={onBack}>{t("billing.cta.home")}</button>
+        <button className="send-button subscription-cta-button" onClick={() => document.getElementById("subscription-plans")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{t("billing.cta.toPlans")} <ArrowRight size={13}/></button>
       </div>
     </section>
 
@@ -233,16 +236,16 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
         решает платить. */}
     <section className="subscription-legal">
       <div>
-        <span className="eyebrow">УСЛОВИЯ</span>
-        <h2>Оплата и документы</h2>
-        <p>Карта РФ, СБП и другие способы — на защищённой странице оплаты. Подписка действует месяц; автопродление включается только по вашему согласию и отключается в один шаг в личном кабинете.</p>
+        <span className="eyebrow">{t("billing.terms.eyebrow")}</span>
+        <h2>{t("billing.terms.title")}</h2>
+        <p>{t("billing.terms.text")}</p>
       </div>
-      <nav aria-label="Юридические документы">
-        <a href="/legal/offer" target="_blank" rel="noopener noreferrer">Публичная оферта <ArrowRight size={12}/></a>
-        <a href="/legal/payments" target="_blank" rel="noopener noreferrer">Оплата, подписка и возврат <ArrowRight size={12}/></a>
-        <a href="/legal/terms" target="_blank" rel="noopener noreferrer">Пользовательское соглашение <ArrowRight size={12}/></a>
-        <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">Политика обработки данных <ArrowRight size={12}/></a>
-        <a href="/legal/contacts" target="_blank" rel="noopener noreferrer">Реквизиты и контакты <ArrowRight size={12}/></a>
+      <nav aria-label={t("billing.legalNav")}>
+        <a href="/legal/offer" target="_blank" rel="noopener noreferrer">{t("billing.legal.offer")} <ArrowRight size={12}/></a>
+        <a href="/legal/payments" target="_blank" rel="noopener noreferrer">{t("billing.legal.payments")} <ArrowRight size={12}/></a>
+        <a href="/legal/terms" target="_blank" rel="noopener noreferrer">{t("billing.legal.terms")} <ArrowRight size={12}/></a>
+        <a href="/legal/privacy" target="_blank" rel="noopener noreferrer">{t("billing.legal.privacy")} <ArrowRight size={12}/></a>
+        <a href="/legal/contacts" target="_blank" rel="noopener noreferrer">{t("billing.legal.contacts")} <ArrowRight size={12}/></a>
       </nav>
     </section>
 

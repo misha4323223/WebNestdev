@@ -1,4 +1,6 @@
 import { useCallback,useEffect,useState } from "react";
+import { getLocale } from "../../lib/i18n/locale";
+import { translateFor } from "../../lib/i18n/translate";
 import { createConversation,createProject,getProject,listConversations,renameProject } from "../../lib/project-api";
 
 const projectKey="webnestdev.projectId";
@@ -36,7 +38,7 @@ export function useWorkspace(){
       return localStorage.getItem(conversationKey)??"";
     }catch{return ""}
   });
-  const [projectName,setProjectName]=useState(()=>localStorage.getItem(projectNameKey)??"Новый проект");
+  const [projectName,setProjectName]=useState(()=>localStorage.getItem(projectNameKey)??translateFor(getLocale(),"project.defaultName"));
   const [projectIcon,setProjectIcon]=useState(()=>localStorage.getItem(projectIconKey)??"");
   const [loading,setLoading]=useState(()=>!Boolean(projectId&&conversationId));
   const [error,setError]=useState("");

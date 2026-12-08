@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listConversations, type ConversationSummary } from "../../lib/project-api";
+import { formatDate } from "../../lib/i18n/format";
+import { t as tr } from "../../lib/i18n/translate";
 
 /**
  * Чаты проекта — не часть одного запуска, а навигация рабочей области: список живёт в
@@ -16,7 +18,7 @@ export function useChatSessions(projectId: string | null, conversationId: string
       setSessionsError("");
       setSessions((await listConversations(projectId)).conversations);
     } catch (error) {
-      setSessionsError(error instanceof Error ? error.message : "Не удалось загрузить список чатов");
+      setSessionsError(error instanceof Error ? error.message : tr("layout.sidebar.chatsLoadFailed"));
     }
   }, [projectId]);
 
@@ -27,24 +29,16 @@ export function useChatSessions(projectId: string | null, conversationId: string
   return { sessions, sessionsError, reload };
 }
 
-/** Время строки чата: сегодня — часы, дальше — дата. */
+/** Время строки чата: сегодня — часы, дальше — дата. Язык даты — тот же, что у интерфейса. */
 export function formatSessionTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   const today = new Date();
-  if (date.toDateString() === today.toDateString()) return date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  if (date.toDateString() === today.toDateString()) return formatDate(date, { hour: "2-digit", minute: "2-digit" });
+  return formatDate(date, { day: "numeric", month: "short" });
 }
 
 export type ChatGroupId = "pinned" | "today" | "yesterday" | "week" | "older";
-
-export const CHAT_GROUP_LABELS: Record<ChatGroupId, string> = {
-  pinned: "Закреплённые",
-  today: "Сегодня",
-  yesterday: "Вчера",
-  week: "Предыдущие 7 дней",
-  older: "Старше",
-};
 
 const GROUP_ORDER: ChatGroupId[] = ["pinned", "today", "yesterday", "week", "older"];
 

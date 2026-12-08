@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BarChart3, Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Баннер короткий: одна фраза, ссылка на политику cookie и три действия. Полные категории
@@ -64,6 +65,7 @@ export function openCookieSettings() {
 }
 
 export function CookieConsent() {
+  const { t } = useI18n();
   const [choice, setChoice] = useState<CookieChoice | null>(readChoice);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<CookieDraft>(() => ({
@@ -101,45 +103,45 @@ export function CookieConsent() {
   const bannerVisible = choice === null && !open;
 
   return <>
-    {bannerVisible && <aside className="cookie-banner" aria-label="Использование cookie">
+    {bannerVisible && <aside className="cookie-banner" aria-label={t("cookies.bannerAria")}>
       <p className="cookie-copy">
-        Мы используем cookie для входа и защиты аккаунта. Аналитика и удобства — только с вашего согласия. <a href="/legal/cookies" target="_blank" rel="noopener noreferrer">Подробнее</a>
+        {t("cookies.copyPrefix")}<a href="/legal/cookies" target="_blank" rel="noopener noreferrer">{t("cookies.learnMore")}</a>
       </p>
       <div className="cookie-actions">
         <button type="button" className="cookie-action cookie-primary" onClick={() => decide({ analytics: true, functional: true })}>
-          Принять все
+          {t("cookies.acceptAll")}
         </button>
         <button type="button" className="cookie-action cookie-secondary" onClick={() => decide({ analytics: false, functional: false })}>
-          Только необходимые
+          {t("cookies.necessaryOnly")}
         </button>
         <button type="button" className="cookie-action cookie-customize" onClick={() => setOpen(true)}>
-          Настроить
+          {t("cookies.customize")}
         </button>
       </div>
     </aside>}
 
     {open && <div className="modal-backdrop cookie-backdrop" role="presentation" onMouseDown={() => setOpen(false)}>
-      <section className="modal cookie-modal" role="dialog" aria-modal="true" aria-label="Настройки cookie" onMouseDown={event => event.stopPropagation()}>
+      <section className="modal cookie-modal" role="dialog" aria-modal="true" aria-label={t("cookies.settingsAria")} onMouseDown={event => event.stopPropagation()}>
         <header className="modal-head">
           <div className="cookie-modal-title">
             <span className="cookie-icon"><Cookie size={18}/></span>
             <div>
-              <span className="eyebrow">ПРИВАТНОСТЬ</span>
-              <h2>Настройки cookie</h2>
+              <span className="eyebrow">{t("cookies.eyebrow")}</span>
+              <h2>{t("cookies.title")}</h2>
             </div>
           </div>
-          <button type="button" className="icon-button" onClick={() => setOpen(false)} aria-label="Закрыть" title="Закрыть"><X size={16}/></button>
+          <button type="button" className="icon-button" onClick={() => setOpen(false)} aria-label={t("cookies.close")} title={t("cookies.close")}><X size={16}/></button>
         </header>
 
         <div className="modal-body cookie-modal-body">
-          <p className="modal-lead">Выберите, что можно хранить на этом устройстве. Обязательные cookie обеспечивают вход и безопасность; без них сервис не работает. Полный перечень — в <a href="/legal/cookies" target="_blank" rel="noopener noreferrer">Политике cookie</a>.</p>
+          <p className="modal-lead">{t("cookies.leadPrefix")}<a href="/legal/cookies" target="_blank" rel="noopener noreferrer">{t("cookies.leadLink")}</a>{t("cookies.leadSuffix")}</p>
 
           <div className="cookie-categories">
             <div className="cookie-category">
               <span className="cookie-category-icon"><ShieldCheck size={15}/></span>
               <span className="cookie-category-text">
-                <strong>Необходимые <span className="cookie-required">всегда включены</span></strong>
-                <small>Сессия входа, защита запросов и сохранение вашего выбора. Эти cookie нельзя отключить.</small>
+                <strong>{t("cookies.required.title")} <span className="cookie-required">{t("cookies.required.badge")}</span></strong>
+                <small>{t("cookies.required.text")}</small>
               </span>
               <span className="switch"><input type="checkbox" checked disabled onChange={() => {}}/><span className="switch-track"><span className="switch-thumb"/></span></span>
             </div>
@@ -147,8 +149,8 @@ export function CookieConsent() {
             <label className="cookie-category">
               <span className="cookie-category-icon"><BarChart3 size={15}/></span>
               <span className="cookie-category-text">
-                <strong>Аналитика</strong>
-                <small>Обезличенная статистика использования, чтобы понимать, какие экраны стоит улучшить.</small>
+                <strong>{t("cookies.analytics.title")}</strong>
+                <small>{t("cookies.analytics.text")}</small>
               </span>
               <span className="switch"><input type="checkbox" checked={draft.analytics} onChange={event => setDraft(current => ({ ...current, analytics: event.target.checked }))}/><span className="switch-track"><span className="switch-thumb"/></span></span>
             </label>
@@ -156,21 +158,21 @@ export function CookieConsent() {
             <label className="cookie-category">
               <span className="cookie-category-icon"><SlidersHorizontal size={15}/></span>
               <span className="cookie-category-text">
-                <strong>Функциональные</strong>
-                <small>Запоминают настройки интерфейса, чтобы не выбирать их заново при каждом визите.</small>
+                <strong>{t("cookies.functional.title")}</strong>
+                <small>{t("cookies.functional.text")}</small>
               </span>
               <span className="switch"><input type="checkbox" checked={draft.functional} onChange={event => setDraft(current => ({ ...current, functional: event.target.checked }))}/><span className="switch-track"><span className="switch-thumb"/></span></span>
             </label>
           </div>
 
-          <p className="cookie-modal-note">Необязательные cookie подключаются только после вашего выбора. Согласие можно изменить позже: «Настройки» → «Аккаунт и тариф» → «Предпочтения» → «Cookie-настройки» или через ссылку в подвале юридических страниц.</p>
+          <p className="cookie-modal-note">{t("cookies.note")}</p>
         </div>
 
         <footer className="modal-foot cookie-modal-foot">
-          <button type="button" className="ghost-button" onClick={() => decide({ analytics: false, functional: false })}>Только необходимые</button>
+          <button type="button" className="ghost-button" onClick={() => decide({ analytics: false, functional: false })}>{t("cookies.necessaryOnly")}</button>
           <div className="cookie-modal-actions">
-            <button type="button" className="ghost-button" onClick={() => decide({ analytics: true, functional: true })}>Принять все</button>
-            <button type="button" className="cookie-action cookie-primary" onClick={() => decide(draft)}>Сохранить выбор</button>
+            <button type="button" className="ghost-button" onClick={() => decide({ analytics: true, functional: true })}>{t("cookies.acceptAll")}</button>
+            <button type="button" className="cookie-action cookie-primary" onClick={() => decide(draft)}>{t("cookies.save")}</button>
           </div>
         </footer>
       </section>

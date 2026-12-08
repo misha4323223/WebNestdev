@@ -7,6 +7,7 @@ import { NestLoader } from "../../components/NestLoader";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { onboardingBrief, type OnboardingAnswers } from "../../lib/onboarding";
 import { startProjectWithAgent } from "../../lib/start-project";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 // Гость на входе не должен загружать интерфейс проекта. Главная и рабочая область получают
 // собственные чанки: они появятся только после входа и открытия проекта соответственно.
@@ -19,7 +20,8 @@ function PaneFallback({label}:{label:string}){
 }
 
 function OnboardingFallback(){
-  return <div className="onboarding"><div className="onboarding-card"><div className="app-loading"><NestLoader size={46} label="Загружаем знакомство"/></div></div></div>;
+  const { t } = useI18n();
+  return <div className="onboarding"><div className="onboarding-card"><div className="app-loading"><NestLoader size={46} label={t("common.loadingOnboarding")}/></div></div></div>;
 }
 
 /**
@@ -46,6 +48,7 @@ function restoreScreen():"workspace"|"home"{
 }
 
 export function AuthGate(){
+  const { t } = useI18n();
   const [state,setState]=useState<"loading"|"authenticated"|"guest">("loading");
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
@@ -135,9 +138,9 @@ export function AuthGate(){
   /** Контакты знакомства к этому моменту уже сохранены на сервере; здесь создаётся проект. */
   async function startFromOnboarding(answers:OnboardingAnswers){
     const project=await startProjectWithAgent({
-      name:answers.projectName.trim().slice(0,80)||"Новый проект",
+      name:answers.projectName.trim().slice(0,80)||t("project.defaultName"),
       plannerPrompt:ideaKickoff(answers.idea,onboardingBrief(answers)),
-      title:"Новый проект",
+      title:t("project.defaultName"),
     });
     setOnboardingOpen(false);
     setHomeVersion(version=>version+1);
@@ -147,21 +150,21 @@ export function AuthGate(){
   // Экран после выкатки: вкладка перезагружается на новую сборку, и это первое, что видит человек.
   // Знак крупный (в пять раз больше прежнего), подпись объясняет, что происходит и сколько ждать.
   if(state==="loading") return <div className="app-loading app-loading--boot">
-    <NestLoader size={290} label="Проверяем сессию"/>
-    <strong>Проверяем сессию…</strong>
-    <span>Подготавливаем рабочее пространство. После обновления приложения это занимает несколько секунд.</span>
+    <NestLoader size={290} label={t("common.checkingSession")}/>
+    <strong>{t("common.checkingSession")}…</strong>
+    <span>{t("common.bootNote")}</span>
   </div>;
   if(state==="guest") return <AuthScreen onAuthenticated={refresh}/>;
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.
   return <>
     <div className="app-pane" hidden={!home}>
-      <Suspense fallback={<PaneFallback label="Загружаем главную"/>}>
+      <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
         <HomeScreen key={homeVersion} onOpenWorkspace={openWorkspace} activeRun={agentRun?.running?{projectId:workspaceProject??"",projectName:agentRun.projectName}:null}/>
       </Suspense>
     </div>
     {workspaceProject!==null&&<div className="app-pane" hidden={home}>
-      <Suspense fallback={<PaneFallback label="Загружаем рабочую область"/>}>
+              <Suspense fallback={<PaneFallback label={t("common.loadingWorkspace")}/>}>
         <WorkspaceShell key={workspaceProject} onHome={goHome} onAgentState={reportAgentState} active={!home}/>
       </Suspense>
     </div>}

@@ -1,4 +1,6 @@
 import { apiJson, apiUrl } from "./api";
+import { getLocale } from "./i18n/locale";
+import { translateFor } from "./i18n/translate";
 import { rememberScreen } from "./screen";
 import type { ChatMessage, FileEntry, PlanState, PreviewState } from "./types";
 
@@ -33,10 +35,10 @@ export type ConversationSummary={id:string;projectId:string;title:string;label:s
 
 export const listProjects=()=>apiJson<{projects:Project[]}>("/api/projects");
 export const getProject=(projectId:string)=>apiJson<Project>("/api/projects/"+projectId);
-export const createProject=(name="Новый проект")=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
+export const createProject=(name=translateFor(getLocale(),"project.defaultName"))=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
 export const renameProject=(projectId:string,name:string,icon?:string)=>apiJson<Project>("/api/projects/"+projectId,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({name,...(icon!==undefined?{icon}:{})})});
 export const deleteProject=(projectId:string)=>apiJson<{deleted:boolean;mediaDeleted?:number;mediaFailed?:number}>("/api/projects/"+projectId,{method:"DELETE"});
-export const createConversation=(projectId:string,title="Новая сессия")=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
+export const createConversation=(projectId:string,title=translateFor(getLocale(),"project.defaultSession"))=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
 /** Deletes one saved chat; the project and its other chats stay. */
 export const deleteConversation=(conversationId:string)=>apiJson<{deleted:boolean}>("/api/conversations/"+conversationId,{method:"DELETE"});
 export const getConversation=(conversationId:string)=>apiJson<Conversation>("/api/conversations/"+conversationId);
@@ -70,7 +72,7 @@ export async function downloadProjectZip(projectId:string,projectName:string){
   try{
     response=await fetch(apiUrl("/api/projects/"+projectId+"/export"),{credentials:"include"});
   }catch(error){
-    throw new Error("Не удалось подключиться к NestDev API: "+(error instanceof Error?error.message:String(error)));
+    throw new Error(translateFor(getLocale(),"project.apiError",{error:error instanceof Error?error.message:String(error)}));
   }
   if(!response.ok){
     const data=await response.json().catch(()=>null) as {error?:string}|null;

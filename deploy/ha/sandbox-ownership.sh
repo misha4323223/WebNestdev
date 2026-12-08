@@ -64,6 +64,17 @@ for root in "${SANDBOX_DIR:-/var/lib/webnestdev/sandboxes}" "${WEBNESTDEV_LOCAL_
     *" $absolute "*) continue ;;
   esac
   seen_roots="$seen_roots$absolute "
+  # Временные каталоги секретов и CA лежат рядом с проектами, а не в них. API создаёт внутри них
+  # файл на время сборки/предпросмотра от своего пользователя; если верхний каталог остался
+  # root:root или чужим, установка падала на `EACCES … mkdir '…/.secret-runtime-ca/<проект>'`
+  # ещё до первого байта кода. Создаём их заранее с владельцем песочницы.
+  for runtime in .secret-runtime .secret-runtime-ca; do
+    target="$root/$runtime"
+    [ -d "$target" ] || mkdir -p "$target" 2>/dev/null || continue
+    chown "$SANDBOX_UID:$SANDBOX_GID" "$target" 2>/dev/null || true
+    chmod 775 "$target" 2>/dev/null || true
+  done
+
   normalize_root "$root"
   if [ $((SECONDS - start)) -ge "$BUDGET" ]; then
     break

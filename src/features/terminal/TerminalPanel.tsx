@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState } from "react";
 import { CornerDownLeft,FolderGit2,LoaderCircle,Trash2 } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { runProjectTerminal } from "../../lib/project-api";
 
 type Entry={id:number;kind:"command"|"output"|"error"|"note";text:string};
@@ -27,6 +28,7 @@ function resolveCwd(parent:string,input:string){
  * папка запоминается здесь, а не в оболочке). История команд — стрелками вверх и вниз.
  */
 export function TerminalPanel({projectId}:{projectId:string}){
+  const { t } = useI18n();
   const [cwd,setCwd]=useState(".");
   const [entries,setEntries]=useState<Entry[]>([]);
   const [command,setCommand]=useState("");
@@ -64,7 +66,7 @@ export function TerminalPanel({projectId}:{projectId:string}){
         // Проверка настоящая: сервер запускает `pwd` уже в новой папке и честно ответит, если её нет.
         await runProjectTerminal(projectId,"pwd",target);
         setCwd(target);
-        append("note","папка: "+promptPath(target));
+        append("note",t("terminal.folder",{path:promptPath(target)}));
       }catch(error){
         append("error",error instanceof Error?error.message:String(error));
       }finally{setRunning(false)}
@@ -77,7 +79,7 @@ export function TerminalPanel({projectId}:{projectId:string}){
       const data=await runProjectTerminal(projectId,text,cwd);
       if(data.stdout)append("output",data.stdout.replace(/\s+$/,""));
       if(data.stderr)append("error",data.stderr.replace(/\s+$/,""));
-      if(!data.stdout&&!data.stderr)append("note",data.ok?"команда выполнена без вывода":"команда завершилась с ошибкой без вывода");
+      if(!data.stdout&&!data.stderr)append("note",data.ok?t("terminal.noOutput"):t("terminal.noOutputError"));
     }catch(error){
       append("error",error instanceof Error?error.message:String(error));
     }finally{setRunning(false)}
@@ -105,17 +107,17 @@ export function TerminalPanel({projectId}:{projectId:string}){
 
   return <section className="panel terminal-panel">
     <div className="panel-title">
-      <div><strong>Терминал</strong></div>
+      <div><strong>{t("terminal.title")}</strong></div>
       <div className="terminal-head-actions">
-        <span className="terminal-path" title="Рабочая папка команд"><FolderGit2 size={12}/>{promptPath(cwd)}</span>
-        <button className="ghost-button" onClick={()=>setEntries([])} title="Очистить вывод"><Trash2 size={13}/> Очистить</button>
+        <span className="terminal-path" title={t("terminal.workdirTitle")}><FolderGit2 size={12}/>{promptPath(cwd)}</span>
+        <button className="ghost-button" onClick={()=>setEntries([])} title={t("terminal.clearTitle")}><Trash2 size={13}/> {t("terminal.clear")}</button>
       </div>
     </div>
 
     <div className="terminal-screen" onMouseDown={()=>inputRef.current?.focus()}>
       <div className="terminal-log" ref={logRef} role="log" aria-live="polite">
         {entries.map(entry=><pre key={entry.id} className={"terminal-entry "+entry.kind}>{entry.text}</pre>)}
-        {running&&<div className="terminal-progress"><LoaderCircle size={13} className="agent-spin"/> выполняю…</div>}
+        {running&&<div className="terminal-progress"><LoaderCircle size={13} className="agent-spin"/> {t("terminal.running")}</div>}
       </div>
       <form className="terminal-prompt-row" onSubmit={event=>{event.preventDefault();void run()}}>
         <span className="terminal-prompt"><b>nestdev</b>:{promptPath(cwd)}<i>$</i></span>
@@ -129,10 +131,10 @@ export function TerminalPanel({projectId}:{projectId:string}){
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
-          aria-label="Команда для терминала"
-          title="Команда выполнится в папке проекта"
+          aria-label={t("terminal.commandAria")}
+          title={t("terminal.commandTitle")}
         />
-        <button className="terminal-run" type="submit" disabled={running||!command.trim()} title="Выполнить" aria-label="Выполнить"><CornerDownLeft size={14}/></button>
+        <button className="terminal-run" type="submit" disabled={running||!command.trim()} title={t("terminal.runTitle")} aria-label={t("terminal.runTitle")}><CornerDownLeft size={14}/></button>
       </form>
     </div>
   </section>;

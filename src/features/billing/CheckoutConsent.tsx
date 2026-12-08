@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Согласия перед оплатой — три отдельные, не проставленные заранее отметки.
@@ -31,6 +32,7 @@ export function CheckoutConsent({ recurring, purpose = "subscription", onChange 
   const [personalData, setPersonalData] = useState(false);
   const [terms, setTerms] = useState(false);
   const [autoRenew, setAutoRenew] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     onChange({ ready: personalData && terms, autoRenew: recurring && autoRenew });
@@ -44,24 +46,24 @@ export function CheckoutConsent({ recurring, purpose = "subscription", onChange 
   >{text}</a>;
 
   return <div className="checkout-consent">
-    <span className="eyebrow">ПЕРЕД ОПЛАТОЙ</span>
+    <span className="eyebrow">{t("billing.consent.eyebrow")}</span>
     <label className="checkout-consent-row">
       <input type="checkbox" checked={personalData} onChange={event => setPersonalData(event.target.checked)}/>
       <span>
-        Даю {link("/legal/consent", "согласие на обработку персональных данных")} для оформления и оплаты
-        {purpose === "credits" ? " докупки кредитов" : " подписки"} и подтверждаю, что ознакомлен с{" "}
-        {link("/legal/privacy", "Политикой обработки данных")}.
+        {t("billing.consent.dataBefore")} {link("/legal/consent", t("billing.consent.dataLink"))} {t("billing.consent.dataMiddle")}
+        {purpose === "credits" ? t("billing.consent.purposeCredits") : t("billing.consent.purposePlan")} {t("billing.consent.dataAfter")}{" "}
+        {link("/legal/privacy", t("billing.consent.privacyLink"))}.
       </span>
     </label>
     <label className="checkout-consent-row">
       <input type="checkbox" checked={terms} onChange={event => setTerms(event.target.checked)}/>
       <span>
-        Принимаю {link("/legal/offer", "публичную оферту")} и {link("/legal/payments", "условия оплаты и возврата")}.{" "}
+        {t("billing.consent.offerBefore")} {link("/legal/offer", t("billing.consent.offerLink"))} {t("billing.consent.and")} {link("/legal/payments", t("billing.consent.paymentsLink"))}.{" "}
         {purpose === "credits"
-          ? "Оплата разовая — за выбранное количество кредитов. Докупленные кредиты не сгорают и расходуются после месячного лимита тарифа."
+          ? t("billing.consent.creditsNote")
           : recurring
-            ? "Продление — только по отдельному согласию ниже."
-            : "Оплата разовая — за один календарный месяц: автопродление сейчас не подключено."}
+            ? t("billing.consent.autoNote")
+            : t("billing.consent.oneTime")}
       </span>
     </label>
     {/* Отметка автопродления отдельная и необязательная: она не входит в условие готовности,
@@ -69,11 +71,9 @@ export function CheckoutConsent({ recurring, purpose = "subscription", onChange 
     {recurring && <label className="checkout-consent-row">
       <input type="checkbox" checked={autoRenew} onChange={event => setAutoRenew(event.target.checked)}/>
       <span>
-        Отдельно согласен на автопродление: стоимость тарифа (сумма — на кнопке оплаты) будет
-        списываться раз в месяц, в дату окончания оплаченного периода, пока продление включено.
-        Отключить можно в любой момент в личном кабинете.
+        {t("billing.consent.autoTitle")}
       </span>
     </label>}
-    <small className="checkout-consent-note">Оплата проходит на стороне «Робокассы». Данные карты вводятся там и в NestDev не попадают.</small>
+    <small className="checkout-consent-note">{t("billing.consent.robokassa")}</small>
   </div>;
 }

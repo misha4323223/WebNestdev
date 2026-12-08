@@ -1,3 +1,5 @@
+import type { MessageKey } from "../../lib/i18n/messages";
+
 export type FileChangeState = "added" | "modified" | "deleted";
 
 const TEXT_FILE = /\.(?:[cm]?[jt]sx?|json|css|scss|sass|less|html?|md|txt|svg|yml|yaml|toml|env|sql|sh|py|rb|go|rs|java|php|xml|graphql|vue|svelte)$/i;
@@ -31,10 +33,10 @@ export function isJsonFile(file: string) {
   return /\.json$/i.test(baseName(file));
 }
 
-export const changeLabels: Record<FileChangeState, string> = {
-  added: "Создан агентом",
-  modified: "Изменён агентом",
-  deleted: "Удалён агентом",
+export const changeLabels: Record<FileChangeState, MessageKey> = {
+  added: "files.change.added",
+  modified: "files.change.modified",
+  deleted: "files.change.deleted",
 };
 
 /** Сколько изменённых файлов лежит внутри папки: по этому числу папка тоже подсвечивается. */

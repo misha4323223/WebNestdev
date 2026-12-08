@@ -12,6 +12,7 @@ import { composeAgentPrompt } from "../../lib/agent-compose";
 import { NestLoader } from "../../components/NestLoader";
 import { createConversation, deleteConversation, type ConversationSummary } from "../../lib/project-api";
 import { getEntitlements, type PlanEntitlements } from "../../lib/entitlements-api";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 // Настройки и мастер развёртывания открываются поверх рабочей области и не нужны при каждом
 // входе в проект. Их код приезжает только по нажатию, а до этого рабочая область остаётся легче.
@@ -19,6 +20,7 @@ const SettingsHub = lazy(() => import("../settings/SettingsHub").then(module => 
 const DeploymentWizard = lazy(() => import("../deployment/DeploymentWizard").then(module => ({ default: module.DeploymentWizard })));
 
 export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>void;onAgentState?:(state:{running:boolean;projectName:string}|null)=>void;active?:boolean}){
+  const { t } = useI18n();
   const {projectId,conversationId,projectName,projectIcon,loading,error,retry,openConversation,renameCurrentProject}=useWorkspace();
   const [view,setView]=useState<WorkspaceView>("agent");
   // Право на терминал — серверное, здесь только подсказка интерфейсу. Пока ответ не пришёл,
@@ -204,9 +206,9 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     setSettingsOpen(true);
   },[]);
 
-  if(loading)return <div className="app-loading"><NestLoader size={46} label="Подключаем рабочую область"/><span>Подключаем рабочую область…</span></div>;
-  if(error)return <div className="app-loading"><strong>NestDev API недоступен</strong><span>{error}</span><button className="ghost-button" onClick={()=>void retry()}>Повторить</button></div>;
-  if(!projectId||!conversationId)return <div className="app-loading">Рабочая область не создана.</div>;
+  if(loading)return <div className="app-loading"><NestLoader size={46} label={t("workspace.shell.loading")}/><span>{t("workspace.shell.loadingText")}</span></div>;
+  if(error)return <div className="app-loading"><strong>{t("workspace.shell.apiUnavailable")}</strong><span>{error}</span><button className="ghost-button" onClick={()=>void retry()}>{t("workspace.shell.retry")}</button></div>;
+  if(!projectId||!conversationId)return <div className="app-loading">{t("workspace.shell.notCreated")}</div>;
 
   // Облатка заменяет рабочую область, поэтому шторка закрывается, а не висит поверх неё.
   const openSettings=()=>{closePreview();setSettingsOpen(true)};
@@ -234,13 +236,13 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     <main className={"main"+(previewCollapsed?" preview-collapsed":"")}>
       <div className="workspace-main">
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">
-          <Suspense fallback={<div className="app-loading"><NestLoader size={42} label="Загружаем настройки"/></div>}>
+          <Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingSettings")}/></div>}>
             <SettingsHub key={settingsKey} projectId={projectId} projectName={projectName} onClose={()=>setSettingsOpen(false)} canUseOwnProvider={entitlements?.ownAiProvider===true}/>
           </Suspense>
         </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning}/></>}
       </div>
       {!waking&&<PreviewPanel projectId={projectId} reloadToken={previewReload} open={previewOpen} onClose={closePreview} onHide={hidePreview} onRunningChange={setPreviewRunning}/>}
-      {deployOpen&&<Suspense fallback={<div className="app-loading"><NestLoader size={42} label="Загружаем мастер развёртывания"/></div>}>
+      {deployOpen&&<Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingDeploy")}/></div>}>
         <DeploymentWizard
           projectId={projectId}
           onClose={()=>setDeployOpen(false)}

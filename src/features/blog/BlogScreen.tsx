@@ -3,9 +3,10 @@ import { ArrowLeft, ArrowUpRight, Clock } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
-import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
+import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Информационный раздел: список материалов и страница статьи. Адреса обычные (`/blog`,
@@ -14,10 +15,12 @@ import { pageMeta } from "../../site/routes";
  * не теряло место прокрутки при возврате к списку.
  */
 export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
+  const { t, locale } = useI18n();
   // `path` передаёт серверный рендер сборки: в Node нет `window`, а данные страницы те же.
   const [path, setPath] = useState(() => initialPath ?? window.location.pathname);
+  const posts = blogPosts(locale);
   const slug = blogSlugFromPath(path);
-  const post = slug ? blogPost(slug) : undefined;
+  const post = slug ? blogPost(slug, locale) : undefined;
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -52,22 +55,22 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
 
   return <div className="legal-shell blog-shell">
     <header className="legal-top">
-      <a className="legal-brand" {...linkProps(blogPath())} aria-label="Блог NestDev">
+      <a className="legal-brand" {...linkProps(blogPath())} aria-label={t("blog.brandAria")}>
         <BrandWordmark/>
         <span className="legal-brand-sep">/</span>
-        <span className="legal-brand-section">Блог</span>
+        <span className="legal-brand-section">{t("blog.brandSection")}</span>
       </a>
       <div className="legal-top-actions">
         <a className="ghost-button legal-back" href="/">
-          <ArrowLeft size={13}/> <span>В приложение</span>
+          <ArrowLeft size={13}/> <span>{t("blog.backToApp")}</span>
         </a>
       </div>
     </header>
 
     <main className="legal-main blog-main">
       {post
-        ? <BlogArticle post={post} linkProps={linkProps}/>
-        : <BlogHub linkProps={linkProps}/>}
+        ? <BlogArticle post={post} posts={posts} linkProps={linkProps}/>
+        : <BlogHub posts={posts} linkProps={linkProps}/>}
     </main>
 
     <footer className="legal-footer">
@@ -76,17 +79,18 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
   </div>;
 }
 
-function BlogHub({ linkProps }: { linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } }) {
-  const [featured, ...rest] = BLOG_POSTS;
+function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } }) {
+  const { t } = useI18n();
+  const [featured, ...rest] = posts;
 
   return <>
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
       <img src={featured.cover} width="1392" height="752" alt="" loading="eager" />
       <div className="blog-featured-body">
-        <span className="blog-tag">{featured.tag} · {featured.minutes} мин</span>
+        <span className="blog-tag">{featured.tag} · {t("blog.minutes", { minutes: featured.minutes })}</span>
         <h2>{featured.title}</h2>
         <p>{featured.summary}</p>
-        <span className="blog-more">Читать <ArrowUpRight size={12}/></span>
+        <span className="blog-more">{t("blog.read")} <ArrowUpRight size={12}/></span>
       </div>
     </a>
 
@@ -94,7 +98,7 @@ function BlogHub({ linkProps }: { linkProps: (to: string) => { href: string; onC
       {rest.map(item => <a className="blog-card" key={item.slug} {...linkProps(blogPath(item.slug))}>
         <img src={item.cover} width="1392" height="752" alt="" loading="lazy" />
         <div className="blog-card-body">
-          <span className="blog-tag">{item.tag} · {item.minutes} мин</span>
+          <span className="blog-tag">{item.tag} · {t("blog.minutes", { minutes: item.minutes })}</span>
           <h3>{item.title}</h3>
           <p>{item.summary}</p>
         </div>
@@ -103,15 +107,17 @@ function BlogHub({ linkProps }: { linkProps: (to: string) => { href: string; onC
   </>;
 }
 
-function BlogArticle({ post, linkProps }: {
+function BlogArticle({ post, posts, linkProps }: {
   post: BlogPost;
+  posts: BlogPost[];
   linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void };
 }) {
-  const related = BLOG_POSTS.filter(item => item.slug !== post.slug).slice(0, 2);
+  const { t } = useI18n();
+  const related = posts.filter(item => item.slug !== post.slug).slice(0, 2);
 
   return <article className="blog-post">
-    <nav className="blog-crumbs" aria-label="Путь">
-      <a {...linkProps(blogPath())}>Блог</a>
+    <nav className="blog-crumbs" aria-label={t("blog.crumbsAria")}>
+      <a {...linkProps(blogPath())}>{t("blog.crumbsRoot")}</a>
       <span>/</span>
       <span>{post.tag}</span>
     </nav>
@@ -120,7 +126,7 @@ function BlogArticle({ post, linkProps }: {
       <h1>{post.title}</h1>
       <div className="blog-post-meta">
         <span>{post.date}</span>
-        <span className="blog-post-time"><Clock size={11}/> {post.minutes} мин</span>
+        <span className="blog-post-time"><Clock size={11}/> {t("blog.minutes", { minutes: post.minutes })}</span>
       </div>
     </header>
 
@@ -131,18 +137,18 @@ function BlogArticle({ post, linkProps }: {
     </div>
 
     <div className="blog-post-foot">
-      <a className="blog-back" {...linkProps(blogPath())}><ArrowLeft size={12}/> Все материалы</a>
+      <a className="blog-back" {...linkProps(blogPath())}><ArrowLeft size={12}/> {t("blog.all")}</a>
     </div>
 
     <section className="blog-related" aria-labelledby="blog-related-title">
-      <h2 id="blog-related-title">Читайте также</h2>
+      <h2 id="blog-related-title">{t("blog.related")}</h2>
       <div className="blog-related-grid">
         {related.map(item => <a key={item.slug} className="blog-related-card" {...linkProps(blogPath(item.slug))}>
           <img src={item.cover} width="1392" height="752" alt="" loading="lazy"/>
           <span className="blog-related-body">
-            <span className="blog-related-tag">{item.tag} · {item.minutes} мин</span>
+            <span className="blog-related-tag">{item.tag} · {t("blog.minutes", { minutes: item.minutes })}</span>
             <strong>{item.title}</strong>
-            <span className="blog-related-more">Читать <ArrowUpRight size={11}/></span>
+            <span className="blog-related-more">{t("blog.read")} <ArrowUpRight size={11}/></span>
           </span>
         </a>)}
       </div>

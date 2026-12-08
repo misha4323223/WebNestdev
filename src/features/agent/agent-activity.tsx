@@ -45,8 +45,12 @@ import {
 import type { AgentAction, ChatMessage, PlanState } from "../../lib/types";
 import { NestLoader } from "../../components/NestLoader";
 import { commandLines, diffLines, fileLines, previewToText, readLines, textLines, type CodePreview } from "./agent-diff";
+import { t as tr, tp as trp, formatNumber } from "../../lib/i18n/translate";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
 
 type IconComponent = typeof Globe;
+type ActionEntry = { icon: IconComponent; labelKey: MessageKey };
 type ActionDescriptor = { icon: IconComponent; label: string };
 
 /**
@@ -54,58 +58,59 @@ type ActionDescriptor = { icon: IconComponent; label: string };
  * code, a file for reading one, a terminal for commands. Unmapped tools still get an
  * icon from the prefix rules, so a row never renders empty.
  */
-const TOOL_ICONS: Record<string, ActionDescriptor> = {
-  "fs.list": { icon: FolderTree, label: "Смотрит файлы" },
-  "fs.read": { icon: FileText, label: "Читает файл" },
-  "fs.grep": { icon: Search, label: "Ищет по коду" },
-  "fs.outline": { icon: ListTree, label: "Строит карту файла" },
-  "fs.write": { icon: Wrench, label: "Пишет код" },
-  "fs.edit": { icon: Wrench, label: "Правит код" },
-  "fs.rename": { icon: FileSymlink, label: "Переименовывает файл" },
-  "fs.delete": { icon: Trash2, label: "Удаляет файл" },
-  "terminal.exec": { icon: SquareTerminal, label: "Команда в терминале" },
-  "npm.install": { icon: Package, label: "Ставит зависимости" },
-  "pip.install": { icon: Package, label: "Ставит Python-зависимости" },
-  "net.request": { icon: Send, label: "Запрашивает внешний API" },
-  "net.download": { icon: Download, label: "Скачивает файл" },
-  "image.generate": { icon: ImagePlus, label: "Рисует изображение" },
-  "video.generate": { icon: Film, label: "Генерирует видео" },
-  "image.inspect": { icon: Eye, label: "Смотрит изображение" },
-  "project.check": { icon: ShieldCheck, label: "Проверяет TypeScript" },
-  "project.assets": { icon: FolderTree, label: "Ищет мёртвые ассеты" },
-  "browser.perf": { icon: Gauge, label: "Замеряет FPS" },
-  "preview.start": { icon: Rocket, label: "Запускает превью" },
-  "preview.stop": { icon: PowerOff, label: "Останавливает превью" },
-  "project.verify": { icon: ShieldCheck, label: "Проверяет доступность" },
-  "verification.waive": { icon: ShieldCheck, label: "Помечает работу непроверенной" },
-  "browser.open": { icon: Globe, label: "Открывает страницу" },
-  "browser.inspect": { icon: ScanSearch, label: "Разбирает HTML" },
-  "browser.runtime": { icon: MonitorCheck, label: "Проверяет в Chromium" },
-  "browser.scenario": { icon: MousePointerClick, label: "Прогоняет сценарий пользователя" },
+const TOOL_ICONS: Record<string, ActionEntry> = {
+  "fs.list": { icon: FolderTree, labelKey: "agent.tool.fs.list" },
+  "fs.read": { icon: FileText, labelKey: "agent.tool.fs.read" },
+  "fs.grep": { icon: Search, labelKey: "agent.tool.fs.grep" },
+  "fs.outline": { icon: ListTree, labelKey: "agent.tool.fs.outline" },
+  "fs.write": { icon: Wrench, labelKey: "agent.tool.fs.write" },
+  "fs.edit": { icon: Wrench, labelKey: "agent.tool.fs.edit" },
+  "fs.rename": { icon: FileSymlink, labelKey: "agent.tool.fs.rename" },
+  "fs.delete": { icon: Trash2, labelKey: "agent.tool.fs.delete" },
+  "terminal.exec": { icon: SquareTerminal, labelKey: "agent.tool.terminal.exec" },
+  "npm.install": { icon: Package, labelKey: "agent.tool.npm.install" },
+  "pip.install": { icon: Package, labelKey: "agent.tool.pip.install" },
+  "net.request": { icon: Send, labelKey: "agent.tool.net.request" },
+  "net.download": { icon: Download, labelKey: "agent.tool.net.download" },
+  "image.generate": { icon: ImagePlus, labelKey: "agent.tool.image.generate" },
+  "video.generate": { icon: Film, labelKey: "agent.tool.video.generate" },
+  "image.inspect": { icon: Eye, labelKey: "agent.tool.image.inspect" },
+  "project.check": { icon: ShieldCheck, labelKey: "agent.tool.project.check" },
+  "project.assets": { icon: FolderTree, labelKey: "agent.tool.project.assets" },
+  "browser.perf": { icon: Gauge, labelKey: "agent.tool.browser.perf" },
+  "preview.start": { icon: Rocket, labelKey: "agent.tool.preview.start" },
+  "preview.stop": { icon: PowerOff, labelKey: "agent.tool.preview.stop" },
+  "project.verify": { icon: ShieldCheck, labelKey: "agent.tool.project.verify" },
+  "verification.waive": { icon: ShieldCheck, labelKey: "agent.tool.verification.waive" },
+  "browser.open": { icon: Globe, labelKey: "agent.tool.browser.open" },
+  "browser.inspect": { icon: ScanSearch, labelKey: "agent.tool.browser.inspect" },
+  "browser.runtime": { icon: MonitorCheck, labelKey: "agent.tool.browser.runtime" },
+  "browser.scenario": { icon: MousePointerClick, labelKey: "agent.tool.browser.scenario" },
   // Поиск и чтение страниц — тот же интернет, но разные действия: лупа и газета, как у остальных
   // инструментов, чтобы в списке было видно, что агент искал, а что читал найденное.
-  "web.search": { icon: Search, label: "Ищет в интернете" },
-  "web.read": { icon: Newspaper, label: "Читает страницу" },
-  "agent.scout": { icon: ScanSearch, label: "Запускает разведку" },
-  "plan.update": { icon: ListChecks, label: "Обновляет план задач" },
-  "ui.render": { icon: LayoutPanelTop, label: "Показывает интерфейс" },
-  "secrets.request": { icon: KeyRound, label: "Запрашивает ключ" },
+  "web.search": { icon: Search, labelKey: "agent.tool.web.search" },
+  "web.read": { icon: Newspaper, labelKey: "agent.tool.web.read" },
+  "agent.scout": { icon: ScanSearch, labelKey: "agent.tool.agent.scout" },
+  "plan.update": { icon: ListChecks, labelKey: "agent.tool.plan.update" },
+  "ui.render": { icon: LayoutPanelTop, labelKey: "agent.tool.ui.render" },
+  "secrets.request": { icon: KeyRound, labelKey: "agent.tool.secrets.request" },
 };
 
-const PREFIX_ICONS: Array<[string, ActionDescriptor]> = [
-  ["git.", { icon: GitBranch, label: "Работа с Git" }],
-  ["browser.", { icon: Globe, label: "Проверяет в браузере" }],
-  ["preview.", { icon: Rocket, label: "Управляет превью" }],
-  ["project.", { icon: FolderOpen, label: "Работа с проектом" }],
-  ["web.", { icon: Search, label: "Работа с интернетом" }],
-  ["net.", { icon: Globe, label: "Работа с внешним API" }],
-  ["fs.", { icon: FileText, label: "Работа с файлами" }],
+const PREFIX_ICONS: Array<[string, ActionEntry]> = [
+  ["git.", { icon: GitBranch, labelKey: "agent.tool.prefix.git" }],
+  ["browser.", { icon: Globe, labelKey: "agent.tool.prefix.browser" }],
+  ["preview.", { icon: Rocket, labelKey: "agent.tool.prefix.preview" }],
+  ["project.", { icon: FolderOpen, labelKey: "agent.tool.prefix.project" }],
+  ["web.", { icon: Search, labelKey: "agent.tool.prefix.web" }],
+  ["net.", { icon: Globe, labelKey: "agent.tool.prefix.net" }],
+  ["fs.", { icon: FileText, labelKey: "agent.tool.prefix.fs" }],
 ];
 
-const FALLBACK_ICON: ActionDescriptor = { icon: Sparkles, label: "Выполняет действие" };
+const FALLBACK_ICON: ActionEntry = { icon: Sparkles, labelKey: "agent.tool.fallback" };
 
 export function describeAction(name: string): ActionDescriptor {
-  return TOOL_ICONS[name] ?? PREFIX_ICONS.find(([prefix]) => name.startsWith(prefix))?.[1] ?? FALLBACK_ICON;
+  const entry = TOOL_ICONS[name] ?? PREFIX_ICONS.find(([prefix]) => name.startsWith(prefix))?.[1] ?? FALLBACK_ICON;
+  return { icon: entry.icon, label: tr(entry.labelKey) };
 }
 
 /** One short line describing what the action touched: a path, a command, a url, a package. */
@@ -121,9 +126,9 @@ export function actionTarget(name: string, input: unknown): string {
   // В строке поиска важнее сам шаблон, а путь — только место, где искали.
   if (name === "fs.grep") {
     const pattern = text(value.pattern);
-    if (pattern) return "«" + pattern + "» в " + (text(value.path) || "проекте");
+    if (pattern) return tr("agent.action.grep", { pattern, path: text(value.path) || tr("agent.action.projectFallback") });
   }
-  if (name === "ui.render") return "Интерактивный ответ";
+  if (name === "ui.render") return tr("agent.action.uiRender");
   if (name === "npm.install") {
     const packages = [value.packages, value.dependencies].find(Array.isArray) as unknown[] | undefined;
     const list = (packages ?? []).map(text).filter(Boolean);
@@ -253,7 +258,7 @@ export function chatImagesByMessage(messages: ChatMessage[]): Map<ChatMessage, C
         shown.push({
           url,
           path: stringValue(screenshot.path)||stringValue(output.path),
-          prompt: "Снимок страницы " + (stringValue(output.viewport)||"desktop"),
+          prompt: tr("agent.image.screenshot", { viewport: stringValue(output.viewport)||"desktop" }),
           ...(isOwnImageUrl(pageUrl) ? { pageUrl } : {}),
           kind: "screenshot" as const,
         });
@@ -391,13 +396,14 @@ function RunPanel({ id, icon, title, meta, status, collapsed, onToggle, children
 }
 
 export function PlanPanel({ plan, collapsed, onToggle }: { plan: PlanState } & PanelToggles) {
+  const { t } = useI18n();
   const done = plan.items.filter(item => item.status === "done").length;
   const total = plan.items.length;
   return <RunPanel
     id="plan"
     icon={<ListChecks size={13}/>}
-    title="План задач"
-    meta={done + " из " + total + " выполнено"}
+    title={t("agent.plan.title")}
+    meta={t("agent.plan.progress", { done, total })}
     collapsed={collapsed}
     onToggle={onToggle}
   >
@@ -415,7 +421,7 @@ export function PlanPanel({ plan, collapsed, onToggle }: { plan: PlanState } & P
           <span className="plan-title">{item.title}</span>
           {item.note && <small className="plan-note">{item.note}</small>}
         </span>
-        {item.status === "in_progress" && <span className="plan-now">сейчас</span>}
+        {item.status === "in_progress" && <span className="plan-now">{t("agent.plan.now")}</span>}
       </li>)}
     </ul>
   </RunPanel>;
@@ -466,7 +472,7 @@ function prettyValue(value: unknown) {
 }
 
 function changeNote(added: number, removed: number) {
-  if (!added && !removed) return "Содержимое не изменилось";
+  if (!added && !removed) return tr("agent.detail.unchanged");
   return "+" + added + " · −" + removed;
 }
 
@@ -476,7 +482,7 @@ function actionDetail(action: AgentAction): ActionDetailData {
   const output = asRecord(action.output);
   const error = stringValue(output.error);
   if (error) return {
-    title: "Ошибка инструмента",
+    title: tr("agent.detail.toolError"),
     note: error,
     preview: textLines(error, "error"),
     copyText: error,
@@ -485,17 +491,17 @@ function actionDetail(action: AgentAction): ActionDetailData {
   if (action.name === "fs.read") {
     const content = stringValue(output.content);
     if (!content) return {
-      title: "Чтение файла",
-      note: action.status === "running" ? "Ждём содержимое…" : "Файл пуст",
-      empty: action.status === "running" ? "Агент ещё читает этот файл." : "Файл не содержит текста.",
+      title: tr("agent.detail.reading"),
+      note: action.status === "running" ? tr("agent.detail.waitingContent") : tr("agent.detail.fileEmpty"),
+      empty: action.status === "running" ? tr("agent.detail.readingBody") : tr("agent.detail.emptyBody"),
     };
     const offset = typeof output.offset === "number" ? output.offset : 0;
     const total = typeof output.totalChars === "number" ? output.totalChars : content.length;
     return {
-      title: "Содержимое файла",
+      title: tr("agent.detail.fileContent"),
       note: output.cached === true
-        ? "файл не изменился · показано начало окна · " + total.toLocaleString("ru-RU") + " символов всего"
-        : "окно с " + offset.toLocaleString("ru-RU") + " · " + total.toLocaleString("ru-RU") + " символов",
+        ? tr("agent.detail.cachedNote", { total: formatNumber(total) })
+        : tr("agent.detail.windowNote", { offset: formatNumber(offset), total: formatNumber(total) }),
       preview: readLines(content),
       copyText: content,
     };
@@ -506,11 +512,11 @@ function actionDetail(action: AgentAction): ActionDetailData {
     const newText = stringValue(input.newText);
     const diff = diffLines(oldText, newText);
     return {
-      title: "Точечная правка",
+      title: tr("agent.detail.edit"),
       note: changeNote(diff.added, diff.removed),
       preview: diff,
       copyText: previewToText(diff),
-      empty: "Текст не изменился.",
+      empty: tr("agent.detail.textUnchanged"),
     };
   }
 
@@ -519,16 +525,16 @@ function actionDetail(action: AgentAction): ActionDetailData {
     if (typeof action.before === "string") {
       const diff = diffLines(action.before, content);
       return {
-        title: "Изменения файла",
+        title: tr("agent.detail.changes"),
         note: changeNote(diff.added, diff.removed),
         preview: diff,
         copyText: previewToText(diff),
-        empty: "Содержимое файла не изменилось.",
+        empty: tr("agent.detail.contentUnchanged"),
       };
     }
     return {
-      title: "Новая версия файла",
-      note: "предыдущая версия не загружена — показан весь файл",
+      title: tr("agent.detail.newVersion"),
+      note: tr("agent.detail.noPrevious"),
       preview: fileLines(content, "add"),
       copyText: content,
     };
@@ -537,22 +543,22 @@ function actionDetail(action: AgentAction): ActionDetailData {
   if (action.name === "fs.delete") {
     if (typeof action.before === "string") {
       if (!action.before) return {
-        title: "Удалённое содержимое",
-        note: "файл был пуст",
-        empty: "Файл был пуст.",
+        title: tr("agent.detail.deletedContent"),
+        note: tr("agent.detail.wasEmpty"),
+        empty: tr("agent.detail.wasEmptyBody"),
       };
       const preview = fileLines(action.before, "remove");
       return {
-        title: "Удалённое содержимое",
-        note: "−" + preview.removed + " строк",
+        title: tr("agent.detail.deletedContent"),
+        note: "−" + trp("agent.unit.lines", preview.removed),
         preview,
         copyText: action.before,
       };
     }
     return {
-      title: "Файл удалён",
-      note: "содержимое до удаления не загружено",
-      empty: "Агент удалил файл, но не читал его содержимое в этом диалоге.",
+      title: tr("agent.detail.fileDeleted"),
+      note: tr("agent.detail.deleteNoContent"),
+      empty: tr("agent.detail.deleteBody"),
     };
   }
 
@@ -560,9 +566,9 @@ function actionDetail(action: AgentAction): ActionDetailData {
     const from = stringValue(input.from);
     const to = stringValue(input.to);
     return {
-      title: "Переименование",
+      title: tr("agent.detail.rename"),
       note: from && to ? from + " → " + to : undefined,
-      empty: from && to ? "Путь файла изменён без изменения содержимого." : "Путь не указан.",
+      empty: tr(from && to ? "agent.detail.renameNote" : "agent.detail.noPath"),
     };
   }
 
@@ -571,28 +577,28 @@ function actionDetail(action: AgentAction): ActionDetailData {
     const stdout = stringValue(output.stdout);
     const stderr = stringValue(output.stderr);
     if (action.output === undefined) return {
-      title: "Команда",
+      title: tr("agent.detail.command"),
       note: command,
-      empty: "Ждём завершения команды…",
+      empty: tr("agent.detail.waitingCommand"),
       copyText: command,
     };
     const exit = typeof output.exitCode === "number" ? output.exitCode : null;
     return {
-      title: "Команда",
-      note: [command, exit !== null ? "код " + exit : ""].filter(Boolean).join(" · "),
+      title: tr("agent.detail.command"),
+      note: [command, exit !== null ? tr("agent.detail.exitCode", { exit }) : ""].filter(Boolean).join(" · "),
       preview: commandLines(stdout, stderr),
       copyText: [stdout, stderr].filter(Boolean).join("\n"),
-      empty: "Команда завершилась без вывода.",
+      empty: tr("agent.detail.noOutput"),
     };
   }
 
   if (action.name === "image.generate") {
     const url = generatedImageUrlOf(output);
     if (url) return {
-      title: "Изображение",
+      title: tr("agent.detail.image"),
       note: stringValue(output.name) || stringValue(output.path) || undefined,
       imageUrl: url,
-      imageAlt: "Изображение, сгенерированное агентом",
+      imageAlt: tr("agent.detail.imageAlt"),
       copyText: url,
     };
   }
@@ -600,7 +606,7 @@ function actionDetail(action: AgentAction): ActionDetailData {
   if (action.name === "video.generate") {
     const url = generatedImageUrlOf(output);
     if (url) return {
-      title: "Видео",
+      title: tr("agent.detail.video"),
       note: stringValue(output.name) || stringValue(output.path) || undefined,
       videoUrl: url,
       copyText: url,
@@ -613,18 +619,18 @@ function actionDetail(action: AgentAction): ActionDetailData {
       const name = stringValue(entry.name);
       return (entry.type === "directory" ? "📁 " : "📄 ") + name;
     }).join("\n");
-    return { title: "Содержимое каталога", note: action.output.length + " элементов", preview: textLines(text), copyText: text };
+    return { title: tr("agent.detail.directory"), note: trp("agent.unit.items", action.output.length), preview: textLines(text), copyText: text };
   }
 
   const payload = action.output !== undefined ? action.output : action.input;
   const text = prettyValue(payload);
   const imageUrl = screenshotUrlOf(output);
   return {
-    title: action.output !== undefined ? "Результат вызова" : "Параметры вызова",
-    note: action.status === "running" ? "Ждём результат…" : imageUrl ? "Снимок страницы" : undefined,
+    title: tr(action.output !== undefined ? "agent.detail.result" : "agent.detail.arguments"),
+    note: action.status === "running" ? tr("agent.detail.waitingResult") : imageUrl ? tr("agent.detail.screenshot") : undefined,
     preview: text ? textLines(text) : undefined,
     copyText: text || undefined,
-    empty: "У этого действия нет текстового результата.",
+    empty: tr("agent.detail.noText"),
     ...(imageUrl ? { imageUrl } : {}),
   };
 }
@@ -657,8 +663,8 @@ async function copyToClipboard(text: string) {
 function AsyncScreenshot({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [src]);
-  if (failed) return <p className="action-detail-empty">Снимок больше недоступен: временный файл проекта удалён при архивации.</p>;
-  return <a className="action-screenshot" href={src} target="_blank" rel="noreferrer" title="Открыть снимок в новой вкладке">
+  if (failed) return <p className="action-detail-empty">{tr("agent.detail.screenshotGone")}</p>;
+  return <a className="action-screenshot" href={src} target="_blank" rel="noreferrer" title={tr("agent.detail.openScreenshot")}>
     <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)}/>
   </a>;
 }
@@ -689,13 +695,13 @@ function ActionDetailView({ action }: { action: AgentAction }) {
         <strong>{detail.title}</strong>
         {detail.note && <span title={detail.note}>{detail.note}</span>}
       </div>
-      {detail.copyText && <button type="button" className="action-copy" onClick={() => { void copyToClipboard(detail.copyText ?? "").then(ok => { if (ok) setCopied(true); }); }} title="Копировать содержимое">
-        {copied ? <Check size={12}/> : <Copy size={12}/>}{copied ? "Скопировано" : "Копировать"}
+      {detail.copyText && <button type="button" className="action-copy" onClick={() => { void copyToClipboard(detail.copyText ?? "").then(ok => { if (ok) setCopied(true); }); }} title={tr("agent.detail.copyTitle")}>
+        {copied ? <Check size={12}/> : <Copy size={12}/>}{tr(copied ? "agent.message.copied" : "agent.message.copy")}
       </button>}
     </div>
-    {detail.imageUrl && <AsyncScreenshot src={detail.imageUrl} alt={detail.imageAlt ?? "Снимок страницы, сделанный агентом"}/>}
+    {detail.imageUrl && <AsyncScreenshot src={detail.imageUrl} alt={detail.imageAlt ?? tr("agent.detail.screenshotAlt")}/>}
     {detail.videoUrl && <div className="action-screenshot">
-      <video src={detail.videoUrl} controls preload="metadata" aria-label="Видео, сгенерированное агентом"/>
+      <video src={detail.videoUrl} controls preload="metadata" aria-label={tr("agent.image.videoAlt")}/>
     </div>}
     {detail.preview && lines.length > 0 && <div className="action-code" role="region" aria-label={detail.title}>
       {lines.map((line, index) => <div key={line.line + ":" + index} className={"code-line code-" + line.kind}>
@@ -703,7 +709,7 @@ function ActionDetailView({ action }: { action: AgentAction }) {
         <span className="code-sign">{line.sign}</span>
         <code>{line.text || " "}</code>
       </div>)}
-      {hidden > 0 && <div className="action-code-more">Показаны первые {lines.length} из {detail.preview.total} строк</div>}
+      {hidden > 0 && <div className="action-code-more">{tr("agent.detail.linesShown", { shown: lines.length, total: detail.preview.total })}</div>}
     </div>}
     {detail.empty && (!detail.preview || lines.length === 0) && <p className="action-detail-empty">{detail.empty}</p>}
   </div>;
@@ -711,10 +717,7 @@ function ActionDetailView({ action }: { action: AgentAction }) {
 
 /** «1 действие / 2 действия / 5 действий»: счётчик в шапке читается как фраза, а не как число. */
 function actionCountLabel(count: number) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  const word = mod10 === 1 && mod100 !== 11 ? "действие" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "действия" : "действий";
-  return count + " " + word;
+  return trp("agent.unit.actions", count);
 }
 
 /**
@@ -728,13 +731,14 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [openId, setOpenId] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const failed = actions.filter(action => action.status === "failed").length;
   // В свёрнутой строке показываем не абстрактное «выполняется», а последнее действие агента:
   // так видно, что именно он делает прямо сейчас, не раскрывая весь список.
   const current = [...actions].reverse().find(action => action.status === "running");
-  const currentLabel = current ? describeAction(current.name).label + (current.target ? " · " + current.target : "") : "начинает работу…";
+  const currentLabel = current ? describeAction(current.name).label + (current.target ? " · " + current.target : "") : t("agent.dock.starting");
   // Открытый список держится у последнего действия: агент пишет сверху вниз, и новое должно быть
   // видно без ручной прокрутки.
   // biome-ignore lint/correctness/useExhaustiveDependencies: actions.length is a trigger: a new action should scroll the open list to the end
@@ -745,11 +749,11 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
   }, [open, actions.length]);
 
   return <>
-    {open && <div className="actions-popover" id="agent-actions-popover" role="region" aria-label="Действия агента">
+    {open && <div className="actions-popover" id="agent-actions-popover" role="region" aria-label={t("agent.dock.aria")}>
       <div className="actions-popover-head">
-        <span className="eyebrow">ДЕЙСТВИЯ АГЕНТА</span>
-        <span className="actions-popover-count">{actions.length ? actionCountLabel(actions.length) : "пока пусто"}</span>
-        <button type="button" className="icon-button" onClick={() => onOpenChange(false)} title="Свернуть" aria-label="Свернуть действия"><ChevronDown size={14}/></button>
+        <span className="eyebrow">{t("agent.dock.eyebrow")}</span>
+        <span className="actions-popover-count">{actions.length ? actionCountLabel(actions.length) : t("agent.dock.empty")}</span>
+        <button type="button" className="icon-button" onClick={() => onOpenChange(false)} title={t("agent.dock.collapse")} aria-label={t("agent.dock.collapseAria")}><ChevronDown size={14}/></button>
       </div>
       <ul className="actions-popover-list" ref={listRef}>
       {actions.map(action => {
@@ -766,14 +770,14 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
             <span className="action-icon"><Icon size={13}/></span>
             <span className="action-label">{label}</span>
             {action.target && <code className="action-target" title={action.target}>{action.target}</code>}
-            {thumbUrl && <ActionThumb src={thumbUrl} alt={action.name === "image.generate" ? "Сгенерированное изображение" : "Снимок страницы"}/>}
+            {thumbUrl && <ActionThumb src={thumbUrl} alt={t(action.name === "image.generate" ? "agent.dock.generatedImage" : "agent.detail.screenshot")}/>}
             <span className="action-status">
               {action.status === "running"
                 ? <LoaderCircle size={12} className="agent-spin"/>
                 : action.status === "failed"
                   ? <CircleAlert size={12}/>
                   : <CircleCheck size={12}/>}
-              {action.status !== "running" && typeof action.durationMs === "number" && <small>{(action.durationMs / 1000).toFixed(1)} с</small>}
+              {action.status !== "running" && typeof action.durationMs === "number" && <small>{t("agent.unit.seconds", { value: (action.durationMs / 1000).toFixed(1) })}</small>}
             </span>
           </button>
           {expanded && <div id={detailId}><ActionDetailView action={action}/></div>}
@@ -781,16 +785,16 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
       })}
       </ul>
     </div>}
-    <button type="button" className={"actions-dock-trigger" + (open ? " open" : "")} onClick={() => onOpenChange(!open)} aria-expanded={open} aria-controls="agent-actions-popover" title={open ? "Свернуть действия агента" : "Развернуть действия агента"}>
+    <button type="button" className={"actions-dock-trigger" + (open ? " open" : "")} onClick={() => onOpenChange(!open)} aria-expanded={open} aria-controls="agent-actions-popover" title={t(open ? "agent.dock.hide" : "agent.dock.show")}>
       <Activity size={13} className={running ? "actions-dock-live" : ""}/>
-      <strong>Действия агента</strong>
+      <strong>{t("agent.dock.title")}</strong>
       {actions.length > 0 && <span className="actions-dock-meta">{actionCountLabel(actions.length)}</span>}
       <span className={"actions-dock-state" + (running ? " live" : "")} aria-live="polite">
         {running
           ? <><i className="actions-dock-pulse"/><span>{currentLabel}</span></>
-          : "завершено"}
+          : t("agent.dock.done")}
       </span>
-      {failed > 0 && <span className="actions-dock-error" title={"Действий с ошибкой: " + failed} aria-label={"Действий с ошибкой: " + failed}><CircleAlert size={12}/>{failed}</span>}
+      {failed > 0 && <span className="actions-dock-error" title={t("agent.dock.errors", { count: failed })} aria-label={t("agent.dock.errors", { count: failed })}><CircleAlert size={12}/>{failed}</span>}
       <ChevronUp size={13} className="actions-dock-chevron"/>
     </button>
   </>;
@@ -820,7 +824,7 @@ function ThinkingStepView({ step }: { step: ThinkingStep }) {
   useEffect(() => { if (step.running) setOpen(true); }, [step.running]);
   const parts = stepParts(step);
   return <div className={"thinking-step" + (open ? " thinking-step-open" : "") + (step.running ? " thinking-step-live" : "")}>
-    <button type="button" className="thinking-step-head" title={open ? "Свернуть шаг" : "Развернуть шаг"} onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={step.title}>
+    <button type="button" className="thinking-step-head" title={tr(open ? "agent.step.collapse" : "agent.step.expand")} onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={step.title}>
       {parts
         ? <><span className="thinking-step-index">{parts.index}</span>
           <span className="thinking-step-title">{parts.label}</span>
@@ -835,26 +839,18 @@ function ThinkingStepView({ step }: { step: ThinkingStep }) {
   </div>;
 }
 
-function stepsWord(count: number) {
-  const tail = count % 100;
-  const last = count % 10;
-  if (tail >= 11 && tail <= 14) return "шагов";
-  if (last === 1) return "шаг";
-  if (last >= 2 && last <= 4) return "шага";
-  return "шагов";
-}
-
 /** Несколько сохранённых шагов одного запуска: один родительский блок и вложенные подшаги. */
 function ThinkingTrace({ steps, running }: { steps: ThinkingStep[]; running?: boolean }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(Boolean(running));
   const [chosen, setChosen] = useState(false);
   const { ref: bodyRef, onScroll } = useStickToBottom<HTMLDivElement>(Boolean(running && open), steps);
   useEffect(() => { if (!chosen) setOpen(Boolean(running)); }, [running, chosen]);
   return <div className={"thinking thinking-trace" + (open ? " thinking-open" : "") + (running ? " thinking-live" : "")}>
-    <button type="button" className="thinking-head" title={open ? "Свернуть размышления" : "Развернуть размышления"} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
-      {running && <NestLoader size={16} label="NestDev размышляет" />}
-      <span className="thinking-title">{running ? "Размышление" : "Размышления"}</span>
-      <span className="thinking-count">{countThinkingSteps(steps)} {stepsWord(countThinkingSteps(steps))}</span>
+    <button type="button" className="thinking-head" title={t(open ? "agent.thinking.hide" : "agent.thinking.show")} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
+      {running && <NestLoader size={16} label={t("agent.thinking.loading")} />}
+      <span className="thinking-title">{t(running ? "agent.thinking.single" : "agent.thinking.plural")}</span>
+      <span className="thinking-count">{trp("agent.unit.steps", countThinkingSteps(steps))}</span>
       <span className="thinking-toggle"><ChevronDown size={12}/></span>
     </button>
     {open && <div className="thinking-body thinking-trace-body" ref={bodyRef} onScroll={onScroll}>
@@ -870,6 +866,7 @@ export function MessageThinking({ text, running, steps }: {
   /** Несколько шагов одного запуска: тогда родительский блок раскрывает вложенные. */
   steps?: ThinkingStep[];
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(Boolean(running));
   const [chosen, setChosen] = useState(false);
   const { ref: bodyRef, onScroll } = useStickToBottom<HTMLDivElement>(Boolean(running && open), text);
@@ -879,13 +876,13 @@ export function MessageThinking({ text, running, steps }: {
   const said = Boolean(text.trim());
   // Ни строчки размышления — не повод для пустого окна с обещанием: пока модель молчит, видно только
   // слово, которое само пульсирует, пока идёт работа. Разворачивать нечего, поэтому без стрелки.
-  if (!said && running) return <div className="thinking-waiting" role="status"><NestLoader size={16} label="NestDev размышляет" /><span className="thinking-title">Размышление</span></div>;
+  if (!said && running) return <div className="thinking-waiting" role="status"><NestLoader size={16} label={tr("agent.thinking.loading")} /><span className="thinking-title">{tr("agent.thinking.single")}</span></div>;
   // A finished turn without thinking says nothing: an empty folded row would only be noise.
   if (!said) return null;
   return <div className={"thinking" + (open ? " thinking-open" : "") + (running ? " thinking-live" : "")}>
-    <button type="button" className="thinking-head" title={open ? "Свернуть размышления" : "Развернуть размышления"} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
-      {running && <NestLoader size={16} label="NestDev размышляет" />}
-      <span className="thinking-title">{running ? "Размышление" : "Размышления"}</span>
+    <button type="button" className="thinking-head" title={t(open ? "agent.thinking.hide" : "agent.thinking.show")} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
+      {running && <NestLoader size={16} label={t("agent.thinking.loading")} />}
+      <span className="thinking-title">{t(running ? "agent.thinking.single" : "agent.thinking.plural")}</span>
       <span className="thinking-toggle"><ChevronDown size={12}/></span>
     </button>
     {open && <div className="thinking-body" ref={bodyRef} onScroll={onScroll}>

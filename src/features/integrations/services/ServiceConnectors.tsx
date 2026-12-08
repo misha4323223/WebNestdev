@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../../lib/i18n/use-i18n";
 import { KeyCard, type KeyConnectionState } from "../KeyCard";
 import { SERVICE_CATEGORIES, SERVICES } from "./catalog";
 
@@ -21,6 +22,7 @@ type StatusResponse = { services?: ServiceStatus[] };
  * что ключ сохраняется без неё, и почему.
  */
 export function ServiceConnectors({ freePlan = false }: { freePlan?: boolean }) {
+  const { t } = useI18n();
   const [statuses, setStatuses] = useState<Record<string, ServiceStatus>>({});
   const [states, setStates] = useState<Record<string, KeyConnectionState>>({});
   const [refreshBusy, setRefreshBusy] = useState<string | null>(null);
@@ -41,9 +43,9 @@ export function ServiceConnectors({ freePlan = false }: { freePlan?: boolean }) 
         setStatuses(nextStatuses);
         setStates(nextStates);
       })
-      .catch(() => { if (active) setError("Не удалось получить состояние сервисов"); });
+      .catch(() => { if (active) setError(t("integrations.services.errorStatus")); });
     return () => { active = false; };
-  }, []);
+  }, [t]);
 
   async function refresh(id: string) {
     setRefreshBusy(id);
@@ -51,13 +53,13 @@ export function ServiceConnectors({ freePlan = false }: { freePlan?: boolean }) 
     try {
       const response = await fetch("/api/services/" + id + "/refresh", { method: "POST" });
       const data = await response.json() as { error?: string; account?: string | null };
-      if (!response.ok) throw new Error(data.error ?? "Не удалось обновить данные");
+      if (!response.ok) throw new Error(data.error ?? t("integrations.errRefreshData"));
       setStates(current => ({
         ...current,
         [id]: { ...(current[id] ?? { connected: true }), connected: true, account: data.account ?? null },
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось обновить данные");
+      setError(e instanceof Error ? e.message : t("integrations.errRefreshData"));
     } finally {
       setRefreshBusy(null);
     }
@@ -72,8 +74,8 @@ export function ServiceConnectors({ freePlan = false }: { freePlan?: boolean }) 
       const services = SERVICES.filter(service => service.category === category.id);
       if (!services.length) return null;
       return <div className="service-group" key={category.id}>
-        <div className="connectors-label">{category.name.toUpperCase()}</div>
-        <p className="connector-fineprint">{category.note}</p>
+        <div className="connectors-label">{t(category.name).toUpperCase()}</div>
+        <p className="connector-fineprint">{t(category.note)}</p>
         {services.map(service => {
           const status = statuses[service.id];
           const checking = status ? status.verification === "check" : true;
@@ -85,17 +87,15 @@ export function ServiceConnectors({ freePlan = false }: { freePlan?: boolean }) 
             endpoint="/api/services"
             locked={locked}
             fineprint={checking
-              ? "Ключ проверяется до сохранения, шифруется на сервере и не возвращается в браузер. "
-              : "Проверка недоступна: ключи шифруются на сервере и не возвращаются в браузер. "}
+              ? t("integrations.services.fineprintCheck")
+              : t("integrations.services.fineprintStore")}
             {...(checking && status?.connected ? { onRefresh: () => void refresh(service.id), refreshing: refreshBusy === service.id } : {})}
           />;
         })}
       </div>;
     })}
     <p className="connector-fineprint">
-      {freePlan
-        ? "Ключи сервиса переносятся в переменные окружения проекта по команде агента — значения не попадают ни в чат, ни в браузер. Остальные сервисы открываются на платных тарифах."
-        : "Ключи сервиса переносятся в переменные окружения проекта по команде агента — значения не попадают ни в чат, ни в браузер."}
+      {freePlan ? t("integrations.services.footnoteFree") : t("integrations.services.footnote")}
     </p>
   </div>;
 }

@@ -68,7 +68,7 @@ function platformModelUnavailable(message:string){
   return error;
 }
 
-import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary } from "./agent/verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS } from "./agent/verification-policy.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
 import { separateChangeScope,separateScopeNotice,separateScopeReason,type SeparateChangeScope } from "./agent/verification-scope.js";
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
@@ -525,7 +525,6 @@ export class AgentRuntime {
         // подкаталоге) этот конвейер не собирает вовсе. Раньше такая правка считалась проваленной
         // проверкой, и запуск трижды просил «исправить сборку» чужого корня.
         const scope=separateChangeScope(changedFiles,expoApps);
-        if(scope)return {verified:false as const,blocker:null,separate:scope};
         let blocker:VerificationBlocker|null=null;
         // Отказ тарифа отмечается как «недоступна», а не «ошибка»: сборка не падала, запускать её
         // просто нельзя. Возвращаемое значение говорит вызывающему, повторять ли проверку.
@@ -538,6 +537,47 @@ export class AgentRuntime {
           return true;
         };
         const failRun=()=>({verified:false as const,blocker});
+        if(scope){
+          // Веб-конвейер отдельное приложение не собирает, но у него есть своя проверка —
+          // typecheck в его каталоге. Раньше запуск сразу закрывал проверку пометкой «не проверено»,
+          // хотя `project.check dir` мог ответить exit 0; теперь результат этой проверки и есть
+          // проверка запуска, а её провал — обычная диагностика, которую модель исправляет.
+          const dir=scope.directories[0];
+          const call={id:randomUUID(),name:"project.check",arguments:{typecheck:true,lint:false,dir}};
+          messages.push({role:"assistant",content:"",tool_calls:[{id:call.id,name:call.name,arguments:call.arguments}]});
+          emit({type:"tool.started",runId,toolCallId:call.id,name:call.name,input:call.arguments});
+          try{
+            const output=await executeTool(call as any,{runId,request,emit,signal,toolNames,model});
+            await finishTool(call,output);
+            messages.push({role:"tool",content:boundToolOutput(call.name,output),tool_call_id:call.id});
+                        if((output as {ok?:boolean}).ok!==true){
+              lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
+              // Провалилась не обязательно типовая проверка: в Expo-приложении это может быть
+              // сборка в web, и называть её «TypeScript» — значит послать модель читать не то.
+              const failedName=((output as {checks?:Array<{name?:string;status?:string}>}).checks??[]).find(check=>check.status==="failed")?.name;
+              const failedLabel=failedName==="expo-web"?"сборка":"TypeScript";
+              if(!noteBlocker(output,failedLabel)){
+                setWorkingCheck(working,"проверка","ошибка");
+                setWorkingCheck(working,failedLabel,"ошибка");
+              }
+              return failRun();
+            }
+              const ownChecks=((output as {checks?:Array<{name?:string;status?:string}>}).checks??[]);
+              const ownBuild=ownChecks.find(check=>check.name==="expo-web");
+              setWorkingCheck(working,"TypeScript",(output as {configured?:boolean}).configured===false?"не настроена":"пройдена");
+              if(ownBuild)setWorkingCheck(working,"сборка",ownBuild.status==="passed"?"пройдена":ownBuild.status==="not_configured"?"не настроена":"ошибка");
+            setWorkingCheck(working,"проверка","не применима");
+            return {verified:false as const,blocker:null,separate:scope};
+          }catch(error){
+            const message=error instanceof Error?error.message:String(error);
+            lastVerificationFailure=message;
+            blocker=verificationBlockerFromError(error)??blocker;
+            setWorkingCheck(working,"проверка",blocker?"недоступна":"ошибка");
+            await finishTool(call,{ok:false,error:message});
+            messages.push({role:"tool",content:boundToolOutput(call.name,{ok:false,error:message}),tool_call_id:call.id});
+            return failRun();
+          }
+        }
         const build=await projectBuildPlan(request.projectId,request.userId);
         // Отказ тарифа известен до запуска: сборка не попадает в проверку вовсе, а причина
         // остаётся в итоговом ответе. Вызов инструмента дал бы то же самое, но выглядел бы как
@@ -553,7 +593,9 @@ export class AgentRuntime {
         const verifyCalls=[
           ...(checkTypeScript?[{id:randomUUID(),name:"project.check",arguments:{typecheck:true,lint:false}}]:[]),
           ...(build.needsInstall?[{id:randomUUID(),name:"npm.install",arguments:{}}]:[]),
-          ...(buildCommand?[{id:randomUUID(),name:"terminal.exec",arguments:{command:buildCommand}}]:[]),
+          // Свой предел времени: 120 с по умолчанию не хватает монорепозиторию, и таймаут
+          // приходил как обычная упавшая сборка.
+          ...(buildCommand?[{id:randomUUID(),name:"terminal.exec",arguments:{command:buildCommand,timeoutMs:VERIFICATION_BUILD_TIMEOUT_MS}}]:[]),
           ...(testRunner?[{id:randomUUID(),name:"project.test",arguments:{changed:[...changedFiles]}}]:[]),
           {id:randomUUID(),name:"preview.start",arguments:{}},
           {id:randomUUID(),name:"project.verify",arguments:{path:routes[0]??"/"}},

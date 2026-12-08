@@ -3,6 +3,8 @@ import {
   AlertTriangle, Check, Copy, ExternalLink, Globe2, Info, Loader2, LockKeyhole,
   RefreshCw, Server, ShieldCheck, Trash2,
 } from "lucide-react";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import {
   addCustomDomain, checkCustomDomain, getCustomDomains, removeCustomDomain,
   setCanonicalCustomDomain, type CustomDomain, type CustomDomainCheck, type CustomDomainState,
@@ -15,8 +17,14 @@ type DomainGroup = {
   canonical: CustomDomain;
 };
 
-const DNS_PROPAGATION_HINT =
-  "Если домен только что зарегистрирован или DNS-записи изменены недавно, обновление может занять несколько часов — попробуйте проверить позже.";
+const STATUS_KEYS: Record<CustomDomainStatus, MessageKey> = {
+  pending_dns: "domain.status.pendingDns",
+  verified: "domain.status.verified",
+  configuring: "domain.status.configuring",
+  issuing_certificate: "domain.status.issuing",
+  active: "domain.status.active",
+  error: "domain.status.error",
+};
 
 /**
  * Свой домен — отдельный мастер внутри «Публикации». Он не прячет DNS-записи за кнопкой
@@ -33,6 +41,7 @@ export function CustomDomainCard({
   enabled: boolean;
   limit: number;
 }) {
+  const { t } = useI18n();
   const [state, setState] = useState<CustomDomainState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -105,7 +114,7 @@ export function CustomDomainCard({
       if (!quiet) {
         const failed = result.checks.find(item => !item.txt.allowed || !item.traffic.allowed || !item.caa.allowed);
         if (failed) {
-          setError(failed.txt.reason || failed.traffic.reason || failed.caa.reason || "DNS пока не подтверждён");
+          setError(failed.txt.reason || failed.traffic.reason || failed.caa.reason || t("domain.dnsNotConfirmed"));
         }
       }
     } catch (caught) {
@@ -113,7 +122,7 @@ export function CustomDomainCard({
     } finally {
       if (!quiet) setBusy("");
     }
-  }, [mergeDomains, projectId]);
+  }, [mergeDomains, projectId, t]);
 
   // DNS может обновиться не сразу. Пока есть незавершённая группа, повторяем проверку
   // не чаще раза в 8 секунд; после active опрос прекращается. Когда сертификат уже
@@ -139,7 +148,7 @@ export function CustomDomainCard({
   const add = () => {
     const value = hostname.trim();
     if (!value) {
-      setError("Введите домен, например example.ru");
+      setError(t("domain.errorEmpty"));
       return;
     }
     void run("add", async () => {
@@ -158,7 +167,7 @@ export function CustomDomainCard({
   };
 
   const remove = (group: DomainGroup) => {
-    if (!window.confirm("Удалить домен " + group.canonical.displayHostname + "? HTTPS перестанет работать после обновления Caddy.")) return;
+    if (!window.confirm(t("domain.confirmRemove", { host: group.canonical.displayHostname }))) return;
     void run("remove-" + group.id, async () => {
       await removeCustomDomain(projectId, group.canonical.id);
       setChecks(null);
@@ -172,7 +181,7 @@ export function CustomDomainCard({
       setCopied(value);
       window.setTimeout(() => setCopied(""), 1500);
     } catch {
-      setError("Не удалось скопировать значение");
+      setError(t("domain.copyFailed"));
     }
   };
 
@@ -185,22 +194,23 @@ export function CustomDomainCard({
   // 4 — все шаги завершены: иначе активный HTTPS оставался бы жёлтым даже у работающего домена.
   const currentStep = groups.length === 0 ? 1 : allActive ? 4 : httpsPending ? 3 : 2;
   const steps = [
-    { number: 1, label: "Домен" },
-    { number: 2, label: "DNS" },
-    { number: 3, label: "HTTPS" },
+    { number: 1, label: t("domain.step.domain") },
+    { number: 2, label: t("domain.step.dns") },
+    { number: 3, label: t("domain.step.https") },
   ];
+  const statusText = (status: CustomDomainStatus) => t(STATUS_KEYS[status]);
 
   return <section className="custom-domain-card">
     <div className="custom-domain-head">
       <div>
-        <span className="hosting-kicker">Свой домен</span>
-        <h3><Globe2 size={16}/> Адрес на вашем домене</h3>
-        <p>Один домен и его <code>www</code>. Второй адрес будет перенаправляться на основной через 301.</p>
+        <span className="hosting-kicker">{t("domain.kicker")}</span>
+        <h3><Globe2 size={16}/> {t("domain.title")}</h3>
+        <p>{t("domain.textBefore")} <code>www</code>{t("domain.textAfter")}</p>
       </div>
-      <span className="domain-plan-badge"><LockKeyhole size={11}/> Плюс / Премиум</span>
+      <span className="domain-plan-badge"><LockKeyhole size={11}/> {t("domain.planBadge")}</span>
     </div>
 
-    <div className="domain-steps" aria-label="Шаги подключения">
+    <div className="domain-steps" aria-label={t("domain.stepsLabel")}>
       {steps.map(step => <div
         className={"domain-step " + (allActive || step.number < currentStep ? "done " : "") + (!allActive && step.number === currentStep ? "active" : "")}
         key={step.number}
@@ -212,19 +222,19 @@ export function CustomDomainCard({
 
     {error ? <div className="hosting-alert error"><AlertTriangle size={14}/><span>{error}</span></div> : null}
 
-    {loading && !state ? <div className="domain-loading"><Loader2 size={16} className="spin"/> Читаем домены…</div> : null}
+    {loading && !state ? <div className="domain-loading"><Loader2 size={16} className="spin"/> {t("domain.loading")}</div> : null}
 
     {state && limit === 0 && groups.length === 0 ? <div className="domain-locked">
       <LockKeyhole size={20}/>
       <div>
-        <strong>Свой домен доступен на «Плюсе» и «Премиуме»</strong>
-        <p>Сайт работает на адресе платформы. Свой домен можно подключить после смены тарифа.</p>
+        <strong>{t("domain.lockedTitle")}</strong>
+        <p>{t("domain.lockedText")}</p>
       </div>
     </div> : null}
 
     {state && groups.length === 0 && limit > 0 ? <div className="domain-add">
-      <div className="domain-add-title"><Server size={14}/><strong>Подключите домен</strong></div>
-      <p>Укажите apex-домен. Мы добавим <code>www</code> отдельной записью, если вы отметите галочку.</p>
+      <div className="domain-add-title"><Server size={14}/><strong>{t("domain.addTitle")}</strong></div>
+      <p>{t("domain.addTextBefore")} <code>www</code> {t("domain.addTextAfter")}</p>
       <div className="domain-form-row">
         <input
           value={hostname}
@@ -235,18 +245,18 @@ export function CustomDomainCard({
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"
-          aria-label="Домен"
+          aria-label={t("domain.fieldLabel")}
           disabled={Boolean(busy)}
         />
         <button className="primary-button" onClick={add} disabled={Boolean(busy) || !hostname.trim()}>
-          {busy === "add" ? <Loader2 size={13} className="spin"/> : <Globe2 size={13}/>} Подключить
+          {busy === "add" ? <Loader2 size={13} className="spin"/> : <Globe2 size={13}/>} {t("domain.connect")}
         </button>
       </div>
       <label className="domain-check">
         <input type="checkbox" checked={includeWww} onChange={event => setIncludeWww(event.target.checked)} disabled={Boolean(busy)}/>
-        <span>Добавить <code>www.{hostname.trim() || "example.ru"}</code></span>
+        <span>{t("domain.addWww")} <code>www.{hostname.trim() || "example.ru"}</code></span>
       </label>
-      <small>Домен должен быть вашим. После добавления появятся TXT-запись для подтверждения и A/CNAME для трафика.</small>
+      <small>{t("domain.addHint")}</small>
     </div> : null}
 
     {state && groups.length > 0 ? <div className="domain-groups">
@@ -260,14 +270,14 @@ export function CustomDomainCard({
           <div className="domain-group-head">
             <div className="domain-group-title">
               <span className="domain-hostname">{group.canonical.displayHostname}</span>
-              <span className={"domain-status " + statusTone(group.canonical.status)}>{statusLabel(group.canonical.status)}</span>
+              <span className={"domain-status " + statusTone(group.canonical.status)}>{statusText(group.canonical.status)}</span>
               {group.domains.length > 1 ? <span className="domain-www">+ www</span> : null}
             </div>
             <div className="domain-group-actions">
               <button className="ghost-button" onClick={() => void check(group)} disabled={Boolean(busy)}>
-                {busy === "check-" + group.id ? <Loader2 size={12} className="spin"/> : <RefreshCw size={12}/>} Проверить DNS
+                {busy === "check-" + group.id ? <Loader2 size={12} className="spin"/> : <RefreshCw size={12}/>} {t("domain.checkDns")}
               </button>
-              <button className="ghost-button danger" onClick={() => remove(group)} disabled={Boolean(busy)} title="Удалить домен">
+              <button className="ghost-button danger" onClick={() => remove(group)} disabled={Boolean(busy)} title={t("domain.removeTitle")}>
                 <Trash2 size={12}/>
               </button>
             </div>
@@ -275,7 +285,7 @@ export function CustomDomainCard({
 
           {group.canonical.status === "active" ? <div className="domain-active">
             <ShieldCheck size={14}/>
-            <span>HTTPS работает. Основной адрес:</span>
+            <span>{t("domain.active")}</span>
             <a href={"https://" + group.canonical.hostname} target="_blank" rel="noreferrer">
               {group.canonical.displayHostname}<ExternalLink size={11}/>
             </a>
@@ -288,32 +298,32 @@ export function CustomDomainCard({
 
           {groupIssuing && !certificateError ? <div className="domain-wait-note">
             <Loader2 size={12} className="spin"/>
-            <span>Проверяем HTTPS: сертификат обычно выпускается за 1–2 минуты. Страницу можно не перезагружать.</span>
+            <span>{t("domain.issuing")}</span>
           </div> : null}
 
           {groupDnsWaiting ? <div className="domain-wait-note">
             <Info size={12}/>
-            <span>{DNS_PROPAGATION_HINT}</span>
+            <span>{t("domain.dnsHint")}</span>
           </div> : null}
 
           <div className="domain-dns">
             <div className="domain-dns-head">
-              <strong>DNS-записи</strong>
-              <span>Добавьте их в DNS-панели домена</span>
+              <strong>{t("domain.records")}</strong>
+              <span>{t("domain.recordsAdd")}</span>
             </div>
             {group.domains.map(domain => <div className="domain-dns-host" key={domain.id}>
               <div className="domain-dns-host-name">
                 <span>{domain.displayHostname}</span>
-                {domain.isCanonical ? <span className="domain-canonical">основной</span> : null}
+                {domain.isCanonical ? <span className="domain-canonical">{t("domain.canonical")}</span> : null}
               </div>
               {domain.dns.map(record => <div className="domain-record" key={record.type + record.purpose}>
                 <span className={"domain-record-type " + record.type.toLowerCase()}>{record.type}</span>
                 <div className="domain-record-name">
                   <strong title={record.name}>{record.relativeName || record.name}</strong>
-                  <span>{record.purpose === "verification" ? "подтверждение владения" : "трафик на сайт"}</span>
+                  <span>{record.purpose === "verification" ? t("domain.purposeVerification") : t("domain.purposeTraffic")}</span>
                 </div>
                 <code title={record.name}>{record.value}</code>
-                <button className="icon-button" onClick={() => void copy(record.value)} title="Скопировать значение" aria-label="Скопировать значение">
+                <button className="icon-button" onClick={() => void copy(record.value)} title={t("domain.copyValue")} aria-label={t("domain.copyValue")}>
                   {copied === record.value ? <Check size={12}/> : <Copy size={12}/>}
                 </button>
               </div>)}
@@ -321,13 +331,11 @@ export function CustomDomainCard({
                 className="domain-canonical-button"
                 onClick={() => makeCanonical(domain)}
                 disabled={Boolean(busy)}
-              >Сделать {domain.kind === "www" ? "www" : "apex"} основным</button> : null}
+              >{t("domain.makeCanonical", { kind: domain.kind === "www" ? "www" : "apex" })}</button> : null}
             </div>)}
             <p className="domain-dns-hint">
-              Имена записей указаны относительно зоны домена: многие DNS-сервисы дописывают
-              зону автоматически. Если ваш сервис требует полное имя, укажите его целиком,
-              например <code>_nestdev-verify.{group.canonical.hostname}</code>. Если проверка
-              пишет «TXT-запись не найдена», убедитесь, что домен не добавился дважды.
+              {t("domain.dnsNoteBefore")} <code>_nestdev-verify.{group.canonical.hostname}</code>.
+              {" "}{t("domain.dnsNoteAfter")}
             </p>
           </div>
 
@@ -335,7 +343,7 @@ export function CustomDomainCard({
             {groupChecks.map(item => <div className={"domain-check-row " + (item.txt.allowed && item.traffic.allowed && item.caa.allowed ? "ok" : "wait")} key={item.hostname}>
               {item.txt.allowed && item.traffic.allowed && item.caa.allowed ? <Check size={11}/> : <AlertTriangle size={11}/>}
               <span>{item.hostname}</span>
-              <span>{item.txt.reason || item.traffic.reason || item.caa.reason || "DNS и CAA в порядке"}</span>
+              <span>{item.txt.reason || item.traffic.reason || item.caa.reason || t("domain.checksOk")}</span>
             </div>)}
           </div> : null}
         </div>;
@@ -343,7 +351,7 @@ export function CustomDomainCard({
     </div> : null}
 
     {state && groups.length > 0 && groups.length < limit ? <div className="domain-add domain-add-after">
-      <div className="domain-add-title"><Globe2 size={14}/><strong>Ещё один домен</strong></div>
+      <div className="domain-add-title"><Globe2 size={14}/><strong>{t("domain.another")}</strong></div>
       <div className="domain-form-row">
         <input
           value={hostname}
@@ -354,18 +362,17 @@ export function CustomDomainCard({
           spellCheck={false}
           autoCapitalize="none"
           autoCorrect="off"
-          aria-label="Ещё один домен"
+          aria-label={t("domain.fieldAnotherLabel")}
           disabled={Boolean(busy)}
         />
         <button className="ghost-button" onClick={add} disabled={Boolean(busy) || !hostname.trim()}>
-          {busy === "add" ? <Loader2 size={12} className="spin"/> : <Globe2 size={12}/>} Добавить
+          {busy === "add" ? <Loader2 size={12} className="spin"/> : <Globe2 size={12}/>} {t("domain.addButton")}
         </button>
       </div>
     </div> : null}
 
     {state ? <p className="domain-footnote">
-      Для apex-домена нужна A-запись на <code>{state.ip}</code>; для <code>www</code> — CNAME на <code>{state.target}</code>.
-      Если DNS-провайдер не поддерживает A для apex, используйте ALIAS/ANAME на тот же target.
+      {t("domain.footnote", { ip: state.ip, target: state.target })}
     </p> : null}
   </section>;
 }
@@ -385,13 +392,4 @@ function statusTone(status: CustomDomainStatus) {
   if (status === "error") return "error";
   if (status === "configuring" || status === "issuing_certificate") return "issuing";
   return "waiting";
-}
-
-function statusLabel(status: CustomDomainStatus) {
-  if (status === "pending_dns") return "Ожидает DNS";
-  if (status === "verified") return "Домен подтверждён";
-  if (status === "configuring") return "Настраиваем HTTPS";
-  if (status === "issuing_certificate") return "Выпускаем сертификат";
-  if (status === "active") return "HTTPS работает";
-  return "Ошибка";
 }

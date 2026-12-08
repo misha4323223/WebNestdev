@@ -1,6 +1,7 @@
 // Окно вопроса агента: модальный диалог в том же техно-стиле, что и запрос ключа.
 import { useEffect, useMemo, useState } from "react";
 import { Check, Cloud, CornerDownLeft, HelpCircle, ShieldCheck, Sparkles, X } from "lucide-react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
  * Данные подтверждения мутации. Текст вопроса остаётся запасным вариантом для клиентов,
@@ -40,14 +41,15 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
   /** Встроенный вариант для окна планирования: без подложки и заголовка модального окна. */
   embedded?:boolean;
 }){
+  const { t } = useI18n();
   const [selected,setSelected]=useState<string[]>([]);
   const [custom,setCustom]=useState("");
   const limit=prompt.multiSelect?Math.max(1,Math.min(prompt.maxSelections??prompt.options.length,prompt.options.length)):1;
   const atLimit=prompt.multiSelect&&selected.length>=limit;
   const approval=prompt.approval;
   // Порядок вариантов задаёт сервер: первый — разрешение, второй — отказ.
-  const allowLabel=prompt.options[0]?.label??"Разрешить изменение";
-  const denyLabel=prompt.options[1]?.label??"Отклонить";
+  const allowLabel=prompt.options[0]?.label??t("agent.question.allow");
+  const denyLabel=prompt.options[1]?.label??t("agent.question.deny");
   const methodClass=approval?approval.method.toLowerCase().replace(/[^a-z]/g,""):"";
 
   function toggle(label:string){
@@ -114,10 +116,10 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
       })}
     </div>
 
-    {prompt.multiSelect&&limit<prompt.options.length&&<p className="question-limit">Можно выбрать до {limit} вариантов.</p>}
+    {prompt.multiSelect&&limit<prompt.options.length&&<p className="question-limit">{t("agent.question.limit",{limit})}</p>}
 
     {prompt.allowCustom&&<label className="question-custom">
-      <span>Свой вариант</span>
+      <span>{t("agent.question.custom")}</span>
       <input
         type="text"
         value={custom}
@@ -130,8 +132,8 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
           if(value.trim()&&!prompt.multiSelect)setSelected([]);
         }}
         onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();submit()}}}
-        placeholder="Свой ответ"
-        aria-label="Свой ответ"
+        placeholder={t("agent.question.customPlaceholder")}
+        aria-label={t("agent.question.customPlaceholder")}
       />
     </label>}
 
@@ -143,15 +145,15 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
       <header className="planning-question-head">
         <span className="planning-question-icon" aria-hidden="true"><HelpCircle size={15}/></span>
         <div>
-          <span className="eyebrow">УТОЧНЯЮ ДЕТАЛИ</span>
+          <span className="eyebrow">{t("agent.question.planningEyebrow")}</span>
           <h3 id="planning-question-text" className="question-text">{prompt.question}</h3>
         </div>
       </header>
       {controls}
       <footer className="planning-question-actions">
-        <button type="button" className="ghost-button" onClick={onSkip} disabled={busy}>Пропустить</button>
+        <button type="button" className="ghost-button" onClick={onSkip} disabled={busy}>{t("agent.question.skip")}</button>
         <button type="button" className="send-button" onClick={submit} disabled={busy||!ready}>
-          {busy?"Отправляем…":"Ответить"}
+          {busy?t("common.sending"):t("agent.question.answer")}
           {!busy&&ready?<CornerDownLeft size={13}/>:null}
         </button>
       </footer>
@@ -172,8 +174,8 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
             {approval?<ShieldCheck size={16}/>:<HelpCircle size={15}/>}
           </span>
           <div className="tech-modal-heading">
-            <span className="eyebrow">{approval?"ТРЕБУЕТСЯ РЕШЕНИЕ":"ВОПРОС АГЕНТА"}</span>
-            <h2 id="agent-question-title">{approval?"Подтвердите изменение":"Уточняю детали"}</h2>
+            <span className="eyebrow">{t(approval?"agent.question.approvalEyebrow":"agent.question.eyebrow")}</span>
+            <h2 id="agent-question-title">{t(approval?"agent.question.approvalTitle":"agent.question.title")}</h2>
           </div>
         </div>
         <button
@@ -181,15 +183,15 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
           className="icon-button"
           onClick={onSkip}
           disabled={busy}
-          title={approval?"Закрыть и отклонить":"Пропустить — агент выберет сам"}
-          aria-label={approval?"Закрыть и отклонить":"Пропустить вопрос"}
+          title={t(approval?"agent.question.closeDeny":"agent.question.skipHint")}
+          aria-label={t(approval?"agent.question.closeDeny":"agent.question.skipAria")}
         ><X size={16}/></button>
       </header>
 
       <div className="modal-body">
         {approval?<>
           <p className="approval-lead" id="agent-question-text">
-            Проверьте параметры запроса. После разрешения агент выполнит его без дополнительных вопросов.
+            {t("agent.question.approvalLead")}
           </p>
           <div className="approval-card">
             <div className="approval-card-head">
@@ -200,27 +202,27 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
               <span className={"approval-method"+(methodClass?" method-"+methodClass:"")}>{approval.method}</span>
             </div>
             <div className="approval-field">
-              <span className="approval-label">Ресурс</span>
+              <span className="approval-label">{t("agent.question.resource")}</span>
               <div className="approval-value"><code>{approval.resource}</code></div>
             </div>
             <div className="approval-field">
-              <span className="approval-label">Тело</span>
+              <span className="approval-label">{t("agent.question.body")}</span>
               <div className="approval-value">
                 {approval.body
                   ?<pre className="approval-pre">{approval.body}</pre>
-                  :<span className="approval-empty">Без тела</span>}
+                  :<span className="approval-empty">{t("agent.question.emptyBody")}</span>}
               </div>
             </div>
             <p className="approval-note">
               <ShieldCheck size={13} aria-hidden="true"/>
-              <span>Запрос уйдёт провайдеру сразу после подтверждения.</span>
+              <span>{t("agent.question.approvalNote")}</span>
             </p>
           </div>
           {error&&<div className="connector-notice">{error}</div>}
         </>:<>
           <p className="question-text" id="agent-question-text">{prompt.question}</p>
           {controls}
-          <p className="question-meta"><Sparkles size={12}/><span>Агент продолжит с этого шага.</span></p>
+          <p className="question-meta"><Sparkles size={12}/><span>{t("agent.question.continueNote")}</span></p>
         </>}
       </div>
 
@@ -230,14 +232,14 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
             {denyLabel}
           </button>
           <button type="button" className="send-button approval-allow" onClick={()=>decide(true)} disabled={busy} title={allowLabel}>
-            {busy?"Отправляем…":allowLabel}
+            {busy?t("common.sending"):allowLabel}
             {!busy?<ShieldCheck size={14} aria-hidden="true"/>:null}
           </button>
         </div>
       </footer>:<footer className="modal-foot">
-        <button type="button" className="ghost-button" onClick={onSkip} disabled={busy}>Пропустить</button>
+        <button type="button" className="ghost-button" onClick={onSkip} disabled={busy}>{t("agent.question.skip")}</button>
         <button type="button" className="send-button" onClick={submit} disabled={busy||!ready}>
-          {busy?"Отправляем…":"Ответить"}
+          {busy?t("common.sending"):t("agent.question.answer")}
           {!busy&&ready?<CornerDownLeft size={13}/>:null}
         </button>
       </footer>}

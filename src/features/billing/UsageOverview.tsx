@@ -1,3 +1,4 @@
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { useEffect, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import {
@@ -19,6 +20,7 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
   onRefreshStorage?: () => void;
   refreshingStorage?: boolean;
 }) {
+  const { t } = useI18n();
   const credits = billing.credits;
   const creditLimit = credits?.limit ?? 0;
   const creditUsed = credits?.used ?? 0;
@@ -54,9 +56,9 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
     setDatabaseError("");
     getAccountClientDatabase()
       .then(status => { if (!cancelled) setDatabase(status); })
-      .catch(() => { if (!cancelled) setDatabaseError("Не удалось проверить базу аккаунта."); });
+      .catch(() => { if (!cancelled) setDatabaseError(t("billing.usage.databaseFailed")); });
     return () => { cancelled = true; };
-  }, [databaseLimit]);
+  }, [databaseLimit, t]);
 
   const activeDatabase = database?.available === true ? database : null;
   const databaseCapacity = activeDatabase?.limitBytes ?? databaseLimit;
@@ -71,32 +73,32 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
   const databaseNote = databaseError
     ? databaseError
     : !database
-      ? "Проверяем базу аккаунта…"
+      ? t("billing.usage.dbChecking")
       : database.available === false
-        ? "Встроенная база не включена на этой установке."
+        ? t("billing.usage.dbDisabled")
         : !database.reachable
-          ? "База не отвечает: проверьте подключение и повторите."
+          ? t("billing.usage.dbUnreachable")
           : !database.provisioned
-            ? "База ещё не создана: подключите её в «Настройки» → «База данных»."
+            ? t("billing.usage.dbMissing")
             : database.readOnly
               ? databaseOverQuota
-                ? "Квота исчерпана: запись остановлена, данные сохранены."
-                : "База в режиме только для чтения, хотя данные ещё не превышают квоту. Обновите страницу: статус сверит квоту с фактическим размером."
-              : "PostgreSQL для данных приложения. Одна схема на аккаунт.";
+                ? t("billing.usage.dbQuota")
+                : t("billing.usage.dbReadOnly")
+              : t("billing.usage.dbNormal");
 
   return <section className="usage-overview">
     <div className="usage-overview-head">
       <div>
-        <span className="eyebrow">РЕСУРСЫ</span>
-        <h2>Кредиты и ресурсы</h2>
+        <span className="eyebrow">{t("billing.usage.eyebrow")}</span>
+        <h2>{t("billing.usage.title")}</h2>
       </div>
-      <small>Сегодня · {billing.usage.date} · неделя с {billing.usage.weekStart}</small>
+      <small>{t("billing.usage.today", { date: billing.usage.date, week: billing.usage.weekStart })}</small>
     </div>
 
     <div className="usage-overview-grid">
       <article className={"usage-resource" + (creditState === "ok" ? "" : " is-" + creditState)}>
         <header>
-          <span>{creditLimit > 0 ? "Кредиты агента" : "Запуски на неделе"}</span>
+          <span>{creditLimit > 0 ? t("billing.usage.agentCredits") : t("billing.usage.weekRuns")}</span>
           <strong>{creditLimit > 0
             ? creditsLabel(creditUsed) + " / " + creditsLabel(creditLimit)
             : runsLimit != null
@@ -111,75 +113,75 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
         <div className="usage-resource-meta">
           {creditLimit > 0
             ? <>
-                <span><em>Осталось</em><b>{creditsLabel(creditRemaining)}</b></span>
-                <span><em>Докуплено</em><b>{creditsLabel(purchased)}</b></span>
+                <span><em>{t("billing.usage.left")}</em><b>{creditsLabel(creditRemaining)}</b></span>
+                <span><em>{t("billing.usage.bought")}</em><b>{creditsLabel(purchased)}</b></span>
               </>
             : runsLimit != null
               ? <>
-                  <span><em>Осталось</em><b>{Math.max(0, runsLimit - runsUsed)}</b></span>
-                  <span><em>Лимит</em><b>{runsLimit} в неделю</b></span>
+                  <span><em>{t("billing.usage.left")}</em><b>{Math.max(0, runsLimit - runsUsed)}</b></span>
+                  <span><em>{t("billing.usage.limit")}</em><b>{t("billing.usage.perWeek", { count: runsLimit })}</b></span>
                 </>
-              : <span><em>Кредиты</em><b>не подключены</b></span>}
+              : <span><em>{t("billing.usage.credits")}</em><b>{t("billing.usage.notConnected")}</b></span>}
         </div>
         <p className="usage-resource-note">{creditLimit > 0
-          ? "Месячный лимит сбрасывается 1-го числа. Докупленные кредиты не сгорают."
+          ? t("billing.usage.monthReset")
           : runsLimit != null
-            ? "На бесплатном тарифе 10 запусков в неделю; новая неделя начинается в понедельник в 00:00 UTC."
-            : "На этом тарифе кредиты не начисляются."}</p>
+            ? t("billing.usage.weekReset")
+            : t("billing.usage.noCredits")}</p>
         {paid && onTopUp && <button type="button" className="ghost-button usage-resource-action" onClick={onTopUp}>
-          <Plus size={12}/> Докупить кредиты
+          <Plus size={12}/> {t("billing.page.topUp")}
         </button>}
       </article>
 
       <article className={"usage-resource" + (storageState === "ok" ? "" : " is-" + storageState)}>
         <header>
-          <span>Хранилище</span>
+          <span>{t("billing.usage.storage")}</span>
           <strong>{storageLimit > 0 ? bytesLabel(storageUsed) + " / " + bytesLabel(storageLimit) : "—"}</strong>
         </header>
         <div className="usage-meter-track"><span style={{ width: `${storagePercent}%` }}/></div>
         <div className="usage-resource-meta">
-          <span><em>Занято</em><b>{storagePercent}%</b></span>
-          <span><em>Свободно</em><b>{bytesLabel(Math.max(0, storageLimit - storageUsed))}</b></span>
+          <span><em>{t("billing.usage.used")}</em><b>{storagePercent}%</b></span>
+          <span><em>{t("billing.usage.free")}</em><b>{bytesLabel(Math.max(0, storageLimit - storageUsed))}</b></span>
         </div>
         {storageState !== "ok" && <p className={"usage-resource-note " + storageState}>{storageState === "full"
-          ? "Лимит исчерпан: запись файлов агентом приостановлена."
-          : "Место заканчивается: освободите проект или смените тариф."}</p>}
+          ? t("billing.usage.storageFull")
+          : t("billing.usage.storageLow")}</p>}
         {(storageProjects.length > 0 || onRefreshStorage) && <details className="usage-storage-details">
-          <summary>Проекты <span>{storageProjects.length}</span></summary>
+          <summary>{t("billing.usage.projects")} <span>{storageProjects.length}</span></summary>
           <div className="storage-projects">
             <div className="storage-projects-head">
-              <strong>Размер по проектам</strong>
+              <strong>{t("billing.usage.byProject")}</strong>
               {onRefreshStorage && <button type="button" className="ghost-button storage-refresh" onClick={onRefreshStorage} disabled={refreshingStorage}>
-                <RefreshCw size={11} className={refreshingStorage ? "spin" : ""}/> {refreshingStorage ? "Считаем…" : "Пересчитать"}
+                <RefreshCw size={11} className={refreshingStorage ? "spin" : ""}/> {refreshingStorage ? t("billing.usage.counting") : t("billing.usage.recount")}
               </button>}
             </div>
             {storageProjects.length === 0
-              ? <p className="storage-empty">Проектов пока нет — размер появится после первого файла.</p>
+              ? <p className="storage-empty">{t("billing.usage.noProjects")}</p>
               : storageProjects.slice(0, 6).map(project => <div className="storage-project" key={project.id}>
                   <span className="storage-project-name" title={project.name}>{project.name}</span>
                   <span className="storage-project-size">{bytesLabel(project.sizeBytes)}</span>
-                  <span className="storage-project-share" title="Доля квоты аккаунта">{storageLimit > 0 ? Math.round(project.sizeBytes / storageLimit * 100) : 0}%</span>
+                  <span className="storage-project-share" title={t("billing.usage.shareTitle")}>{storageLimit > 0 ? Math.round(project.sizeBytes / storageLimit * 100) : 0}%</span>
                 </div>)}
-            {storageProjects.length > 6 && <p className="storage-empty">и ещё {storageProjects.length - 6} проектов</p>}
+            {storageProjects.length > 6 && <p className="storage-empty">{t("billing.usage.more", { count: storageProjects.length - 6 })}</p>}
           </div>
-          <p className="storage-hint">В размер входит всё, что аккаунт хранит: файлы проектов, зависимости и сборки.{storageMeasuredAt ? " Обновлено " + storageMeasuredAt + "." : ""} Сверка повторяется раз в сутки.</p>
+          <p className="storage-hint">{t("billing.usage.storageHint", { measured: storageMeasuredAt ? t("billing.usage.measured", { date: storageMeasuredAt }) : "" })}</p>
         </details>}
       </article>
 
       {databaseLimit > 0 && <article className={"usage-resource" + (databaseState === "ok" ? "" : " is-" + databaseState)}>
         <header>
-          <span>Встроенная база</span>
+          <span>{t("billing.usage.builtinDb")}</span>
           <strong>{activeDatabase ? bytesLabel(databaseUsed) + " / " + bytesLabel(databaseCapacity) : "—"}</strong>
         </header>
         <div className="usage-meter-track"><span style={{ width: `${databasePercent}%` }}/></div>
         <div className="usage-resource-meta">
-          <span><em>Занято</em><b>{activeDatabase ? databasePercent + "%" : "—"}</b></span>
-          <span><em>Свободно</em><b>{activeDatabase ? bytesLabel(Math.max(0, databaseCapacity - databaseUsed)) : "—"}</b></span>
+          <span><em>{t("billing.usage.used")}</em><b>{activeDatabase ? databasePercent + "%" : "—"}</b></span>
+          <span><em>{t("billing.usage.free")}</em><b>{activeDatabase ? bytesLabel(Math.max(0, databaseCapacity - databaseUsed)) : "—"}</b></span>
         </div>
         <p className={"usage-resource-note" + (databaseState === "ok" ? "" : " " + (databaseState === "warning" ? "warning" : "full"))}>{databaseNote}</p>
       </article>}
     </div>
 
-    <p className="usage-overview-hint">Кредиты считаются только для моделей платформы. Свой AI-провайдер доступен на платных тарифах и не тратит кредиты NestDev.</p>
+    <p className="usage-overview-hint">{t("billing.usage.hint")}</p>
   </section>;
 }

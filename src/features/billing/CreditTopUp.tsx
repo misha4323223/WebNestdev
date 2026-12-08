@@ -11,6 +11,7 @@ import {
 } from "../../lib/billing-api";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
+import { useI18n } from "../../lib/i18n/use-i18n";
 /**
  * Докупка кредитов сверх месячного лимита тарифа.
  *
@@ -26,6 +27,7 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
   /** В окне докупки форма закрывается крестиком, не выходя из кабинета. */
   onClose?: () => void;
 }) {
+  const { t } = useI18n();
   const topUp = billing.creditTopUp;
   const purchases = billing.creditPurchases ?? [];
   const minCredits = topUp?.minCredits ?? 1_000;
@@ -44,24 +46,24 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
   const valid = Boolean(topUp) && hasValue && !tooFew && !tooMany;
   const amount = topUp && valid ? creditPriceRub(credits, topUp.pricePer1000Rub) : 0;
   const amountHint = !hasValue
-    ? "Введите количество кредитов"
+    ? t("billing.topup.enter")
     : tooFew
-      ? "Минимум — " + creditsLabel(minCredits) + " кредитов"
+      ? t("billing.topup.min", { min: creditsLabel(minCredits) })
       : tooMany
-        ? "Максимум — " + creditsLabel(maxCredits) + " кредитов"
-        : creditsLabel(credits) + " кредитов";
+        ? t("billing.topup.max", { max: creditsLabel(maxCredits) })
+        : t("billing.topup.count", { count: creditsLabel(credits) });
 
   async function pay() {
     if (!topUp) {
-      setError("Настройки докупки временно недоступны. Попробуйте позже.");
+      setError(t("billing.topup.unavailableSettings"));
       return;
     }
     if (!valid) {
-      setError("Введите количество кредитов в допустимых границах.");
+      setError(t("billing.topup.outOfRange"));
       return;
     }
     if (!consent.ready) {
-      setError("Отметьте согласие на обработку данных и принятие оферты — без этого оплата недоступна.");
+      setError(t("billing.plan.consentRequired"));
       return;
     }
     setPaying(true);
@@ -78,19 +80,19 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
   return <section id="credit-topup" className={"credit-topup" + (compact ? " compact" : "")}>
     <div className="credit-topup-head">
       <div>
-        <span className="eyebrow">КРЕДИТЫ</span>
-        <h2>Докупить кредиты</h2>
+        <span className="eyebrow">{t("billing.topup.eyebrow")}</span>
+        <h2>{t("billing.topup.title")}</h2>
         <p>{topUp
-          ? "Введите количество кредитов. Минимум — " + creditsLabel(minCredits) + "; цена — " + topUp.pricePer1000Label + " за 1 000. Докупленные кредиты не сгорают и расходуются после кредитов тарифа."
-          : "Докупка временно недоступна: не удалось загрузить настройки цены. Попробуйте позже."}</p>
+          ? t("billing.topup.lead", { min: creditsLabel(minCredits), price: topUp.pricePer1000Label })
+          : t("billing.topup.leadUnavailable")}</p>
       </div>
       {(paid || onClose) && <div className="credit-topup-head-side">
         {paid && <div className="credit-topup-balance">
-          <span>Докуплено</span>
+          <span>{t("billing.topup.bought")}</span>
           <strong>{creditsLabel(purchased)}</strong>
-          <small>не сгорают</small>
+          <small>{t("billing.topup.neverExpire")}</small>
         </div>}
-        {onClose && <button type="button" className="icon-button credit-topup-close" onClick={onClose} aria-label="Закрыть" title="Закрыть"><X size={16}/></button>}
+        {onClose && <button type="button" className="icon-button credit-topup-close" onClick={onClose} aria-label={t("billing.topup.close")} title={t("billing.topup.close")}><X size={16}/></button>}
       </div>}
     </div>
 
@@ -98,24 +100,24 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
       ? <div className="credit-topup-locked">
           <ShieldCheck size={15}/>
           <div>
-            <strong>Докупка доступна на платных тарифах</strong>
-            <span>На «Старте» действует недельный лимит запусков. На «Плюсе» и «Премиуме» можно купить любое количество кредитов.</span>
+            <strong>{t("billing.topup.paidOnly")}</strong>
+            <span>{t("billing.topup.paidOnlyText")}</span>
           </div>
         </div>
       : !enabled
         ? <div className="credit-topup-locked">
             <ShieldCheck size={15}/>
             <div>
-              <strong>Оплата скоро</strong>
-              <span>Приём платежей ещё не подключён. Докупка кредитов появится здесь сразу после запуска оплаты.</span>
+              <strong>{t("billing.topup.paySoon")}</strong>
+              <span>{t("billing.topup.paySoonText")}</span>
             </div>
           </div>
         : !topUp
-          ? <div className="credit-topup-locked"><ShieldCheck size={15}/><div><span>Настройки докупки временно недоступны. Попробуйте позже.</span></div></div>
+          ? <div className="credit-topup-locked"><ShieldCheck size={15}/><div><span>{t("billing.topup.lockedInline")}</span></div></div>
           : <>
               <div className="credit-topup-form">
                 <label className="credit-topup-amount" htmlFor="credit-amount">
-                  <span>Сколько кредитов</span>
+                  <span>{t("billing.topup.howMany")}</span>
                   <div className="credit-topup-amount-row">
                     <input
                       id="credit-amount"
@@ -131,14 +133,14 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
                         setError("");
                       }}
                     />
-                    <em>кредитов</em>
+                    <em>{t("billing.topup.creditsUnit")}</em>
                   </div>
                   <small id="credit-amount-hint" className={tooFew || tooMany ? "warning" : ""}>{amountHint}</small>
                 </label>
                 <div className="credit-topup-total">
-                  <span>К оплате</span>
+                  <span>{t("billing.topup.toPay")}</span>
                   <strong>{valid ? rubLabel(amount) : "—"}</strong>
-                  <small>{valid ? "за " + creditsLabel(credits) + " кредитов" : "по цене за 1 000"}</small>
+                  <small>{valid ? t("billing.topup.forCredits", { count: creditsLabel(credits) }) : t("billing.topup.pricePer1000")}</small>
                 </div>
               </div>
 
@@ -151,19 +153,19 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
                 onClick={() => void pay()}
               >
                 {paying
-                  ? <><RefreshCw size={13} className="spin"/> Открываем оплату…</>
-                  : <><CreditCard size={14}/> Купить {valid ? creditsLabel(credits) + " кредитов · " + rubLabel(amount) : "кредиты"}</>}
+                  ? <><RefreshCw size={13} className="spin"/> {t("billing.plan.opening")}</>
+                  : <><CreditCard size={14}/> {t("billing.topup.buy", { summary: valid ? t("billing.topup.count", { count: creditsLabel(credits) }) + " · " + rubLabel(amount) : t("billing.topup.buyBare") })}</>}
               </button>
-              <p className="checkout-consent-note">Оплата проходит на стороне «Робокассы». После подтверждения кредиты сразу появятся в бюджете аккаунта.</p>
+              <p className="checkout-consent-note">{t("billing.topup.checkoutNote")}</p>
             </>}
 
     {purchases.length > 0 && <details className="credit-topup-history">
-      <summary>История докупок <span>{purchases.length}</span></summary>
+      <summary>{t("billing.topup.history")} <span>{purchases.length}</span></summary>
       <div className="billing-payments">
         {purchases.slice(0, 6).map(purchase => <div className="billing-payment" key={purchase.invId}>
           <div>
-            <strong>{creditsLabel(purchase.credits)} кредитов · {rubLabel(purchase.amount)}</strong>
-            <small>Счёт №{purchase.invId} · {shortDayLabel(purchase.createdAt.slice(0, 10))}</small>
+            <strong>{t("billing.topup.historyRow", { credits: creditsLabel(purchase.credits), amount: rubLabel(purchase.amount) })}</strong>
+            <small>{t("billing.topup.invoice", { id: purchase.invId, date: shortDayLabel(purchase.createdAt.slice(0, 10)) })}</small>
           </div>
           <span className={"billing-payment-status " + purchase.status}>{paymentStatusLabel(purchase.status)}</span>
         </div>)}

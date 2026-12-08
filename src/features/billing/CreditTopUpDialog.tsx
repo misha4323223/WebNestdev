@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { BillingData } from "../../lib/billing-api";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { CreditTopUp } from "./CreditTopUp";
 
 /**
@@ -13,6 +14,7 @@ export function CreditTopUpDialog({ open, onClose, billing, paid }: {
   billing: BillingData | null;
   paid: boolean;
 }) {
+  const { t } = useI18n();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -31,7 +33,7 @@ export function CreditTopUpDialog({ open, onClose, billing, paid }: {
   if (!open || !billing) return null;
 
   return <div className="modal-backdrop" role="presentation" onMouseDown={() => closeRef.current()}>
-    <section className="modal credit-topup-modal" role="dialog" aria-modal="true" aria-label="Докупить кредиты" onMouseDown={event => event.stopPropagation()}>
+    <section className="modal credit-topup-modal" role="dialog" aria-modal="true" aria-label={t("billing.topup.title")} onMouseDown={event => event.stopPropagation()}>
       <div className="modal-body">
         <CreditTopUp billing={billing} paid={paid} compact onClose={() => closeRef.current()}/>
       </div>

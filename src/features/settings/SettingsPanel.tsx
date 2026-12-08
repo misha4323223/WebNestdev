@@ -3,6 +3,8 @@ import { Brain, Eye, EyeOff } from "lucide-react";
 import { apiJson } from "../../lib/api";
 import { Select } from "../../components/Select";
 import type { ReasoningSupport } from "../../lib/types";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
 
 type ProviderConfig={provider:string;baseUrl:string;token:string;model:string};
 type ModelItem={id:string;name?:string};
@@ -19,6 +21,7 @@ const providerStorageKey=(projectId:string)=>`webnestdev.provider.config.${proje
 const modelsStorageKey=(projectId:string)=>`webnestdev.provider.models.${projectId}`;
 
 export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;projectName:string;onClose:()=>void}){
+  const { t } = useI18n();
   const [config,setConfig]=useState<ProviderConfig>({provider:"",baseUrl:"",token:"",model:""});
   const [models,setModels]=useState<ModelItem[]>([]);
   const [loading,setLoading]=useState(true);
@@ -83,7 +86,7 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
 
   async function loadModels(){
     const baseUrl=config.baseUrl.trim();
-    if(!baseUrl){setError("Укажите Base URL провайдера");return;}
+    if(!baseUrl){setError(t("provider.errBaseUrl"));return;}
     setLoadingModels(true);setError("");setStatus("");
     try{
       const data=await apiJson<{models:ModelItem[]}>(`/api/providers/models`,{
@@ -97,7 +100,7 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
       const next={...config,baseUrl,model};
       setConfig(next);
       persistConfig({provider:next.provider,baseUrl:next.baseUrl,model:next.model,token:next.token});
-      setStatus(`Загружено моделей: ${items.length}`);
+      setStatus(t("provider.loadedModels", { count: items.length }));
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setLoadingModels(false)}
   }
@@ -105,26 +108,26 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
   async function save(){
     const baseUrl=config.baseUrl.trim();
     const model=config.model.trim();
-    if(!baseUrl){setError("Укажите Base URL провайдера");return;}
-    if(!model){setError("Загрузите модели и выберите модель");return;}
+    if(!baseUrl){setError(t("provider.errBaseUrl"));return;}
+    if(!model){setError(t("provider.errModel"));return;}
     setSaving(true);setError("");setStatus("");
     try{
       const data=await apiJson<{hasToken:boolean}>(`/api/projects/${encodeURIComponent(projectId)}/provider`,{
         method:"PUT",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
-          provider:config.provider.trim()||"OpenAI-совместимый API",
+          provider:config.provider.trim()||t("provider.defaultName"),
           baseUrl,
           model,
           ...(config.token.trim()?{token:config.token.trim()}: {})
         })
       });
       const savedToken=config.token.trim();
-      const next={provider:config.provider.trim()||"OpenAI-совместимый API",baseUrl,model};
+      const next={provider:config.provider.trim()||t("provider.defaultName"),baseUrl,model};
       persistConfig({...next,token:savedToken});
       // Поле сохраняет ключ после «Сохранить»: это оно и обещает — ключ есть и после перезагрузки.
       setConfig(current=>({...current,...next,token:savedToken}));
       setHasToken(data.hasToken);
-      setStatus(data.hasToken?"Настройки сохранены · API key сохранён":"Настройки сохранены");
+      setStatus(data.hasToken?t("provider.savedWithKey"):t("provider.saved"));
       onClose();
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setSaving(false)}
@@ -137,15 +140,15 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
       // Проверка связи — это и есть проба глубины: ответ шлюза обновляет индикатор под моделью.
       if(data.reasoning)setReasoning(data.reasoning);
       if(data.ok&&data.tools){
-        const usage=data.usage?` · токены: ${data.usage.promptTokens} in / ${data.usage.completionTokens} out`:"";
-        const target=data.freeModel?"бесплатная модель тарифа":`${data.provider} · ${data.model}`;
-        setStatus(`Подключение работает: ${target} · ${data.latencyMs} мс · вызов инструментов поддержан${usage}`);
+        const usage=data.usage?t("provider.testUsage", { prompt: data.usage.promptTokens, completion: data.usage.completionTokens }):"";
+        const target=data.freeModel?t("provider.targetFree"):t("provider.targetModel", { provider: data.provider ?? "", model: data.model ?? "" });
+        setStatus(t("provider.testOk", { target, latency: data.latencyMs ?? 0, usage }));
       }else if(data.ok){
         setError(data.freeModel
-          ? "Бесплатная модель отвечает, но вызов инструментов не подтверждён — агент не сможет выполнять задачи."
-          : `Модель отвечает (${data.provider} · ${data.model}), но вызов инструментов не подтверждён — агент не сможет выполнять задачи.`);
+          ? t("provider.testNoToolsFree")
+          : t("provider.testNoTools", { provider: data.provider ?? "", model: data.model ?? "" }));
       }else{
-        setError(data.error??"Проверка не удалась");
+        setError(data.error??t("provider.testFailed"));
       }
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setTesting(false)}
@@ -153,7 +156,7 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
 
   async function resetToPlatform(){
     if(!configured)return;
-    if(!window.confirm("Вернуть встроенный ИИ платформы? Свой провайдер будет удалён."))return;
+    if(!window.confirm(t("provider.confirmReset")))return;
     setRemoving(true);setError("");setStatus("");
     try{
       await apiJson(`/api/projects/${encodeURIComponent(projectId)}/provider`,{method:"DELETE"});
@@ -163,50 +166,50 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
       setModels([]);
       setHasToken(false);
       setConfigured(false);
-      setStatus("Возвращаемся к встроенному ИИ платформы"+(platformDefault?.freeModel
-        ?" · бесплатная модель тарифа"
-        :platformDefault?.providerName?" · "+platformDefault.providerName+" · "+platformDefault.model:""));
+      setStatus(t("provider.resetDone")+(platformDefault?.freeModel
+        ?t("provider.resetFree")
+        :platformDefault?.providerName?t("provider.resetModel", { provider: platformDefault.providerName, model: platformDefault.model }):""));
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setRemoving(false)}
   }
 
-  if(loading)return <section className="settings-panel"><div className="settings-body">Загрузка настроек…</div></section>;
+  if(loading)return <section className="settings-panel"><div className="settings-body">{t("provider.loading")}</div></section>;
 
   return <section className="settings-panel">
-    <div className="panel-title"><div><span className="eyebrow">AI-ПРОВАЙДЕР</span><strong>Свой AI-провайдер</strong></div><button className="ghost-button" onClick={onClose}>Закрыть</button></div>
+    <div className="panel-title"><div><span className="eyebrow">{t("provider.eyebrow")}</span><strong>{t("provider.title")}</strong></div><button className="ghost-button" onClick={onClose}>{t("provider.close")}</button></div>
     <div className="settings-body">
-      <label>Проект<span>{projectName}</span></label>
+      <label>{t("provider.project")}<span>{projectName}</span></label>
       {!configured&&platformDefault?.available&&<div className="settings-status">{platformDefault.freeModel
-        ? "По умолчанию используется бесплатная модель тарифа. Свой провайдер ниже — опция."
-        : <>По умолчанию используется модель платформы: {platformDefault.providerName} · {platformDefault.model}. Свой провайдер ниже — опция.</>}</div>}
+        ? t("provider.defaultFree")
+        : t("provider.defaultPlatform", { provider: platformDefault.providerName, model: platformDefault.model })}</div>}
       <div className="settings-status">{configured
-        ? "Проект работает через вашего AI-провайдера по OpenAI-совместимому API: запуски идут за ваш счёт и не тратят кредиты платформы."
-        : "Свой AI-провайдер по OpenAI-совместимому API: укажите Base URL, модель и ключ. Запуски идут за ваш счёт и не тратят кредиты платформы."}</div>
-      <div className="settings-status">Подойдёт провайдер, который поддерживает OpenAI-совместимый Chat Completions API и вызов инструментов.</div>
-      <label>Провайдер<input value={config.provider} onChange={e=>updateConfig({...config,provider:e.target.value})} placeholder="OpenRouter, DeepSeek, OpenAI, YandexGPT…"/></label>
-      <label>Base URL<input value={config.baseUrl} onChange={e=>updateConfig({...config,baseUrl:e.target.value})} placeholder="https://api.example.com/v1" type="url" autoComplete="url"/></label>
-      <label>API-ключ<div className="secret-field">
-        <input value={config.token} onChange={e=>updateConfig({...config,token:e.target.value})} placeholder={hasToken?"Ключ сохранён — можно заменить, вставив новый":"Введите API-ключ"} type={showToken?"text":"password"} autoComplete="new-password" spellCheck={false}/>
-        <button type="button" className="secret-toggle" onClick={()=>setShowToken(value=>!value)} title={showToken?"Скрыть ключ":"Показать ключ"} aria-label={showToken?"Скрыть API-ключ":"Показать API-ключ"} aria-pressed={showToken}>{showToken?<EyeOff size={14}/>:<Eye size={14}/>}</button>
+        ? t("provider.statusConfigured")
+        : t("provider.statusFree")}</div>
+      <div className="settings-status">{t("provider.requirements")}</div>
+      <label>{t("provider.name")}<input value={config.provider} onChange={e=>updateConfig({...config,provider:e.target.value})} placeholder={t("provider.namePlaceholder")}/></label>
+      <label>{t("provider.baseUrl")}<input value={config.baseUrl} onChange={e=>updateConfig({...config,baseUrl:e.target.value})} placeholder="https://api.example.com/v1" type="url" autoComplete="url"/></label>
+      <label>{t("provider.apiKey")}<div className="secret-field">
+        <input value={config.token} onChange={e=>updateConfig({...config,token:e.target.value})} placeholder={hasToken?t("provider.tokenSaved"):t("provider.tokenPlaceholder")} type={showToken?"text":"password"} autoComplete="new-password" spellCheck={false}/>
+        <button type="button" className="secret-toggle" onClick={()=>setShowToken(value=>!value)} title={showToken?t("provider.hideKey"):t("provider.showKey")} aria-label={showToken?t("provider.hideKeyAria"):t("provider.showKeyAria")} aria-pressed={showToken}>{showToken?<EyeOff size={14}/>:<Eye size={14}/>}</button>
       </div></label>
       <div className="model-row">
-        <label>Модель<Select
+        <label>{t("provider.model")}<Select
           value={config.model}
-          ariaLabel="Модель"
-          placeholder="Сначала загрузите модели"
+          ariaLabel={t("provider.model")}
+          placeholder={t("provider.modelPlaceholder")}
           disabled={loadingModels||models.length===0}
           options={models.map(item=>({value:item.id,label:item.name??item.id}))}
           onChange={model=>updateConfig({...config,model})}
         /></label>
-        <button className="ghost-button" onClick={()=>void loadModels()} disabled={loadingModels||!config.baseUrl.trim()}>{loadingModels?"Загрузка…":"Загрузить модели"}</button>
+        <button className="ghost-button" onClick={()=>void loadModels()} disabled={loadingModels||!config.baseUrl.trim()}>{loadingModels?t("provider.loadingShort"):t("provider.loadModels")}</button>
       </div>
       <ReasoningIndicator support={reasoning}/>
       {status&&<div className="settings-status">{status}</div>}
       {error&&<div className="settings-error">{error}</div>}
       <div className="model-row">
-        <button className="ghost-button" onClick={()=>void testConnection()} disabled={testing}>{testing?"Проверяю модель…":"Проверить подключение"}</button>
-        <button className="send-button settings-save" onClick={()=>void save()} disabled={saving||loadingModels}>{saving?"Сохранение…":"Сохранить"}</button>
-        {configured&&<button className="ghost-button" onClick={()=>void resetToPlatform()} disabled={removing}>{removing?"Удаляю…":"Вернуть встроенный ИИ"}</button>}
+        <button className="ghost-button" onClick={()=>void testConnection()} disabled={testing}>{testing?t("provider.testing"):t("provider.test")}</button>
+        <button className="send-button settings-save" onClick={()=>void save()} disabled={saving||loadingModels}>{saving?t("provider.saving"):t("provider.save")}</button>
+        {configured&&<button className="ghost-button" onClick={()=>void resetToPlatform()} disabled={removing}>{removing?t("provider.removing"):t("provider.reset")}</button>}
       </div>
     </div>
   </section>;
@@ -217,23 +220,24 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
  * названия модели: поле `reasoning_effort` поддерживают не все, и молчащий переключатель хуже
  * честного «не проверено». Наблюдение живёт на сервере и запоминается по адресу и модели.
  */
-const REASONING_STATUS:Record<ReasoningSupport["status"],{title:string;note:string;tone:"on"|"warn"|"off"|"idle"}>={
-  confirmed:{title:"Глубина размышления работает",note:"Модель присылает рассуждения — выбор глубины меняет ответ.",tone:"on"},
-  silent:{title:"Глубина не влияет на ответ",note:"Модель принимает параметр, но не рассуждает.",tone:"warn"},
-  rejected:{title:"Глубина не поддерживается",note:"Запросы идут без параметра, выбор глубины скрыт.",tone:"off"},
-  unknown:{title:"Глубина не проверена",note:"Проверится при подключении.",tone:"idle"},
+const REASONING_STATUS:Record<ReasoningSupport["status"],{title:MessageKey;note:MessageKey;tone:"on"|"warn"|"off"|"idle"}>={
+  confirmed:{title:"provider.reasoning.confirmed.title",note:"provider.reasoning.confirmed.note",tone:"on"},
+  silent:{title:"provider.reasoning.silent.title",note:"provider.reasoning.silent.note",tone:"warn"},
+  rejected:{title:"provider.reasoning.rejected.title",note:"provider.reasoning.rejected.note",tone:"off"},
+  unknown:{title:"provider.reasoning.unknown.title",note:"provider.reasoning.unknown.note",tone:"idle"},
 };
 
 function ReasoningIndicator({support}:{support:ReasoningSupport|null}){
+  const { t } = useI18n();
   if(!support)return null;
-  const view=!support.enabled
-    ? {title:"Глубина отключена",note:"Выключено настройкой сервера.",tone:"off" as const}
+  const view:{title:MessageKey;note:MessageKey;tone:"on"|"warn"|"off"|"idle"}=!support.enabled
+    ? {title:"provider.reasoning.disabled.title",note:"provider.reasoning.disabled.note",tone:"off"}
     : REASONING_STATUS[support.status];
   return <div className={"reasoning-status "+view.tone} role="status">
     <span className="reasoning-status-icon"><Brain size={13}/></span>
     <div>
-      <strong>{view.title}</strong>
-      <span>{view.note}</span>
+      <strong>{t(view.title)}</strong>
+      <span>{t(view.note)}</span>
     </div>
   </div>;
 }

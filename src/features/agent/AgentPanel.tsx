@@ -30,6 +30,8 @@ import { AGENT_COMPOSE_EVENT,AGENT_DRAFT_EVENT } from "../../lib/agent-compose";
 import { looksLikeProjectUpload,PROJECT_ANALYSIS_TAIL,publicUserMessage } from "../../lib/agent-kickoff";
 import { copyText } from "../../lib/clipboard";
 import { parseTaskList } from "../../lib/task-parse";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import { t as tr, tp as trp } from "../../lib/i18n/translate";
 
 const modeKey="webnestdev.agentMode";
 const reasoningKey="webnestdev.reasoning";
@@ -221,16 +223,16 @@ const MEDIA_UPLOAD_BYTES=300*1024;
 function nextId(){return Math.random().toString(36).slice(2)+Date.now().toString(36)}
 
 function formatBytes(bytes:number){
-  if(bytes<1024)return bytes+" Б";
-  if(bytes<1024*1024)return Math.round(bytes/1024)+" КБ";
-  if(bytes<1024*1024*1024)return (bytes/1024/1024).toFixed(1)+" МБ";
-  return (bytes/1024/1024/1024).toFixed(2)+" ГБ";
+  if(bytes<1024)return bytes+tr("agent.bytes.b");
+  if(bytes<1024*1024)return Math.round(bytes/1024)+tr("agent.bytes.kb");
+  if(bytes<1024*1024*1024)return (bytes/1024/1024).toFixed(1)+tr("agent.bytes.mb");
+  return (bytes/1024/1024/1024).toFixed(2)+tr("agent.bytes.gb");
 }
 
 function readAsBase64(file:Blob){
   return new Promise<string>((resolve,reject)=>{
     const reader=new FileReader();
-    reader.onerror=()=>reject(new Error("Не удалось прочитать файл"));
+    reader.onerror=()=>reject(new Error(tr("agent.notice.readFailed")));
     reader.onload=()=>{
       const value=String(reader.result??"");
       resolve(value.slice(value.indexOf(",")+1));
@@ -307,7 +309,7 @@ function interruptedRun(messages:ChatMessage[]):{reason:string;label:string}|nul
   if(!last)return null;
   const pending=last.role==="tool"||(last.role==="assistant"&&Boolean(last.tool_calls?.length));
   if(!pending)return null;
-  return {reason:"предыдущий запуск был прерван и не завершён",label:"Прошлый запуск прервался — агент продолжит с того же места."};
+  return {reason:"предыдущий запуск был прерван и не завершён",label:tr("agent.resume.interrupted")};
 }
 
 /**
@@ -340,6 +342,7 @@ function lastAssistantIndex(messages:ChatMessage[]){
 }
 
 export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing}:{projectId:string;conversationId:string;onChanged:()=>void;onOpenModelSettings?:()=>void;onOpenAccountSettings?:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean}){
+  const { t } = useI18n();
   const [messages,setMessages]=useState<ChatMessage[]>([]);
   const [prompt,setPrompt]=useState<string>(()=>readDraft(conversationId));
   const [running,setRunning]=useState(false);
@@ -847,12 +850,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       }
       // Диалог, в котором запуск не дошёл до ответа, открывается сразу с кнопкой «Продолжить».
       setResume(recoveredSecret&&!recoveredSecret.waiting
-        ? {reason:"запрос ключа остался без ответа после перезагрузки",label:"Ключ запрошен до перезагрузки — сохраните его и продолжите запуск."}
+        ? {reason:"запрос ключа остался без ответа после перезагрузки",label:tr("agent.resume.secretRecovered")}
         : interruptedRun(persisted));
       setLoaded(true);
     }).catch(()=>{
       if(cancelled)return;
-      replaceMessages([{role:"assistant",content:"Не удалось загрузить историю этой сессии."}]);
+      replaceMessages([{role:"assistant",content:tr("agent.notice.loadFailed")}]);
       setLoaded(true);
     });
     return()=>{cancelled=true;socketRef.current?.close();socketRef.current=null};
@@ -873,7 +876,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       if(planningRef.current&&interruptedRun(messagesRef.current)){
         setResume(current=>current??{
           reason:"планирование проекта было прервано перезагрузкой или потерей связи",
-          label:"Планирование прервалось — продолжите с вопросов.",
+          label:tr("agent.resume.planningInterrupted"),
         });
       }
       return;
@@ -882,7 +885,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Новый проект и импорт репозитория открываются окном планирования: у импорта первый шаг —
     // вопрос «анализ или запуск», чтобы человек не попадал в чужой сценарий по умолчанию.
     if(pending.planning){
-      const title=pending.title||"Новый проект";
+      const title=pending.title||tr("agent.planning.newProject");
       planningRef.current=true;
       setPlanning(true);
       setPlanningTitle(title);
@@ -1089,7 +1092,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             runId:event.runId??"",
             ...(event.parentId?{parentId:event.parentId}:{}),
             kind:event.blockKind??"step",
-            title:event.title??"Шаг "+step,
+            title:event.title??tr("agent.step",{step}),
             ...(event.label!==undefined?{label:event.label}:{}),
             ...(event.repeats!==undefined?{repeats:event.repeats}:{}),
             text:"",
@@ -1122,7 +1125,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             ? index>=0
               ? blocks.map((block,i)=>i===index?{...block,text:block.text+delta,status:"running" as const}:block)
               : [...blocks,{
-                id:blockId,runId:event.runId??"",kind:"step" as const,title:"Шаг "+(event.step??1),
+                id:blockId,runId:event.runId??"",kind:"step" as const,title:tr("agent.step",{step:event.step??1}),
                 ...(event.label!==undefined?{label:event.label}:{}),
                 ...(event.repeats!==undefined?{repeats:event.repeats}:{}),
                 text:delta,step:event.step??1,status:"running" as const,startedAt:new Date().toISOString(),
@@ -1159,15 +1162,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // должен решать, что она «висит». `run.queued` остался для старого сервера и говорит то же
       // самое — без числа ожидающих.
       if(event.type==="run.activity"){
-        setNotice(event.activity||"Готовлю рабочее окружение…");
+        setNotice(event.activity||tr("agent.notice.preparing"));
       }
       // Перегрузка — пауза, а не ошибка: запуск сохранён и продолжится сам, когда освободится
       // место. Поэтому это строка над полем ввода, а не сообщение об ошибке в переписке.
       if(event.type==="run.paused"){
-        setNotice(event.message||"Платформа сейчас перегружена — это займёт около 2 минут. Работа продолжится автоматически.");
+        setNotice(event.message||tr("agent.notice.paused"));
       }
       if(event.type==="run.queued"){
-        setNotice("Готовлю рабочее окружение…");
+        setNotice(tr("agent.notice.preparing"));
       }
       if(event.type==="run.started"){
         // Признак начатого запуска снимает и строку подготовки, и строку лимита провайдера:
@@ -1187,9 +1190,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // видит это строкой над полем ввода, а не ошибкой в переписке.
       if(event.type==="run.retrying"){
         const wait=typeof event.waitSeconds==="number"&&event.waitSeconds>0?event.waitSeconds:1;
-        const reason=event.code==="RATE_LIMIT"?"Провайдер ограничил частоту запросов":event.code==="NETWORK"?"Связь с провайдером прервалась":"Провайдер временно недоступен";
+        const reason=tr(event.code==="RATE_LIMIT"?"agent.notice.retryRateLimit":event.code==="NETWORK"?"agent.notice.retryNetwork":"agent.notice.retryUnavailable");
         retryNoticeRef.current=true;
-        setNotice(reason+" — жду "+wait+" с и продолжаю (попытка "+event.attempt+" из "+event.attempts+")…");
+        setNotice(tr("agent.notice.retry",{reason,wait,attempt:event.attempt??1,attempts:event.attempts??1}));
       }
       if(event.type==="tool.started"&&event.name){
         const name=event.name;
@@ -1255,7 +1258,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             const index=messagesRef.current.reduce((count,message)=>count+(message.role==="tool"?0:1),0);
             setLiveImages(current=>current.some(item=>item.image.url===url)
               ?current
-              :[...current,{messageIndex:index,image:{url,path:typeof shot.path==="string"?shot.path:"",prompt:"Снимок страницы "+(typeof shown.viewport==="string"?shown.viewport:"desktop"),...(pageUrl.startsWith("/api/projects/")||/^https?:\/\//i.test(pageUrl)?{pageUrl}:{}),kind:"screenshot"}}]);
+              :[...current,{messageIndex:index,image:{url,path:typeof shot.path==="string"?shot.path:"",prompt:tr("agent.image.screenshot",{viewport:typeof shown.viewport==="string"?shown.viewport:"desktop"}),...(pageUrl.startsWith("/api/projects/")||/^https?:\/\//i.test(pageUrl)?{pageUrl}:{}),kind:"screenshot"}}]);
           }
         }
       }
@@ -1275,7 +1278,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           kind:event.kind??"cloud",
           provider:event.provider??"",
           name:event.name,
-          purpose:event.purpose??"Агент просит доступ, чтобы продолжить развёртывание.",
+          purpose:event.purpose??tr("agent.access.defaultPurpose"),
           fields:event.fields,
           steps:event.steps??[],
           ...(event.keyUrl?{keyUrl:event.keyUrl}:{}),
@@ -1330,7 +1333,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           const attempt=contextCompactionsRef.current+1;
           if(attempt<=MAX_CONTEXT_COMPACTIONS){
             contextCompactionsRef.current=attempt;
-            endRun(socket,{drain:false,keepStepAnswer:true,notice:"История диалога стала большой — сокращаю её и продолжаю автоматически…"});
+            endRun(socket,{drain:false,keepStepAnswer:true,notice:tr("agent.notice.compacting")});
             cancelAutoResume();
             autoResumeTimerRef.current=window.setTimeout(()=>{
               autoResumeTimerRef.current=null;
@@ -1338,7 +1341,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             },700);
             return;
           }
-          const text="История диалога стала очень длинной. Старые шаги уже сокращены, но модели всё ещё не хватает места — нажмите «Продолжить».";
+          const text=tr("agent.notice.compactedLong");
           updateMessages(current=>{
             const next=[...current];
             const last=next.at(-1);
@@ -1346,20 +1349,20 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             else next.push({role:"assistant",content:text});
             return next;
           });
-          endRun(socket,{drain:false,notice:"История сокращена — нажмите «Продолжить».",resume:{
+          endRun(socket,{drain:false,notice:tr("agent.notice.compacted"),resume:{
             reason:"контекст диалога переполнен после автоматического сокращения",
-            label:"История сокращена — продолжите с того же места.",
+            label:tr("agent.resume.compacted"),
           }});
           return;
         }
-        updateMessages(current=>[...current,{role:"assistant",content:"Ошибка: "+(event.error??"неизвестная ошибка")}]);
-        endRun(socket,{drain:false,notice:"Запуск остановлен ошибкой — можно продолжить с этого места.",resume:{
+        updateMessages(current=>[...current,{role:"assistant",content:tr("agent.notice.errorPrefix")+(event.error??tr("agent.notice.unknownError"))}]);
+        endRun(socket,{drain:false,notice:tr("agent.notice.failed"),resume:{
           reason:"запуск был остановлен ошибкой: "+(event.error??"неизвестная ошибка").slice(0,160),
-          label:"Запуск остановлен ошибкой — агент продолжит с того же места.",
+          label:tr("agent.notice.errorBody"),
         }});
       }
       if(event.type==="error"){
-        const errorMsg = event.error ?? "соединение потеряно";
+        const errorMsg = event.error ?? tr("agent.notice.unknownError");
         const isStorageLimit = event.code === "STORAGE_LIMIT_REACHED";
         const isDailyQuota = event.code === "DAILY_QUOTA_EXCEEDED";
         // Кредиты тарифа: сброс не сегодня, а с первого числа месяца, поэтому подсказка другая.
@@ -1373,13 +1376,13 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // защита от вечного ожидания. Продолжение доступно с того же шага.
         const isIdleTimeout = event.code === "RUN_IDLE_TIMEOUT";
         const quotaKind = isStorageLimit ? "storage" : isCreditBudget ? "credits" : isDailyQuota ? "daily" : null;
-        updateMessages(current=>[...current,{role:"assistant",content:(quotaKind==="storage"?"Достигнут лимит хранилища вашего тарифа. ":quotaKind==="credits"?"Месячный лимит кредитов тарифа исчерпан. ":quotaKind==="daily"?"Дневной лимит запусков агента исчерпан. ":isAccountBusy?"Агент уже работает в этом аккаунте. ":isIdleTimeout?"Запуск остановлен: агент долго не проявлял активности. ":isBusy?"":"Ошибка: ")+errorMsg}]);
+        updateMessages(current=>[...current,{role:"assistant",content:(quotaKind==="storage"?tr("agent.notice.storagePrefix"):quotaKind==="credits"?tr("agent.notice.creditsPrefix"):quotaKind==="daily"?tr("agent.notice.dailyPrefix"):isAccountBusy?tr("agent.notice.accountBusyPrefix"):isIdleTimeout?tr("agent.notice.idlePrefix"):isBusy?"":tr("agent.notice.errorPrefix"))+errorMsg}]);
         if(quotaKind)setQuotaNotice(quotaKind);
         // Тариф и очередь аккаунта требуют не «Продолжить», а действия с тарифом или ожидания: у этих
         // отказов запуск даже не начался, и кнопка продолжения только запутала бы. Зависший запуск,
         // наоборот, можно продолжить с сохранённого шага.
         const resumable=!quotaKind&&!isAccountBusy&&!isBusy;
-        endRun(socket,{drain:false,notice:quotaKind==="storage"?"Хранилище заполнено — обновите тариф":quotaKind==="credits"?"Кредиты на месяц исчерпаны":quotaKind==="daily"?"Дневной лимит исчерпан":isAccountBusy?"Агент уже работает в этом аккаунте — дождитесь завершения или остановите его":isIdleTimeout?"Запуск остановлен по простою — можно продолжить с того же места":isBusy?"Платформа загружена — попробуйте чуть позже":"Запуск остановлен",...(resumable?{resume:{reason:"запуск был отклонён сервером: "+errorMsg.slice(0,160),label:"Запуск остановлен — агент продолжит с того же места."}}:{})});
+        endRun(socket,{drain:false,notice:quotaKind==="storage"?tr("agent.notice.storageLine"):quotaKind==="credits"?tr("agent.notice.creditsLine"):quotaKind==="daily"?tr("agent.notice.dailyLine"):isAccountBusy?tr("agent.notice.accountBusyLine"):isIdleTimeout?tr("agent.notice.idleLine"):isBusy?tr("agent.notice.busyLine"):tr("agent.notice.stopped"),...(resumable?{resume:{reason:"запуск был отклонён сервером: "+errorMsg.slice(0,160),label:tr("agent.notice.serverRejected")}}:{})});
       }
     },()=>drop());
       socketRef.current=socket;
@@ -1416,11 +1419,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         if(autoResumeRef.current<MAX_AUTO_RESUME&&!backgrounded){
           const attemptNumber=autoResumeRef.current+1;
           setReconnect({attempt:attemptNumber,max:MAX_AUTO_RESUME});
-          setNotice("Связь с сервером прервалась — переподключаюсь и продолжаю с того же места…");
+          setNotice(tr("agent.notice.connectedLost"));
           updateMessages(current=>{
             const next=[...current];
             const last=next.at(-1);
-            const text="Связь с сервером прервалась — продолжаю с того же места.";
+            const text=tr("agent.notice.connectedLostShort");
             if(last?.role==="assistant")next[next.length-1]={...last,content:(last.content?last.content+"\n\n":"")+text};
             else next.push({role:"assistant",content:text});
             return next;
@@ -1432,8 +1435,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             // За время паузы приложение могли свернуть: тогда продолжение оставляем человеку.
             if(runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible")){
               setReconnect(null);
-              setNotice("Связь прервалась, пока приложение было свёрнуто — нажмите «Продолжить», чтобы агент вернулся к тому же шагу.");
-              setResume({reason,label:"Связь потеряна: запуск продолжится с того же места."});
+              setNotice(tr("agent.notice.hiddenLost"));
+              setResume({reason,label:tr("agent.resume.lost")});
               return;
             }
             void resumeUnlessFinished(reason);
@@ -1449,17 +1452,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         }
         setReconnect(null);
         updateMessages(current=>[...current,{role:"assistant",content:backgrounded
-          ?"Приложение было свёрнуто, и связь с запуском прервалась. Работа и контекст сохранены."
-          :"Соединение с Agent Runtime прервалось во время работы."}]);
+          ?tr("agent.notice.hiddenBody")
+          :tr("agent.notice.runtimeBody")}]);
         endRun(null,{drain:false,notice:backgrounded
-          ?"Связь прервалась, пока приложение было свёрнуто — нажмите «Продолжить», чтобы агент вернулся к тому же шагу."
-          :"Связь потеряна — нажмите «Продолжить», чтобы агент вернулся к тому же шагу.",resume:{reason,label:"Связь потеряна: запуск продолжится с того же места."}});
+          ?tr("agent.notice.hiddenLost")
+          :tr("agent.notice.lost"),resume:{reason,label:tr("agent.resume.lost")}});
         // Запуск мог завершиться на сервере, пока приложение спало: тогда продолжать нечего.
         if(backgrounded)void finishedRunOnServer().then(finished=>{
           if(!finished||socketRef.current)return;
           setResume(null);
           setReconnect(null);
-          setNotice("Связь прервалась, но запуск уже завершился — ответ сохранён.");
+          setNotice(tr("agent.notice.finishedAfterLoss"));
         });
       }
     };
@@ -1512,7 +1515,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(socketRef.current)return;
     if(await finishedRunOnServer()){
       endRun(null,{drain:false});
-      setNotice("Связь прервалась, но запуск уже завершился — ответ сохранён.");
+      setNotice(tr("agent.notice.finishedAfterLoss"));
       return;
     }
     startRun(null,{resumeReason:reason,auto:true});
@@ -1566,14 +1569,14 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     clearQuestionPrompt();
     setReconnect(null);
     settleActions();
-    setResume(options.resume===false?null:{reason:"пользователь остановил запуск вручную",label:"Запуск остановлен вами — агент продолжит с того же места."});
+    setResume(options.resume===false?null:{reason:"пользователь остановил запуск вручную",label:tr("agent.notice.stoppedByUser")});
     updateMessages(current=>{
       const next=[...current];
       const last=next.at(-1);
       // Останавливать — не значит стирать уже сказанное: текст, размышления и их блоки остаются
       // в сообщении, к ним только добавляется пометка. Иначе незаконченный ответ и ход мыслей
       // пропадали бы в момент нажатия «Стоп».
-      if(last?.role==="assistant")next[next.length-1]={...last,content:last.content?last.content+"\n\n— остановлено —":"Выполнение остановлено."};
+      if(last?.role==="assistant")next[next.length-1]={...last,content:last.content?last.content+tr("agent.notice.stoppedMarker"):tr("agent.notice.stoppedBody")};
       return next;
     });
   }
@@ -1581,7 +1584,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   function stop(){
     if(!running)return;
     interrupt();
-    setNotice(queueRef.current.length?"Очередь ждёт: отправьте сообщение кнопкой «Отправить сейчас».":"Выполнение остановлено — можно продолжить с этого же места.");
+    setNotice(queueRef.current.length?tr("agent.notice.queueWaiting"):tr("agent.notice.stoppedResume"));
   }
 
   /** Продолжение прерванного запуска: без нового сообщения и с пометкой для модели. */
@@ -1706,13 +1709,13 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // Запуск, который ждал ключ, уже остановлен перезагрузкой: значение сохранено, но
         // продолжить его должен человек кнопкой — сама панель новый запуск не начинает.
         recoveredSecretRef.current={variable:prompt.variable,file:prompt.file,status:"saved"};
-        setResume({reason:"ключ сохранён после перезагрузки",label:"Ключ сохранён — продолжите запуск."});
-        setNotice("Ключ сохранён в "+prompt.file+". Запуск, который ждал ключ, уже остановлен — нажмите «Продолжить».");
+        setResume({reason:"ключ сохранён после перезагрузки",label:tr("agent.notice.secretSavedResume")});
+        setNotice(tr("agent.notice.secretSavedStopped",{file:prompt.file}));
       }else{
-        setNotice("Ключ сохранён в "+prompt.file+" — агент продолжает работу, не видя значения.");
+        setNotice(tr("agent.notice.secretSaved",{file:prompt.file}));
       }
     }catch(error){
-      setSecretError(error instanceof Error?error.message:"Не удалось сохранить ключ");
+      setSecretError(error instanceof Error?error.message:tr("agent.notice.secretFailed"));
     }finally{
       // Значение не остаётся в поле даже после ошибки: повторный ввод дешевле утечки.
       setSecretValue("");setSecretBusy(false);
@@ -1726,7 +1729,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     clearSecretPrompt();
     if(prompt.recovered){
       recoveredSecretRef.current={variable:prompt.variable,file:prompt.file,status:"skipped"};
-      setResume({reason:"запрос ключа закрыт после перезагрузки",label:"Запрос ключа закрыт — можно продолжить запуск."});
+      setResume({reason:"запрос ключа закрыт после перезагрузки",label:tr("agent.notice.secretCancelledResume")});
     }
     try{await cancelProjectSecret(projectId,prompt.requestId)}catch{}
   }
@@ -1740,7 +1743,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     const prompt=accessPrompt;
     if(!prompt||accessBusy)return;
     const missing=prompt.fields.find(field=>!field.optional&&!accessValues[field.key]?.trim());
-    if(missing){setAccessError("Заполните поле «"+missing.label+"»");return;}
+    if(missing){setAccessError(tr("agent.notice.fieldRequired",{label:missing.label}));return;}
     setAccessBusy(true);setAccessError("");
     try{
       const values=Object.fromEntries(prompt.fields.map(field=>[field.key,(accessValues[field.key]??"").trim()]));
@@ -1749,10 +1752,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       setAccessValues({});
       setAccessVisible({});
       setNotice(saved.delivered
-        ?"Доступ к "+prompt.name+" сохранён — агент продолжает работу."
-        :"Доступ к "+prompt.name+" сохранён, но запуск уже завершился. Нажмите «Продолжить», чтобы агент пошёл дальше.");
+        ?tr("agent.notice.accessSaved",{name:prompt.name})
+        :tr("agent.notice.accessSavedStopped",{name:prompt.name}));
     }catch(error){
-      setAccessError(error instanceof Error?error.message:"Не удалось сохранить доступ");
+      setAccessError(error instanceof Error?error.message:tr("agent.notice.accessFailed"));
     }finally{setAccessBusy(false)}
   }
 
@@ -1775,7 +1778,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     try{
       await answerProjectQuestion(projectId,prompt.requestId,answer);
       setQuestionPrompt(null);
-      setNotice("Ответ передан агенту — он продолжает работу.");
+      setNotice(tr("agent.notice.questionAnswered"));
     }catch(error){
       setQuestionError(error instanceof Error?error.message:String(error));
     }finally{setQuestionBusy(false)}
@@ -1798,7 +1801,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // исходников здесь только задерживала бы снятие вложения.
       await deleteUploadedMedia(projectId,attachment.id,true);
     }catch(error){
-      setNotice("Файл убран из сообщения, но остался в хранилище: "+(error instanceof Error?error.message:String(error)));
+      setNotice(tr("agent.notice.attachmentStayed",{error:error instanceof Error?error.message:String(error)}));
     }
   }
 
@@ -1818,10 +1821,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           if(useMedia){
             // Файл не проходит через JSON: браузер кладёт его в публичный бакет частями.
             const mediaFile=new File([prepared.blob],prepared.name,{type:prepared.blob.type||"application/octet-stream"});
-            const result=await uploadProjectMedia(projectId,mediaFile,(done,total)=>setNotice("Загружаем "+file.name+": "+Math.round(done/total*100)+"%"));
+            const result=await uploadProjectMedia(projectId,mediaFile,(done,total)=>setNotice(tr("agent.notice.uploading",{name:file.name,percent:Math.round(done/total*100)})));
             if(prepared.compressed)compressed++;
             uploaded.push({id:result.key,name:prepared.name,path:result.publicUrl,bytes:result.bytes,image,remote:true});
-            messages.push(file.name+": загружен в хранилище, в проект попадёт ссылка");
+            messages.push(tr("agent.notice.uploadedRemote",{name:file.name}));
             continue;
           }
           const data=await readAsBase64(prepared.blob);
@@ -1829,16 +1832,16 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           if(prepared.compressed)compressed++;
           uploaded.push({id:result.path,name:result.name,path:result.path,bytes:result.bytes,image});
         }catch(error){
-          messages.push(file.name+": "+(error instanceof Error?error.message:"не удалось загрузить"));
+          messages.push(file.name+": "+(error instanceof Error?error.message:tr("agent.notice.uploadFailed")));
         }
       }
       if(uploaded.length)setAttachments(current=>[...current,...uploaded]);
       // Проект из файлов сначала разбирается: человек сразу видит, что запуск не начнётся
       // вслепую, а агент сверит стек и возможности тарифа до установки зависимостей.
-      if(uploaded.length&&looksLikeProjectUpload(uploaded))messages.push("Сначала разберу проект: стек, запуск и подходящий тариф");
+      if(uploaded.length&&looksLikeProjectUpload(uploaded))messages.push(tr("agent.notice.analyseProject"));
       // О сжатии сообщаем: пользователь должен знать, почему файл в проекте называется .webp
       // и весит меньше, чем снимок на диске.
-      if(compressed)messages.push("Фото уменьшены до "+IMAGE_MAX_EDGE+" px по длинной стороне");
+      if(compressed)messages.push(tr("agent.notice.imagesShrunk",{edge:IMAGE_MAX_EDGE}));
       if(messages.length)setNotice(messages.join(" · "));
     }finally{
       setUploading(false);
@@ -1860,17 +1863,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Конкретное имя здесь показывать нельзя: от шага к шагу оно может меняться, а для человека
   // это один агент NestDev.
   const freeModel=modelInfo?.source==="platform"&&modelInfo.freeModel===true;
-  const modelName=modelInfo?.displayName||(freeModel?"NestDev Air":modelInfo?modelInfo.model.split("/").pop()||"Модель не настроена":"Определяем модель…");
+  const modelName=modelInfo?.displayName||(freeModel?"NestDev Air":modelInfo?modelInfo.model.split("/").pop()||t("agent.model.none"):t("agent.model.detecting"));
   const modelDetails=freeModel?"":[modelInfo?.provider,modelInfo?.model].filter(Boolean).join(" · ");
   const modelTitle=freeModel
-    ?"NestDev Air — бесплатная модель. Нажмите, чтобы посмотреть доступные модели."
+    ?t("agent.model.airTitle")
     :!modelInfo
-      ?"Выбранная модель появится здесь"
+      ?t("agent.model.titleEmpty")
       :modelInfo.source==="platform"
-        ?(modelInfo.description?modelInfo.displayName+" · "+modelInfo.description:modelInfo.displayName||"Модель платформы")+". Нажмите, чтобы выбрать модель."
+        ?t("agent.model.titlePlatform",{name:modelInfo.description?modelInfo.displayName+" · "+modelInfo.description:modelInfo.displayName||t("agent.model.platform")})
         :modelInfo.model
-          ?"Модель проекта: "+modelDetails+". Нажмите, чтобы открыть настройки AI-провайдера."
-          :"AI-провайдер не настроен. Нажмите, чтобы указать Base URL и модель.";
+          ?t("agent.model.titleProject",{details:modelDetails})
+          :t("agent.model.titleMissing");
 
   // Tool results are part of the stored history but not of the transcript; the action
   // list is built from them instead.
@@ -1908,7 +1911,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   async function copyAnswer(index:number,content:string){
     const ok=await copyText(content);
     if(!ok){
-      setNotice("Не удалось скопировать ответ — выделите текст вручную.");
+      setNotice(tr("agent.notice.copyFailed"));
       return;
     }
     setNotice("");
@@ -1925,19 +1928,18 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(tasksMessage!==null)return;
     const items=parseTaskList(content);
     if(!items.length){
-      setNotice("В этом ответе нет списка задач — добавьте пункт вручную во вкладке «Задачи».");
+      setNotice(tr("agent.notice.noTasks"));
       return;
     }
     setTasksMessage(index);
     try{
       const result=await addProjectTasks(projectId,{items});
       const added=result.added;
-      const word=added%10===1&&added%100!==11?"задача":added%10>=2&&added%10<=4&&(added%100<12||added%100>14)?"задачи":"задач";
       setNotice(added
-        ?"Добавлено "+added+" "+word+" в TASKS.md"+(result.skipped?" · уже было: "+result.skipped:"")
-        :"Эти задачи уже есть в TASKS.md.");
+        ?trp("agent.tasks.added",added)+(result.skipped?tr("agent.notice.tasksSkipped",{count:result.skipped}):"")
+        :tr("agent.notice.tasksExist"));
     }catch(error){
-      setNotice("Не удалось добавить задачи: "+(error instanceof Error?error.message:String(error)));
+      setNotice(tr("agent.notice.tasksFailed",{error:error instanceof Error?error.message:String(error)}));
     }finally{
       setTasksMessage(null);
     }
@@ -1961,10 +1963,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       const overview=await getProjectChanges(projectId);
       const index=overview.checkpoints.findIndex(item=>item.sha===notice.sha);
       const previous=index>=0?overview.checkpoints[index+1]:overview.checkpoints[1];
-      if(!previous){setNotice("Откатывать некуда: в истории проекта пока одна точка.");return}
+      if(!previous){setNotice(tr("agent.notice.rollbackNothing"));return}
       setRollbackTarget({sha:previous.sha,shortSha:previous.shortSha,cardSha:notice.sha});
     }catch(error){
-      setNotice("Не удалось прочитать историю: "+(error instanceof Error?error.message:String(error)));
+      setNotice(tr("agent.notice.historyFailed",{error:error instanceof Error?error.message:String(error)}));
     }finally{setRollbackBusy(false)}
   }
 
@@ -1976,10 +1978,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       await rollbackProjectChanges(projectId,target.sha);
       setRollbackTarget(null);
       // Карточка остаётся: это след запуска в переписке, а не временное уведомление.
-      setNotice("Файлы проекта возвращены к "+target.shortSha+". Точка отката сохранена в истории.");
+      setNotice(tr("agent.notice.rolledBack",{sha:target.shortSha}));
       onChanged();
     }catch(error){
-      setNotice("Не удалось откатить: "+(error instanceof Error?error.message:String(error)));
+      setNotice(tr("agent.notice.rollbackFailed",{error:error instanceof Error?error.message:String(error)}));
     }finally{setRollbackBusy(false)}
   }
 
@@ -2070,8 +2072,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             {/* Вложение пользователя — картинкой, а не именем файла. */}
             {uploadedImages.length>0&&<div className="message-images message-uploads">
               {uploadedImages.map((image,index)=><figure className="message-image message-upload-image" key={image.url+"-"+index}>
-                <a href={image.url} target="_blank" rel="noreferrer" title="Открыть изображение">
-                  <img src={image.url} alt="Изображение, прикреплённое к сообщению" loading="lazy"/>
+                <a href={image.url} target="_blank" rel="noreferrer" title={t("agent.image.open")}>
+                  <img src={image.url} alt={t("agent.image.attachedAlt")} loading="lazy"/>
                 </a>
               </figure>)}
             </div>}
@@ -2080,28 +2082,28 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             {uiBlocks.length>0&&<UiBlocks blocks={uiBlocks} projectId={projectId} busy={running} onAction={sendUiAction}/>}
             {images.length>0&&<div className="message-images">
               {images.map(image=><figure className="message-image" key={image.url}>
-                <a href={image.url} target="_blank" rel="noreferrer" title={image.kind==="video"?"Открыть видео в новой вкладке":"Открыть изображение в новой вкладке"}>
+                <a href={image.url} target="_blank" rel="noreferrer" title={t(image.kind==="video"?"agent.image.openVideoTab":"agent.image.openTab")}>
                   {image.kind==="video"
-                    ? <video src={image.url} controls preload="metadata" aria-label={image.prompt||"Видео, сгенерированное агентом"}/>
-                    : <img src={image.url} alt={image.prompt||"Изображение, сгенерированное агентом"} loading="lazy"/>}
+                    ? <video src={image.url} controls preload="metadata" aria-label={image.prompt||t("agent.image.videoAlt")}/>
+                    : <img src={image.url} alt={image.prompt||t("agent.image.generatedAlt")} loading="lazy"/>}
                 </a>
                 <figcaption>
                   <code title={image.path}>{image.path}</code>
                   {image.pageUrl
-                    ? <a href={image.pageUrl} target="_blank" rel="noreferrer">Открыть страницу <ExternalLink size={10}/></a>
-                    : <span>открыть</span>}
+                    ? <a href={image.pageUrl} target="_blank" rel="noreferrer">{t("agent.image.openPage")} <ExternalLink size={10}/></a>
+                    : <span>{t("agent.image.openLower")}</span>}
                 </figcaption>
               </figure>)}
             </div>}
             {m.role==="assistant"&&m.content&&!live&&<div className="message-actions">
-              <button className="message-action" onClick={()=>void copyAnswer(i,m.content)} title="Скопировать ответ целиком">
+              <button className="message-action" onClick={()=>void copyAnswer(i,m.content)} title={t("agent.message.copyTitle")}>
                 {copiedMessage===i?<Check size={12}/>:<Copy size={12}/>}
-                <span>{copiedMessage===i?"Скопировано":"Копировать"}</span>
+                <span>{t(copiedMessage===i?"agent.message.copied":"agent.message.copy")}</span>
               </button>
               {/* Промежуточный итог — не результат: переносить из него список дел в TASKS.md нельзя. */}
-              {!interim&&<button className="message-action" onClick={()=>void answerToTasks(i,m.content)} disabled={tasksMessage!==null} title="Добавить список из ответа в TASKS.md — агент прочитает его по запросу">
+              {!interim&&<button className="message-action" onClick={()=>void answerToTasks(i,m.content)} disabled={tasksMessage!==null} title={t("agent.message.addTasksTitle")}>
                 <ListPlus size={12}/>
-                <span>{tasksMessage===i?"Добавляю…":"В задачи"}</span>
+                <span>{t(tasksMessage===i?"agent.message.adding":"agent.message.addTasks")}</span>
               </button>}
             </div>}
             {checkpoint&&<div className="message-checkpoint">
@@ -2131,7 +2133,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     />
     {/* Мгновенный возврат к концу переписки. Стоит внизу правой рельсы, по той же вертикали,
         что и её точки: не занимает место в строке вкладок и не перекрывает текст. */}
-    {showScroll&&onScrollBottom&&<button type="button" className={"chat-scroll-bottom"+(writing?" is-live":"")} onClick={onScrollBottom} title="Мгновенно прокрутить переписку вниз" aria-label="Прокрутить переписку вниз">
+    {showScroll&&onScrollBottom&&<button type="button" className={"chat-scroll-bottom"+(writing?" is-live":"")} onClick={onScrollBottom} title={t("agent.scroll.title")} aria-label={t("agent.scroll.aria")}>
       <ArrowDownToLine size={14}/>
       {writing&&<i className="chat-scroll-bottom-dot" aria-hidden="true"/>}
     </button>}
@@ -2143,15 +2145,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       <header className="chat-credential-head">
         <span className="chat-credential-icon"><KeyRound size={15}/></span>
         <div className="chat-credential-title">
-          <span className="eyebrow">КЛЮЧ ДЛЯ ПРОЕКТА</span>
+          <span className="eyebrow">{t("agent.secret.eyebrow")}</span>
           <strong id="chat-secret-title">{secretPrompt.variable}</strong>
         </div>
-        <button type="button" className="icon-button" onClick={()=>void cancelSecret()} title="Отменить запрос" aria-label="Отменить запрос"><X size={14}/></button>
+        <button type="button" className="icon-button" onClick={()=>void cancelSecret()} title={t("agent.request.cancel")} aria-label={t("agent.request.cancel")}><X size={14}/></button>
       </header>
-      <p className="chat-credential-lead">{secretPrompt.purpose||"Агент просит ключ, чтобы продолжить работу над задачей."}</p>
+      <p className="chat-credential-lead">{secretPrompt.purpose||t("agent.secret.lead")}</p>
       <div className="chat-credential-target"><KeyRound size={12}/><code>{secretPrompt.variable}</code><span>→ {secretPrompt.file}</span></div>
       <label className="secret-field">
-        <span>Значение ключа</span>
+        <span>{t("agent.secret.value")}</span>
         <input
           type={secretVisible?"text":"password"}
           autoFocus
@@ -2160,17 +2162,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           value={secretValue}
           onChange={event=>setSecretValue(event.target.value)}
           onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();void saveSecret()}if(event.key==="Escape")void cancelSecret()}}
-          placeholder="Вставьте значение — в чате оно не появится"
+          placeholder={t("agent.secret.placeholder")}
           aria-label={secretPrompt.variable}
         />
-        <button type="button" className="secret-toggle" onClick={()=>setSecretVisible(value=>!value)} title={secretVisible?"Скрыть значение":"Показать значение"} aria-label={secretVisible?"Скрыть значение":"Показать значение"} tabIndex={-1}>{secretVisible?<EyeOff size={14}/>:<Eye size={14}/>}</button>
+        <button type="button" className="secret-toggle" onClick={()=>setSecretVisible(value=>!value)} title={t(secretVisible?"agent.secret.hide":"agent.secret.show")} aria-label={t(secretVisible?"agent.secret.hide":"agent.secret.show")} tabIndex={-1}>{secretVisible?<EyeOff size={14}/>:<Eye size={14}/>}</button>
       </label>
-      <p className="chat-credential-note"><ShieldCheck size={12}/><span>Значение попадает в зашифрованное хранилище проекта, а приложение получает его как <code>process.env</code>. Агент увидит только подтверждение.</span></p>
+      <p className="chat-credential-note"><ShieldCheck size={12}/><span>{t("agent.secret.note.before")}<code>process.env</code>{t("agent.secret.note.after")}</span></p>
       {secretError&&<div className="connector-notice">{secretError}</div>}
       <footer className="chat-credential-actions">
-        <span className="chat-credential-wait"><Sparkles size={11}/> {secretPrompt.recovered?"Запуск остановлен — сохраните ключ и нажмите «Продолжить»":"Агент ждёт и продолжит сам"}</span>
-        <button type="button" className="ghost-button" onClick={()=>void cancelSecret()} disabled={secretBusy}>Пропустить</button>
-        <button type="button" className="send-button chat-credential-save" onClick={()=>void saveSecret()} disabled={secretBusy||!secretValue.trim()}>{secretBusy?"Сохраняем…":secretPrompt.recovered?"Сохранить ключ":"Сохранить и продолжить"}</button>
+        <span className="chat-credential-wait"><Sparkles size={11}/> {t(secretPrompt.recovered?"agent.secret.stopped":"agent.waiting")}</span>
+        <button type="button" className="ghost-button" onClick={()=>void cancelSecret()} disabled={secretBusy}>{t("agent.question.skip")}</button>
+        <button type="button" className="send-button chat-credential-save" onClick={()=>void saveSecret()} disabled={secretBusy||!secretValue.trim()}>{t(secretBusy?"common.saving":secretPrompt.recovered?"agent.secret.save":"agent.saveContinue")}</button>
       </footer>
     </section>}
 
@@ -2178,25 +2180,25 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       <header className="chat-credential-head">
         <span className="chat-credential-icon access"><KeyRound size={15}/></span>
         <div className="chat-credential-title">
-          <span className="eyebrow">ДОСТУП К ПРОВАЙДЕРУ</span>
+          <span className="eyebrow">{t("agent.access.eyebrow")}</span>
           <strong id="chat-access-title">{accessPrompt.name}</strong>
         </div>
-        <button type="button" className="icon-button" onClick={()=>void cancelAccess()} title="Отменить запрос" aria-label="Отменить запрос"><X size={14}/></button>
+        <button type="button" className="icon-button" onClick={()=>void cancelAccess()} title={t("agent.request.cancel")} aria-label={t("agent.request.cancel")}><X size={14}/></button>
       </header>
       <p className="chat-credential-lead">{accessPrompt.purpose}</p>
       {accessPrompt.steps.length>0&&<ol className="access-steps">
         {accessPrompt.steps.map((step,index)=><li key={index}>{step}</li>)}
       </ol>}
       {(accessPrompt.keyUrl||accessPrompt.docsUrl)&&<div className="access-links">
-        {accessPrompt.keyUrl&&<a href={accessPrompt.keyUrl} target="_blank" rel="noreferrer">Где взять ключ <ExternalLink size={10}/></a>}
-        {accessPrompt.docsUrl&&<a href={accessPrompt.docsUrl} target="_blank" rel="noreferrer">Документация <ExternalLink size={10}/></a>}
+        {accessPrompt.keyUrl&&<a href={accessPrompt.keyUrl} target="_blank" rel="noreferrer">{t("agent.access.whereKey")} <ExternalLink size={10}/></a>}
+        {accessPrompt.docsUrl&&<a href={accessPrompt.docsUrl} target="_blank" rel="noreferrer">{t("agent.access.docs")} <ExternalLink size={10}/></a>}
       </div>}
       <div className="access-fields">
         {accessPrompt.fields.map(field=>{
           const secret=Boolean(field.secret);
           const visible=Boolean(accessVisible[field.key]);
           return <label className="access-field" key={field.key}>
-            <span>{field.label}{field.optional&&<small>необязательно</small>}</span>
+            <span>{field.label}{field.optional&&<small>{t("agent.access.optional")}</small>}</span>
             {field.multiline
               ? <textarea
                   rows={4}
@@ -2217,21 +2219,21 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
                     placeholder={field.placeholder}
                     aria-label={field.label}
                   />
-                  {secret&&<button type="button" className="secret-toggle" onClick={()=>setAccessVisible(current=>({...current,[field.key]:!current[field.key]}))} title={visible?"Скрыть значение":"Показать значение"} aria-label={visible?"Скрыть значение":"Показать значение"} tabIndex={-1}>{visible?<EyeOff size={14}/>:<Eye size={14}/>}</button>}
+                  {secret&&<button type="button" className="secret-toggle" onClick={()=>setAccessVisible(current=>({...current,[field.key]:!current[field.key]}))} title={t(visible?"agent.secret.hide":"agent.secret.show")} aria-label={t(visible?"agent.secret.hide":"agent.secret.show")} tabIndex={-1}>{visible?<EyeOff size={14}/>:<Eye size={14}/>}</button>}
                 </span>}
           </label>;
         })}
       </div>
       {accessPrompt.writes&&<label className="access-writes">
         <input type="checkbox" checked={accessWrites} onChange={event=>setAccessWrites(event.target.checked)}/>
-        <span><strong>Разрешить агенту изменять ресурсы</strong><small>Создание, настройка и удаление — только в рамках развёртывания и по явной просьбе.</small></span>
+        <span><strong>{t("agent.access.writesTitle")}</strong><small>{t("agent.access.writesHint")}</small></span>
       </label>}
-      <p className="chat-credential-note"><ShieldCheck size={12}/><span>{accessPrompt.verificationNote||"Поля сохраняются в зашифрованном хранилище интеграций и не возвращаются агенту."}</span></p>
+      <p className="chat-credential-note"><ShieldCheck size={12}/><span>{accessPrompt.verificationNote||t("agent.access.note")}</span></p>
       {accessError&&<div className="connector-notice">{accessError}</div>}
       <footer className="chat-credential-actions">
-        <span className="chat-credential-wait"><Sparkles size={11}/> Агент ждёт и продолжит сам</span>
-        <button type="button" className="ghost-button" onClick={()=>void cancelAccess()} disabled={accessBusy}>Отмена</button>
-        <button type="button" className="send-button chat-credential-save" onClick={()=>void saveAccess()} disabled={accessBusy}>{accessBusy?"Проверяем…":"Сохранить и продолжить"}</button>
+        <span className="chat-credential-wait"><Sparkles size={11}/> {t("agent.waiting")}</span>
+        <button type="button" className="ghost-button" onClick={()=>void cancelAccess()} disabled={accessBusy}>{t("agent.access.cancel")}</button>
+        <button type="button" className="send-button chat-credential-save" onClick={()=>void saveAccess()} disabled={accessBusy}>{t(accessBusy?"agent.access.checking":"agent.saveContinue")}</button>
       </footer>
     </section>}
 
@@ -2241,8 +2243,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       ?<div className="chat-status chat-status-bottom">
         <PlanPanel plan={plan} collapsed={panels} onToggle={togglePanel}/>
         {mode==="planner"&&!running&&<div className="plan-approve">
-          <div><strong>План готов к подтверждению</strong><span>Запустит план в режиме разработчика.</span></div>
-          <button className="send-button" onClick={approvePlan}><Play size={13}/> Утвердить и начать разработку</button>
+          <div><strong>{t("agent.plan.ready")}</strong><span>{t("agent.plan.readyHint")}</span></div>
+          <button className="send-button" onClick={approvePlan}><Play size={13}/> {t("agent.plan.approve")}</button>
         </div>}
       </div>
       :null}
@@ -2251,7 +2253,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         сообщение, вставшее в очередь, оказывалось за пределами видимой области и появлялось на
         экране только вместе с отправкой (то есть «через время»). Здесь оно видно сразу. */}
     {queue.length>0&&<div className="message-queue message-queue-dock">
-      <div className="message-queue-head"><ListPlus size={13}/> В очереди: {queue.length}</div>
+      <div className="message-queue-head"><ListPlus size={13}/> {t("agent.queue.title",{count:queue.length})}</div>
       <ul>{queue.map(item=><li key={item.id}>
         <div className="message-queue-text">
           <span>{shownUserMessage(item.text).text}</span>
@@ -2259,49 +2261,49 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             {item.attachments.map(attachment=>{
               if(!attachment.image)return <small key={attachment.id}>{attachment.name}</small>;
               const url=attachment.remote?attachment.path:projectAssetUrl(projectId,attachment.path);
-              return <a key={attachment.id} href={url} target="_blank" rel="noreferrer" title="Открыть изображение"><img src={url} alt="" loading="lazy"/></a>;
+              return <a key={attachment.id} href={url} target="_blank" rel="noreferrer" title={t("agent.image.open")}><img src={url} alt="" loading="lazy"/></a>;
             })}
           </div>}
         </div>
-        <button className="ghost-button message-queue-send" onClick={()=>sendQueuedNow(item.id)} title={running?"Прервать текущую задачу и отправить это сообщение":"Отправить это сообщение"}>Отправить сейчас</button>
-        <button className="icon-button" onClick={()=>removeQueued(item.id)} title="Убрать из очереди" aria-label="Убрать из очереди"><X size={13}/></button>
+        <button className="ghost-button message-queue-send" onClick={()=>sendQueuedNow(item.id)} title={t(running?"agent.queue.sendNowTitle":"agent.queue.sendTitle")}>{t("agent.queue.sendNow")}</button>
+        <button className="icon-button" onClick={()=>removeQueued(item.id)} title={t("agent.queue.remove")} aria-label={t("agent.queue.remove")}><X size={13}/></button>
       </li>)}</ul>
     </div>}
 
     <div className="composer-wrap">
       {resume&&!running&&<div className="resume-bar" role="status">
         <span className="resume-text"><RotateCcw size={13}/> {resume.label}</span>
-        <button className="send-button resume-button" onClick={continueRun} title="Продолжить прерванный запуск с того же шага" aria-label="Продолжить запуск"><Play size={13}/> Продолжить</button>
+        <button className="send-button resume-button" onClick={continueRun} title={t("agent.resume.title")} aria-label={t("agent.resume.aria")}><Play size={13}/> {t("agent.resume.button")}</button>
       </div>}
-      {reconnect&&<div className="composer-notice reconnecting">Связь потеряна — переподключаюсь… попытка {reconnect.attempt}/{reconnect.max}</div>}
+      {reconnect&&<div className="composer-notice reconnecting">{t("agent.reconnect",{attempt:reconnect.attempt,max:reconnect.max})}</div>}
       <div className={"composer"+(dragActive?" dropping":"")}
         onDragOver={event=>{if(!event.dataTransfer?.types.includes("Files"))return;event.preventDefault();if(loaded&&!uploading)setDragActive(true)}}
         onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragActive(false)}}
         onDrop={dropFiles}>
-        <textarea ref={promptBoxRef} disabled={!loaded} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={loaded?"Опишите проект или задачу...":"Загружаем сессию…"} rows={3}/>
+        <textarea ref={promptBoxRef} disabled={!loaded} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={t(loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
 
         {attachments.length>0&&<div className="composer-attachments">
           {attachments.map(attachment=>{
             const url=attachment.remote?attachment.path:projectAssetUrl(projectId,attachment.path);
             return attachment.image
               ? <span className="attachment-thumb" key={attachment.id}>
-                  <a href={url} target="_blank" rel="noreferrer" title="Открыть изображение">
+                  <a href={url} target="_blank" rel="noreferrer" title={t("agent.image.open")}>
                     <img src={url} alt="" loading="lazy"/>
                   </a>
-                  <button className="icon-button attachment-remove" onClick={()=>void removeAttachment(attachment)} title="Убрать изображение" aria-label={"Убрать изображение "+attachment.name}><X size={11}/></button>
+                  <button className="icon-button attachment-remove" onClick={()=>void removeAttachment(attachment)} title={t("agent.attach.removeImage")} aria-label={t("agent.attach.removeImage")+": "+attachment.name}><X size={11}/></button>
                 </span>
               : <span className="attachment-chip" key={attachment.id}>
                   <FileText size={12}/>
-                  <span className="attachment-name" title={attachment.path}>{attachment.name}{attachment.remote?" · ссылка":""}</span>
+                  <span className="attachment-name" title={attachment.path}>{attachment.name}{attachment.remote?t("agent.attach.link"):""}</span>
                   <small>{formatBytes(attachment.bytes)}</small>
-                  <button className="icon-button attachment-remove" onClick={()=>void removeAttachment(attachment)} title="Убрать файл" aria-label={"Убрать файл "+attachment.name}><X size={12}/></button>
+                  <button className="icon-button attachment-remove" onClick={()=>void removeAttachment(attachment)} title={t("agent.attach.removeFile")} aria-label={t("agent.attach.removeFile")+": "+attachment.name}><X size={12}/></button>
                 </span>;
           })}
         </div>}
 
         <div className="composer-footer">
           <div className="composer-tools">
-            <button className="icon-button" onClick={()=>fileRef.current?.click()} disabled={!loaded||uploading} title="Прикрепить файл или изображение" aria-label="Прикрепить файл или изображение"><Paperclip size={14}/></button>
+            <button className="icon-button" onClick={()=>fileRef.current?.click()} disabled={!loaded||uploading} title={t("agent.attach.add")} aria-label={t("agent.attach.add")}><Paperclip size={14}/></button>
             <input ref={fileRef} type="file" multiple hidden onChange={e=>void pickFiles(e.target.files)}/>
             {/* Режим, глубина размышления, поиск и браузерная проверка — один компактный контрол. */}
             <AgentModeControl
@@ -2329,11 +2331,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           <div className="composer-buttons">
             {/* Поддержка стоит рядом с отправкой — там, где человек уже пишет, и её не нужно искать в меню. */}
             <SupportButton variant="composer" projectId={projectId}/>
-            {running&&<button className="send-button stop-button" onClick={stop} title="Остановить" aria-label="Остановить"><Square size={14}/></button>}
-            <button className="send-button" disabled={!loaded||!prompt.trim()} onClick={send} title={running?"В очередь":"Отправить"} aria-label={running?"В очередь":"Отправить"}>{running?<ListPlus size={15}/>:<Send size={15}/>}</button>
+            {running&&<button className="send-button stop-button" onClick={stop} title={t("agent.stop")} aria-label={t("agent.stop")}><Square size={14}/></button>}
+            <button className="send-button" disabled={!loaded||!prompt.trim()} onClick={send} title={t(running?"agent.queue.button":"agent.send")} aria-label={t(running?"agent.queue.button":"agent.send")}>{running?<ListPlus size={15}/>:<Send size={15}/>}</button>
           </div>
         </div>
-        {(dragActive||uploading||mode==="planner")&&<div className="composer-hint">{dragActive?"Отпустите файлы здесь — они появятся в папке uploads проекта":uploading?"Загружаем файлы…":"Планировщик только изучает проект и готовит план — файлы не меняются"}</div>}
+        {(dragActive||uploading||mode==="planner")&&<div className="composer-hint">{t(dragActive?"agent.hint.drop":uploading?"agent.hint.uploading":"agent.hint.planner")}</div>}
       </div>
       {/* Док действий — под полем ввода: это statusbar текущей работы. Развёрнутый список
           поднимается вверх, поверх переписки. */}
@@ -2357,21 +2359,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
 
 
     {quotaNotice&&<div className="modal-backdrop" role="presentation" onMouseDown={()=>setQuotaNotice(null)}>
-      <section className="modal quota-modal" role="dialog" aria-modal="true" aria-label="Лимит тарифа достигнут" onMouseDown={event=>event.stopPropagation()}>
+      <section className="modal quota-modal" role="dialog" aria-modal="true" aria-label={t("agent.quota.aria")} onMouseDown={event=>event.stopPropagation()}>
         <header className="modal-head">
-          <div><span className="eyebrow">ЛИМИТ ТАРИФА</span><h2>{quotaNotice==="storage"?"Хранилище заполнено":quotaNotice==="credits"?"Кредиты исчерпаны":"Дневной лимит исчерпан"}</h2></div>
-          <button className="icon-button" onClick={()=>setQuotaNotice(null)} aria-label="Закрыть" title="Закрыть"><X size={16}/></button>
+          <div><span className="eyebrow">{t("agent.quota.eyebrow")}</span><h2>{t(quotaNotice==="storage"?"agent.quota.storageTitle":quotaNotice==="credits"?"agent.quota.creditsTitle":"agent.quota.dailyTitle")}</h2></div>
+          <button className="icon-button" onClick={()=>setQuotaNotice(null)} aria-label={t("agent.quota.close")} title={t("agent.quota.close")}><X size={16}/></button>
         </header>
         <div className="modal-body">
           <div className="quota-modal-icon"><AlertTriangle size={18}/></div>
-          <p className="modal-lead">{quotaNotice==="storage"
-            ?"Лимит хранилища вашего тарифа достигнут: агент больше не может писать файлы в проект. Освободите место или обновите тариф — лимиты: Старт 500 МБ, Плюс 2 ГБ, Премиум 10 ГБ."
-            :quotaNotice==="credits"
-            ?"Лимит кредитов израсходован: он считается по фактическому расходу. Докупите кредиты на странице «Тариф и подписка» — дополнительные кредиты не сгорают. Или подключите свой AI-провайдер в настройках проекта: такие запуски идут через ваш ключ и не тратят кредиты платформы."
-            :"Дневная квота запусков агента исчерпана. Новые запуски станут доступны после сброса по UTC или при обновлении тарифа. Свой AI-провайдер доступен на платных тарифах."}</p>
+          <p className="modal-lead">{t(quotaNotice==="storage"?"agent.quota.storage":quotaNotice==="credits"?"agent.quota.credits":"agent.quota.daily")}</p>
         </div>
         <footer className="modal-foot">
-          <button className="ghost-button" onClick={()=>setQuotaNotice(null)}>Понятно</button>
+          <button className="ghost-button" onClick={()=>setQuotaNotice(null)}>{t("agent.quota.ok")}</button>
           <button className="send-button" onClick={()=>{
             if(quotaNotice==="credits"){
               try{
@@ -2380,7 +2378,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
               }catch{}
             }
             setQuotaNotice(null);onOpenAccountSettings?.();
-          }}>{quotaNotice==="credits"?"Докупить кредиты":"Обновить тариф"}</button>
+          }}>{t(quotaNotice==="credits"?"agent.quota.topUp":"agent.quota.upgrade")}</button>
         </footer>
       </section>
     </div>}

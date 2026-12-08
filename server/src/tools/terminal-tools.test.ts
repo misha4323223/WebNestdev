@@ -48,6 +48,9 @@ test("a sandbox timeout returns a ready terminal.start fallback", () => {
   assert.deepEqual(fallback.background, { tool: "terminal.start", arguments: { command: "npm test", cwd: "packages/ui" } });
   assert.equal(fallback.stderr, "Превышено время выполнения команды в песочнице: 120 с");
   assert.equal(fallback.exitCode, null);
+  // Таймаут — свой исход, а не «команда упала»: иначе он записывается как ошибка сборки.
+  assert.equal(fallback.timedOut, true);
+  assert.match(fallback.error, /превысила лимит времени/);
 });
 
 test("non-timeout errors and a missing cwd do not get a background fallback", () => {

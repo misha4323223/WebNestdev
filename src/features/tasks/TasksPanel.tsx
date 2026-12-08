@@ -4,10 +4,12 @@ import { addProjectTasks, getProjectTasks, removeProjectTask, toggleProjectTask,
 import { copyText } from "../../lib/clipboard";
 import { Hint } from "../../components/Hint";
 import { NestLoader } from "../../components/NestLoader";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 type TaskGroup = { key: string; title: string; tasks: ProjectTask[] };
 
 export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; reloadToken?: number }) {
+  const { t } = useI18n();
   const [data, setData] = useState<ProjectTasks | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -34,11 +36,11 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
     try {
       setData(await getProjectTasks(projectId));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось загрузить задачи");
+      setError(failure instanceof Error ? failure.message : t("workspace.tasks.loadFailed"));
     } finally {
       setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, t]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken is a trigger: a manual refresh re-reads the same project
   useEffect(() => { void load(); }, [load, reloadToken]);
@@ -56,14 +58,14 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
       const key = task.section ?? "";
       let group = byKey.get(key);
       if (!group) {
-        group = { key, title: task.section ?? "Без раздела", tasks: [] };
+        group = { key, title: task.section ?? t("workspace.tasks.noSection"), tasks: [] };
         byKey.set(key, group);
         order.push(group);
       }
       group.tasks.push(task);
     }
     return order;
-  }, [data]);
+  }, [data, t]);
 
   const progress = data && data.total > 0 ? Math.round(data.done / data.total * 100) : 0;
   const left = data ? data.total - data.done : 0;
@@ -87,7 +89,7 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
     try {
       update(await toggleProjectTask(projectId, { line: task.line, done, revision: data.revision }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось изменить задачу");
+      setError(failure instanceof Error ? failure.message : t("workspace.tasks.toggleFailed"));
       await load();
     } finally {
       setBusyLine(null);
@@ -104,7 +106,7 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
       if (undoTimer.current) window.clearTimeout(undoTimer.current);
       undoTimer.current = window.setTimeout(() => setUndo(null), 9000);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось удалить задачу");
+      setError(failure instanceof Error ? failure.message : t("workspace.tasks.deleteFailed"));
       await load();
     } finally {
       setBusyLine(null);
@@ -122,9 +124,9 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
         items: [{ title: task.title, section: task.section ?? undefined, done: task.done }],
         revision: data.revision,
       }));
-      showNotice("Задача восстановлена.");
+      showNotice(t("workspace.tasks.restored"));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось восстановить задачу");
+      setError(failure instanceof Error ? failure.message : t("workspace.tasks.restoreFailed"));
       await load();
     } finally {
       setBusyLine(null);
@@ -143,10 +145,10 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
       });
       update(next);
       setDraft("");
-      if (!next.added) showNotice("Такая задача уже есть.");
-      else showNotice("Задача добавлена.");
+      if (!next.added) showNotice(t("workspace.tasks.existsNotice"));
+      else showNotice(t("workspace.tasks.addedNotice"));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось добавить задачу");
+      setError(failure instanceof Error ? failure.message : t("workspace.tasks.addFailed"));
     } finally {
       setAdding(false);
     }
@@ -156,11 +158,11 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
     if (!data) return;
     const copiedOk = await copyText(data.markdown);
     if (!copiedOk) {
-      setError("Не удалось скопировать: откройте TASKS.md во вкладке «Файлы».");
+      setError(t("workspace.tasks.copyFailed"));
       return;
     }
     setCopied(true);
-    showNotice("TASKS.md скопирован.");
+    showNotice(t("workspace.tasks.copiedNotice"));
     if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
     copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
   }
@@ -168,41 +170,41 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
   return <section className="tasks-panel">
     <div className="panel-title tasks-head">
       <div className="tasks-title">
-        <span className="eyebrow">ЗАДАЧИ</span>
+        <span className="eyebrow">{t("workspace.tasks.eyebrow")}</span>
         <span className="panel-title-strong">
-          <strong>Задачи проекта</strong>
-          <Hint label="Задачи проекта">Список дел проекта. Агент читает его по запросу, когда нужен.</Hint>
+          <strong>{t("workspace.tasks.title")}</strong>
+          <Hint label={t("workspace.tasks.hintLabel")}>{t("workspace.tasks.hint")}</Hint>
         </span>
       </div>
       <div className="tasks-actions">
-        <button className="icon-button" onClick={() => void load()} disabled={loading} title="Обновить задачи" aria-label="Обновить задачи">
+        <button className="icon-button" onClick={() => void load()} disabled={loading} title={t("workspace.tasks.refresh")} aria-label={t("workspace.tasks.refresh")}>
           <RefreshCw size={14} className={loading ? "spin" : ""}/>
         </button>
-        <button className="ghost-button tasks-copy" onClick={() => void copy()} disabled={!data?.exists} title="Скопировать TASKS.md">
-          <Copy size={13}/><span>{copied ? "Скопировано" : "Копировать"}</span>
+        <button className="ghost-button tasks-copy" onClick={() => void copy()} disabled={!data?.exists} title={t("workspace.tasks.copyTitle")}>
+          <Copy size={13}/><span>{copied ? t("workspace.tasks.copied") : t("workspace.tasks.copy")}</span>
         </button>
       </div>
     </div>
 
     {error && <div className="tasks-error" role="alert">
       <span>{error}</span>
-      <button className="ghost-button" onClick={() => void load()}>Обновить</button>
+      <button className="ghost-button" onClick={() => void load()}>{t("workspace.tasks.refresh")}</button>
     </div>}
     {notice && <div className="tasks-notice" role="status">{notice}</div>}
 
     <div className="tasks-scroll">
       <div className="tasks-inner">
         {loading && !data
-          ? <div className="tasks-loading"><NestLoader size={32} label="Загружаем задачи"/><span>Загружаем задачи…</span></div>
+          ? <div className="tasks-loading"><NestLoader size={32} label={t("workspace.tasks.loading")}/><span>{t("workspace.tasks.loadingText")}</span></div>
           : data
             ? <>
                 {data.total > 0 && <div className={"tasks-summary" + (left === 0 ? " complete" : "")}>
-                  <div className="tasks-summary-head"><span>Выполнено</span><strong>{data.done} из {data.total}</strong></div>
-                  <div className="tasks-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label="Прогресс задач">
+                  <div className="tasks-summary-head"><span>{t("workspace.tasks.done")}</span><strong>{t("workspace.tasks.doneOf", { done: data.done, total: data.total })}</strong></div>
+                  <div className="tasks-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label={t("workspace.tasks.progress")}>
                     <span style={{ width: progress + "%" }}/>
                   </div>
                   <div className="tasks-summary-foot">
-                    <span>{left === 0 ? "Всё готово" : "Осталось " + left}</span>
+                    <span>{left === 0 ? t("workspace.tasks.allDone") : t("workspace.tasks.left", { count: left })}</span>
                     <code>{data.file}</code>
                   </div>
                 </div>}
@@ -210,13 +212,13 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
                 {data.total === 0
                   ? <div className="tasks-empty">
                       <div className="tasks-empty-icon"><ListChecks size={25}/></div>
-                      <strong>Задач пока нет</strong>
-                      <span>Добавьте первый пункт внизу или нажмите «В задачи» под ответом агента.</span>
+                      <strong>{t("workspace.tasks.emptyTitle")}</strong>
+                      <span>{t("workspace.tasks.emptyText")}</span>
                     </div>
                   : groups.map(group => <div className="tasks-group" key={group.key || "root"}>
                       {showGroupHead && <div className="tasks-group-head">
                         <span>{group.title}</span>
-                        <small>{group.tasks.filter(task => task.done).length} из {group.tasks.length}</small>
+                        <small>{t("workspace.tasks.groupCount", { done: group.tasks.filter(task => task.done).length, total: group.tasks.length })}</small>
                       </div>}
                       <ul className="tasks-list">
                         {group.tasks.map(task => <li className={"task-row" + (task.done ? " done" : "")} key={task.line}>
@@ -227,15 +229,15 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
                             className={"task-check" + (task.done ? " checked" : "")}
                             disabled={busyLine !== null}
                             onClick={() => void toggle(task)}
-                            title={task.done ? "Отметить незавершённой" : "Отметить выполненной"}
-                            aria-label={(task.done ? "Отметить незавершённой: " : "Отметить выполненной: ") + task.title}
+                            title={task.done ? t("workspace.tasks.markUndone") : t("workspace.tasks.markDone")}
+                            aria-label={task.done ? t("workspace.tasks.markUndoneNamed", { title: task.title }) : t("workspace.tasks.markDoneNamed", { title: task.title })}
                           >
                             {busyLine === task.line
                               ? <Loader2 size={11} className="spin"/>
                               : task.done ? <Check size={11}/> : null}
                           </button>
                           <span className="task-text" style={{ paddingLeft: (task.depth ?? 0) * 14 }}>{task.title}</span>
-                          <button className="icon-button task-delete" onClick={() => void remove(task)} disabled={busyLine !== null} title="Удалить задачу" aria-label={"Удалить задачу: " + task.title}>
+                          <button className="icon-button task-delete" onClick={() => void remove(task)} disabled={busyLine !== null} title={t("workspace.tasks.delete")} aria-label={t("workspace.tasks.deleteNamed", { title: task.title })}>
                             <Trash2 size={12}/>
                           </button>
                         </li>)}
@@ -243,21 +245,21 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
                     </div>)}
 
                 <p className="tasks-source">
-                  Файл <code>TASKS.md</code> лежит в корне проекта и открывается во вкладке «Файлы». В контекст каждого запуска он не попадает — агент читает его по запросу.
+                  {t("workspace.tasks.sourceLead")} <code>TASKS.md</code> {t("workspace.tasks.sourceTail")}
                 </p>
               </>
             : <div className="tasks-empty">
                 <div className="tasks-empty-icon"><ListChecks size={25}/></div>
-                <strong>Не удалось загрузить задачи</strong>
-                <span>Проверьте соединение и попробуйте ещё раз.</span>
+                <strong>{t("workspace.tasks.loadFailed")}</strong>
+                <span>{t("workspace.tasks.retryHint")}</span>
               </div>}
       </div>
     </div>
 
     {undo && <div className="tasks-undo" role="status">
-      <span>Задача удалена</span>
-      <button className="ghost-button" onClick={() => void undoRemove()}>Вернуть</button>
-      <button className="icon-button" onClick={() => setUndo(null)} title="Скрыть" aria-label="Скрыть"><X size={12}/></button>
+      <span>{t("workspace.tasks.removedNotice")}</span>
+      <button className="ghost-button" onClick={() => void undoRemove()}>{t("workspace.tasks.restore")}</button>
+      <button className="icon-button" onClick={() => setUndo(null)} title={t("workspace.tasks.hide")} aria-label={t("workspace.tasks.hide")}><X size={12}/></button>
     </div>}
 
     <div className="tasks-compose">
@@ -266,12 +268,12 @@ export function TasksPanel({ projectId, reloadToken = 0 }: { projectId: string; 
         value={draft}
         onChange={event => { setDraft(event.target.value); setError(""); }}
         onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); void add(); } }}
-        placeholder="Новая задача"
-        aria-label="Новая задача"
+        placeholder={t("workspace.tasks.newPlaceholder")}
+        aria-label={t("workspace.tasks.newPlaceholder")}
         maxLength={500}
         spellCheck={false}
       />
-      <button className="send-button tasks-add" onClick={() => void add()} disabled={!draft.trim() || adding || (loading && !data)} title={adding ? "Добавляем задачу" : "Добавить задачу"} aria-label={adding ? "Добавляем задачу" : "Добавить задачу"}>
+      <button className="send-button tasks-add" onClick={() => void add()} disabled={!draft.trim() || adding || (loading && !data)} title={adding ? t("workspace.tasks.adding") : t("workspace.tasks.add")} aria-label={adding ? t("workspace.tasks.adding") : t("workspace.tasks.add")}>
         {adding ? <Loader2 size={15} className="spin"/> : <Plus size={16}/>}
       </button>
     </div>

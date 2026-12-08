@@ -15,6 +15,7 @@ import { FileEntryDialog, type FileDialogState } from "./FileEntryDialog";
 import { useFileChanges } from "./useFileChanges";
 import { fileFolder, isSecretEnvName } from "./file-types";
 import { fileToBase64, MAX_UPLOAD_BYTES } from "./upload-utils";
+import { useI18n } from "../../lib/i18n/use-i18n";
 
 function treeEntries(files: { name: string; type: "file" | "directory" }[], folder: string): TreeEntry[] {
   return files
@@ -38,6 +39,7 @@ export function FilePanel({
   running?: boolean;
   onSaved?: () => void;
 }) {
+  const { t } = useI18n();
   const [currentPath, setCurrentPath] = useState(".");
   const [files, setFiles] = useState<TreeEntry[]>([]);
   const [opened, setOpened] = useState<OpenedFile | null>(null);
@@ -63,7 +65,7 @@ export function FilePanel({
   /** Несохранённую правку нельзя потерять молча: уход из файла спрашивает подтверждение. */
   function keepDraft() {
     if (!dirty) return true;
-    return window.confirm("Изменения в «" + (opened as OpenedFile).path + "» не сохранены. Продолжить без сохранения?");
+    return window.confirm(t("workspace.files.discard", { path: (opened as OpenedFile).path }));
   }
 
   async function load(target = currentPath, options: { keepOpen?: boolean; silent?: boolean; force?: boolean } = {}) {
@@ -84,7 +86,7 @@ export function FilePanel({
         setOnlyChanged(false);
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось прочитать папку проекта");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.readFolderFailed"));
     } finally {
       setLoading(false);
     }
@@ -128,7 +130,7 @@ export function FilePanel({
       setSaved(false);
       setMobileFocus(!file.binary);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось прочитать файл");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.readFileFailed"));
     }
   }
 
@@ -144,7 +146,7 @@ export function FilePanel({
       void load(currentPath, { keepOpen: true, silent: true });
       onSaved?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось сохранить файл");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -157,7 +159,7 @@ export function FilePanel({
     try {
       await downloadProjectZip(projectId, projectName);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось скачать архив проекта");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.zipFailed"));
     } finally {
       setDownloading(false);
     }
@@ -168,7 +170,7 @@ export function FilePanel({
     try {
       await downloadProjectFile(projectId, entry.path);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось скачать файл");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.downloadFailed"));
     }
   }
 
@@ -177,7 +179,7 @@ export function FilePanel({
     const list = [...filesToUpload];
     const tooBig = list.find(file => file.size > MAX_UPLOAD_BYTES);
     if (tooBig) {
-      setError("«" + tooBig.name + "» больше " + Math.round(MAX_UPLOAD_BYTES / 1000) + " КБ: загрузите файл меньше.");
+      setError(t("workspace.files.tooBig", { name: tooBig.name, size: Math.round(MAX_UPLOAD_BYTES / 1000) }));
       return;
     }
     setError("");
@@ -186,7 +188,7 @@ export function FilePanel({
     const failures: string[] = [];
     try {
       for (const [index, file] of list.entries()) {
-        setUploading(list.length === 1 ? file.name : (index + 1) + " из " + list.length);
+        setUploading(list.length === 1 ? file.name : t("workspace.files.uploadProgress", { index: index + 1, total: list.length }));
         try {
           await uploadProjectEntry(projectId, {
             path: currentPath,
@@ -200,7 +202,7 @@ export function FilePanel({
       }
       if (uploaded) {
         await load(currentPath, { keepOpen: true, silent: true });
-        setNotice(uploaded === 1 ? "Файл загружен в «" + (currentPath === "." ? "корень проекта" : currentPath) + "»." : "Загружено файлов: " + uploaded + ".");
+        setNotice(uploaded === 1 ? t("workspace.files.uploadedOne", { folder: currentPath === "." ? t("workspace.files.projectRoot") : currentPath }) : t("workspace.files.uploadedMany", { count: uploaded }));
         onSaved?.();
       }
       if (failures.length) setError(failures.join(" "));
@@ -226,7 +228,7 @@ export function FilePanel({
           setSaved(false);
           setMobileFocus(true);
         }
-        setNotice(created.type === "directory" ? "Папка создана." : "Файл создан.");
+        setNotice(created.type === "directory" ? t("workspace.files.folderCreated") : t("workspace.files.fileCreated"));
       } else if (dialog.kind === "rename") {
         const target = fileFolder(dialog.path) === "." ? value : fileFolder(dialog.path) + "/" + value;
         await renameProjectEntry(projectId, { from: dialog.path, to: target });
@@ -237,7 +239,7 @@ export function FilePanel({
           setMobileFocus(false);
         }
         await load(currentPath, { keepOpen: true, silent: true });
-        setNotice("Переименовано в «" + value + "».");
+        setNotice(t("workspace.files.renamed", { name: value }));
       } else if (dialog.kind === "delete") {
         await deleteProjectEntry(projectId, dialog.path);
         if (opened && (opened.path === dialog.path || opened.path.startsWith(dialog.path + "/"))) {
@@ -247,12 +249,12 @@ export function FilePanel({
           setMobileFocus(false);
         }
         await load(currentPath, { keepOpen: true, silent: true });
-        setNotice("Удалено.");
+        setNotice(t("workspace.files.deleted"));
       }
       setDialog(null);
       onSaved?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Не удалось выполнить действие");
+      setError(failure instanceof Error ? failure.message : t("workspace.files.actionFailed"));
     } finally {
       setBusy(false);
     }
@@ -271,27 +273,27 @@ export function FilePanel({
   return <section className="files-panel">
     <div className="panel-title">
       <div>
-        <span className="eyebrow">ФАЙЛЫ</span>
+        <span className="eyebrow">{t("workspace.files.eyebrow")}</span>
         <span className="panel-title-strong">
-          <strong>{currentPath === "." ? "Корень проекта" : currentPath}</strong>
-          <Hint label="Файлы проекта">Правьте файлы прямо здесь: Enter и Tab делают отступы, скобки закрываются сами, Ctrl+S сохраняет. Агент увидит изменения.</Hint>
+          <strong>{currentPath === "." ? t("workspace.files.root") : currentPath}</strong>
+          <Hint label={t("workspace.files.hintLabel")}>{t("workspace.files.hint")}</Hint>
         </span>
       </div>
       <div className="files-head-actions">
-        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "file", folder: currentPath })} title="Создать файл в текущей папке">
-          <FilePlus2 size={14}/><span>Файл</span>
+        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "file", folder: currentPath })} title={t("workspace.files.newFileTitle")}>
+          <FilePlus2 size={14}/><span>{t("workspace.files.newFile")}</span>
         </button>
-        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "directory", folder: currentPath })} title="Создать папку в текущей папке">
-          <FolderPlus size={14}/><span>Папка</span>
+        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "directory", folder: currentPath })} title={t("workspace.files.newFolderTitle")}>
+          <FolderPlus size={14}/><span>{t("workspace.files.newFolder")}</span>
         </button>
-        <button className="ghost-button file-tool" onClick={() => uploadRef.current?.click()} disabled={Boolean(uploading)} title="Загрузить файлы в текущую папку">
-          {uploading ? <Loader2 size={14} className="spin"/> : <Upload size={14}/>}<span>{uploading || "Загрузить"}</span>
+        <button className="ghost-button file-tool" onClick={() => uploadRef.current?.click()} disabled={Boolean(uploading)} title={t("workspace.files.uploadTitle")}>
+          {uploading ? <Loader2 size={14} className="spin"/> : <Upload size={14}/>}<span>{uploading || t("workspace.files.upload")}</span>
         </button>
-        <button className="ghost-button file-tool" onClick={() => void downloadZip()} disabled={downloading} title="Скачать проект архивом (.zip)" aria-label="Скачать проект архивом">
-          {downloading ? <Loader2 size={14} className="spin"/> : <Download size={14}/>}<span>ZIP</span>
+        <button className="ghost-button file-tool" onClick={() => void downloadZip()} disabled={downloading} title={t("workspace.files.zipTitle")} aria-label={t("workspace.files.zipAria")}>
+          {downloading ? <Loader2 size={14} className="spin"/> : <Download size={14}/>}<span>{t("workspace.files.zip")}</span>
         </button>
-        <button className="ghost-button file-tool" onClick={() => void load()} disabled={loading} title="Обновить список файлов" aria-label="Обновить список файлов">
-          <RefreshCw size={14}/><span>Обновить</span>
+        <button className="ghost-button file-tool" onClick={() => void load()} disabled={loading} title={t("workspace.files.refreshTitle")} aria-label={t("workspace.files.refreshAria")}>
+          <RefreshCw size={14}/><span>{t("workspace.files.refresh")}</span>
         </button>
         <input
           ref={uploadRef}
@@ -305,10 +307,10 @@ export function FilePanel({
       </div>
     </div>
     {error && <div className="file-error" role="alert">{error}</div>}
-    {notice && <div className="file-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Закрыть сообщение">×</button></div>}
+    {notice && <div className="file-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label={t("workspace.files.closeNotice")}>×</button></div>}
     {changes.total > 0 && <div className="file-change-summary">
-      <span><i className="file-change-mark modified"/>{changes.total} {changes.total === 1 ? "файл изменён" : "файлов изменено"} агентом</span>
-      <button type="button" onClick={() => setOnlyChanged(!onlyChanged)}>{onlyChanged ? "Показать все" : "Только изменения"}</button>
+      <span><i className="file-change-mark modified"/>{changes.total === 1 ? t("workspace.files.changedOne", { count: changes.total }) : t("workspace.files.changedMany", { count: changes.total })}</span>
+      <button type="button" onClick={() => setOnlyChanged(!onlyChanged)}>{onlyChanged ? t("workspace.files.showAll") : t("workspace.files.onlyChanged")}</button>
     </div>}
     <div className={"file-browser" + (opened ? " has-file" : " is-browsing") + (mobileFocus ? " editing" : "")}>
       <div className="file-tree">
@@ -348,8 +350,8 @@ export function FilePanel({
             />
           : <div className="file-placeholder">
               <FilePlus2 size={20}/>
-              <strong>Файлы проекта</strong>
-              <span>Выберите файл слева или создайте новый. Текст сохраняется в проект без агента, а изменения видны в «Изменениях».</span>
+              <strong>{t("workspace.files.placeholderTitle")}</strong>
+              <span>{t("workspace.files.placeholderText")}</span>
             </div>}
       </div>
     </div>

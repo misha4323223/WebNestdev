@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Cloud, Code2, Database, Globe, Layers, Lock } from "lucide-react";
 import type { PlanId } from "../../lib/billing-api";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { GitHubConnect, type ConnectorSurface } from "../github/GitHubConnect";
 import { GitLabConnect } from "../gitlab/GitLabConnect";
 import { RepoConnect } from "../repos/RepoConnect";
@@ -39,34 +40,35 @@ function ConnectorSection({ icon, title, note, children }: { icon: ReactNode; ti
  * каталог и понимает, что даст платный тариф, но не может начать закрытое подключение.
  */
 export function IntegrationsList({surface="home",onImported,planId="free"}:{surface?:ConnectorSurface;onImported?:(projectId:string,conversationId:string)=>void;planId?:PlanId}){
+  const { t } = useI18n();
   const free = planId === "free";
   return <div className="connectors">
     {free && <div className="connectors-plan-note">
       <Lock size={12}/>
-      <span>На «Старте» открыты репозитории, базы данных, S3-хранилище, одно облако и один регистратор доменов. Остальные сервисы — на платных тарифах.</span>
+      <span>{t("integrations.planNote")}</span>
     </div>}
 
-    <ConnectorSection icon={<Database size={12}/>} title="Базы данных" note="Своя база для проекта — PostgreSQL, MySQL, MongoDB, Redis и Yandex YDB.">
+    <ConnectorSection icon={<Database size={12}/>} title={t("integrations.section.database.title")} note={t("integrations.section.database.note")}>
       <DatabaseConnect surface={surface}/>
     </ConnectorSection>
 
-    <ConnectorSection icon={<Code2 size={12}/>} title="Код и репозитории" note="Импорт проекта из GitHub, GitLab, GitVerse или SourceCraft и работа агента с репозиторием.">
+    <ConnectorSection icon={<Code2 size={12}/>} title={t("integrations.section.code.title")} note={t("integrations.section.code.note")}>
       <GitHubConnect surface={surface} onImported={onImported}/>
       <GitLabConnect surface={surface} onImported={onImported}/>
       <RepoConnect provider="gitverse" surface={surface} onImported={onImported}/>
       <RepoConnect provider="sourcecraft" surface={surface} onImported={onImported}/>
     </ConnectorSection>
 
-    <ConnectorSection icon={<Cloud size={12}/>} title="Облака" note="Виртуальные машины, диски, бакеты и базы.">
+    <ConnectorSection icon={<Cloud size={12}/>} title={t("integrations.section.cloud.title")} note={t("integrations.section.cloud.note")}>
       <YandexConnect/>
       <CloudConnectors/>
     </ConnectorSection>
 
-    <ConnectorSection icon={<Globe size={12}/>} title="Домены" note="Регистраторы доменов с доступом по API-ключу.">
+    <ConnectorSection icon={<Globe size={12}/>} title={t("integrations.section.domains.title")} note={t("integrations.section.domains.note")}>
       <DomainConnectors/>
     </ConnectorSection>
 
-    <ConnectorSection icon={<Layers size={12}/>} title="Сервисы" note={free ? "S3-хранилище для файлов приложения. Остальные сервисы открываются на платных тарифах." : "Почта, оплата, AI, карты, CRM, файлы и сборки мобильных приложений."}>
+    <ConnectorSection icon={<Layers size={12}/>} title={t("integrations.section.services.title")} note={free ? t("integrations.section.services.noteFree") : t("integrations.section.services.note")}>
       <ServiceConnectors freePlan={free}/>
     </ConnectorSection>
   </div>;

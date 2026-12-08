@@ -9,6 +9,8 @@ import { NestLoader } from "../../components/NestLoader";
 import { ThemePanel } from "./ThemePanel";
 import { useElementPicker } from "./use-element-picker";
 import { useRemoteElementPicker } from "./use-remote-picker";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
 
 type Face="preview"|"logs";
 /**
@@ -17,10 +19,10 @@ type Face="preview"|"logs";
  * ровно ту ширину, как на настоящем экране, а не ширину колонки предпросмотра.
  */
 type Device="desktop"|"tablet"|"phone";
-const DEVICES:Record<Device,{label:string;width:number;height:number}> = {
-  desktop:{label:"Десктоп",width:1280,height:800},
-  tablet:{label:"Планшет",width:834,height:1112},
-  phone:{label:"Телефон",width:390,height:844},
+const DEVICES:Record<Device,{labelKey:MessageKey;width:number;height:number}> = {
+  desktop:{labelKey:"preview.device.desktop",width:1280,height:800},
+  tablet:{labelKey:"preview.device.tablet",width:834,height:1112},
+  phone:{labelKey:"preview.device.phone",width:390,height:844},
 };
 const deviceKey="webnestdev.previewDevice";
 /** Доля полосы для каждого этапа: текст не нужен, движение само показывает прогресс. */
@@ -57,6 +59,7 @@ function crossOriginAddress(address:string){
 }
 
 export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,onRunningChange}:{projectId:string;reloadToken?:number;open?:boolean;onClose?:()=>void;onHide?:()=>void;onRunningChange?:(running:boolean)=>void}){
+  const { t } = useI18n();
   const [preview,setPreview]=useState<PreviewState>({running:false});
   const [face,setFace]=useState<Face>("preview");
   const [logs,setLogs]=useState("");
@@ -138,7 +141,7 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
   const runtimeMode=preview.mode==="container"||preview.mode==="hybrid";
   // Внутренние режимы (Docker/hybrid) — не часть клиентского интерфейса: человеку важно, что
   // это предпросмотр его проекта в отдельном окне, а не на какой машине он поднят.
-  const runtimeLabel="Предпросмотр проекта";
+  const runtimeLabel=t("preview.runtimeLabel");
   const externalAddress=publicLink||(import.meta.env.PROD?"":previewUrl(projectId));
   // Кадр на своём домене читается из панели напрямую, на публичном адресе — через мост выбора
   // элемента (postMessage): политика одного origin не даёт панели читать чужой документ.
@@ -150,7 +153,7 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
       await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(()=>setCopied(false),1600);
-    }catch{setError("Скопируйте адрес вручную: "+url)}
+    }catch{setError(t("preview.copyManual",{url}))}
   }  const refresh=useCallback(async()=>{
     setError("");
     try {
@@ -158,8 +161,8 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
       setPreview(next);
       // Приложение могло подняться уже после того, как кадр загрузился: со новым статусом он берётся заново.
       if(next.running&&!next.ownerUnavailable)setFrameToken(value=>value+1);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось получить статус предпросмотра")}
-  },[projectId]);
+    }catch(e){setError(e instanceof Error?e.message:t("preview.statusFailed"))}
+  },[projectId,t]);
   // Refreshed when the project changes and after every agent run: a preview the agent
   // started through preview.start shows up here without the user pressing anything.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken is a trigger: an agent run should re-read the same project's status
@@ -217,9 +220,9 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
       // «запущенной»: кнопка «Остановить» вместо «Запустить», пустой кадр и ошибка запуска.
       if(!result.running)setPreview(result.starting?{running:false,starting:result.starting}:{running:false});
     }
-    catch(e){setLogsError(e instanceof Error?e.message:"Не удалось получить логи")}
+    catch(e){setLogsError(e instanceof Error?e.message:t("preview.logsFailed"))}
     finally{setLoadingLogs(false)}
-  },[projectId]);
+  },[projectId,t]);
 
   // Только static живёт, пока открыта панель. Docker/hybrid открываются в отдельной вкладке,
   // и панель не должна продлевать им жизнь: иначе трёхминутный простой никогда не наступит.
@@ -283,13 +286,13 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
       // Контейнер уже создан, но приложение ещё отвечает: оставляем индикатор до готовности.
       if(!next.running||next.ready!==false)setStarting(false);
     }
-    catch(e){setStarting(false);setError(e instanceof Error?e.message:"Не удалось запустить предпросмотр")}
+    catch(e){setStarting(false);setError(e instanceof Error?e.message:t("preview.startFailed"))}
   }
   async function stop(){
     setError("");
     setStarting(false);
     try{await stopPreview(projectId);setPreview({running:false})}
-    catch(e){setError(e instanceof Error?e.message:"Не удалось остановить предпросмотр")}
+    catch(e){setError(e instanceof Error?e.message:t("preview.stopFailed"))}
   }
 
   // Описание элемента уходит в поле ввода агента, а не отправляется: что именно сделать —
@@ -334,77 +337,77 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
         вторая — вкладки и управление предпросмотром. */}
     <div className="preview-head">
       <div className="preview-title">
-        <span className="eyebrow">ПРЕДПРОСМОТР</span>
+        <span className="eyebrow">{t("preview.eyebrow")}</span>
         <div className="preview-title-line">
-          <strong>{face==="preview"?"Рабочая область":"Логи запуска"}</strong>
-          <Hint label="Зачем предпросмотр">Так сайт увидят посетители.</Hint>
+          <strong>{face==="preview"?t("preview.titlePreview"):t("preview.titleLogs")}</strong>
+          <Hint label={t("preview.hintLabel")}>{t("preview.hint")}</Hint>
         </div>
       </div>
-      <button className="icon-button preview-close" onClick={onHide??onClose} title="Скрыть панель" aria-label="Скрыть панель"><X size={15}/></button>
+      <button className="icon-button preview-close" onClick={onHide??onClose} title={t("preview.hide")} aria-label={t("preview.hide")}><X size={15}/></button>
       <div className="preview-actions">
-        <div className="preview-flip" role="tablist" aria-label="Переключить превью и логи">
-          <button role="tab" aria-selected={face==="preview"} className={face==="preview"?"active":""} onClick={()=>setFace("preview")}><Monitor size={13}/> Превью</button>
-          <button role="tab" aria-selected={face==="logs"} className={face==="logs"?"active":""} onClick={()=>setFace("logs")}><ScrollText size={13}/> Логи</button>
+        <div className="preview-flip" role="tablist" aria-label={t("preview.tabsAria")}>
+          <button role="tab" aria-selected={face==="preview"} className={face==="preview"?"active":""} onClick={()=>setFace("preview")}><Monitor size={13}/> {t("preview.tabPreview")}</button>
+          <button role="tab" aria-selected={face==="logs"} className={face==="logs"?"active":""} onClick={()=>setFace("logs")}><ScrollText size={13}/> {t("preview.tabLogs")}</button>
         </div>
         {face==="preview"
           ? <>
-              {preview.running&&!ownerUnavailable&&!runtimeMode&&<button className={"icon-button preview-pick-btn"+(picking?" active":"")} onClick={()=>{setPicked(null);setPicking(value=>!value);setThemeOpen(false)}} aria-pressed={picking} title={crossOrigin?"Выбрать элемент в приложении (публичный адрес панель не читает — работает через мост)":"Выбрать элемент для правки"} aria-label="Выбрать элемент"><MousePointerClick size={14}/></button>}
-              {preview.running&&!ownerUnavailable?<button className="icon-button" onClick={()=>void stop()} title="Остановить"><Square size={14}/></button>:<button className="icon-button" onClick={()=>void start()} disabled={startingNow||ownerUnavailable} title={ownerUnavailable?"Нода-владелец недоступна":startingNow?"Предпросмотр запускается":"Запустить"}>{startingNow?<Loader2 className="preview-spin" size={14}/>:<Terminal size={14}/>}</button>}
-              <button className="icon-button" onClick={()=>void refresh()} title="Обновить"><RefreshCw size={14}/></button>
-              {preview.running&&!ownerUnavailable&&externalAddress&&<a className="icon-button" href={externalAddress} target="_blank" rel="noreferrer" title="Открыть"><ExternalLink size={14}/></a>}
+              {preview.running&&!ownerUnavailable&&!runtimeMode&&<button className={"icon-button preview-pick-btn"+(picking?" active":"")} onClick={()=>{setPicked(null);setPicking(value=>!value);setThemeOpen(false)}} aria-pressed={picking} title={crossOrigin?t("preview.pickTitleCross"):t("preview.pickTitle")} aria-label={t("preview.pickAria")}><MousePointerClick size={14}/></button>}
+              {preview.running&&!ownerUnavailable?<button className="icon-button" onClick={()=>void stop()} title={t("preview.stop")}><Square size={14}/></button>:<button className="icon-button" onClick={()=>void start()} disabled={startingNow||ownerUnavailable} title={ownerUnavailable?t("preview.startOwner"):startingNow?t("preview.startingShort"):t("preview.start")}>{startingNow?<Loader2 className="preview-spin" size={14}/>:<Terminal size={14}/>}</button>}
+              <button className="icon-button" onClick={()=>void refresh()} title={t("preview.refresh")}><RefreshCw size={14}/></button>
+              {preview.running&&!ownerUnavailable&&externalAddress&&<a className="icon-button" href={externalAddress} target="_blank" rel="noreferrer" title={t("preview.openExternal")}><ExternalLink size={14}/></a>}
             </>
-          : <button className="icon-button" onClick={()=>void loadLogs()} disabled={loadingLogs} title="Обновить логи"><RefreshCw size={14}/></button>}
+          : <button className="icon-button" onClick={()=>void loadLogs()} disabled={loadingLogs} title={t("preview.refreshLogs")}><RefreshCw size={14}/></button>}
       </div>
     </div>
     {error&&<div className="preview-error">{error}</div>}
     {/* Подсказка нужна и тому, кто ждёт запуска (ready===false), и тому, у кого страница белая при
         живом приложении (settled===false). Режим `docker exec` — рабочий: приложение видно, и
         отдельная строка об этом только отвлекает, поэтому подсказку для него не показываем. */}
-    {!error&&!ownerUnavailable&&preview.running&&(preview.ready===false||(preview.settled===false&&!preview.viaExec))&&<div className="preview-hint">{preview.hint??"Приложение ещё запускается…"}</div>}
+    {!error&&!ownerUnavailable&&preview.running&&(preview.ready===false||(preview.settled===false&&!preview.viaExec))&&<div className="preview-hint">{preview.hint??t("preview.startingHint")}</div>}
     {/* Публичный адрес показывается, а не прячется в подсказке кнопки: это адрес, который видят
         другие, и по нему приложение работает без переписывания ссылок. */}
     {!error&&!ownerUnavailable&&preview.running&&preview.publicUrl&&externalAddress&&<div className="preview-share">
-      <span className="preview-share-label">Публичный адрес</span>
-      <Hint label="Публичный адрес">Ссылка, которую можно отправить другому человеку.</Hint>
+      <span className="preview-share-label">{t("preview.publicAddress")}</span>
+      <Hint label={t("preview.publicHintLabel")}>{t("preview.publicHint")}</Hint>
       <a className="preview-share-link" href={externalAddress} target="_blank" rel="noreferrer">
         <ExternalLink size={11}/>
         <span>{preview.publicUrl.replace(/^https?:\/\//,"")}</span>
       </a>
-      <button className="preview-share-copy" onClick={()=>void copyPublicLink()} title={copied?"Скопировано":"Скопировать адрес"} aria-label="Скопировать адрес">
+      <button className="preview-share-copy" onClick={()=>void copyPublicLink()} title={copied?t("preview.copied"):t("preview.copyAddress")} aria-label={t("preview.copyAria")}>
         {copied?<Check size={12}/>:<Copy size={12}/>}
       </button>
     </div>}
     {/* Панель устройств: ширина кадра — настоящая ширина устройства, поэтому медиазапросы
         приложения срабатывают так же, как на телефоне и планшете, а не по ширине колонки. */}
-    {face==="preview"&&!ownerUnavailable&&!runtimeMode&&<div className="preview-devices" role="group" aria-label="Устройство предпросмотра">
+    {face==="preview"&&!ownerUnavailable&&!runtimeMode&&<div className="preview-devices" role="group" aria-label={t("preview.devicesAria")}>
       <div className="preview-devices-group">
         {(["desktop","tablet","phone"] as Device[]).map(id=>{
           const Icon=id==="desktop"?Monitor:id==="tablet"?Tablet:Smartphone;
-          return <button key={id} className={"preview-device-btn"+(device===id?" active":"")} onClick={()=>setDevice(id)} aria-pressed={device===id} title={DEVICES[id].label} aria-label={DEVICES[id].label}><Icon size={14}/></button>;
+          return <button key={id} className={"preview-device-btn"+(device===id?" active":"")} onClick={()=>setDevice(id)} aria-pressed={device===id} title={t(DEVICES[id].labelKey)} aria-label={t(DEVICES[id].labelKey)}><Icon size={14}/></button>;
         })}
       </div>
       <div className="preview-devices-side">
-        <span className="preview-devices-size">{spec.label} · {spec.width} px</span>
-        <div className="preview-zoom" role="group" aria-label="Масштаб предпросмотра">
-          <button className="preview-zoom-btn" onClick={()=>zoomBy(-0.25)} disabled={zoom<=0.5} title="Отдалить" aria-label="Отдалить"><ZoomOut size={12}/></button>
-          <button className={"preview-zoom-value"+(Math.abs(zoom-1)<0.001?" fit":"")} onClick={()=>setZoom(1)} title="Вписать кадр в панель">{scale>0?Math.round(scale*100)+"%":"—"}</button>
-          <button className="preview-zoom-btn" onClick={()=>zoomBy(0.25)} disabled={zoom>=4} title="Приблизить" aria-label="Приблизить"><ZoomIn size={12}/></button>
+        <span className="preview-devices-size">{t("preview.devicesSize",{label:t(spec.labelKey),width:spec.width})}</span>
+        <div className="preview-zoom" role="group" aria-label={t("preview.zoomAria")}>
+          <button className="preview-zoom-btn" onClick={()=>zoomBy(-0.25)} disabled={zoom<=0.5} title={t("preview.zoomOut")} aria-label={t("preview.zoomOut")}><ZoomOut size={12}/></button>
+          <button className={"preview-zoom-value"+(Math.abs(zoom-1)<0.001?" fit":"")} onClick={()=>setZoom(1)} title={t("preview.zoomFit")}>{scale>0?Math.round(scale*100)+"%":"—"}</button>
+          <button className="preview-zoom-btn" onClick={()=>zoomBy(0.25)} disabled={zoom>=4} title={t("preview.zoomIn")} aria-label={t("preview.zoomIn")}><ZoomIn size={12}/></button>
         </div>
-        <button className={"preview-theme-btn"+(themeOpen?" active":"")} onClick={()=>setThemeOpen(value=>!value)} aria-pressed={themeOpen} title="Палитра, шрифты и скругление">
-          <Palette size={12}/> Тема
+        <button className={"preview-theme-btn"+(themeOpen?" active":"")} onClick={()=>setThemeOpen(value=>!value)} aria-pressed={themeOpen} title={t("preview.themeTitle")}>
+          <Palette size={12}/> {t("theme.tabTheme")}
         </button>
       </div>
     </div>}
     {/* Режим выбора: подсказка сверху, а после выбора — карточка с тем, что именно попало в
         селектор. Задача уходит в чат только кнопкой «Изменить в чате». */}
-    {picking&&<div className="preview-pick-hint" role="status"><MousePointerClick size={12}/> Кликните элемент в предпросмотре · Esc — отмена</div>}
+    {picking&&<div className="preview-pick-hint" role="status"><MousePointerClick size={12}/> {t("preview.pickHint")}</div>}
     {picked&&<div className="preview-pick">
       <div className="preview-pick-meta">
         <span className="preview-pick-label">{picked.label}</span>
         <code className="preview-pick-selector">{picked.selector}</code>
       </div>
-      <button className="preview-pick-send" onClick={changeInChat}>Изменить в чате</button>
-      <button className="icon-button" onClick={()=>setPicked(null)} title="Сбросить выбор" aria-label="Сбросить выбор"><X size={13}/></button>
+      <button className="preview-pick-send" onClick={changeInChat}>{t("preview.changeInChat")}</button>
+      <button className="icon-button" onClick={()=>setPicked(null)} title={t("preview.resetPick")} aria-label={t("preview.resetPick")}><X size={13}/></button>
     </div>}
     <div className="preview-body">
       <div className={"preview-stage"+(face==="logs"?" flipped":"")}>
@@ -412,45 +415,45 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
           {showStarting
             ? <StartProgress progress={startProgress}/>
             : ownerUnavailable
-            ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>Нода предпросмотра недоступна</strong><span>{preview.hint??"Дождитесь восстановления ноды-владельца и обновите статус."}</span><button className="ghost-button" onClick={()=>void refresh()}>Проверить снова</button></div>
+            ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>{t("preview.ownerUnavailableTitle")}</strong><span>{preview.hint??t("preview.ownerUnavailableText")}</span><button className="ghost-button" onClick={()=>void refresh()}>{t("preview.checkAgain")}</button></div>
             : preview.running
             ? import.meta.env.PROD && !preview.publicUrl
               // В production кадр с адреса панели отдал бы код проекта на том же origin, где лежит
               // сессия: он смог бы читать её API и DOM. Сервер такую дверь закрывает (503), а панель
               // говорит причину вместо пустого кадра.
-              ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>Предпросмотр временно недоступен</strong><span>Не удалось открыть предпросмотр. Попробуйте обновить страницу или запустить его ещё раз.</span></div>
+              ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>{t("preview.unavailableTitle")}</strong><span>{t("preview.unavailableText")}</span></div>
               : runtimeMode
               // Docker/hybrid не встраиваются: у панели нет кадра, только ссылка на отдельную
               // вкладку. Так панель не продлевает preview и он может уйти в простой.
               ? <div className="preview-empty preview-external">
                 <div className="preview-icon"><ExternalLink size={20}/></div>
                 <strong>{runtimeLabel}</strong>
-                <span>Откроется в отдельном окне.</span>
+                <span>{t("preview.opensInNewWindow")}</span>
                 {externalAddress
-                  ? <a className="ghost-button" href={externalAddress} target="_blank" rel="noreferrer">Открыть в новом окне</a>
-                  : <span>Готовим защищённую ссылку…</span>}
-                <span className="preview-external-note">После периода бездействия предпросмотр остановится; ссылка перестанет открывать приложение.</span>
+                  ? <a className="ghost-button" href={externalAddress} target="_blank" rel="noreferrer">{t("preview.openNewWindow")}</a>
+                  : <span>{t("preview.preparingLink")}</span>}
+                <span className="preview-external-note">{t("preview.externalNote")}</span>
               </div>
               : publicLinkPending&&!publicLink
-              ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>Готовим предпросмотр</strong><span>Открываем защищённый адрес приложения…</span></div>
+              ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>{t("preview.preparingTitle")}</strong><span>{t("preview.preparingText")}</span></div>
               : <div className="preview-canvas" ref={canvasRef}>
                 {/* Кадр рисуется в настоящей ширине устройства, поэтому медиазапросы приложения
                     срабатывают как на телефоне, планшете и десктопе; видимый размер даёт zoom,
                     которым кадр вписывается в колонку предпросмотра. */}
                 {scale>0&&<div className={"preview-device "+device} style={{width:spec.width,height:spec.height,zoom:scale}}>
-                  <iframe key={reloadToken+"-"+frameToken+publicLink+"-"+device} ref={frameRef} className="preview-frame" title="Живой предпросмотр" src={previewAddress(projectId,publicLink)}/>
+                  <iframe key={reloadToken+"-"+frameToken+publicLink+"-"+device} ref={frameRef} className="preview-frame" title={t("preview.frameTitle")} src={previewAddress(projectId,publicLink)}/>
                 </div>}
               </div>
-            : <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>Предпросмотр проекта</strong><span>Посмотрите, как выглядит ваш сайт.</span><button className="ghost-button" onClick={()=>void start()} disabled={startingNow}>Запустить предпросмотр</button></div>}
+            : <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>{t("preview.emptyTitle")}</strong><span>{t("preview.emptyText")}</span><button className="ghost-button" onClick={()=>void start()} disabled={startingNow}>{t("preview.startPreview")}</button></div>}
         </div>
         <div className="preview-face preview-back">
           <div className="preview-logs-head">
-            <span className={preview.running||startingNow?"preview-logs-live":"preview-logs-idle"}>{ownerUnavailable?"Нода-владелец недоступна":preview.running?"Предпросмотр запущен":startingNow?"Запускаем предпросмотр…":"Предпросмотр остановлен"}</span>
-            <small>{loadingLogs?"обновляем…":startingNow?"обновление каждые 1,5 секунды":"обновление каждые 4 секунды"}</small>
+            <span className={preview.running||startingNow?"preview-logs-live":"preview-logs-idle"}>{ownerUnavailable?t("preview.logsState.owner"):preview.running?t("preview.logsState.running"):startingNow?t("preview.logsState.starting"):t("preview.logsState.stopped")}</span>
+            <small>{loadingLogs?t("preview.logsUpdate.loading"):startingNow?t("preview.logsUpdate.fast"):t("preview.logsUpdate.slow")}</small>
           </div>
           {logsError&&<div className="preview-error preview-logs-error">{logsError}</div>}
-          <pre className="preview-logs">{logs||(ownerUnavailable?"Нода-владелец предпросмотра недоступна. Логи появятся после её восстановления.":startingNow?"Ждём первый вывод запуска…\n\nУстановка зависимостей и сборка могут занять несколько минут.":preview.running?"Пока нет вывода. Логи появятся, когда приложение что-нибудь напишет.":"Запустите предпросмотр, чтобы увидеть логи запуска.")}</pre>
-          {!preview.running&&<div className="preview-logs-actions"><button className="ghost-button" onClick={()=>void start()} disabled={startingNow}>{startingNow?"Запускается…":"Запустить предпросмотр"}</button></div>}
+          <pre className="preview-logs">{logs||(ownerUnavailable?t("preview.logsEmpty.owner"):startingNow?t("preview.logsEmpty.starting"):preview.running?t("preview.logsEmpty.running"):t("preview.logsEmpty.idle"))}</pre>
+          {!preview.running&&<div className="preview-logs-actions"><button className="ghost-button" onClick={()=>void start()} disabled={startingNow}>{startingNow?t("preview.logsStarting"):t("preview.startPreview")}</button></div>}
         </div>
       </div>
     </div>
@@ -466,13 +469,14 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
  * решает, что кнопка не сработала, и не жмёт её второй раз.
  */
 function StartProgress({progress}:{progress?:PreviewStartProgress}){
+  const { t } = useI18n();
   const percent=progress?START_PERCENT[progress.phase]:6;
   // Видимого текста нет: этапы читаются движением полосы, а для экранного диктора
   // состояние остаётся в aria-label — человек не теряет обратную связь.
-  const label=progress?progress.message+(progress.detail?". "+progress.detail:""):"Запускаем предпросмотр";
+  const label=progress?progress.message+(progress.detail?". "+progress.detail:""):t("preview.startProgress");
   // Контейнер — режим «Премиума»: его останавливает короткий таймер. Статика и статика
   // с функциями (hybrid) живут дольше, поэтому подпись должна совпадать с фактическим таймером.
-  const idleLabel=progress?.mode==="container" ? "Режим простоя · 3 минуты" : progress?.mode ? "Режим простоя · 15 минут" : "";
+  const idleLabel=progress?.mode==="container" ? t("preview.idleContainer") : progress?.mode ? t("preview.idleOther") : "";
   return <div className="preview-starting" role="status" aria-live="polite" aria-label={label}>
     <div className="preview-starting-icon" aria-hidden="true"><NestLoader size={140}/></div>
     <div className="preview-start-track" aria-hidden="true">

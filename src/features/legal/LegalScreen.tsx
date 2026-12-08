@@ -18,6 +18,17 @@ import { LEGAL_CONTENT, type LegalBlock } from "./legal-docs";
 import { openCookieSettings } from "./CookieConsent";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
+
+const GROUP_KEYS: Record<string, MessageKey> = {
+  "Договор": "legal.group.contract",
+  "Правила": "legal.group.rules",
+  "Данные": "legal.group.data",
+  "Оплата": "legal.group.payments",
+  "Согласия": "legal.group.consents",
+  "Сведения": "legal.group.info",
+};
 
 /**
  * Юридические страницы живут по обычным адресам (`/legal/offer` и т. д.), а не внутри приложения:
@@ -28,6 +39,7 @@ import { pageMeta } from "../../site/routes";
  * не теряет место прокрутки при чтении.
  */
 export function LegalScreen({ path: initialPath }: { path?: string } = {}) {
+  const { t } = useI18n();
   // `path` передаёт серверный рендер сборки: в Node нет `window`, а данные документа те же.
   const [path, setPath] = useState(() => initialPath ?? window.location.pathname);
   const docId = legalDocFromPath(path);
@@ -65,17 +77,17 @@ export function LegalScreen({ path: initialPath }: { path?: string } = {}) {
 
   return <div className="legal-shell">
     <header className="legal-top">
-      <a className="legal-brand" {...linkProps("/legal")} aria-label="Все документы NestDev">
+      <a className="legal-brand" {...linkProps("/legal")} aria-label={t("legal.brandAria")}>
         <BrandWordmark/>
         <span className="legal-brand-sep">/</span>
-        <span className="legal-brand-section">Документы</span>
+        <span className="legal-brand-section">{t("legal.brandSection")}</span>
       </a>
       <div className="legal-top-actions">
-        <button type="button" className="ghost-button legal-print" onClick={() => window.print()} title="Распечатать или сохранить в PDF">
-          <Printer size={13}/> <span>Печать</span>
+        <button type="button" className="ghost-button legal-print" onClick={() => window.print()} title={t("legal.printTitle")}>
+          <Printer size={13}/> <span>{t("legal.print")}</span>
         </button>
         <a className="ghost-button legal-back" href="/">
-          <ArrowLeft size={13}/> <span>В приложение</span>
+          <ArrowLeft size={13}/> <span>{t("legal.backToApp")}</span>
         </a>
       </div>
     </header>
@@ -95,6 +107,7 @@ export function LegalScreen({ path: initialPath }: { path?: string } = {}) {
 }
 
 function LegalHub({ linkProps }: { linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } }) {
+  const { t } = useI18n();
   const groups = useMemo(() => {
     const order = ["Договор", "Правила", "Данные", "Оплата", "Согласия", "Сведения"] as const;
     return order
@@ -108,14 +121,14 @@ function LegalHub({ linkProps }: { linkProps: (to: string) => { href: string; on
 
   return <>
     <section className="legal-hero">
-      <span className="eyebrow">ДОКУМЕНТЫ</span>
-      <h1>Правила и документы NestDev</h1>
-      <p>Здесь собрано всё, что определяет отношения между вами и сервисом: договор, правила использования, обработка данных, оплата и возврат. Документы открываются без входа и доступны по прямой ссылке.</p>
+      <span className="eyebrow">{t("legal.hub.eyebrow")}</span>
+      <h1>{t("legal.hub.title")}</h1>
+      <p>{t("legal.hub.lead")}</p>
     </section>
 
     <div className="legal-groups">
       {groups.map(({ group, docs }) => <section className="legal-group" key={group}>
-        <h2>{group}</h2>
+        <h2>{t(GROUP_KEYS[group])}</h2>
         <div className="legal-cards">
           {docs.map(doc => <a className="legal-card" key={doc.id} {...linkProps(legalPath(doc.id))}>
             <span className="legal-card-icon" aria-hidden="true">{doc.group === "Данные" ? <ShieldCheck size={15}/> : <FileText size={15}/>}</span>
@@ -131,16 +144,16 @@ function LegalHub({ linkProps }: { linkProps: (to: string) => { href: string; on
 
     <section className="legal-summary">
       <div>
-        <span className="eyebrow">ИСПОЛНИТЕЛЬ</span>
+        <span className="eyebrow">{t("legal.seller.eyebrow")}</span>
         <h2>{SELLER.status}</h2>
-        <p>ИНН {SELLER.inn}. Услуги оказываются дистанционно на территории РФ. Связаться с поддержкой: <a href={"mailto:" + SELLER.email}>{SELLER.email}</a>, <a href={"tel:" + SELLER.phoneHref}>{SELLER.phone}</a>.</p>
+        <p>{t("legal.seller.innPrefix", { inn: SELLER.inn })}<a href={"mailto:" + SELLER.email}>{SELLER.email}</a>, <a href={"tel:" + SELLER.phoneHref}>{SELLER.phone}</a>{t("legal.seller.innSuffix")}</p>
       </div>
-      <a className="legal-summary-link" {...linkProps(legalPath("contacts"))}>Реквизиты и контакты <ArrowUpRight size={13}/></a>
+      <a className="legal-summary-link" {...linkProps(legalPath("contacts"))}>{t("legal.requisitesLink")} <ArrowUpRight size={13}/></a>
     </section>
 
     {pending.length > 0 && <p className="legal-pending-note">{pending.length === 1
-      ? "В реквизитах осталось незаполненное поле: " + pending[0].text + ". Его нужно заполнить до публикации."
-      : "В реквизитах остались незаполненные поля: " + pending.map(item => item.text).join(", ") + ". Их нужно заполнить до публикации."}</p>}
+      ? t("legal.pendingOne", { field: pending[0].text })
+      : t("legal.pendingMany", { fields: pending.map(item => item.text).join(", ") })}</p>}
   </>;
 }
 
@@ -149,14 +162,15 @@ function LegalDocumentView({ docId, linkProps, onCookieSettings }: {
   linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void };
   onCookieSettings: () => void;
 }) {
+  const { t } = useI18n();
   const doc = LEGAL_CONTENT[docId];
   const meta = legalDoc(docId);
   const otherDocs = LEGAL_FOOTER_LINKS.filter(id => id !== docId);
 
   return <div className="legal-doc-layout">
     <article className="legal-doc">
-      <nav className="legal-crumbs" aria-label="Путь">
-        <a {...linkProps("/legal")}>Документы</a>
+      <nav className="legal-crumbs" aria-label={t("legal.crumbsAria")}>
+        <a {...linkProps("/legal")}>{t("legal.crumbsRoot")}</a>
         <span>/</span>
         <span>{meta.short}</span>
       </nav>
@@ -165,15 +179,15 @@ function LegalDocumentView({ docId, linkProps, onCookieSettings }: {
         <span className="eyebrow">{meta.group.toUpperCase()}</span>
         <h1>{meta.title}</h1>
         <div className="legal-doc-meta">
-          <span>Редакция {SITE.version}</span>
-          <span>Обновлено {meta.updated ?? SITE.updated}</span>
-          <span>Вступает в силу с даты публикации</span>
+          <span>{t("legal.edition", { version: SITE.version })}</span>
+          <span>{t("legal.updated", { date: meta.updated ?? SITE.updated })}</span>
+          <span>{t("legal.effective")}</span>
         </div>
         <p className="legal-doc-lead">{doc.lead}</p>
       </header>
 
       <details className="legal-toc-mobile">
-        <summary>Содержание</summary>
+        <summary>{t("legal.toc")}</summary>
         <ol>{doc.sections.map((section, index) => <li key={section.title}><a href={"#sec-" + (index + 1)}>{section.title}</a></li>)}</ol>
       </details>
 
@@ -186,24 +200,24 @@ function LegalDocumentView({ docId, linkProps, onCookieSettings }: {
 
       <div className="legal-doc-foot">
         <div>
-          <strong>Нужна помощь с документом?</strong>
-          <span>Напишите на <a href={"mailto:" + SELLER.email}>{SELLER.email}</a> — ответим в рабочие часы.</span>
+          <strong>{t("legal.help.title")}</strong>
+          <span>{t("legal.help.textPrefix")}<a href={"mailto:" + SELLER.email}>{SELLER.email}</a>{t("legal.help.textSuffix")}</span>
         </div>
-        <button type="button" className="ghost-button" onClick={() => window.print()}><Printer size={13}/> Печать</button>
+        <button type="button" className="ghost-button" onClick={() => window.print()}><Printer size={13}/> {t("legal.print")}</button>
       </div>
 
-      <nav className="legal-other" aria-label="Другие документы">
-        <span className="eyebrow">СМОТРИТЕ ТАКЖЕ</span>
+      <nav className="legal-other" aria-label={t("legal.otherAria")}>
+        <span className="eyebrow">{t("legal.alsoSee")}</span>
         <div>
           {otherDocs.map(id => <a key={id} {...linkProps(legalPath(id))}>{legalDoc(id).short}</a>)}
-          <button type="button" className="legal-other-cookie" onClick={onCookieSettings}><Cookie size={11}/> Cookie-настройки</button>
+          <button type="button" className="legal-other-cookie" onClick={onCookieSettings}><Cookie size={11}/> {t("legal.cookieSettings")}</button>
         </div>
       </nav>
     </article>
 
-    <aside className="legal-side" aria-label="Содержание документа">
+    <aside className="legal-side" aria-label={t("legal.sideAria")}>
       <div className="legal-side-inner">
-        <span className="eyebrow">СОДЕРЖАНИЕ</span>
+        <span className="eyebrow">{t("legal.sideEyebrow")}</span>
         <ol>{doc.sections.map((section, index) => <li key={section.title}><a href={"#sec-" + (index + 1)}>{section.title}</a></li>)}</ol>
         <div className="legal-side-doc">
           <strong>{meta.title}</strong>
@@ -230,27 +244,29 @@ function LegalBlockView({ block, onCookieSettings }: { block: LegalBlock; onCook
 }
 
 function Requisites({ onCookieSettings }: { onCookieSettings: () => void }) {
+  const { t } = useI18n();
   const fullName = requisite(SELLER.fullName, REQUISITE_HINTS.fullName);
   const city = requisite(SELLER.city, REQUISITE_HINTS.city);
 
   return <div className="legal-requisites">
     <dl>
-      <div><dt>Исполнитель</dt><dd>{SELLER.status}</dd></div>
-      <div><dt>ФИО</dt><dd>{fullName.pending ? <Pending text={fullName.text}/> : fullName.text}</dd></div>
-      <div><dt>ИНН</dt><dd className="legal-mono">{SELLER.inn}</dd></div>
-      <div><dt>Город</dt><dd>{city.pending ? <Pending text={city.text}/> : city.text}</dd></div>
-      <div><dt>Электронная почта</dt><dd><a href={"mailto:" + SELLER.email}>{SELLER.email}</a></dd></div>
-      <div><dt>Телефон</dt><dd><a href={"tel:" + SELLER.phoneHref}>{SELLER.phone}</a></dd></div>
-      <div><dt>Часы поддержки</dt><dd>{SELLER.supportHours}</dd></div>
-      <div><dt>Сайт</dt><dd><a href={SELLER.site} target="_blank" rel="noopener noreferrer">nestdev.ru <ArrowUpRight size={11}/></a></dd></div>
+      <div><dt>{t("legal.req.seller")}</dt><dd>{SELLER.status}</dd></div>
+      <div><dt>{t("legal.req.name")}</dt><dd>{fullName.pending ? <Pending text={fullName.text}/> : fullName.text}</dd></div>
+      <div><dt>{t("legal.req.inn")}</dt><dd className="legal-mono">{SELLER.inn}</dd></div>
+      <div><dt>{t("legal.req.city")}</dt><dd>{city.pending ? <Pending text={city.text}/> : city.text}</dd></div>
+      <div><dt>{t("legal.req.email")}</dt><dd><a href={"mailto:" + SELLER.email}>{SELLER.email}</a></dd></div>
+      <div><dt>{t("legal.req.phone")}</dt><dd><a href={"tel:" + SELLER.phoneHref}>{SELLER.phone}</a></dd></div>
+      <div><dt>{t("legal.req.hours")}</dt><dd>{SELLER.supportHours}</dd></div>
+      <div><dt>{t("legal.req.site")}</dt><dd><a href={SELLER.site} target="_blank" rel="noopener noreferrer">nestdev.ru <ArrowUpRight size={11}/></a></dd></div>
     </dl>
     <div className="legal-requisites-foot">
-      <span><Check size={11}/> Услуги оказываются дистанционно на территории РФ</span>
-      <button type="button" onClick={onCookieSettings}><Cookie size={11}/> Cookie-настройки</button>
+      <span><Check size={11}/> {t("legal.req.remote")}</span>
+      <button type="button" onClick={onCookieSettings}><Cookie size={11}/> {t("legal.cookieSettings")}</button>
     </div>
   </div>;
 }
 
 function Pending({ text }: { text: string }) {
-  return <span className="legal-pending" title="Поле не заполнено">{text}</span>;
+  const { t } = useI18n();
+  return <span className="legal-pending" title={t("legal.pendingTitle")}>{text}</span>;
 }

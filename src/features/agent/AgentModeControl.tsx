@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Brain, Check, ChevronDown, ClipboardList, Code2, Globe, MonitorCheck, SlidersHorizontal } from "lucide-react";
 import type { AgentMode, ReasoningMode } from "../../lib/types";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
 
 /**
  * Режим, глубина размышления, поиск в интернете и браузерная проверка — настройки одного запуска,
@@ -8,22 +10,29 @@ import type { AgentMode, ReasoningMode } from "../../lib/types";
  * рядом переключает роль, глубину, выход в сеть и запуск Chromium. Отдельная подсказка под полем
  * ввода больше не нужна.
  */
-export const reasoningLabels: Record<ReasoningMode, string> = { auto: "Авто", low: "Лёгкое", medium: "Среднее", high: "Глубокое" };
-
-const modeHints: Record<AgentMode, string> = {
-  developer: "Пишет код, запускает проверки и меняет проект",
-  planner: "Изучает проект и готовит план, не меняя файлы",
-};
-
-const reasoningHints: Record<ReasoningMode, string> = {
-  auto: "Сама выбирает глубину по шагу: анализ, рутина, ошибка",
-  low: "Быстрые ответы для простых правок",
-  medium: "Баланс скорости и качества",
-  high: "Глубокий разбор сложных задач",
-};
-
 const modes: AgentMode[] = ["developer", "planner"];
 const depths: ReasoningMode[] = ["auto", "low", "medium", "high"];
+
+const modeNameKeys: Record<AgentMode, MessageKey> = {
+  developer: "agent.mode.name.developer",
+  planner: "agent.mode.name.planner",
+};
+const modeHintKeys: Record<AgentMode, MessageKey> = {
+  developer: "agent.mode.hint.developer",
+  planner: "agent.mode.hint.planner",
+};
+const reasoningNameKeys: Record<ReasoningMode, MessageKey> = {
+  auto: "agent.mode.reasoning.auto",
+  low: "agent.mode.reasoning.low",
+  medium: "agent.mode.reasoning.medium",
+  high: "agent.mode.reasoning.high",
+};
+const reasoningHintKeys: Record<ReasoningMode, MessageKey> = {
+  auto: "agent.mode.reasoningHint.auto",
+  low: "agent.mode.reasoningHint.low",
+  medium: "agent.mode.reasoningHint.medium",
+  high: "agent.mode.reasoningHint.high",
+};
 
 export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, reasoningAvailable = true, onMode, onReasoning, onWebSearch, onBrowserCheck }: {
   mode: AgentMode;
@@ -40,6 +49,7 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
   onWebSearch: (enabled: boolean) => void;
   onBrowserCheck: (enabled: boolean) => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
@@ -60,11 +70,14 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
     };
   }, [open]);
 
-  const modeLabel = mode === "planner" ? "Планировщик" : "Разработчик";
-  const triggerTitle = "Режимы агента · сейчас: " + modeLabel
-    + (reasoningAvailable ? ", размышление " + reasoningLabels[reasoning].toLowerCase() : ", глубина размышления недоступна")
-    + (webSearch ? ", поиск в интернете включён" : "")
-    + (browserCheck ? ", браузерная проверка включена" : "") + ". Открыть настройки запуска.";
+  const modeName = (id: AgentMode) => t(modeNameKeys[id]);
+  const reasoningName = (id: ReasoningMode) => t(reasoningNameKeys[id]);
+  const triggerTitle = t(reasoningAvailable ? "agent.mode.title" : "agent.mode.titleNoReasoning", {
+    mode: modeName(mode),
+    level: reasoningName(reasoning).toLowerCase(),
+    search: webSearch ? t("agent.mode.title.search") : "",
+    browser: browserCheck ? t("agent.mode.title.browser") : "",
+  });
 
   return <div className="agent-mode" ref={boxRef}>
     <button
@@ -76,10 +89,10 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
       title={triggerTitle}
     >
       <SlidersHorizontal size={12}/>
-      <span className="agent-mode-label">Режимы</span>
+      <span className="agent-mode-label">{t("agent.mode.trigger")}</span>
       {reasoningAvailable && <>
         <span className="agent-mode-dot" aria-hidden="true">·</span>
-        <span className="agent-mode-depth">{reasoningLabels[reasoning]}</span>
+        <span className="agent-mode-depth">{reasoningName(reasoning)}</span>
       </>}
       {webSearch && <Globe size={11} className="agent-mode-globe" aria-hidden="true"/>}
       {browserCheck && <MonitorCheck size={11} className="agent-mode-browser" aria-hidden="true"/>}
@@ -87,8 +100,8 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
     </button>
 
     {open && <div className="agent-mode-scrim" aria-hidden="true" onClick={() => setOpen(false)}/>}
-    {open && <div className="agent-mode-menu" role="dialog" aria-label="Режим, размышление, интернет и браузер">
-      <div className="agent-mode-head"><span className="eyebrow">РЕЖИМ АГЕНТА</span></div>
+    {open && <div className="agent-mode-menu" role="dialog" aria-label={t("agent.mode.menuAria")}>
+      <div className="agent-mode-head"><span className="eyebrow">{t("agent.mode.eyebrow")}</span></div>
       <div className="agent-mode-options">
         {modes.map(id => {
           const Icon = id === "planner" ? ClipboardList : Code2;
@@ -102,8 +115,8 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
           >
             <span className="agent-mode-option-icon"><Icon size={13}/></span>
             <span className="agent-mode-option-text">
-              <strong>{id === "planner" ? "Планировщик" : "Разработчик"}</strong>
-              <small>{modeHints[id]}</small>
+              <strong>{modeName(id)}</strong>
+              <small>{t(modeHintKeys[id])}</small>
             </span>
             {active && <Check size={13} className="agent-mode-check"/>}
           </button>;
@@ -111,49 +124,49 @@ export function AgentModeControl({ mode, reasoning, webSearch, browserCheck, rea
       </div>
 
       {reasoningAvailable ? <>
-        <div className="agent-mode-head with-icon"><Brain size={11}/> <span className="eyebrow">РАЗМЫШЛЕНИЕ</span></div>
-        <div className="agent-mode-depths" role="group" aria-label="Глубина размышления">
+        <div className="agent-mode-head with-icon"><Brain size={11}/> <span className="eyebrow">{t("agent.mode.reasoning")}</span></div>
+        <div className="agent-mode-depths" role="group" aria-label={t("agent.mode.depthAria")}>
           {depths.map(id => <button
             key={id}
             type="button"
             className={reasoning === id ? "active" : ""}
             aria-pressed={reasoning === id}
             onClick={() => onReasoning(id)}
-          >{reasoningLabels[id]}</button>)}
+          >{reasoningName(id)}</button>)}
         </div>
-        <p className="agent-mode-note">{reasoningHints[reasoning]}</p>
-      </> : <p className="agent-mode-note">Эта модель не принимает глубину размышления — выбор скрыт, подробности в настройках AI-провайдера.</p>}
+        <p className="agent-mode-note">{t(reasoningHintKeys[reasoning])}</p>
+      </> : <p className="agent-mode-note">{t("agent.mode.noReasoning")}</p>}
 
-      <div className="agent-mode-head with-icon"><Globe size={11}/> <span className="eyebrow">ИНТЕРНЕТ</span></div>
+      <div className="agent-mode-head with-icon"><Globe size={11}/> <span className="eyebrow">{t("agent.mode.internet")}</span></div>
       <button
         type="button"
         role="switch"
         aria-checked={webSearch}
         className={"agent-mode-switch" + (webSearch ? " active" : "")}
         onClick={() => onWebSearch(!webSearch)}
-        title={webSearch ? "Поиск включён на этот запуск — нажмите, чтобы выключить" : "Разрешить агенту искать и открывать страницы"}
+        title={t(webSearch ? "agent.mode.searchOnTitle" : "agent.mode.searchOffTitle")}
       >
         <span className="agent-mode-switch-icon"><Globe size={13}/></span>
         <span className="agent-mode-switch-text">
-          <strong>Поиск в интернете</strong>
-          <small>{webSearch ? "Включён: ищет и открывает страницы" : "Выключен: только проект и память"}</small>
+          <strong>{t("agent.mode.search")}</strong>
+          <small>{t(webSearch ? "agent.mode.searchOn" : "agent.mode.searchOff")}</small>
         </span>
         <span className="agent-mode-pill" aria-hidden="true"><span/></span>
       </button>
 
-      <div className="agent-mode-head with-icon"><MonitorCheck size={11}/> <span className="eyebrow">БРАУЗЕР</span></div>
+      <div className="agent-mode-head with-icon"><MonitorCheck size={11}/> <span className="eyebrow">{t("agent.mode.browserEyebrow")}</span></div>
       <button
         type="button"
         role="switch"
         aria-checked={browserCheck}
         className={"agent-mode-switch" + (browserCheck ? " active" : "")}
         onClick={() => onBrowserCheck(!browserCheck)}
-        title={browserCheck ? "Браузерная проверка включена на этот запуск — нажмите, чтобы выключить" : "Проверить страницу в Chromium — это добавляет шаги и расход токенов"}
+        title={t(browserCheck ? "agent.mode.browserOnTitle" : "agent.mode.browserOffTitle")}
       >
         <span className="agent-mode-switch-icon"><MonitorCheck size={13}/></span>
         <span className="agent-mode-switch-text">
-          <strong>Браузерная проверка</strong>
-          <small>{browserCheck ? "Включена: смотрит страницу в Chromium" : "Выключена: без Chromium и лишних токенов"}</small>
+          <strong>{t("agent.mode.browser")}</strong>
+          <small>{t(browserCheck ? "agent.mode.browserOn" : "agent.mode.browserOff")}</small>
         </span>
         <span className="agent-mode-pill" aria-hidden="true"><span/></span>
       </button>

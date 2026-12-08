@@ -1,6 +1,9 @@
 import { useCallback,useEffect,useState } from "react";
 import { Database, KeyRound, Minus, Plus, ShieldCheck, TriangleAlert } from "lucide-react";
 import { BrandLogo, BrandMark,type BrandId } from "../../components/BrandLogo";
+import type { MessageKey } from "../../lib/i18n/messages";
+import type { MessageParams } from "../../lib/i18n/types";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { Select } from "../../components/Select";
 import type { ConnectorStatus } from "../integrations/ConnectorCard";
 import type { ConnectorSurface } from "../github/GitHubConnect";
@@ -41,79 +44,81 @@ type Provider = {
  * Russian providers first: the product recommends them, and every one of them shows a
  * normal connection string in its console, which is all this card needs.
  */
-const providers:Provider[]=[
+function providerList(t:(key:MessageKey,params?:MessageParams)=>string):Provider[]{
+  return[
   {
-    id:"yandex-postgresql",logo:"yandex-cloud",name:"Yandex Cloud · Managed PostgreSQL",short:"Yandex · PostgreSQL",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Управляемый PostgreSQL с бэкапами и репликами.",
+    id:"yandex-postgresql",logo:"yandex-cloud",name:t("db.provider.yandexPg.name"),short:t("db.provider.yandexPg.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.yandexPg.summary"),
     steps:[
-      "Откройте консоль console.yandex.cloud, выберите каталог и раздел «Managed PostgreSQL».",
-      "«Создать кластер»: класс хоста, зона, сеть и пароль пользователя (по умолчанию user1). Дождитесь статуса «Работает».",
-      "В блоке «Подключение» скопируйте строку вида postgresql://user1:пароль@<хост>:6432/<база> и вставьте её ниже.",
-      "Если база должна быть доступна снаружи — включите публичный доступ хосту и добавьте адрес рабочей области в группу безопасности.",
+      t("db.provider.yandexPg.step1"),
+      t("db.provider.yandexPg.step2"),
+      t("db.provider.yandexPg.step3"),
+      t("db.provider.yandexPg.step4"),
     ],
-    consoleUrl:"https://console.yandex.cloud",consoleLabel:"Открыть консоль Yandex Cloud",
+    consoleUrl:"https://console.yandex.cloud",consoleLabel:t("db.provider.yandexPg.console"),
   },
   {
-    id:"yandex-ydb",logo:"yandex-cloud",name:"Yandex Cloud · Serverless YDB",short:"Yandex · YDB",engine:"YDB",scheme:"grpcs",
-    summary:"Бессерверная база данных с оплатой за запросы.",
+    id:"yandex-ydb",logo:"yandex-cloud",name:t("db.provider.yandexYdb.name"),short:t("db.provider.yandexYdb.short"),engine:"YDB",scheme:"grpcs",
+    summary:t("db.provider.yandexYdb.summary"),
     steps:[
-      "В консоли console.yandex.cloud откройте «YDB» → «Создать базу данных» и выберите тип Serverless.",
-      "После создания нажмите «Подключиться» и скопируйте эндпоинт вида grpcs://ydb.serverless.yandexcloud.net:2135/ru-central1/<идентификатор>.",
-      "Вставьте эту строку ниже: агент запишет её и в DATABASE_URL, и в YDB_CONNECTION_STRING.",
+      t("db.provider.yandexYdb.step1"),
+      t("db.provider.yandexYdb.step2"),
+      t("db.provider.yandexYdb.step3"),
     ],
-    consoleUrl:"https://console.yandex.cloud",consoleLabel:"Открыть консоль Yandex Cloud",
+    consoleUrl:"https://console.yandex.cloud",consoleLabel:t("db.provider.yandexYdb.console"),
   },
   {
-    id:"vk-cloud",logo:"vk",name:"VK Cloud",short:"VK Cloud",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Управляемые базы данных в облаке VK.",
+    id:"vk-cloud",logo:"vk",name:t("db.provider.vk.name"),short:t("db.provider.vk.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.vk.summary"),
     steps:[
-      "Откройте mcs.mail.ru и создайте проект, если его ещё нет.",
-      "«Базы данных» → «Создать базу» → PostgreSQL (или MySQL), укажите имя базы и пароль.",
-      "Скопируйте строку подключения из карточки базы и вставьте её ниже.",
+      t("db.provider.vk.step1"),
+      t("db.provider.vk.step2"),
+      t("db.provider.vk.step3"),
     ],
-    consoleUrl:"https://mcs.mail.ru",consoleLabel:"Открыть VK Cloud",
+    consoleUrl:"https://mcs.mail.ru",consoleLabel:t("db.provider.vk.console"),
   },
   {
-    id:"selectel",logo:"selectel",name:"Selectel · Managed Databases",short:"Selectel",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Управляемые базы данных с бэкапами.",
+    id:"selectel",logo:"selectel",name:t("db.provider.selectel.name"),short:t("db.provider.selectel.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.selectel.summary"),
     steps:[
-      "Войдите в my.selectel.ru и откройте «Облачные базы данных».",
-      "Создайте кластер PostgreSQL, задайте пользователя и имя базы.",
-      "В разделе «Подключение» скопируйте строку подключения и вставьте её ниже.",
+      t("db.provider.selectel.step1"),
+      t("db.provider.selectel.step2"),
+      t("db.provider.selectel.step3"),
     ],
-    consoleUrl:"https://my.selectel.ru",consoleLabel:"Открыть Selectel",
+    consoleUrl:"https://my.selectel.ru",consoleLabel:t("db.provider.selectel.console"),
   },
   {
-    id:"timeweb",logo:"timeweb",name:"Timeweb Cloud · Базы данных",short:"Timeweb Cloud",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Управляемые базы данных с почасовой оплатой.",
+    id:"timeweb",logo:"timeweb",name:t("db.provider.timeweb.name"),short:t("db.provider.timeweb.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.timeweb.summary"),
     steps:[
-      "В панели timeweb.cloud откройте «Базы данных» → «Создать базу».",
-      "Выберите PostgreSQL, зону и пароль, дождитесь создания.",
-      "Скопируйте строку подключения из карточки базы и вставьте её ниже.",
+      t("db.provider.timeweb.step1"),
+      t("db.provider.timeweb.step2"),
+      t("db.provider.timeweb.step3"),
     ],
-    consoleUrl:"https://timeweb.cloud/my",consoleLabel:"Открыть Timeweb Cloud",
+    consoleUrl:"https://timeweb.cloud/my",consoleLabel:t("db.provider.timeweb.console"),
   },
   {
-    id:"cloud-ru",logo:"cloudru",name:"Cloud.ru · Managed PostgreSQL",short:"Cloud.ru",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Managed PostgreSQL в облаке Cloud.ru.",
+    id:"cloud-ru",logo:"cloudru",name:t("db.provider.cloudru.name"),short:t("db.provider.cloudru.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.cloudru.summary"),
     steps:[
-      "Войдите в console.cloud.ru и выберите проект.",
-      "«Базы данных» → «PostgreSQL» → «Создать»: укажите класс, зону, пароль и имя базы.",
-      "После создания скопируйте строку подключения и вставьте её ниже.",
+      t("db.provider.cloudru.step1"),
+      t("db.provider.cloudru.step2"),
+      t("db.provider.cloudru.step3"),
     ],
-    consoleUrl:"https://console.cloud.ru",consoleLabel:"Открыть Cloud.ru",
+    consoleUrl:"https://console.cloud.ru",consoleLabel:t("db.provider.cloudru.console"),
   },
   {
-    id:"custom",name:"Свой сервер или другой провайдер",short:"Свой сервер",engine:"PostgreSQL",scheme:"postgres",
-    summary:"Свой сервер или другой провайдер.",
+    id:"custom",name:t("db.provider.custom.name"),short:t("db.provider.custom.short"),engine:"PostgreSQL",scheme:"postgres",
+    summary:t("db.provider.custom.summary"),
     steps:[
-      "Создайте базу на своём сервере (например, PostgreSQL в Docker: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=… postgres).",
-      "Возьмите строку подключения: postgresql://пользователь:пароль@хост:5432/база.",
-      "Если база закрыта файрволом, разрешите входящие подключения с адреса рабочей области.",
+      t("db.provider.custom.step1"),
+      t("db.provider.custom.step2"),
+      t("db.provider.custom.step3"),
     ],
     consoleUrl:"",consoleLabel:"",
   },
-];
+  ];
+}
 
 /** Движки, которые агент умеет готовить: подпись в списке — то же имя, что в подсказке провайдера. */
 const DATABASE_SCHEMES=[
@@ -146,6 +151,8 @@ function isProviderId(value:unknown):value is ProviderId{
  * не навязывает.
  */
 export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
+  const {t}=useI18n();
+  const providers=providerList(t);
   const [status,setStatus]=useState<ConnectorStatus>("loading");
   const [info,setInfo]=useState<DatabaseStatus|null>(null);
   const [busy,setBusy]=useState(false);
@@ -167,17 +174,17 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
     try{
       const response=await fetch("/api/database/status",{credentials:"include"});
       const data=await response.json() as DatabaseStatus;
-      if(!response.ok)throw new Error(data.error??"Не удалось получить состояние базы данных");
+      if(!response.ok)throw new Error(data.error??t("db.errorStatus"));
       setInfo(data);
       const next:ConnectorStatus=data.connected?"connected":"disconnected";
       setStatus(next);
       return next;
     }catch(e){
-      if(!quiet)setError(e instanceof Error?e.message:"Не удалось получить состояние базы данных");
+      if(!quiet)setError(e instanceof Error?e.message:t("db.errorStatus"));
       setStatus("disconnected");
       return "disconnected";
     }
-  },[]);
+  },[t]);
 
   useEffect(()=>{void loadStatus()},[loadStatus]);
 
@@ -196,12 +203,12 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
     try{
       const response=await fetch("/api/database/connection",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify(body)});
       const data=await response.json() as DatabaseStatus;
-      if(!response.ok)throw new Error(data.error??"Не удалось сохранить подключение");
+      if(!response.ok)throw new Error(data.error??t("db.errorSave"));
       setUrl("");setFields({scheme:"postgres",host:"",port:"",database:"",username:"",password:""});
       setFormOpen(false);
-      setNotice("Строка подключения сохранена в шифрованном виде.");
+      setNotice(t("db.noticeSaved"));
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось сохранить подключение")}
+    }catch(e){setError(e instanceof Error?e.message:t("db.errorSave"))}
     finally{setBusy(false)}
   }
 
@@ -211,11 +218,11 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
       const response=await fetch("/api/database/disconnect",{method:"POST",credentials:"include"});
       if(!response.ok){
         const data=await response.json().catch(()=>({})) as DatabaseStatus;
-        throw new Error(data.error??"Сервер не подтвердил отключение");
+        throw new Error(data.error??t("db.errorDisconnectConfirm"));
       }
       setFormOpen(false);setHintOpen(false);
       await loadStatus(true);
-    }catch(e){setError(e instanceof Error?e.message:"Не удалось отключить базу данных")}
+    }catch(e){setError(e instanceof Error?e.message:t("db.errorDisconnect"))}
     finally{setBusy(false)}
   }
 
@@ -225,11 +232,11 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
     try{
       const response=await fetch("/api/database/check",{method:"POST",credentials:"include"});
       const data=await response.json() as {ok?:boolean;latencyMs?:number;host?:string;port?:number;error?:string};
-      if(!response.ok){setError(data.error??"Проверка не удалась");return}
+      if(!response.ok){setError(data.error??t("db.errorCheck"));return}
       setCheck(data.ok
-        ? "Адрес отвечает: "+data.host+":"+data.port+" · "+data.latencyMs+" мс. Это проверка доступности, а не логина."
-        : "Адрес не отвечает: "+(data.error??"нет соединения")+". Проверьте публичный доступ и группу безопасности.");
-    }catch(e){setError(e instanceof Error?e.message:"Проверка не удалась")}
+        ? t("db.checkOk",{host:String(data.host),port:String(data.port),latency:String(data.latencyMs)})
+        : t("db.checkFail",{error:data.error??t("db.checkNoConnection")}));
+    }catch(e){setError(e instanceof Error?e.message:t("db.errorCheck"))}
     finally{setBusy(false)}
   }
 
@@ -253,26 +260,26 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
         onClick={()=>{setFormOpen(open=>!open);setError(null)}}
         disabled={busy}
         aria-expanded={formOpen}
-        aria-label={connected?"Настроить базу данных":"Подключить базу данных"}
+        aria-label={connected?t("db.configureAria"):t("db.connectAria")}
       >
         {brand?<BrandLogo brand={brand}/>:<span className="brand-logo is-glyph"><Database size={22}/></span>}
         <span className="connector-meta">
-          <strong>База данных</strong>
+          <strong>{t("db.title")}</strong>
           <span className={"connector-state"+(connected?" ok":"")}>
-            {connected?<><span className="connector-dot"/>{metaLine}</>:"PostgreSQL, MySQL, MongoDB, Redis и YDB — по строке подключения"}
+            {connected?<><span className="connector-dot"/>{metaLine}</>:t("db.disconnectedHint")}
           </span>
         </span>
         <span className={"connector-socket"+(connected?" is-on":"")+(formOpen?" is-open":"")} aria-hidden="true">
           {formOpen?<Minus size={14}/>:<Plus size={14}/>}
         </span>
       </button>
-      {connected&&<button className="ghost-button connector-action" onClick={()=>void disconnect()} disabled={busy}>Отключить</button>}
+      {connected&&<button className="ghost-button connector-action" onClick={()=>void disconnect()} disabled={busy}>{t("db.disconnect")}</button>}
     </div>
 
     {connected&&!formOpen&&<div className="connector-actions-row">
-      <button className="ghost-button" onClick={()=>void checkConnection()} disabled={busy}>Проверить связь</button>
-      <button className="ghost-button" onClick={()=>openForm()}>Заменить</button>
-      <button className="ghost-button" onClick={()=>setHintOpen(open=>!open)}>{hintOpen?"Скрыть инструкцию":"Где взять базу"}</button>
+      <button className="ghost-button" onClick={()=>void checkConnection()} disabled={busy}>{t("db.checkConnection")}</button>
+      <button className="ghost-button" onClick={()=>openForm()}>{t("db.replace")}</button>
+      <button className="ghost-button" onClick={()=>setHintOpen(open=>!open)}>{hintOpen?t("db.hideHint"):t("db.whereHint")}</button>
     </div>}
 
     {notice&&<div className="connector-notice ok">{notice}</div>}
@@ -280,22 +287,22 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
     {check&&<div className="connector-notice ok">{check}</div>}
 
       {hintOpen&&<div className="connector-hint">
-        <strong><ShieldCheck size={13}/> Как создать базу на российском сервисе</strong>
+        <strong><ShieldCheck size={13}/> {t("db.hintTitle")}</strong>
         <div className="connector-actions-row">
           {providers.map(item=><button key={item.id} className={"ghost-button connector-toggle"+(item.id===provider?" active":"")} onClick={()=>{setProvider(item.id);setFields(current=>({...current,scheme:item.scheme}));setNotice(null);setError(null)}}>{item.logo&&<BrandMark brand={item.logo} size={14}/>}{item.short}</button>)}
         </div>
         <p><em>{active.name}</em> — {active.summary}</p>
         {active.steps.map(step=><p key={step}>{step}</p>)}
         {active.consoleUrl&&<p><a className="connector-link" href={active.consoleUrl} target="_blank" rel="noreferrer">{active.consoleLabel}</a></p>}
-        <p className="connector-warning"><TriangleAlert size={12}/> Ни один пароль не нужно присылать в чат: вставьте строку подключения в форму ниже — она шифруется на сервере и используется только от вашего имени.</p>
+        <p className="connector-warning"><TriangleAlert size={12}/> {t("db.hintWarning")}</p>
       </div>}
 
       {formOpen&&<div className="connector-key">
         <label>
-          <span><Database size={12}/> Провайдер</span>
+          <span><Database size={12}/> {t("db.provider")}</span>
           <Select
             value={provider}
-            ariaLabel="Провайдер базы данных"
+            ariaLabel={t("db.providerAria")}
             options={providers.map(item=>({
               value:item.id,
               label:item.name,
@@ -313,29 +320,29 @@ export function DatabaseConnect({surface="home"}:{surface?:ConnectorSurface}){
         </label>
 
         {!fieldsOpen&&<label>
-          <span><KeyRound size={12}/> Строка подключения</span>
-          <textarea rows={3} value={url} onChange={event=>setUrl(event.target.value)} placeholder="postgresql://user1:пароль@хост:6432/база?sslmode=require"/>
+          <span><KeyRound size={12}/> {t("db.connectionString")}</span>
+          <textarea rows={3} value={url} onChange={event=>setUrl(event.target.value)} placeholder={t("db.urlPlaceholder")}/>
         </label>}
 
         {fieldsOpen&&<div className="connector-grid">
-          <label><span>Тип базы</span>
-            <Select value={fields.scheme} ariaLabel="Тип базы данных" options={DATABASE_SCHEMES} onChange={scheme=>setFields({...fields,scheme})}/>
+          <label><span>{t("db.scheme")}</span>
+            <Select value={fields.scheme} ariaLabel={t("db.schemeAria")} options={DATABASE_SCHEMES} onChange={scheme=>setFields({...fields,scheme})}/>
           </label>
-          <label><span>Хост</span><input value={fields.host} onChange={event=>setFields({...fields,host:event.target.value})} placeholder="rc1a-abc.mdb.yandexcloud.net"/></label>
-          <label><span>Порт</span><input value={fields.port} onChange={event=>setFields({...fields,port:event.target.value})} placeholder="6432" inputMode="numeric"/></label>
-          <label><span>База</span><input value={fields.database} onChange={event=>setFields({...fields,database:event.target.value})} placeholder="store"/></label>
-          <label><span>Пользователь</span><input value={fields.username} onChange={event=>setFields({...fields,username:event.target.value})} placeholder="user1"/></label>
-          <label><span>Пароль</span><input type="password" autoComplete="new-password" value={fields.password} onChange={event=>setFields({...fields,password:event.target.value})}/></label>
+          <label><span>{t("db.host")}</span><input value={fields.host} onChange={event=>setFields({...fields,host:event.target.value})} placeholder="rc1a-abc.mdb.yandexcloud.net"/></label>
+          <label><span>{t("db.port")}</span><input value={fields.port} onChange={event=>setFields({...fields,port:event.target.value})} placeholder="6432" inputMode="numeric"/></label>
+          <label><span>{t("db.database")}</span><input value={fields.database} onChange={event=>setFields({...fields,database:event.target.value})} placeholder="store"/></label>
+          <label><span>{t("db.user")}</span><input value={fields.username} onChange={event=>setFields({...fields,username:event.target.value})} placeholder="user1"/></label>
+          <label><span>{t("db.password")}</span><input type="password" autoComplete="new-password" value={fields.password} onChange={event=>setFields({...fields,password:event.target.value})}/></label>
         </div>}
 
         <div className="connector-actions-row">
-          <button className="connector-action connector-connect" onClick={()=>void save()} disabled={busy||(!fieldsOpen&&!url.trim())}>{busy?"Сохраняем…":"Сохранить подключение"}</button>
-          <button className="ghost-button" onClick={()=>setFieldsOpen(open=>!open)}>{fieldsOpen?"Вставить строкой":"Вставить полями"}</button>
+          <button className="connector-action connector-connect" onClick={()=>void save()} disabled={busy||(!fieldsOpen&&!url.trim())}>{busy?t("db.saving"):t("db.save")}</button>
+          <button className="ghost-button" onClick={()=>setFieldsOpen(open=>!open)}>{fieldsOpen?t("db.pasteLine"):t("db.pasteFields")}</button>
           <label className="connector-ssl"><input type="checkbox" checked={ssl} onChange={event=>setSsl(event.target.checked)}/> TLS/SSL</label>
-          <button className="ghost-button" onClick={()=>setHintOpen(open=>!open)}>{hintOpen?"Скрыть инструкцию":"Где взять базу"}</button>
-          <button className="ghost-button" onClick={()=>{setFormOpen(false);setError(null)}}>{connected?"Отмена":"Свернуть"}</button>
+          <button className="ghost-button" onClick={()=>setHintOpen(open=>!open)}>{hintOpen?t("db.hideHint"):t("db.whereHint")}</button>
+          <button className="ghost-button" onClick={()=>{setFormOpen(false);setError(null)}}>{connected?t("deploy.cancel"):t("db.collapse")}</button>
         </div>
-        <span className="connector-meta-line">Строка подключения шифруется на сервере и никогда не возвращается в браузер и не попадает в ответы агента.</span>
+        <span className="connector-meta-line">{t("db.metaLine")}</span>
       </div>}
   </article>;
 }

@@ -4,6 +4,8 @@ import type { BrandId } from "../../components/BrandLogo";
 import { openImportedProject } from "../../lib/project-api";
 import { queuePlannerStart } from "../../lib/agent-start";
 import { importedRepositoryKickoff } from "../../lib/repo-kickoff";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { ConnectorCard, type ConnectorStatus } from "../integrations/ConnectorCard";
 import type { ConnectorSurface } from "../github/GitHubConnect";
 
@@ -57,13 +59,13 @@ const PROVIDERS: Record<RepoProviderId, {
   },
 };
 
-const notices: Record<string, string> = {
-  connected: "подключён. Репозитории можно импортировать.",
-  denied: "Доступ не подтверждён — подключение можно начать заново.",
-  not_configured: "OAuth не настроен на сервере: подключите аккаунт личным токеном — поле ниже работает всегда.",
-  state_expired: "Ссылка авторизации устарела. Начните подключение заново.",
-  token_error: "Сервис не выдал токен доступа. Попробуйте подключиться снова.",
-  error: "Не удалось завершить подключение.",
+const notices: Record<string, MessageKey> = {
+  connected: "connect.repo.notice.connected",
+  denied: "connect.repo.notice.denied",
+  not_configured: "connect.repo.notice.notConfigured",
+  state_expired: "connect.repo.notice.stateExpired",
+  token_error: "connect.repo.notice.tokenError",
+  error: "connect.repo.notice.error",
 };
 
 
@@ -72,6 +74,7 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
   surface?: ConnectorSurface;
   onImported?: (projectId: string, conversationId: string) => void;
 }) {
+  const { t } = useI18n();
   const config = PROVIDERS[provider];
   const [status, setStatus] = useState<ConnectorStatus>("loading");
   const [login, setLogin] = useState<string | null>(null);
@@ -108,8 +111,8 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
         // 404 — сервер ещё не знает этот маршрут (старая выкатка). Голое «Not Found» в карточке
         // ничего не объясняло, поэтому показываем причину, а не текст ответа Fastify.
         throw new Error(response.status === 404
-          ? "Сервер не поддерживает этот хостинг — нужна выкатка новой версии"
-          : data.error ?? config.name + " ответил кодом " + response.status);
+          ? t("connect.repo.error.unsupported")
+          : data.error ?? t("connect.repo.error.status", { provider: config.name, status: response.status }));
       }
       if (data.error) throw new Error(data.error);
       const next: ConnectorStatus = data.connected ? "connected" : data.configured === false ? "unavailable" : "disconnected";
@@ -121,10 +124,10 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
       // Ошибка запроса не должна оставлять карточку в «Проверяем подключение…» навсегда:
       // возвращаем её в обычное состояние с понятным сообщением.
       setStatus("disconnected");
-      if (!quiet) setError(e instanceof Error ? e.message : "Не удалось получить состояние " + config.name);
+      if (!quiet) setError(e instanceof Error ? e.message : t("connect.error.status", { provider: config.name }));
       return "disconnected";
     }
-  }, [config.api, config.name]);
+  }, [config.api, config.name, t]);
 
   const loadRepositories = useCallback(async () => {
     setLoadingRepos(true); setError(null);
@@ -133,9 +136,9 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
       if (data.error) throw new Error(data.error);
       setRepositories(data.repositories ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось загрузить репозитории");
+      setError(e instanceof Error ? e.message : t("connect.error.repositories"));
     } finally { setLoadingRepos(false); }
-  }, [config.api]);
+  }, [config.api, t]);
 
   useEffect(() => {
     void loadStatus();
@@ -177,12 +180,12 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
       const response = await fetch(config.api + "/disconnect", { method: "POST" });
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: string };
-        throw new Error(data.error ?? config.name + " не подтвердил отключение");
+        throw new Error(data.error ?? t("connect.error.confirmDisconnect", { provider: config.name }));
       }
       setLogin(null); setRepositories([]); setSelected(null); setReposOpen(false); setNotice(null);
       await loadStatus(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось отключить " + config.name);
+      setError(e instanceof Error ? e.message : t("connect.error.disconnect", { provider: config.name }));
     } finally { setBusy(false); }
   }
 
@@ -197,11 +200,11 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
         body: JSON.stringify({ token: value }),
       });
       const data = await response.json() as Status;
-      if (!response.ok) throw new Error(data.error ?? config.name + " не принял токен");
+      if (!response.ok) throw new Error(data.error ?? t("connect.error.tokenRejected", { provider: config.name }));
       setToken(""); setTokenOpen(false); setNotice("connected");
       await loadStatus(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось сохранить токен");
+      setError(e instanceof Error ? e.message : t("connect.error.saveToken"));
     } finally { setSavingToken(false); }
   }
 
@@ -215,16 +218,16 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
         body: JSON.stringify({ id: selected.id }),
       });
       const data = await response.json() as { error?: string; project?: { id: string }; conversation?: { id: string } };
-      if (!response.ok || !data.project || !data.conversation) throw new Error(data.error ?? "Не удалось импортировать репозиторий");
+      if (!response.ok || !data.project || !data.conversation) throw new Error(data.error ?? t("connect.error.import"));
       // Окно планировщика и первый запрос ставятся до открытия проекта: агент успевает
       // проанализировать репозиторий и задать вопрос, а не открыть пустой чат.
       queuePlannerStart(data.conversation.id, {
         prompt: importedRepositoryKickoff({ provider: config.name, fullName: selected.fullName, defaultBranch: selected.defaultBranch }),
-        title: "Импорт: " + selected.fullName,
+        title: t("connect.import.title", { name: selected.fullName }),
       });
       onImported(data.project.id, data.conversation.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Ошибка импорта");
+      setError(e instanceof Error ? e.message : t("connect.error.importGeneric"));
     } finally { setImporting(false); }
   }
 
@@ -234,53 +237,53 @@ export function RepoConnect({ provider, surface = "home", onImported = openImpor
     status={status}
     account={login}
     busy={busy}
-    busyLabel={"Ждём " + config.name + "…"}
+    busyLabel={t("connect.busy", { provider: config.name })}
     onConnect={connect}
     onDisconnect={() => void disconnect()}
     onRefresh={() => void loadStatus()}
     note={<>
-      {notice && <div className={"connector-notice" + (notice === "connected" ? " ok" : "")}>{config.name + ": " + (notices[notice] ?? notices.error)}</div>}
+      {notice && <div className={"connector-notice" + (notice === "connected" ? " ok" : "")}>{t(notices[notice] ?? notices.error, { provider: config.name })}</div>}
       {error && <div className="connector-notice">{error}</div>}
     </>}
   >
     <div className="connector-body">
       {status !== "connected" && <>
         <div className="connector-actions-row">
-          <button className="ghost-button connector-toggle" onClick={() => setTokenOpen(open => !open)}>{tokenOpen ? "Скрыть поле токена" : "Ввести токен"}</button>
-          <a className="ghost-button" href={config.tokenUrl} target="_blank" rel="noreferrer">Где взять токен <ExternalLink size={11}/></a>
+          <button className="ghost-button connector-toggle" onClick={() => setTokenOpen(open => !open)}>{tokenOpen ? t("connect.token.hide") : t("connect.token.show")}</button>
+          <a className="ghost-button" href={config.tokenUrl} target="_blank" rel="noreferrer">{t("connect.token.where")} <ExternalLink size={11}/></a>
         </div>
         {tokenOpen && <div className="connector-key">
           <label>
-            <span><KeyRound size={12}/> Личный токен {config.name}</span>
-            <input type="password" autoComplete="new-password" value={token} onChange={event => setToken(event.target.value)} placeholder="токен из настроек профиля"/>
+            <span><KeyRound size={12}/> {t("connect.token.label", { provider: config.name })}</span>
+            <input type="password" autoComplete="new-password" value={token} onChange={event => setToken(event.target.value)} placeholder={t("connect.token.fromProfile")}/>
           </label>
           <div className="connector-actions-row">
-            <button className="connector-action connector-connect" onClick={() => void saveToken()} disabled={!token.trim() || savingToken}>{savingToken ? "Проверяем токен…" : "Сохранить токен"}</button>
+            <button className="connector-action connector-connect" onClick={() => void saveToken()} disabled={!token.trim() || savingToken}>{savingToken ? t("connect.token.checking") : t("connect.token.save")}</button>
           </div>
-          <p className="connector-fineprint">Токен проверяется до сохранения, шифруется на сервере и не возвращается в браузер.</p>
+          <p className="connector-fineprint">{t("connect.token.checked")}</p>
         </div>}
       </>}
 
       {status === "connected" && <>
-        <button className="ghost-button connector-toggle" onClick={() => setReposOpen(open => !open)}>{reposOpen ? "Скрыть репозитории" : "Импортировать репозиторий"}</button>
+        <button className="ghost-button connector-toggle" onClick={() => setReposOpen(open => !open)}>{reposOpen ? t("connect.repos.hide") : t("connect.repos.import")}</button>
         {reposOpen && <>
           <div className="github-repository-search">
-            <input value={repoQuery} onChange={event => setRepoQuery(event.target.value)} placeholder="Найти репозиторий по имени" aria-label={"Поиск репозиториев " + config.name} autoFocus/>
-            {repoQuery && <button className="ghost-button" onClick={() => setRepoQuery("")}>Сбросить</button>}
+            <input value={repoQuery} onChange={event => setRepoQuery(event.target.value)} placeholder={t("connect.repos.search")} aria-label={t("connect.repos.searchAria", { provider: config.name })} autoFocus/>
+            {repoQuery && <button className="ghost-button" onClick={() => setRepoQuery("")}>{t("connect.repos.reset")}</button>}
           </div>
           <div className="github-repositories">
             {filteredRepositories.length
               ? filteredRepositories.map(repository => <button key={repository.id} className={"github-repository" + (selected?.id === repository.id ? " selected" : "")} onClick={() => setSelected(repository)}>
-                  <span><strong>{repository.fullName}</strong><small>{repository.isPrivate ? "Приватный" : "Публичный"} · {repository.defaultBranch}</small></span>
+                  <span><strong>{repository.fullName}</strong><small>{repository.isPrivate ? t("connect.repos.private") : t("connect.repos.public")} · {repository.defaultBranch}</small></span>
                 </button>)
-              : <span className="github-login">{loadingRepos ? "Загружаем репозитории…" : repositories.length ? "Ничего не найдено — измените запрос" : "Репозитории не найдены"}</span>}
+              : <span className="github-login">{loadingRepos ? t("connect.repos.loading") : repositories.length ? t("connect.repos.noMatch") : t("connect.repos.none")}</span>}
           </div>
           <div className="connector-repo-actions">
-            <button className="ghost-button" onClick={() => void loadRepositories()} disabled={loadingRepos}>Обновить</button>
-            <button className="connector-action connector-connect" onClick={() => void importRepository()} disabled={!selected || importing}><UploadCloud size={13}/> {importing ? "Импортируем…" : "Импортировать"}</button>
+            <button className="ghost-button" onClick={() => void loadRepositories()} disabled={loadingRepos}>{t("connect.repos.refresh")}</button>
+            <button className="connector-action connector-connect" onClick={() => void importRepository()} disabled={!selected || importing}><UploadCloud size={13}/> {importing ? t("connect.repos.importing") : t("connect.repos.importAction")}</button>
           </div>
-          {importing&&<p className="connector-fineprint">Импортируем {selected?.fullName}. Это может занять до минуты.</p>}
-          <p className="connector-fineprint">На бесплатном тарифе — репозитории до 50 МБ. Отправка коммитов обратно доступна на платных тарифах.</p>
+          {importing&&<p className="connector-fineprint">{t("connect.repos.importingNote", { name: selected?.fullName ?? "" })}</p>}
+          <p className="connector-fineprint">{t("connect.repo.freeNote")}</p>
         </>}
       </>}
     </div>

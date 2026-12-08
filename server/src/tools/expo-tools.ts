@@ -18,6 +18,7 @@ import {
 } from "../expo/expo-api.js";
 import { expoEgressProblem, expoEgressReport } from "../expo/expo-egress.js";
 import { locateExpoApp } from "../expo/expo-detect.js";
+import { buildsForApp, readBuildStore, rememberBuild, updateStoredBuild } from "../expo/build-store.js";
 
 /**
  * Expo/EAS для агента.
@@ -82,6 +83,58 @@ async function prepare(projectId: string, userId: string, relativeCwd = "") {
   return { credential, sandbox, directory: found.project.directory, project: found.project, cwd: found.cwd, autoCwd: found.auto };
 }
 
+/**
+ * Проверка готовности без запуска EAS.
+ *
+ * Ценность именно в том, что она не тратит кредиты: модель и человек видят точную команду и
+ * полный список препятствий (токен, eas.json, привязка к EAS, профиль, сеть) до того, как
+ * настоящая сборка уйдёт в очередь. Поэтому токен здесь не обязателен: его отсутствие — одна
+ * из строк списка, а не повод не отвечать.
+ */
+async function planBuild(
+  projectId: string,
+  userId: string,
+  input: { platform: "android" | "ios" | "all"; profile?: string; cwd?: string },
+) {
+  const sandbox = await getSandbox(projectId, userId);
+  const credential = await getExpoCredential(projectId, userId, sandbox.root);
+  const found = await locateExpoApp(sandbox.root, input.cwd ?? "");
+  const project = found.ok ? found.project : null;
+  const profile = input.profile || "production";
+  const problems: string[] = [];
+  if (!credential) {
+    problems.push("нет токена Expo: ни карточки интеграции, ни " + EXPO_TOKEN_VARIABLE + " в секретах проекта");
+  }
+  if (!found.ok) problems.push(found.problem);
+  if (project && !project.hasEasJson) problems.push("в приложении нет eas.json: вызовите expo.setup");
+  if (project && !project.projectId) problems.push("приложение не связано с EAS (нет expo.extra.eas.projectId): вызовите expo.setup");
+  if (project && project.profiles.length && !project.profiles.includes(profile)) {
+    problems.push("в eas.json нет профиля «" + profile + "»: доступны " + project.profiles.join(", "));
+  }
+  const blocked = expoEgressProblem();
+  if (blocked) problems.push(blocked);
+  const command =
+    "eas build --platform " + input.platform + " --profile " + profile + " --non-interactive --no-wait";
+  return {
+    ok: problems.length === 0,
+    dryRun: true,
+    started: false,
+    ready: problems.length === 0,
+    would: {
+      platform: input.platform,
+      profile,
+      cwd: found.ok ? found.cwd || "." : null,
+      projectId: project?.projectId || null,
+      command,
+    },
+    problems,
+    note:
+      problems.length === 0
+        ? "Всё готово: этот же вызов с dryRun:false запустит сборку. Сейчас ничего не отправлено, кредиты EAS не потрачены."
+        : "Сборка НЕ запущена: сначала устраните перечисленное или передайте это пользователю. Кредиты EAS не потрачены.",
+  };
+}
+
 /** EAS — мобильный сервис: на бесплатном тарифе он закрыт вместе с остальными коннекторами. */
 async function mobileRefusal(userId: string) {
   return connectorRefusal(userId, "service", "mobile");
@@ -131,6 +184,9 @@ registerTool({
     const project = found.ok ? found.project : null;
     const profiles = project?.profiles.length ? project.profiles : ["production"];
     const autoNote = found.ok && found.auto ? " Приложение найдено в «" + found.cwd + "», cwd определён автоматически." : "";
+    // Последняя известная сборка этого приложения: идентификатор и ссылка переживают новый
+    // разговор, и модели не нужно угадывать, что запускалось в прошлый раз.
+    const lastBuild = buildsForApp(await readBuildStore(sandbox.root), found.ok ? found.cwd : "")[0] ?? null;
     const note = !credential
       ? "Expo не подключён: нет ни карточки интеграции, ни EXPO_TOKEN в секретах проекта. Вызовите secrets.request {variable:'EXPO_TOKEN'} — пользователь вставит токен в защищённую карточку, и сборка пойдёт через секрет."
       : !found.ok
@@ -155,6 +211,7 @@ registerTool({
         buildProfiles: profiles,
       },
       network: expoEgressReport(),
+      lastBuild,
       expoGo: "not_available",
       note,
     };
@@ -237,7 +294,8 @@ registerTool({
     "No GitHub repository link is needed: EAS CLI sends the current project tree (EAS_NO_VCS=1) and uploads the archive itself, so a project without a repository still builds. " +
     "Creating a build is a multipart archive upload done by the CLI: net.request sends only text, so never try to start a build through it. " +
     "An unattended build normally means platform android: iOS needs an Apple Developer account and signing credentials that are already set up in EAS, and a missing Apple login is a user action, not a broken tool. " +
-    "Input: {platform:'android'|'ios'|'all', profile?: build profile from eas.json (default 'production'), message?: short build description, cwd?: project subdirectory}. " +
+    "Input: {platform:'android'|'ios'|'all', profile?: build profile from eas.json (default 'production'), message?: short build description, cwd?: project subdirectory, dryRun?: boolean}. " +
+    "`dryRun:true` checks everything that expo.build would need (token, eas.json, EAS link, profile, network) and returns the exact command and the list of problems WITHOUT starting a build, so nothing is spent on EAS. " +
     "The token stays in the integration store and is passed to EAS CLI through the container environment; never ask for it in chat. " +
     "After starting, use expo.build_status with the returned buildId to read status and logs. " +
     "Expo Go preview is not supported; this is a real EAS cloud build.",
@@ -250,6 +308,7 @@ registerTool({
       profile: { type: "string", description: "Профиль из eas.json; по умолчанию production." },
       message: { type: "string", description: "Короткое сообщение к сборке, видно в EAS." },
       cwd: { type: "string", description: "Каталог Expo-приложения внутри проекта." },
+      dryRun: { type: "boolean", description: "Только проверить готовность и вернуть команду, не запуская сборку; кредиты EAS не тратятся" },
     },
   },
   execute: async (input, context) => {
@@ -258,9 +317,11 @@ registerTool({
       profile: profileSchema,
       message: z.string().trim().max(300).regex(/^[^\u0000-\u001f\u007f]*$/, "Сообщение содержит управляющие символы").optional(),
       cwd: cwdSchema,
+      dryRun: z.boolean().optional(),
     }).parse(input ?? {});
     const refusal = await mobileRefusal(context.userId);
     if (refusal) return { ok: false, restricted: true, code: refusal.code, error: refusal.error };
+    if (parsed.dryRun) return planBuild(context.projectId, context.userId, parsed);
     const { credential, sandbox, directory, project, cwd: appCwd, autoCwd } = await prepare(context.projectId, context.userId, parsed.cwd ?? "");
     if (!project.hasEasJson) {
       throw new Error("В проекте нет eas.json. Вызовите expo.setup — он создаст базовые профили, затем повторите expo.build.");
@@ -287,6 +348,23 @@ registerTool({
       throw new Error("EAS ответил без данных сборки: " + tail(result.stdout));
     }
     const summaries = builds.map(buildSummary);
+    // Запись — подсказка для следующего разговора, а не часть результата: если файл не пишется,
+    // сборка уже запущена, и терять её из-за хранилища нельзя.
+    const started = summaries[0];
+    if (started?.id) {
+      try {
+        await rememberBuild(sandbox.root, {
+          id: started.id,
+          url: started.url || null,
+          platform: parsed.platform,
+          profile,
+          status: started.status ?? null,
+          appCwd: appCwd || "",
+        });
+      } catch (error) {
+        console.error("[expo] не удалось запомнить сборку: " + (error instanceof Error ? error.message : String(error)));
+      }
+    }
     return {
       ok: true,
       started: true,
@@ -337,19 +415,33 @@ registerTool({
     const build = allBuilds(raw)[0];
     if (!build) throw new Error("EAS не вернул сборку: " + tail(result.stdout));
     const summary = buildSummary(build);
+    if (summary.id) {
+      // Статус в хранилище обновляется молча: это подсказка для expo.status, а не результат.
+      try {
+        await updateStoredBuild(sandbox.root, summary.id, { status: summary.status ?? null, completedAt: summary.completedAt ?? null });
+      } catch (error) {
+        console.error("[expo] не удалось обновить статус сборки: " + (error instanceof Error ? error.message : String(error)));
+      }
+    }
 
     const withLogs = parsed.logs !== false;
     const logUrls = Array.isArray(build.logFiles) ? build.logFiles.slice(0, 2) : [];
     const logs = withLogs && logUrls.length
       ? await Promise.all(logUrls.map(async (url, index) => ({ index, ...(await readBuildLog(url, 6000)) })))
       : [];
+    // Очередь EAS не отдаёт ни позицию, ни ETA: единственное, что можно сказать честно, — сколько
+    // обычно идёт ожидание и как часто имеет смысл спрашивать. Раньше note говорил «повторите
+    // позже», и модель проверяла статус вслепую каждые несколько секунд.
+    const queued = summary.status === "NEW" || summary.status === "IN_QUEUE";
     return {
       ok: true,
       build: summary,
       logs,
       note: !withLogs
         ? "Логи не запрашивались. Передайте logs:true, чтобы прочитать хвост."
-        : !logUrls.length
+        : queued
+          ? "Сборка в очереди EAS (статус " + summary.status + "): файла лога ещё нет, и EAS не сообщает позицию в очереди или оценку времени. Обычное ожидание — 1–5 минут; проверяйте не чаще раза в минуту, займитесь другим и вернитесь к expo.build_status позже."
+          : !logUrls.length
           ? "EAS ещё не выложил файл лога (сборка в очереди). Повторите expo.build_status позже."
           : logs.every(item => !item.ok)
             ? "Статус получен, но файл лога сейчас недоступен. Ссылка на сборку выше открывает лог в браузере."

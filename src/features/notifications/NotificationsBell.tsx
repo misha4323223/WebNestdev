@@ -6,6 +6,8 @@ import {
   markNotificationRead,
   type NotificationsData,
 } from "../../lib/notifications-api";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import { formatDate } from "../../lib/i18n/format";
 
 /**
  * Колокольчик уведомлений. Живёт в шапке рабочей области и в колонке главной, чтобы важное
@@ -18,6 +20,7 @@ import {
  * сервер, потом счётчик: иначе бейдж исчезал бы, не сохранившись после перезагрузки.
  */
 export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" | "rail" | "tab" }) {
+  const { t } = useI18n();
   const [data, setData] = useState<NotificationsData | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,9 +32,9 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
       setData(await listNotifications());
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось загрузить уведомления");
+      setError(cause instanceof Error ? cause.message : t("notifications.errLoad"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -73,7 +76,7 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
       await markNotificationRead(id);
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось отметить уведомление");
+      setError(cause instanceof Error ? cause.message : t("notifications.errReadOne"));
     } finally {
       setBusy(false);
     }
@@ -87,7 +90,7 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
       await markAllNotificationsRead();
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось отметить уведомления");
+      setError(cause instanceof Error ? cause.message : t("notifications.errReadAll"));
     } finally {
       setBusy(false);
     }
@@ -107,23 +110,23 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
       onClick={() => setOpen(value => !value)}
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={"Уведомления" + (unread > 0 ? ", новых: " + unread : "")}
-      title={variant === "rail" ? undefined : unread > 0 ? "Уведомления: " + unread + " новых" : "Уведомления"}
+      aria-label={unread > 0 ? t("notifications.ariaNew", { count: unread }) : t("notifications.aria")}
+      title={variant === "rail" ? undefined : unread > 0 ? t("notifications.titleNew", { count: unread }) : t("notifications.aria")}
     >
       <Bell size={15}/>
-      {variant === "rail" && <span className="notifications-trigger-label">Уведомления</span>}
+      {variant === "rail" && <span className="notifications-trigger-label">{t("notifications.aria")}</span>}
       {unread > 0 && <span className="notifications-badge" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
     </button>
 
-    {open && <div className="notifications-panel" role="dialog" aria-label="Уведомления">
+    {open && <div className="notifications-panel" role="dialog" aria-label={t("notifications.aria")}>
       <div className="notifications-head">
-        <span>УВЕДОМЛЕНИЯ</span>
-        {unread > 0 && <button className="notifications-read-all" onClick={() => void readAll()} disabled={busy}>Прочитать все</button>}
+        <span>{t("notifications.head")}</span>
+        {unread > 0 && <button className="notifications-read-all" onClick={() => void readAll()} disabled={busy}>{t("notifications.readAll")}</button>}
       </div>
       {error && <p className="notifications-error" role="alert">{error}</p>}
-      {!data && !error && <p className="notifications-empty">Загружаем уведомления…</p>}
+      {!data && !error && <p className="notifications-empty">{t("notifications.loading")}</p>}
       {data && notifications.length === 0 && <p className="notifications-empty">
-        Пока уведомлений нет. Здесь появятся сообщения команды, важные объявления и изменения по аккаунту.
+        {t("notifications.empty")}
       </p>}
       {notifications.length > 0 && <div className="notifications-list">
         {notifications.map(item => <div key={item.id} className={"notifications-item" + (item.readAt ? "" : " unread")}>
@@ -132,14 +135,14 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
           </span>
           <div className="notifications-copy">
             <strong>{item.message}</strong>
-            <small>{dateLabel(item.createdAt)}{item.readAt ? "" : " · новое"}</small>
+            <small>{formatDate(item.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{item.readAt ? "" : t("notifications.newMark")}</small>
           </div>
           {!item.readAt && <button
             className="notifications-read"
             onClick={() => void readOne(item.id)}
             disabled={busy}
-            title="Отметить прочитанным"
-            aria-label="Отметить прочитанным"
+            title={t("notifications.markRead")}
+            aria-label={t("notifications.markRead")}
           ><Check size={12}/></button>}
         </div>)}
       </div>}
@@ -147,8 +150,3 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
   </div>;
 }
 
-function dateLabel(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
