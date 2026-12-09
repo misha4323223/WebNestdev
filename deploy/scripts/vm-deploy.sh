@@ -1923,9 +1923,14 @@ install_caddy_reload_timer(){
 # замечать глазами по логам.
 #
 install_sandbox_ownership(){
-  local script="$APP_DIR/deploy/ha/install-sandbox-ownership.sh"
+  # Источник — свежий чекаут выкатки ($CADDY_RELOAD_SRC = staging/deploy/ha), а не $APP_DIR:
+  # на node-1 это не git-чекаут и deploy/ha в нём нет вовсе. Из-за этого установщик молча
+  # пропускался, и таймер крутил версию от 10.11.2026 без блока `.secret-runtime*` — то есть
+  # ровно тот drift, от которого функция и появилась.
+  local dir="${CADDY_RELOAD_SRC:-$APP_DIR/deploy/ha}"
+  local script="$dir/install-sandbox-ownership.sh"
   if [ ! -f "$script" ]; then
-    log "install-sandbox-ownership.sh нет в $APP_DIR/deploy/ha — владелец каталогов не обновлён"
+    log "install-sandbox-ownership.sh нет в $dir — владелец каталогов не обновлён"
     return 0
   fi
   if [ "$DRY_RUN" = "1" ]; then
@@ -1933,6 +1938,38 @@ install_sandbox_ownership(){
     return 0
   fi
   bash "$script" || log "не удалось установить webnestdev-sandbox-ownership — EPERM/EACCES вернутся"
+}
+
+#
+# storage-guard тоже ставится каждой выкаткой. На node-1 лежал storage-ensure.sh без
+# перемонтирования: он повторял mount, но не останавливал контейнеры, которые держат FUSE-моунт,
+# поэтому мёртвый том было нечем снять. Разница видна только в аварии (после падения peer'а узел
+# не повышался), поэтому drift и не замечали. Файлы берём из свежего чекаута выкатки
+# ($CADDY_RELOAD_SRC), как и установщик владельца: $APP_DIR на node-1 — не git-чекаут.
+# Сервис здесь не запускается: он останавливает API ради перемонтирования, а выкатка не должна
+# перезапускать только что поднятый сервис. Юнит подхватится при первом реальном сбое.
+#
+install_storage_guard(){
+  local dir="${CADDY_RELOAD_SRC:-$APP_DIR/deploy/ha}"
+  local file rc=0
+  for file in storage-ensure.sh webnestdev-storage.service webnestdev-storage.timer; do
+    [ -f "$dir/$file" ] || { log "storage-guard: нет $dir/$file — оставляю версию на ВМ"; return 0; }
+  done
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: установил бы webnestdev-storage.{service,timer}"
+    return 0
+  fi
+  local root=()
+  if [ "$(id -u)" != "0" ]; then root=(sudo -n); fi
+  "${root[@]}" install -m 0755 "$dir/storage-ensure.sh" /usr/local/sbin/webnestdev-storage-ensure || rc=$?
+  "${root[@]}" install -m 0644 "$dir/webnestdev-storage.service" /etc/systemd/system/webnestdev-storage.service || rc=$?
+  "${root[@]}" install -m 0644 "$dir/webnestdev-storage.timer" /etc/systemd/system/webnestdev-storage.timer || rc=$?
+  "${root[@]}" systemctl daemon-reload || rc=$?
+  "${root[@]}" systemctl enable webnestdev-storage.service webnestdev-storage.timer >/dev/null 2>&1 || rc=$?
+  "${root[@]}" systemctl start webnestdev-storage.timer || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    log "storage-guard не установлен (код $rc) — перемонтирование не сработает в аварии"
+  fi
 }
 
 reload_caddy(){
@@ -2929,6 +2966,7 @@ case "$MODE" in
     reload_caddy
     install_caddy_reload_timer
     install_sandbox_ownership
+    install_storage_guard
     # Runner переводится на новую сборку после проверки версии (ниже): упавшая выкатка не
     # должна оставить runner на образе, который сервис не принял.
     ;;
@@ -2961,6 +2999,7 @@ case "$MODE" in
       reload_caddy
       install_caddy_reload_timer
     install_sandbox_ownership
+    install_storage_guard
     fi
     ;;
   repair)
@@ -2997,6 +3036,7 @@ case "$MODE" in
     update_runner_version
     install_caddy_reload_timer
     install_sandbox_ownership
+    install_storage_guard
     ;;
   housekeeping)
     log "режим housekeeping: ротация логов, сервис не перезапускаю"
