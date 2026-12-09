@@ -5154,3 +5154,12 @@ button,textarea{font:inherit}button{color:inherit}
   .home-rail .support-entry-rail{border-color:rgba(243,212,159,.24)}
   .home-rail .rail-upsell{border-color:rgba(243,212,159,.4)}
 }
+
+/* Рефералка в биллинге: ссылка с кнопкой копирования и итоги. Отдельный блок, потому что
+   рядом стоят карточки и график, и строка «поделитесь ссылкой» не должна с ними слипаться. */
+.account-referral{margin-top:18px;padding:14px 16px;border:1px solid #2a333d;border-radius:12px;background:#141a21}
+.account-referral h3{margin:6px 0 4px;font-size:15px}
+.account-referral .account-muted{margin:0 0 10px}
+.account-referral-link{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.account-referral-link input{flex:1;min-width:0}
+.account-referral-link .ghost-button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}

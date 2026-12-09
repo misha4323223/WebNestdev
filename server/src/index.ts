@@ -102,6 +102,8 @@ import { runAccountDeletionJob } from "./account/user-deletion-job.js";
 import { registerAdminBillingRoutes } from "./routes/admin-billing.js";
 import { registerAdminOnboardingRoutes } from "./routes/admin-onboarding.js";
 import { registerAdminCreditRoutes } from "./routes/admin-credits.js";
+import { registerAdminReferralRoutes } from "./routes/admin-referrals.js";
+import { registerAdminQuotaRoutes } from "./routes/admin-quotas.js";
 import { registerAdminPlanRoutes } from "./routes/admin-plans.js";
 import { registerAdminPromoCodesRoutes } from "./routes/admin-promo-codes.js";
 import { registerAdminAiRoutes } from "./routes/admin-ai.js";
@@ -132,6 +134,7 @@ import { registerAccountRoutes } from "./routes/account.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import { registerBillingRoutes } from "./routes/billing.js";
 import { registerBillingPromoRoutes } from "./routes/billing-promo.js";
+import { registerReferralRoutes } from "./routes/referrals.js";
 import { registerSupportRoutes } from "./routes/support.js";
 import { registerDonationRoutes } from "./routes/donations.js";
 import { startBillingSweeper, stopBillingSweeper } from "./billing/recurring.js";
@@ -503,6 +506,10 @@ await registerAdminBillingRoutes(app);
 await registerAdminOnboardingRoutes(app);
 // Докупка кредитов: цена за 1000, минимум и максимум для внешней админки.
 await registerAdminCreditRoutes(app);
+// Размер награды за приглашение: меняется без выкатки, как и настройки докупки кредитов.
+await registerAdminReferralRoutes(app);
+// Квоты аккаунтов: лимиты и остаток по каждому пользователю для внешней админки.
+await registerAdminQuotaRoutes(app);
 // Витрина тарифов: название, описание, цена и скидка. Меняется и из панели, и из внешней админки.
 await registerAdminPlanRoutes(app);
 // Промокоды: создание, даты, тарифы, лимиты, отзыв и история применений — только API.
@@ -536,6 +543,8 @@ await registerNotificationRoutes(app);
 await registerBillingRoutes(app);
 // Предпросмотр промокода: сумма и подписанный токен, без резерва до выставления счёта.
 await registerBillingPromoRoutes(app);
+// Рефералка: личный код и итоги приглашений в личном кабинете.
+await registerReferralRoutes(app);
 await registerSupportRoutes(app);
 await registerDonationRoutes(app);
 await registerProjectRoutes(app);

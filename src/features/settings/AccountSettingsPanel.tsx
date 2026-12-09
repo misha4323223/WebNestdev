@@ -26,6 +26,7 @@ import { updateOnboardingProfile, type OnboardingProfile } from "../../lib/onboa
 import { PlanDetail } from "../billing/PlanDetail";
 import { CreditTopUpDialog } from "../billing/CreditTopUpDialog";
 import { PaymentHistory } from "../billing/PaymentHistory";
+import { ReferralCard } from "./ReferralCard";
 import { UsageOverview } from "../billing/UsageOverview";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { ArrowLeft, ArrowRight, Check, CreditCard, Database, LogOut, Receipt, Settings2, ShieldCheck, UserRound, Wallet } from "lucide-react";
@@ -508,6 +509,8 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
             </div>
 
             <PaymentHistory payments={payments}/>
+
+            <ReferralCard/>
 
             <div className="plan-grid">{billing?.plans.map(plan => <button
               type="button"

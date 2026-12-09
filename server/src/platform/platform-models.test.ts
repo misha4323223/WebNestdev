@@ -37,7 +37,7 @@ test("модель сохраняется с зашифрованным ключ
   assert.equal(saved.name, "NestDev Max");
   assert.equal(saved.baseUrl, "https://openrouter.ai/api/v1");
   assert.equal(saved.apiKey, "sk-max-secret");
-  assert.deepEqual(saved.creditRates, { inputPerMillion: 250, outputPerMillion: 2_550, minimumPerRun: 2 });
+  assert.deepEqual(saved.creditRates, { inputPerMillion: 500, outputPerMillion: 5_100, minimumPerRun: 2 });
   assert.deepEqual(saved.routing, {
     mode: "auto",
     providers: [],
@@ -55,9 +55,9 @@ test("модель сохраняется с зашифрованным ключ
 
 test("ставки кредитов обновляются частично и возвращаются к стартовым по null", async () => {
   const updated = await savePlatformModel("max", { creditRates: { outputPerMillion: 3_000 } });
-  assert.deepEqual(updated.creditRates, { inputPerMillion: 250, outputPerMillion: 3_000, minimumPerRun: 2 });
+  assert.deepEqual(updated.creditRates, { inputPerMillion: 500, outputPerMillion: 3_000, minimumPerRun: 2 });
   const reset = await savePlatformModel("max", { creditRates: null });
-  assert.deepEqual(reset.creditRates, { inputPerMillion: 250, outputPerMillion: 2_550, minimumPerRun: 2 });
+  assert.deepEqual(reset.creditRates, { inputPerMillion: 500, outputPerMillion: 5_100, minimumPerRun: 2 });
 });
 
 test("обновление без ключа сохраняет старый, а clearKey удаляет его", async () => {
@@ -115,8 +115,8 @@ test("тариф решает, какая дополнительная моде�
   const main = { provider: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash" };
   assert.equal((await resolvePaidPlatformModel("nestdev", "pro", main))?.id, "nestdev");
   assert.deepEqual((await resolvePaidPlatformModel("mini", "pro", main))?.creditRates, {
-    inputPerMillion: 25,
-    outputPerMillion: 255,
+    inputPerMillion: 50,
+    outputPerMillion: 510,
     minimumPerRun: 1,
   });
   assert.equal(await resolvePaidPlatformModel("mini", "team", main), null);

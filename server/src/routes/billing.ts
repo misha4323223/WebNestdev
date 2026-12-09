@@ -40,6 +40,7 @@ import { promoPrice, promoRefusal, promoRefusalMessage, PromoRefusal } from "../
 import { verifyPromoToken } from "../billing/promo-token.js";
 import { autoRenewRefusal, notifyCreditPurchasePaid, notifyPaymentPaid, reachableEmailFor } from "../billing/notify.js";
 import { getDonationByInvoice, markDonationPaid } from "../support/donation-store.js";
+import { rewardReferralForPayment } from "../referrals/reward.js";
 
 /**
  * Оплата подписки через Робокассу.
@@ -391,6 +392,18 @@ export async function registerBillingRoutes(app: FastifyInstance) {
         await applyPromoRedemption(invId);
       } catch (error) {
         request.log.error({ invId, codeId: payment.promoCodeId }, "billing: применение промокода не записалось: " + (error instanceof Error ? error.message : String(error)));
+      }
+    }
+    // Реферальная награда — тоже после подтверждения денег и только один раз на приглашение.
+    // Ошибка начисления не меняет ответ Робокассе: платёж уже закрыт, повтор доставит уведомление.
+    if (result && !result.alreadyPaid) {
+      try {
+        const reward = await rewardReferralForPayment({ userId: payment.userId, invId });
+        if (reward) {
+          request.log.info({ invId, inviter: reward.inviterUserId, inviterCredits: reward.inviterCredits, invitedCredits: reward.invitedCredits }, "referral: награда начислена");
+        }
+      } catch (error) {
+        request.log.error({ invId }, "referral: награда не начислена: " + (error instanceof Error ? error.message : String(error)));
       }
     }
     // Письмо об оплате — отдельный шаг после подтверждения денег: Робокасса ждёт `OK`, и отказ

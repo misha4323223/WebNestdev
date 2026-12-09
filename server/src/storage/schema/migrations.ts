@@ -2,6 +2,7 @@ import { applyBaselineSchema } from "./001-baseline.js";
 import { addProjectIcon, dropProjectIcon } from "./002-project-icon.js";
 import { addPromoCodes, dropPromoCodes } from "./003-promo-codes.js";
 import { addConversationMemory, dropConversationMemory } from "./004-conversation-memory.js";
+import { addReferrals, dropReferrals } from "./005-referrals.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -15,6 +16,7 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 2, name: "project-icon", up: addProjectIcon, down: dropProjectIcon },
   { version: 3, name: "promo-codes", up: addPromoCodes, down: dropPromoCodes },
   { version: 4, name: "conversation-memory", up: addConversationMemory, down: dropConversationMemory },
+  { version: 5, name: "referrals", up: addReferrals, down: dropReferrals },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

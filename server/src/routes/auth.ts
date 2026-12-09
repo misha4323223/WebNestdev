@@ -36,8 +36,9 @@ import { getUserProfile } from "../account/profile-store.js";
 import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
+import { attributeReferral } from "../referrals/store.js";
 
-const credentials = z.object({email:z.string().email().max(200),password:z.string().min(8).max(200)});
+const credentials = z.object({email:z.string().email().max(200),password:z.string().min(8).max(200),ref:z.string().trim().max(64).optional()});
 const resendCredentials = z.object({email:z.string().email().max(200)});
 const verificationCredentials = z.object({token:z.string().min(32).max(200),password:z.string().min(1).max(200)});
 const resetCredentials = z.object({token:z.string().min(32).max(200),password:z.string().min(8,"Пароль должен быть не короче 8 символов").max(200)});
@@ -165,6 +166,12 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     // защищает только кратковременный rate limit выше, а не запрет на второй аккаунт.
     try{
       const user = await createUser(body.email,body.password,{emailVerified:false});
+      // Реферальный код из ссылки: связь записывается до письма, чтобы она пережила неудачную
+      // отправку. Ошибка записи не отменяет регистрацию — аккаунт уже создан.
+      if(body.ref){
+        try{ await attributeReferral({invitedUserId:user.id,code:body.ref}); }
+        catch(error){ request.log.error({error:error instanceof Error?error.message:error},"referral attribution failed"); }
+      }
       const baseUrl = verificationBaseUrl(request);
       try{
         await sendEmailVerification(user,baseUrl,now(),sendVerification);

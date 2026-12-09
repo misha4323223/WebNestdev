@@ -18,7 +18,8 @@ export const startPhoneLogin=(phone:string,consent:boolean)=>apiJson<PhoneStart>
 export const verifyPhoneLogin=(phone:string,code:string)=>apiJson<{user:AuthUser}>("/api/auth/phone/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({phone,code})});
 /** Регистрация по почте завершается письмом, а не сессией: вход появится после перехода по ссылке. */
 export type RegisterResult={verificationRequired:true;email:string;expiresInSeconds:number};
-export const register=(email:string,password:string)=>apiJson<RegisterResult>("/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});
+/** `ref` — код из реферальной ссылки: сервер связывает аккаунт с пригласившим один раз. */
+export const register=(email:string,password:string,ref?:string)=>apiJson<RegisterResult>("/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(ref?{email,password,ref}:{email,password})});
 export const resendVerification=(email:string)=>apiJson<{sent:boolean;retryAfter?:number}>("/api/auth/resend-verification",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email})});
 /** Ссылка из письма не активирует аккаунт сама: пароль подтверждает, что регистрация своя. */
 export const verifyEmail=(token:string,password:string)=>apiJson<{user:AuthUser}>("/api/auth/verify-email",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,password})});

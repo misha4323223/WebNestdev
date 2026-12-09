@@ -90,4 +90,10 @@ export const account: Partial<Record<MessageKey, string>> = {
   "account.openPlanAria": "Open the description of the “{plan}” plan",
   "account.currentPlan": "Current plan",
   "account.paymentsNote": "Payment is accepted with Russian cards and through SBP.",
+  "account.referral.eyebrow": "REFERRALS",
+  "account.referral.title": "Invite a friend",
+  "account.referral.desc": "Share your link. When your friend pays for the first month, you get {inviter} credits and they get {invited}.",
+  "account.referral.copy": "Copy",
+  "account.referral.copied": "Copied",
+  "account.referral.stats": "Joined: {invited} · paid: {paid} · earned: {credits} credits",
 };

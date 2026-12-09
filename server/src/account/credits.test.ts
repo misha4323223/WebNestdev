@@ -15,9 +15,9 @@ test("кредиты нормализуют разную цену моделей
   const max = creditsForUsage(defaultCreditRatesFor("max"), 9_000_000, 1_000_000);
   const mini = creditsForUsage(defaultCreditRatesFor("mini"), 90_000_000, 10_000_000);
 
-  assert.equal(base, 4_800);
-  assert.equal(max, 4_800);
-  assert.equal(mini, 4_800);
+  assert.equal(base, 9_600);
+  assert.equal(max, 9_600);
+  assert.equal(mini, 9_600);
   assert.equal(creditMultiplier(defaultCreditRatesFor("max")), 5);
   assert.equal(creditMultiplier(defaultCreditRatesFor("mini")), 0.5);
 });
@@ -28,9 +28,9 @@ test("минимальное списание не даёт короткой з�
 });
 
 test("кэш не даёт клиенту скидки: вход тарифицируется полностью", () => {
-  // 200 000 входа (150 000 из кэша) и 10 000 выхода: 10 + 5,1 = 15,1 → 16 кредитов, как без кэша.
-  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000, 150_000), 16);
-  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000), 16);
+  // 200 000 входа (150 000 из кэша) и 10 000 выхода: 20 + 10,2 = 30,2 → 31 кредит, как без кэша.
+  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000, 150_000), 31);
+  assert.equal(creditsForUsage(BASE_CREDIT_RATES, 200_000, 10_000), 31);
   // Кэш не может быть больше входа: отрицательного списания не бывает.
   assert.equal(
     creditsForUsage(BASE_CREDIT_RATES, 100_000, 0, 500_000),

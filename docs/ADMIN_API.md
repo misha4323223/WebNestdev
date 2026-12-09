@@ -196,6 +196,9 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `GET /api/admin/billing?days=&limit=` | `Bearer` | платежи, подписки, истекающие и калибровка пула (раздел 7.8) |
 | `GET /api/admin/billing/credits` | `Bearer` | цена за 1 000 кредитов, минимум, максимум и примеры сумм (раздел 7.8.1) |
 | `POST /api/admin/billing/credits` | `Bearer` | изменить ставку и границы докупки; тело частичное (раздел 7.8.1) |
+| `GET /api/admin/billing/referrals` | `Bearer` | награда за приглашение: кредиты пригласившему и приглашённому (раздел 7.8.2) |
+| `POST /api/admin/billing/referrals` | `Bearer` | изменить награду за приглашение; тело частичное (раздел 7.8.2) |
+| `GET /api/admin/quotas` | `Bearer` | квоты по аккаунтам: лимит и остаток токенов, проекты, функции, место (раздел 7.8.3) |
 | `GET /api/admin/plans` | `Bearer` | тарифы: название, описание, базовая цена и скидка (раздел 7.10) |
 | `POST /api/admin/plans` | `Bearer` | изменить витрину и скидку; ответ уже содержит итоговую цену (раздел 7.10) |
 | `GET /api/admin/ai` | `Bearer` | главный AI-провайдер: название, Base URL, модель, источник ключа, ставки кредитов и routing (раздел 7.12) |
@@ -909,6 +912,92 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 для админки. `creditPacks` остаётся в ответе для старых клиентов: это те же три пресета, но с
 ценой по текущей ставке и только в пределах действующих минимума и максимума.
 
+### 7.8.2. Награда за приглашение
+
+Рефералка платит после первой оплаты приглашённого: кредиты получают обе стороны. Сколько
+именно — задаёт владелец через внешнюю админку, без выкатки:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/billing/referrals'
+```
+
+```json
+{ "referrals": { "inviterCredits": 500, "invitedCredits": 500 } }
+```
+
+Изменение — частичное: можно прислать одну сторону или обе.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"inviterCredits":700,"invitedCredits":300}' \
+  'https://nestdev.ru/api/admin/billing/referrals'
+```
+
+Правила:
+
+- `inviterCredits` — кредиты пригласившему, `invitedCredits` — приглашённому: целые числа от 0
+  до 1 000 000; `0` отключает награду этой стороне;
+- неизвестные поля и пустое тело отклоняются с `400`, поэтому опечатка не сохраняется молча;
+- значение лежит в зашифрованном `REFERRAL_SETTINGS` и главнее переменных
+  `REFERRAL_INVITER_CREDITS` / `REFERRAL_INVITED_CREDITS`: переменные задают базу до первой
+  правки из админки;
+- новые начисления идут по новому числу сразу; уже начисленные кредиты не пересчитываются;
+- каждое изменение пишется в журнал безопасности как `billing.referrals.updated`.
+
+### 7.8.3. Квоты аккаунтов
+
+Экран «остатки квот» раньше не мог показать лимиты: сервер отдавал только агрегаты. Теперь
+есть один запрос по всем аккаунтам — лимит и остаток токенов, проекты, функции и место.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/quotas'
+```
+
+```json
+{
+  "generatedAt": "2026-12-09T12:00:00.000Z",
+  "month": "2026-12",
+  "accounts": [
+    {
+      "userId": "…",
+      "email": "ivan@nestdev.ru",
+      "plan": "pro",
+      "planName": "Плюс",
+      "tokenLimit": 50000000,
+      "tokensUsed": 1409499,
+      "tokensRemaining": 48590501,
+      "projects": 2,
+      "projectLimit": 6,
+      "functions": 3,
+      "functionLimitPerSite": 5,
+      "sites": 1,
+      "siteLimit": null,
+      "storageBytes": 18450000,
+      "storageLimitBytes": 2147483648
+    }
+  ],
+  "quotas": [
+    { "…": "тот же список: ключ для экрана остатков" }
+  ]
+}
+```
+
+Правила:
+
+- `tokenLimit` — пул тарифа плюс админская надбавка на текущий месяц; `tokensUsed` — сумма
+  `prompt_tokens + completion_tokens` из `model_usage` с 1-го числа (UTC); `tokensRemaining` не
+  бывает отрицательным;
+- `projects`, `functions`, `storageBytes` — занято. `projectLimit` и `storageLimitBytes` — из
+  каталога тарифов; `functions` считается по манифестам `nestdev.functions.json` в проектах,
+  `functionLimitPerSite` — лимит на один сайт; `siteLimit: null` — отдельного лимита нет;
+- `plan` берётся по действующей подписке: просроченная сразу считается `free`;
+- `storageBytes` — место проектов (`project_sizes`) плюс опубликованные релизы (`site_releases`,
+  `status='ready'`); `quotas` — тот же массив, что `accounts`;
+- список отсортирован по доле использования: сверху те, кому квоты не хватает;
+- ответ не кэшируется. В файловом режиме (не PostgreSQL) — `503 QUOTAS_NEED_POSTGRES`: пустой
+  список выглядел бы как «квоты всем хватает»;
+- манифест проекта, который не прочитался, даёт 0 функций, а не ошибку всего отчёта.
+
 ### 7.9. Карточка проекта
 
 ```bash
@@ -1227,8 +1316,8 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/ai'
     "hasKey": true,
     "keySource": "panel",
     "creditRates": {
-      "inputPerMillion": 50,
-      "outputPerMillion": 510,
+      "inputPerMillion": 100,
+      "outputPerMillion": 1020,
       "minimumPerRun": 1
     },
     "routing": {
@@ -1255,7 +1344,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 запуск. Это **не рубли провайдера**: закупочная цена задаётся отдельно в `PLATFORM_AI_MODEL_PRICES`.
 Поле необязательное: если его нет, ставки не меняются. Частичный объект меняет только переданные
 поля; `creditRates: null` удаляет значения, сохранённые через API, и возвращает ставки из
-`PLATFORM_AI_CREDITS_*` или базовые `50 / 510 / 1`. Ограничения: ставки от 0 до 1 000 000,
+`PLATFORM_AI_CREDITS_*` или базовые `100 / 1020 / 1`. Ограничения: ставки от 0 до 1 000 000,
 минимум — целое от 0 до 10 000; обе ставки не могут быть нулевыми.
 
 `POST /api/admin/ai/test` принимает те же `provider`, `baseUrl`, `model` и необязательный
@@ -1586,16 +1675,16 @@ curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'content-type: application/j
 перейдёт к следующему из списка, а не уйдёт молча к дорогому провайдеру.
 
 **Кредиты.** `creditRates` — сколько кредитов стоит 1 млн входных и выходных токенов этой модели
-плюс минимум за запуск. Для `max` стартовые ставки `250 / 2550 / 2`, для `mini` — `25 / 255 / 1`,
-для остальных id — базовые `50 / 510 / 1`. Поля можно присылать частично: `PATCH
+плюс минимум за запуск. Для `max` стартовые ставки `500 / 5100 / 2`, для `mini` — `50 / 510 / 1`,
+для остальных id — базовые `100 / 1020 / 1`. Поля можно присылать частично: `PATCH
 {"creditRates":{"outputPerMillion":3000}}` не меняет вход и минимум. `creditRates: null`
 возвращает стартовые ставки модели. Формула списания и ограничения — в `docs/PLANS_AND_LIMITS.md`;
 для основной модели те же ставки читаются из `PLATFORM_AI_CREDITS_*` и меняются через
 `POST /api/admin/ai` (раздел 7.12).
 
 Если провайдер даёт цену в долларах за 1M токенов, пересчитайте её в кредиты по своей базовой
-ставке. Например, при базе 50 кредитов за 1M входа и 510 за 1M выхода множитель `×5` означает
-`250 / 2550`. Не ставьте Max с ценой Claude за `×5`, если себестоимость выше: кредиты должны
+ставке. Например, при базе 100 кредитов за 1M входа и 1020 за 1M выхода множитель `×5` означает
+`500 / 5100`. Не ставьте Max с ценой Claude за `×5`, если себестоимость выше: кредиты должны
 отражать реальную цену, иначе дорогая модель съест маржу тарифа.
 
 Проверка — настоящий вызов с инструментом. Без `apiKey` берётся сохранённый ключ:

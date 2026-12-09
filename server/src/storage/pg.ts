@@ -169,6 +169,8 @@ const PK_BY_TABLE: Record<string, string[]> = {
   promo_redemptions: ["id"],
   credit_purchases: ["inv_id"],
   credit_ledger: ["id"],
+  referral_codes: ["user_id"],
+  referrals: ["invited_user_id"],
 };
 
 /**
@@ -358,6 +360,8 @@ const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
   billing_payments: ["inv_id", "user_id", "status", "amount", "base_amount", "promo_code_id", "promo_discount"],
   promo_codes: ["id", "code_hash", "discount_percent", "enabled"],
   promo_redemptions: ["id", "code_id", "user_id", "inv_id", "status", "expires_at"],
+  referral_codes: ["user_id", "code", "created_at"],
+  referrals: ["invited_user_id", "inviter_user_id", "code", "status", "inv_id", "credits", "created_at", "rewarded_at"],
 };
 
 /**

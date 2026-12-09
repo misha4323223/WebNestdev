@@ -33,7 +33,8 @@ export type CreditPurchase = {
 export type CreditLedgerEntry = {
   id: string;
   userId: string;
-  kind: "purchase" | "usage";
+  /** `bonus` — начисление платформы, сейчас это награда за приглашение. */
+  kind: "purchase" | "usage" | "bonus";
   /** Положительное число для покупки, отрицательное для расхода. */
   credits: number;
   invId: number | null;
@@ -211,6 +212,29 @@ export async function creditBalance(userId: string): Promise<number> {
   return Math.max(0, entries
     .filter(entry => entry.userId === userId)
     .reduce((sum, entry) => sum + Number(entry.credits ?? 0), 0));
+}
+
+/**
+ * Начисляет бонусные кредиты (рефералка). Идентификатор записи задаёт вызывающий: повтор с тем же
+ * `id` не удваивает баланс, поэтому уведомление об оплате можно доставлять повторно.
+ */
+export async function grantCredits(
+  userId: string,
+  credits: number,
+  id: string,
+  now = new Date(),
+): Promise<boolean> {
+  const amount = Math.max(0, Math.round(credits));
+  if (amount <= 0) return false;
+  return addLedgerEntry({
+    id,
+    userId,
+    kind: "bonus",
+    credits: amount,
+    invId: null,
+    runId: null,
+    createdAt: now.toISOString(),
+  });
 }
 
 export async function markCreditPurchasePaid(invId: number, now = new Date()) {

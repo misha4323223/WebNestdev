@@ -24,6 +24,23 @@ const AUTH_MOBILE_ART = "/brand/nestdev-login-mobile.webp";
  */
 const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked"];
 
+/**
+ * Код из реферальной ссылки `?ref=…`. Он сохраняется в sessionStorage, потому что после
+ * регистрации человек уходит на экран «проверьте почту», и параметр из адреса уже теряется.
+ */
+function referralCodeFromLink(): string {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("ref") ?? "";
+    if (fromUrl.trim()) {
+      window.sessionStorage.setItem("nestdev.referral", fromUrl.trim());
+      return fromUrl.trim();
+    }
+    return window.sessionStorage.getItem("nestdev.referral") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function noticeKey(provider: "vk" | "yandex", status: string): MessageKey {
   const safe = NOTICE_STATUSES.includes(status) ? status : "error";
   return `auth.notice.${provider}.${safe}` as MessageKey;
@@ -105,7 +122,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
     setBusy(true);
     try {
       if (emailMode === "register") {
-        const result = await registerByEmail(email.trim(), password);
+        const result = await registerByEmail(email.trim(), password, referralCodeFromLink() || undefined);
         // Сессии ещё нет: сервер выдаст её только после перехода по ссылке из письма.
         setPendingEmail(result.email);
         setPassword("");

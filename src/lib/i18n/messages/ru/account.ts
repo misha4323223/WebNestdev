@@ -89,4 +89,10 @@ export const account = {
   "account.openPlanAria": "Открыть описание тарифа «{plan}»",
   "account.currentPlan": "Текущий тариф",
   "account.paymentsNote": "Оплата принимается картой РФ и через СБП.",
+  "account.referral.eyebrow": "ПРИГЛАШЕНИЯ",
+  "account.referral.title": "Приведи друга",
+  "account.referral.desc": "Поделитесь ссылкой. Когда друг оплатит первый месяц, вы получите {inviter} кредитов, а он — {invited}.",
+  "account.referral.copy": "Копировать",
+  "account.referral.copied": "Скопировано",
+  "account.referral.stats": "Пришли по ссылке: {invited} · оплатили: {paid} · заработано: {credits} кредитов",
 } as const;

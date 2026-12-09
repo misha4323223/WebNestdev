@@ -5,8 +5,8 @@ import { getPlatformEnv } from "../platform/platform-env.js";
  *
  * У каждой модели своя цена входа и выхода, поэтому один и тот же объём токенов у Max и Mini
  * стоит по-разному. Кредит нормализует эту разницу: пользователь видит один бюджет, а списание
- * зависит от тарифа конкретной модели. Один кредит на основной модели — это примерно 10 000
- * токенов при обычной смеси 90 % входа и 10 % выхода.
+ * зависит от тарифа конкретной модели. Один кредит на основной модели — это примерно 5 200
+ * токенов при смеси 90 % входа и 10 % выхода и около 8 000 при фактической смеси 97,5/2,5.
  */
 export type CreditRates = {
   /** Сколько кредитов стоит 1 млн входных токенов. */
@@ -17,10 +17,13 @@ export type CreditRates = {
   minimumPerRun: number;
 };
 
-/** Базовая модель: 5 000 кредитов ≈ 50 млн токенов при смеси 90/10. */
+/**
+ * Базовая модель. Ставки откалиброваны по закупке: 5 000 кредитов ≈ 250 ₽ реального расхода у
+ * провайдера — примерно 41 млн токенов при фактической смеси 97,5 % входа и 2,5 % выхода.
+ */
 export const BASE_CREDIT_RATES: CreditRates = {
-  inputPerMillion: 50,
-  outputPerMillion: 510,
+  inputPerMillion: 100,
+  outputPerMillion: 1_020,
   minimumPerRun: 1,
 };
 
@@ -29,8 +32,8 @@ export const BASE_CREDIT_RATES: CreditRates = {
  * это ориентир, а не жёстко зашитая цена провайдера.
  */
 export const DEFAULT_MODEL_CREDIT_RATES: Record<string, CreditRates> = {
-  max: { inputPerMillion: 250, outputPerMillion: 2_550, minimumPerRun: 2 },
-  mini: { inputPerMillion: 25, outputPerMillion: 255, minimumPerRun: 1 },
+  max: { inputPerMillion: 500, outputPerMillion: 5_100, minimumPerRun: 2 },
+  mini: { inputPerMillion: 50, outputPerMillion: 510, minimumPerRun: 1 },
 };
 
 const MAX_RATE = 1_000_000;

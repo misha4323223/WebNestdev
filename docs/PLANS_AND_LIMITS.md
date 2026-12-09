@@ -101,10 +101,11 @@ check uses cannot drift apart. Only runs on the **built-in platform model** are 
 consumes platform credits (the same rows feed the cost estimate, which is platform spend for the same
 reason).
 
-Rates live in `server/src/account/credits.ts`. The base model starts at 50 credits per 1M input and
-510 per 1M output, with a minimum of 1 credit per run: at a typical 90/10 mix this is about 10 000
-tokens per credit and 5 000 credits ≈ 50M tokens. Max starts at 250 / 2 550 with a 2-credit minimum,
-Mini at 25 / 255 with a 1-credit minimum. The main model can be tuned with
+Rates live in `server/src/account/credits.ts`. The base model starts at 100 credits per 1M input and
+1 020 per 1M output, with a minimum of 1 credit per run: at a 90/10 mix this is about 5 200 tokens
+per credit and 5 000 credits ≈ 26M tokens (≈ 41M tokens, about 250 ₽ of provider spend, at the real
+97.5/2.5 mix). Max starts at 500 / 5 100 with a 2-credit minimum, Mini at 50 / 510 with a 1-credit
+minimum. The main model can be tuned with
 `PLATFORM_AI_CREDITS_INPUT_PER_MILLION`, `PLATFORM_AI_CREDITS_OUTPUT_PER_MILLION` and
 `PLATFORM_AI_CREDITS_MINIMUM_PER_RUN`, or through `POST /api/admin/ai` (the saved value wins over
 environment); catalog models store `creditRates` and are edited through `/api/admin/ai/models`.
