@@ -20,6 +20,27 @@ export const MAX_VERIFICATION_ATTEMPTS = 3;
  */
 export const VERIFICATION_BUILD_TIMEOUT_MS = 10 * 60_000;
 
+/**
+ * Нижняя граница между автоматическими проверками одного запуска.
+ *
+ * Один круг проверки — это установка, сборка, тесты, предпросмотр и HTTP. На монорепозитории
+ * он занимает около двух минут, а правка пяти файлов подряд давала пять кругов за несколько
+ * минут. Правки внутри границы собираются в одну проверку: она идёт на ближайшем шаге без
+ * правок или перед финальным ответом.
+ */
+export const AUTO_VERIFY_MIN_INTERVAL_MS = 90_000;
+
+/**
+ * Пора ли запускать автоматическую проверку. Первая правка запуска — всегда (`lastAt` = 0),
+ * дальше — только когда с прошлой проверки прошла граница.
+ */
+export function autoVerifyDue(now: number, lastAt: number, interval = AUTO_VERIFY_MIN_INTERVAL_MS) {
+  if (!Number.isFinite(now)) return true;
+  if (!Number.isFinite(lastAt) || lastAt <= 0) return true;
+  if (!Number.isFinite(interval) || interval <= 0) return true;
+  return now - lastAt >= interval;
+}
+
 /** Откуда пришёл отказ проверки: автопроверка после правки, вызов модели или попытка завершить. */
 export type VerificationFailureSource = "auto" | "tool" | "finish";
 

@@ -9,9 +9,11 @@ import { diskGrowthLimitReason } from "../sandbox/disk-guard.js";
 import {
   dependencyCacheEnabled,
   dependencyCacheHit,
+  dependencyCacheMiss,
   dependencyEnsureCommand,
   dependencyLockHash,
   dependencyMarkerCommand,
+  dependencyReadyCommand,
 } from "./dependency-cache.js";
 import { recordInstallMetric } from "./install-metrics.js";
 import { npmInstallEnv } from "./npm-registry.js";
@@ -165,6 +167,31 @@ export async function ensureProjectDependencies(
   const installed = !dependencyCacheHit(output);
   await report("ok", !installed);
   return { ok: true, installed, log: installed ? installLog(result) : "" };
+}
+
+/** Предел проверки маркера: это один `test` и одно чтение файла, а не установка. */
+const READY_TIMEOUT_MS = 60_000;
+
+/**
+ * Готовы ли зависимости проекта — без установки.
+ *
+ * `null` значит «решить по файлам»: кэш выключен, у проекта нет `package.json` или проверка не
+ * ответила. Маркер читается в контейнере, где смонтирован локальный кэш проекта, поэтому
+ * ответ не зависит от того, видит ли API каталог ноды.
+ */
+export async function projectDependenciesReady(
+  config: SandboxConfig,
+  run: (config: SandboxConfig, command: string, cwd: string, options: SandboxRunOptions) => Promise<CommandResult> = runInSandbox,
+): Promise<boolean | null> {
+  if (!dependencyCacheEnabled()) return null;
+  const hash = await dependencyLockHash(config.root).catch(() => null);
+  if (hash === null) return null;
+  const result = await run(config, dependencyReadyCommand(hash), config.root, { timeoutMs: READY_TIMEOUT_MS }).catch(() => null);
+  if (!result || result.ok !== true) return null;
+  const output = [result.stdout, result.stderr].join("\n");
+  if (dependencyCacheHit(output)) return true;
+  if (dependencyCacheMiss(output)) return false;
+  return null;
 }
 
 /** Отметка кэша — не установка: короткая команда, установочный предел ей не нужен. */

@@ -70,7 +70,7 @@ function platformModelUnavailable(message:string){
   return error;
 }
 
-import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS } from "./agent/verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS,AUTO_VERIFY_MIN_INTERVAL_MS,autoVerifyDue } from "./agent/verification-policy.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
 import { separateChangeScope,separateScopeNotice,separateScopeReason,type SeparateChangeScope } from "./agent/verification-scope.js";
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
@@ -80,8 +80,9 @@ import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platfo
 import { createFreeModelRoute } from "./provider/free-model.js";
 import { cacheHitRate } from "./provider/prompt-caching.js";
 import { getSandbox } from "./sandbox-manager.js";
+import type { SandboxConfig } from "./sandbox/sandbox-types.js";
 import { readBuildScript } from "./preview/static-plan.js";
-import { missingDependencies } from "./preview/dependencies.js";
+import { missingDependencies,projectDependenciesReady } from "./preview/dependencies.js";
 import { checkPlanCanBuildProject, type PlanWorkGuardRefusal } from "./agent/plan-work-guard.js";
 import { findExpoApps } from "./expo/expo-detect.js";
 import { mobileBuildIntent } from "./expo/mobile-build-intent.js";
@@ -102,8 +103,9 @@ type ProjectBuildPlan={command:string;needsInstall:boolean;refusal:PlanWorkGuard
 async function projectBuildPlan(projectId:string,userId:string):Promise<ProjectBuildPlan>{
   let root:string;
   let command:string;
+  let config:SandboxConfig|null=null;
   try{
-    const config=await getSandbox(projectId,userId);
+    config=await getSandbox(projectId,userId);
     root=config.root;
     command=verificationBuildCommand(await readBuildScript(root));
   }catch{
@@ -117,6 +119,11 @@ async function projectBuildPlan(projectId:string,userId:string):Promise<ProjectB
   if(plan&&!plan.allowed)return {command,needsInstall:false,refusal:plan};
   // Зависимости — до сборки: у только что созданного проекта `node_modules` ещё нет, и первый
   // `npm run build` падал на отсутствующем пакете вместо настоящей ошибки проекта.
+  // Готовность спрашиваем там, где лежит дерево пакетов: кэш проекта смонтирован в контейнер
+  // как `node_modules`, а на общем storage этого каталога нет. Проверка файлов всегда отвечала
+  // «пакетов нет» и ставила все 347 после каждой правки.
+  const ready=config?await projectDependenciesReady(config).catch(()=>null):null;
+  if(ready!==null)return {command,needsInstall:!ready,refusal:null};
   const missing=await missingDependencies(root).catch(()=>null);
   return {command,needsInstall:Boolean(missing&&missing.length),refusal:null};
 }
@@ -446,6 +453,10 @@ export class AgentRuntime {
       };
       let lastVerificationFailure="";
       let verificationPending=false;
+      // Когда шла последняя автоматическая проверка. Правки внутри границы делят один круг.
+      let lastAutoVerifyAt=0;
+      // Правка не проверена сейчас и ждёт ближайшего шага без правок.
+      let verificationDeferred=false;
       // Проверка, которую нельзя пройти на этом тарифе: она не считается неудачей модели.
       let verificationBlocked:VerificationBlocker|null=null;
       // Причина, которую пользователь увидит рядом с ответом, если работа осталась непроверенной:
@@ -460,6 +471,10 @@ export class AgentRuntime {
       let milestoneNoticeShown=false;
       let reviewAttempts=0;
       const changedFiles=new Set<string>();
+      // Маршруты и браузерная проверка копятся за запуск: отложенная проверка использует то,
+      // что собрали прошлые правки.
+      const verificationRoutes=new Set<string>();
+      let browserRuntimeRequired=false;
       const parsedChanges:ParsedChange[]=[];
       // A model can get stuck repeating one failing call. The message is not a hard stop: it names
       // the repetition and asks for a different action, so a temporary error is still recoverable.
@@ -1000,8 +1015,6 @@ export class AgentRuntime {
         stallNotice=progress.observe(result.calls)??"";
 
         let mutationSucceeded=false;
-        let browserRuntimeRequired=false;
-        const verificationRoutes=new Set<string>();
 
         // Вопрос человеку — остановка работы, а не действие рядом с ней: пока ответа нет,
         // остальные вызовы этого шага не выполняются. Иначе запуск «спрашивает и делает
@@ -1203,6 +1216,17 @@ export class AgentRuntime {
           verificationPending=true;
           // Новая правка — новая область: прежняя пометка «не проверено» к ней не относится.
           unverifiedReason="";
+        }
+        // Одна проверка на несколько правок: первая идёт сразу, следующие ждут границы или
+        // шага без правок. Пять файлов больше не стоят пяти установок и сборок за две минуты.
+        const autoVerifyNow=mutationSucceeded&&autoVerifyDue(Date.now(),lastAutoVerifyAt);
+        if(mutationSucceeded&&!autoVerifyNow){
+          verificationDeferred=true;
+          setWorkingCheck(working,"проверка","ждёт");
+        }
+        if(autoVerifyNow||(!mutationSucceeded&&verificationDeferred)){
+          verificationDeferred=false;
+          lastAutoVerifyAt=Date.now();
           const checkTypeScript=[...changedFiles].some(file=>/\.(ts|tsx|mts|cts)$/i.test(file));
           const verification=await runVerification(browserCheckEnabled&&browserRuntimeRequired,[...verificationRoutes],checkTypeScript);
           if(verification.verified){

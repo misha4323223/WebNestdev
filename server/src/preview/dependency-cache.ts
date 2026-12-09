@@ -192,6 +192,32 @@ export function dependencyCacheHit(output: string): boolean {
   return /\bwebnestdev-deps:\s*cached\b/.test(output);
 }
 
+/**
+ * Проверка маркера без установки.
+ *
+ * Автоматическая проверка после правки смотрела на `node_modules` общего storage. Там его нет:
+ * дерево лежит в локальном кэше и смонтировано только внутри контейнера. Поэтому каждый круг
+ * считал пакеты отсутствующими и ставил все 347 заново. Команда спрашивает маркер там, где он
+ * действительно лежит, и ничего не меняет.
+ */
+export function dependencyReadyCommand(hash: string): string {
+  // Хэш уходит в shell: другой строке там не место, как и у метки.
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error("проверка кэша зависимостей: ожидается sha256 в hex");
+  const marker = "node_modules/" + DEPENDENCY_CACHE_MARKER;
+  return [
+    'if [ -f "' + marker + '" ] && [ "$(cat ' + marker + ')" = "' + hash + '" ]; then',
+    '  echo "webnestdev-deps: cached"',
+    "else",
+    '  echo "webnestdev-deps: missing"',
+    "fi",
+  ].join("\n");
+}
+
+/** Ответ проверки «дерева нет» — установка нужна. */
+export function dependencyCacheMiss(output: string): boolean {
+  return /\bwebnestdev-deps:\s*missing\b/.test(output);
+}
+
 export function dependencyCacheTtlMs(): number {
   const days = Number(process.env.WEBNESTDEV_PREVIEW_CACHE_TTL_DAYS ?? DEFAULT_DEPENDENCY_CACHE_TTL_DAYS);
   const safeDays = Number.isFinite(days) && days >= 1 ? Math.min(Math.round(days), 3650) : DEFAULT_DEPENDENCY_CACHE_TTL_DAYS;
