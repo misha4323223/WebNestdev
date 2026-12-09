@@ -4,6 +4,11 @@ type HeartbeatLineProps = {
   /** Ширина линии в пикселях: высота считается из пропорции 260×48. */
   width?: number;
   className?: string;
+  /**
+   * Растянуть волну по высоте, заданной в CSS. Нужно на телефоне: там ширина ограничена
+   * экраном, и без растяжения линия остаётся мелкой.
+   */
+  stretch?: boolean;
 };
 
 const VIEW_W = 260;
@@ -19,7 +24,7 @@ const VIEW_H = 48;
  */
 const TRACE = "M0 24 H72 l9 -2 l6 -16 l8 34 l8 -26 l6 10 h9 H150 l6 -12 l8 26 l8 -20 l5 6 H260";
 
-export function HeartbeatLine({ width = 260, className = "" }: HeartbeatLineProps) {
+export function HeartbeatLine({ width = 260, className = "", stretch = false }: HeartbeatLineProps) {
   const id = useId().replace(/:/g, "");
   return (
     <svg
@@ -29,6 +34,7 @@ export function HeartbeatLine({ width = 260, className = "" }: HeartbeatLineProp
       height={Math.round((width * VIEW_H) / VIEW_W)}
       aria-hidden="true"
       focusable="false"
+      preserveAspectRatio={stretch ? "none" : undefined}
       style={{ "--hb-width": `${width}px` } as CSSProperties}
     >
       <defs>

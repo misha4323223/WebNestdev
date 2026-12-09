@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { stepParts } from "./step-parts";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import {
-  Activity,
   Check,
   ChevronDown,
   ChevronRight,
@@ -44,6 +43,7 @@ import {
 } from "lucide-react";
 import type { AgentAction, ChatMessage, PlanState } from "../../lib/types";
 import { NestLoader } from "../../components/NestLoader";
+import { PulseTrace } from "../../components/PulseTrace";
 import { commandLines, diffLines, fileLines, previewToText, readLines, textLines, type CodePreview } from "./agent-diff";
 import { t as tr, tp as trp, formatNumber } from "../../lib/i18n/translate";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -786,7 +786,7 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
       </ul>
     </div>}
     <button type="button" className={"actions-dock-trigger" + (open ? " open" : "")} onClick={() => onOpenChange(!open)} aria-expanded={open} aria-controls="agent-actions-popover" title={t(open ? "agent.dock.hide" : "agent.dock.show")}>
-      <Activity size={13} className={running ? "actions-dock-live" : ""}/>
+      <PulseTrace className={running ? "actions-dock-live" : ""}/>
       <strong>{t("agent.dock.title")}</strong>
       {actions.length > 0 && <span className="actions-dock-meta">{actionCountLabel(actions.length)}</span>}
       <span className={"actions-dock-state" + (running ? " live" : "")} aria-live="polite">

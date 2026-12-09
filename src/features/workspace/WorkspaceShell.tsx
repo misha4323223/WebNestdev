@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { LayoutShell } from "../layout/LayoutShell";
 import { PreviewPanel } from "../preview/PreviewPanel";
-import { previewPanelDrawer, readPreviewCollapsed, writePreviewCollapsed } from "../preview/preview-panel-state";
+import { readPreviewCollapsed, usePreviewDrawer, writePreviewCollapsed } from "../preview/preview-panel-state";
 import { conversationMemoryKey, useWorkspace } from "./useWorkspace";
 import { WorkspaceNav,type WorkspaceView } from "./WorkspaceNav";
 import { WorkspaceContent } from "./WorkspaceContent";
@@ -86,6 +86,9 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
 
   // On a phone the preview is a drawer that slides over the workspace, opened from the top bar.
   const [previewOpen,setPreviewOpen]=useState(false);
+  // Режим панели слушается, а не спрашивается один раз: от него зависит и что делает кнопка
+  // в шапке, и как она выглядит.
+  const previewDrawer=usePreviewDrawer();
   const [previewRunning,setPreviewRunning]=useState(false);
   // На десктопе правая колонка скрывается и раскрывается кнопкой в шапке — как колонка слева
   // на телефоне. Выбор запоминается: место под чат обычно нужно дольше одной сессии.
@@ -111,29 +114,33 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     setPreviewOpen(false);
   },[]);
   const togglePreview=useCallback(()=>{
-    if(previewPanelDrawer()){
+    if(previewDrawer){
       setPreviewOpen(value=>{
         if(value)previewAutoAllowed.current=false;
         return !value;
       });
       return;
     }
+    // На десктопе шторки нет, поэтому её флаг снимается: иначе он оставался бы от телефона
+    // и кнопка в шапке продолжала бы считать панель открытой.
+    setPreviewOpen(false);
     setPreviewCollapsed(value=>{
       const next=!value;
       writePreviewCollapsed(next);
       if(next)previewAutoAllowed.current=false;
       return next;
     });
-  },[]);
+  },[previewDrawer]);
   // Крестик в самой панели прячет её тем же способом: на телефоне закрывает шторку, на десктопе
   // сворачивает колонку. Остальные закрытия (настройки, «Изменения») колонку не трогают: из них
   // человек возвращается туда же, где работал.
   const hidePreview=useCallback(()=>{
-    if(previewPanelDrawer()){closePreview();return}
+    if(previewDrawer){closePreview();return}
     previewAutoAllowed.current=false;
+    setPreviewOpen(false);
     setPreviewCollapsed(true);
     writePreviewCollapsed(true);
-  },[closePreview]);
+  },[closePreview,previewDrawer]);
   // preview.start из агента открывает панель и просит её перечитать статус. На телефоне это
   // шторка поверх чата, на десктопе — уже видимая колонка; в обоих случаях кадр появляется сам.
   const previewStarted=useCallback(()=>{
@@ -207,7 +214,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     setSettingsOpen(true);
   },[]);
 
-  if(loading)return <div className="app-loading"><NestLoader size={46} label={t("workspace.shell.loading")}/><HeartbeatLine width={200}/><span>{t("workspace.shell.loadingText")}</span></div>;
+  if(loading)return <div className="app-loading"><HeartbeatLine width={400}/><span>{t("workspace.shell.loadingText")}</span></div>;
   if(error)return <div className="app-loading"><strong>{t("workspace.shell.apiUnavailable")}</strong><span>{error}</span><button className="ghost-button" onClick={()=>void retry()}>{t("workspace.shell.retry")}</button></div>;
   if(!projectId||!conversationId)return <div className="app-loading">{t("workspace.shell.notCreated")}</div>;
 
@@ -233,7 +240,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
 
   // Пока проект просыпается, панели не монтируются: файлы, терминал и предпросмотр всё равно
   // получили бы 409, а панель агента открыла бы сокет на полупустой каталог.
-  return <LayoutShell projectId={projectId} projectName={projectName} projectIcon={projectIcon} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewOpen||!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
+  return <LayoutShell projectId={projectId} projectName={projectName} projectIcon={projectIcon} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewDrawer?previewOpen:!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
     <main className={"main"+(previewCollapsed?" preview-collapsed":"")}>
       <div className="workspace-main">
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">

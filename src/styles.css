@@ -474,7 +474,10 @@ button,textarea{font:inherit}button{color:inherit}
 .preview-toggle-dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:#b18c4c;box-shadow:0 0 0 2px #0e1014}
 .preview-grabber{display:none;flex:none;justify-content:center;padding:8px 0 0}
 .preview-grabber span{width:38px;height:3px;border-radius:99px;background:#2b3139}
-.preview-close{display:none}
+/* Крестик виден на любой ширине: на телефоне он закрывает шторку, на десктопе — прячет
+   правую колонку. Без него колонку можно было убрать только кнопкой в шапке, и она читалась
+   как «открыть предпросмотр», а не как «убрать панель». */
+.preview-close{display:flex}
 .preview-backdrop{display:none}
 @media(max-width:900px){.chat{max-width:none}.sidebar{width:190px}
   .preview{position:fixed;top:var(--topbar-h);right:0;bottom:0;z-index:40;width:min(420px,92vw);border-left:1px solid var(--edge);box-shadow:-28px 0 70px rgba(0,0,0,.55);transform:translate3d(103%,0,0);visibility:hidden;transition:transform .3s cubic-bezier(.22,.8,.24,1),visibility .3s}
@@ -523,11 +526,12 @@ button,textarea{font:inherit}button{color:inherit}
 /* Экран загрузки и перезагрузки на новую сборку: крупный знак вместо маленькой иконки.
    Размер ограничен по ширине экрана, чтобы на телефоне логотип не вылезал за поля. */
 .app-loading--boot{min-height:100vh;gap:20px;background:radial-gradient(54% 42% at 50% 36%,rgba(204,195,178,.075),transparent 70%),#0b0d10}
-.app-loading--boot .nest-loader{width:clamp(190px,44vw,300px);height:clamp(190px,44vw,300px);margin-bottom:6px}
-.app-loading--boot .nest-loader::before{content:"";position:absolute;inset:-16%;border-radius:50%;background:radial-gradient(circle,rgba(196,158,109,.18),rgba(196,158,109,.05) 48%,transparent 68%);z-index:-1}
+/* Кардиограмма — единственный знак загрузки: старое гнездо с разборкой и сборкой убрано.
+   Линия стоит по центру экрана и вдвое крупнее прежней. */
+.app-loading--boot .heartbeat-line{max-width:min(640px,100%)}
 .app-loading--boot strong{font-size:clamp(23px,3vw,32px);font-weight:600;letter-spacing:-.01em;color:#e7e2d8}
 .app-loading--boot span{font-size:clamp(13px,1.35vw,16px);max-width:520px;line-height:1.65;color:#939aa5}
-@media(max-width:560px){.app-loading--boot{gap:16px}.app-loading--boot .nest-loader{width:180px;height:180px}.app-loading--boot strong{font-size:21px}}.workspace-overlay-panel{flex:1;min-width:0;min-height:0;overflow:auto}.settings-panel{max-width:720px;margin:20px auto;border:1px solid var(--line-warm);background:#111419;border-radius:9px;overflow:hidden}.settings-body{padding:18px;display:grid;gap:14px;color:#969da7;font-size:11px}.settings-body label{display:grid;gap:6px;color:#777f89}.settings-body label span{color:#d0d4da}.settings-body select,.settings-body input{height:32px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#dce0e5;padding:0 9px;outline:none}.settings-save{width:max-content;padding:0 12px}.preview-frame{flex:1;width:100%;border:0;background:#fff}.preview-actions{display:flex;gap:3px}.preview-error{margin:10px 12px;padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px}
+@media(max-width:560px){.app-loading--boot{gap:16px}.app-loading--boot .heartbeat-line{height:clamp(88px,28vw,120px)}.app-loading--boot strong{font-size:21px}}.workspace-overlay-panel{flex:1;min-width:0;min-height:0;overflow:auto}.settings-panel{max-width:720px;margin:20px auto;border:1px solid var(--line-warm);background:#111419;border-radius:9px;overflow:hidden}.settings-body{padding:18px;display:grid;gap:14px;color:#969da7;font-size:11px}.settings-body label{display:grid;gap:6px;color:#777f89}.settings-body label span{color:#d0d4da}.settings-body select,.settings-body input{height:32px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#dce0e5;padding:0 9px;outline:none}.settings-save{width:max-content;padding:0 12px}.preview-frame{flex:1;width:100%;border:0;background:#fff}.preview-actions{display:flex;gap:3px}.preview-error{margin:10px 12px;padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px}
 .preview-hint{margin:10px 12px;padding:9px;border:1px solid #3a3427;border-radius:6px;background:#171408;color:#cdb171;font-size:10px}
 .preview-spin{animation:agent-spin 1s linear infinite}
 .preview-starting{margin:auto;width:min(280px,100%);padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:17px}
@@ -777,6 +781,15 @@ button,textarea{font:inherit}button{color:inherit}
 @keyframes heartbeat-run{from{stroke-dashoffset:.16}to{stroke-dashoffset:-.84}}
 @media(prefers-reduced-motion:reduce){
   .heartbeat-line__pulse{animation:none;stroke-dasharray:none;stroke-opacity:.85}
+}
+
+/* Значок пульса в доке действий: удар появляется слева, проходит линию и гаснет справа. */
+.pulse-trace{display:block;width:14px;height:14px;flex:none;overflow:visible;color:#8f9aa5}
+.pulse-trace__base{fill:none;stroke:currentColor;stroke-opacity:.4;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pulse-trace__beat{fill:none;stroke:#e8d8b6;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.22 .78;animation:pulse-trace-run 2s linear infinite;filter:drop-shadow(0 0 3px rgba(232,216,182,.5))}
+@keyframes pulse-trace-run{0%{stroke-dashoffset:.22;opacity:0}10%{opacity:1}90%{opacity:1}100%{stroke-dashoffset:-.78;opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  .pulse-trace__beat{animation:none;stroke-dasharray:none;opacity:.9}
 }
 
 
@@ -5167,8 +5180,11 @@ button,textarea{font:inherit}button{color:inherit}
 
 /* Рефералка в биллинге: ссылка с кнопкой копирования и итоги. Отдельный блок, потому что
    рядом стоят карточки и график, и строка «поделитесь ссылкой» не должна с ними слипаться. */
-.account-referral{margin-top:18px;padding:14px 16px;border:1px solid #2a333d;border-radius:12px;background:#141a21}
-.account-referral h3{margin:6px 0 4px;font-size:15px}
+/* Цвет — как у остальных тёплых карточек сайта: какао-кромка и тот же тёмный градиент,
+   что у карточки рассылки. Холодный сине-серый выбивал рефералку из общего ряда. */
+.account-referral{margin-top:18px;padding:14px 16px;border:1px solid var(--line-warm);border-radius:12px;background:linear-gradient(160deg,#171a1f,#0f1216 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.account-referral h3{margin:6px 0 4px;font-size:15px;color:#e7e3dc}
+.account-referral .eyebrow{color:#b39b74}
 .account-referral .account-muted{margin:0 0 10px}
 .account-referral-link{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .account-referral-link input{flex:1;min-width:0}

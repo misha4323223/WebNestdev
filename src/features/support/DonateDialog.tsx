@@ -67,7 +67,6 @@ export function DonateDialog({ open, onClose }: { open: boolean; onClose: () => 
     <section className="modal donate-modal" role="dialog" aria-modal="true" aria-labelledby="donate-title" onMouseDown={event => event.stopPropagation()}>
       <header className="modal-head">
         <div>
-          <span className="eyebrow">{t("donate.eyebrow")}</span>
           <h2 id="donate-title">{result ? t("donate.title.thanks") : t("donate.title.form")}</h2>
         </div>
         <button type="button" className="icon-button" onClick={close} aria-label={t("donate.close")} title={t("donate.close")}><X size={16}/></button>

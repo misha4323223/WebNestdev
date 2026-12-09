@@ -1,3 +1,5 @@
+import { useEffect,useState } from "react";
+
 /**
  * Видимость правой колонки предпросмотра на десктопе.
  *
@@ -15,6 +17,25 @@ const drawerQuery = "(max-width: 900px)";
 /** Панель сейчас шторка: на телефоне и планшете у неё нет постоянного места в раскладке. */
 export function previewPanelDrawer(){
   try{return window.matchMedia(drawerQuery).matches}catch{return false}
+}
+
+/**
+ * Текущий режим панели как состояние, а не разовый вопрос. Ширина окна меняется, пока человек
+ * работает (поворот телефона, узкое окно рядом с редактором), и кнопка в шапке должна сразу
+ * говорить правду: на телефоне «открыта шторка или нет», на десктопе «видна колонка или нет».
+ */
+export function usePreviewDrawer(){
+  const read=()=>previewPanelDrawer();
+  const [drawer,setDrawer]=useState(read);
+  useEffect(()=>{
+    let query:MediaQueryList;
+    try{query=window.matchMedia(drawerQuery)}catch{return}
+    const onChange=()=>setDrawer(query.matches);
+    onChange();
+    query.addEventListener("change",onChange);
+    return ()=>query.removeEventListener("change",onChange);
+  },[]);
+  return drawer;
 }
 
 export function readPreviewCollapsed(){
