@@ -637,6 +637,22 @@ jobs:
           # обновления едет файлом, а не base64 в команде ssh: вместе с COMPOSE_B64, CADDY_B64
           # и остальными аргументами строка уже подходила к пределу ядра (MAX_ARG_STRLEN), и
           # лишние ~9 КБ роняли выкатку с «Argument list too long».
+          # deploy/ha для node-1: $APP_DIR на этой ВМ — не git-чекаут, и deploy/ha в нём нет вовсе.
+          # Без этих файлов установщики владельца каталогов и storage-guard молча пропускались:
+          # таймер крутил версию без блока `.secret-runtime*`, а storage-ensure.sh остался без
+          # перемонтирования. Кладём тот же каталог, что уже передаётся node-2 и node-3.
+          STAGING_DIR="/tmp/.webnestdev-ha-$$"
+          ssh -i "$HOME/.ssh/deploy_key" \
+            -p "${DEPLOY_PORT:-22}" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "rm -rf '$STAGING_DIR'; mkdir -p '$STAGING_DIR'"
+          tar -cf - deploy/ha \
+            | ssh -i "$HOME/.ssh/deploy_key" \
+              -p "${DEPLOY_PORT:-22}" \
+              -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST" \
+              "tar -xf - -C '$STAGING_DIR'"
           RUNNER_SCRIPT_FILE="/tmp/.webnestdev-update-runner.sh"
           ssh -i "$HOME/.ssh/deploy_key" \
             -p "${DEPLOY_PORT:-22}" \
@@ -690,6 +706,7 @@ jobs:
             emit_var APP_KEY_FILE "$APP_KEY_FILE"
             emit_var PLATFORM_ENV_FILE "$PLATFORM_ENV_FILE"
             emit_var LOG_TAIL "$LOG_TAIL"
+            emit_var CADDY_RELOAD_SRC "$STAGING_DIR/deploy/ha"
           } > "$DEPLOY_VARS_LOCAL"
           ssh -i "$HOME/.ssh/deploy_key" \
             -p "${DEPLOY_PORT:-22}" \
@@ -711,7 +728,7 @@ jobs:
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ServerAliveInterval=30 -o ServerAliveCountMax=30 \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "umask 077; f=/tmp/.vm-deploy.\$\$.sh; cat > \"\$f\" && . '$DEPLOY_VARS_FILE' && bash \"\$f\"; rc=\$?; rm -f \"\$f\" '$DEPLOY_VARS_FILE'; exit \$rc" \
+            "umask 077; f=/tmp/.vm-deploy.\$\$.sh; cat > \"\$f\" && . '$DEPLOY_VARS_FILE' && bash \"\$f\"; rc=\$?; rm -f \"\$f\" '$DEPLOY_VARS_FILE'; rm -rf '$STAGING_DIR'; exit \$rc" \
             < deploy/scripts/vm-deploy.sh
 
       - name: Deploy on the VM (self-hosted runner)

@@ -1922,12 +1922,26 @@ install_caddy_reload_timer(){
 # идемпотентна, не перезапускает API и сама делает один прогон, поэтому drift больше не нужно
 # замечать глазами по логам.
 #
+#
+# deploy/ha приходит по-разному: staging-каталог выкатки ($CADDY_RELOAD_SRC), $APP_DIR
+# (ручной запуск на ВМ) или каталог чекаута ($PWD — self-hosted runner). Обе установки ниже брали
+# только $APP_DIR, а на node-1 это не git-чекаут и deploy/ha в нём нет — установка молча
+# пропускалась, и таймер крутил версию от 10.11.2026 без блока `.secret-runtime*`.
+#
+ha_source_dir(){
+  local candidate
+  for candidate in "${CADDY_RELOAD_SRC:-}" "$APP_DIR/deploy/ha" "$PWD/deploy/ha"; do
+    if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
 install_sandbox_ownership(){
-  # Источник — свежий чекаут выкатки ($CADDY_RELOAD_SRC = staging/deploy/ha), а не $APP_DIR:
-  # на node-1 это не git-чекаут и deploy/ha в нём нет вовсе. Из-за этого установщик молча
-  # пропускался, и таймер крутил версию от 10.11.2026 без блока `.secret-runtime*` — то есть
-  # ровно тот drift, от которого функция и появилась.
-  local dir="${CADDY_RELOAD_SRC:-$APP_DIR/deploy/ha}"
+  local dir
+  dir=$(ha_source_dir) || { log "нет каталога deploy/ha — владелец каталогов не обновлён"; return 0; }
   local script="$dir/install-sandbox-ownership.sh"
   if [ ! -f "$script" ]; then
     log "install-sandbox-ownership.sh нет в $dir — владелец каталогов не обновлён"
@@ -1944,13 +1958,14 @@ install_sandbox_ownership(){
 # storage-guard тоже ставится каждой выкаткой. На node-1 лежал storage-ensure.sh без
 # перемонтирования: он повторял mount, но не останавливал контейнеры, которые держат FUSE-моунт,
 # поэтому мёртвый том было нечем снять. Разница видна только в аварии (после падения peer'а узел
-# не повышался), поэтому drift и не замечали. Файлы берём из свежего чекаута выкатки
-# ($CADDY_RELOAD_SRC), как и установщик владельца: $APP_DIR на node-1 — не git-чекаут.
+# не повышался), поэтому drift и не замечали. Файлы берём тем же ha_source_dir, что и установщик
+# владельца.
 # Сервис здесь не запускается: он останавливает API ради перемонтирования, а выкатка не должна
 # перезапускать только что поднятый сервис. Юнит подхватится при первом реальном сбое.
 #
 install_storage_guard(){
-  local dir="${CADDY_RELOAD_SRC:-$APP_DIR/deploy/ha}"
+  local dir
+  dir=$(ha_source_dir) || { log "storage-guard: нет каталога deploy/ha — оставляю версию на ВМ"; return 0; }
   local file rc=0
   for file in storage-ensure.sh webnestdev-storage.service webnestdev-storage.timer; do
     [ -f "$dir/$file" ] || { log "storage-guard: нет $dir/$file — оставляю версию на ВМ"; return 0; }
