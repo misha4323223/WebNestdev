@@ -111,7 +111,7 @@ test("для mini достаточно адреса, модели и ключа:
   assert.equal(body.model.name, "NestDev Mini");
   assert.equal(body.model.provider, "OpenAI-compatible");
   assert.equal(body.model.hasKey, true);
-  assert.equal(body.model.creditRates.inputPerMillion, 25);
+  assert.equal(body.model.creditRates.inputPerMillion, 50);
   assert.ok(!created.body.includes("sk-mini-secret"));
   await app.inject({ method: "DELETE", url: "/api/admin/ai/models/mini", headers: auth });
 });
