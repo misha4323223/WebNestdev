@@ -24,6 +24,7 @@ const RUNTIME_ENV = [
   "AGENT_MAX_STEP_WINDOWS",
   "AGENT_SOFT_STEP_RATIO",
   "AGENT_MAX_CONCURRENT_RUNS",
+  "AGENT_HISTORY_LOAD_MESSAGES",
 ];
 
 test("каждая настройка агента из кода названа в docker-compose", () => {

@@ -51,6 +51,7 @@ import { configureDockerEndpoint, describeDockerEndpoint } from "./sandbox/docke
 import { describeSandboxMount,verifySandboxMount } from "./sandbox/sandbox-check.js";
 import { ensureDataDir, listProjectOwners, WorkspaceMigrationRequiredError } from "./project-store.js";
 import { clearAllPreviewSecrets } from "./secrets/preview-secrets.js";
+import { prepareRuntimeDirs } from "./sandbox/runtime-startup.js";
 import { cleanupAbandonedTemp } from "./storage/temp-cleanup.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerPanelFiles } from "./routes/panel-static.js";
@@ -210,6 +211,9 @@ await ensureDataDir();
 // На общем Docker-хосте с несколькими репликами `PREVIEW_REAP_ON_START=0` выключает и это:
 // иначе старт одной реплики удалял бы файлы предпросмотров, которые ведёт другая.
 if (process.env.PREVIEW_REAP_ON_START !== "0") await clearAllPreviewSecrets();
+// Временные каталоги платформы принадлежат API, а не внешнему процессу: создаём их сразу после
+// уборки, чтобы первый предпросмотр не наткнулся на root:root родителя (EACCES на mkdir).
+await prepareRuntimeDirs();
 // Ключи платформы (GitHub OAuth, Yandex Cloud, SMS, модель платформы), введённые в панели,
 // читаются один раз при старте: файл шифрован тем же ключом, что и секреты проектов.
 await loadPlatformEnv();

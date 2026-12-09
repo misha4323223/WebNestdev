@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentRunRequest,ChatMessage,PlanState,ReasoningBlock } from "./types.js";
 import { createProvider } from "./provider.js";
 import { planAllows } from "./account/entitlements.js";
-import { appendConversationMessages,getConversationPlan,getProject,getProjectProvider,saveConversationPlan } from "./project-store.js";
+import { appendConversationMessages,getConversationMemory,getConversationPlan,getProject,getProjectProvider,saveConversationMemory,saveConversationPlan } from "./project-store.js";
 import { appendTailNotice,browserCheckNotice,buildInitialMessages,closeInterruptedTurns,insertSystemNotice,mobileProjectNotice,resumeNotice,storedHistory,webSearchNotice } from "./agent/message-builder.js";
 import { notesNotice,notesUpdateNotice,readNoteLines } from "./agent/notes.js";
 import { agentPlanBrief } from "./agent/plan-brief.js";
@@ -14,6 +14,8 @@ import { attachToolScreenshot } from "./agent/tool-screenshots.js";
 import { runBudgetedStep,type StepBudget } from "./agent/step-runner.js";
 import { createWorkingMemory,recordWorkingChange,setWorkingCheck,setWorkingPlan,withWorkingState } from "./agent/working-memory.js";
 import { mergeChapters } from "./agent/history-chapters.js";
+import type { ChapterStore } from "./agent/history-chapters.js";
+import { parseConversationMemory, serializeConversationMemory } from "./agent/conversation-memory.js";
 import { threadGuardNotice } from "./agent/thread-guard.js";
 import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
@@ -234,6 +236,15 @@ export class AgentRuntime {
         try{savedPlan=await getConversationPlan(request.conversationId);}catch(error){console.error("Failed to read the stored plan",error);}
       }
       const activeSavedPlan=savedPlan&&Array.isArray(savedPlan.items)&&savedPlan.items.some(item=>item.status!=="done")?savedPlan:undefined;
+      // Память прошлых запусков: главы, собранные из выброшенной истории. Без неё новый запуск
+      // начинает с пустых глав и заново сворачивает всю сохранённую переписку в те же 2,4 тыс.
+      // знаков — при том, что в хранилище лежат тысячи сообщений. За флагом: выключенный запуск
+      // ведёт себя как раньше.
+      let storedMemory:ChapterStore|undefined;
+      if(request.conversationId&&agentFeatureEnabled("conversationMemory")){
+        try{storedMemory=parseConversationMemory(await getConversationMemory(request.conversationId));}
+        catch(error){console.error("Failed to read the conversation memory",error);}
+      }
       // Короткое «продолжай» не должно становиться целью запуска: с незавершённым планом цель —
       // предыдущая содержательная просьба пользователя из этой же истории.
       const earlierUserTexts=history.filter(message=>message.role==="user").map(message=>message.content).slice(0,-1);
@@ -242,6 +253,7 @@ export class AgentRuntime {
       const priorRequest=lastSubstantiveRequest(earlierUserTexts);
       const working=createWorkingMemory(resolveObjective({task,previousUserMessages:earlierUserTexts,hasActivePlan:Boolean(activeSavedPlan),hasActiveDeploy:deployPlanActive}),activeSavedPlan,priorRequest);
       working.planFromPreviousRun=Boolean(activeSavedPlan);
+      if(storedMemory)working.chapters=storedMemory;
       // Kill switch: a plan written while AGENT_MILESTONES was on must not keep milestone
       // instructions in the prompt after the flag is turned off.
       if(!milestones&&working.plan?.milestones)working.plan={...working.plan,milestones:undefined};
@@ -750,6 +762,12 @@ export class AgentRuntime {
           : verificationBlocked?withBlockedVerificationNote("",verificationBlocked):unverifiedReason?withUnverifiedNote("",unverifiedReason):"Модель не вернула ответ.";
         if(!trimmed)emit({type:"message.delta",runId,delta:answer});
         await persist([{role:"assistant",content:answer,...(details.reasoning?{reasoning:details.reasoning}:{}),...(details.reasoningBlocks?{reasoningBlocks:details.reasoningBlocks}:{})}]);
+        // Главы выбрасываются из истории, но не из проекта: их забирает следующий запуск этого
+        // разговора, поэтому факты не приходится строить заново из мегабайтов переписки.
+        if(request.conversationId&&agentFeatureEnabled("conversationMemory")&&working.chapters){
+          try{await saveConversationMemory(request.conversationId,serializeConversationMemory(working.chapters));}
+          catch(error){console.error("Failed to save the conversation memory",error);}
+        }
         // Изменения записываются в историю проекта только теперь: работа уже проверена или
         // остановлена по пределу шагов, то есть в точку попадает текущее сохранённое состояние.
         if(mode==="developer"){

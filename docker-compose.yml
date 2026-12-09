@@ -738,6 +738,12 @@ services:
       AGENT_REVIEWER: ${AGENT_REVIEWER:-}
       AGENT_MULTI_WRITER: ${AGENT_MULTI_WRITER:-}
       AGENT_MODEL_ROUTER: ${AGENT_MODEL_ROUTER:-}
+      # Контекст длинного разговора: память глав между запусками и окно загрузки истории
+      # (AGENT_HISTORY_LOAD_MESSAGES, по умолчанию 400). Пусто — оба выключены, прежнее
+      # поведение: история читается целиком, главы живут один запуск.
+      AGENT_CONVERSATION_MEMORY: ${AGENT_CONVERSATION_MEMORY:-}
+      AGENT_HISTORY_WINDOW: ${AGENT_HISTORY_WINDOW:-}
+      AGENT_HISTORY_LOAD_MESSAGES: ${AGENT_HISTORY_LOAD_MESSAGES:-}
       # Жёсткий потолок токенов на запуск (этап 4). Пусто/0 — без лимита.
       AGENT_RUN_TOKEN_BUDGET: ${AGENT_RUN_TOKEN_BUDGET:-}
       # Предохранители и журнал работы. Включены по умолчанию, `0` выключает без выкатки:

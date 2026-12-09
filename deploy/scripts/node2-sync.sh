@@ -13,7 +13,8 @@
 #   3. пересоздаёт сервис и брокер с `--no-deps` (override использует системную базу, поэтому
 #      legacy postgres не должен подниматься);
 #   4. гасит legacy postgres, если он всё-таки запущен;
-#   5. перечитывает Caddyfile и обновляет runner на обеих нодах;
+#   5. перечитывает Caddyfile, ставит нормализатор владельца каталогов и обновляет runner на
+#      обеих нодах;
 #   6. проверяет /api/ready на node-2 и сверяет сборку с выкаченным тегом.
 #
 # Переменные:
@@ -751,7 +752,36 @@ install_caddy_reload_node2(){
   ssh2 "cd '$NODE2_APP_DIR/deploy/ha' && sudo -n env APP_DIR='$NODE2_APP_DIR' COMPOSE_ENV_FILES='$NODE2_ENV_FILES' CUSTOM_DOMAINS_CADDY_DIR='${CUSTOM_DOMAINS_CADDY_DIR:-/var/lib/webnestdev/data/caddy-custom}' CADDY_DATA_HOST_DIR='${CADDY_DATA_HOST_DIR:-/var/lib/webnestdev/data/caddy-data}' bash ./install-caddy-reload.sh" || \
     log "таймер reload на node-2 не установлен (нужен sudo -n) — установите deploy/ha/install-caddy-reload.sh вручную"
 }
-install_caddy_reload_node2
+
+#
+# Владелец проектных каталогов и временных каталогов секретов нужен каждой ноде: предпросмотр и
+# команды проекта запускаются на той машине, которая приняла запрос. Установка жила только в
+# vm-deploy.sh (node-1), поэтому на node-2 таймер мог оставаться старым или отсутствовать — и
+# тогда на этой ноде шли `EACCES` на `.secret-runtime*` и `EPERM` на node_modules, хотя выкатка
+# была зелёной. Установка идемпотентна, API не перезапускает и сразу делает один прогон.
+# Скрипты берём из того же каталога deploy/ha, что и таймер reload Caddy.
+install_sandbox_ownership_node2(){
+  local src="$CADDY_RELOAD_SRC"
+  local file
+  for file in sandbox-ownership.sh webnestdev-sandbox-ownership.service webnestdev-sandbox-ownership.timer install-sandbox-ownership.sh; do
+    [ -f "$src/$file" ] || { log "в $src нет $file — владелец каталогов на node-2 не обновлён"; return 0; }
+  done
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: установил бы webnestdev-sandbox-ownership на node-2"
+    return 0
+  fi
+  log "устанавливаю нормализатор владельца каталогов на node-2"
+  ssh2 "mkdir -p '$NODE2_APP_DIR/deploy/ha'" || return 0
+  for file in sandbox-ownership.sh webnestdev-sandbox-ownership.service webnestdev-sandbox-ownership.timer install-sandbox-ownership.sh; do
+    ssh2_stdin "cat > '$NODE2_APP_DIR/deploy/ha/$file'" < "$src/$file" || {
+      log "не удалось передать $file на node-2 — владелец каталогов не обновлён"
+      return 0
+    }
+  done
+  ssh2 "cd '$NODE2_APP_DIR/deploy/ha' && sudo -n bash ./install-sandbox-ownership.sh" || \
+    log "владелец каталогов на node-2 не установлен (нужен sudo -n) — установите deploy/ha/install-sandbox-ownership.sh вручную"
+}
+install_sandbox_ownership_node2
 
 # HA-код должен быть не только на node-1: иначе после падения первой ноды
 # node-2 поднимет старый контроллер. Ошибка здесь — ошибка выкатки.

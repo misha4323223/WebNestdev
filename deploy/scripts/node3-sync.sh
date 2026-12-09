@@ -187,6 +187,63 @@ sync_witness(){
 }
 
 #
+# Владелец проектных каталогов и временных каталогов секретов. node-3 запускает API, брокер и
+# runner, то есть предпросмотр и команды проекта исполняются и на ней. Установка жила только в
+# vm-deploy (node-1), поэтому на третьей ноде таймер мог отсутствовать или быть старым — и
+# тогда именно здесь шли `EACCES` на `.secret-runtime*` и `EPERM` на node_modules, хотя нода
+# принята выкаткой. Ставим тот же installer, что и на первых двух.
+sync_sandbox_ownership(){
+  local src="${HA_SRC:-$APP_DIR/deploy/ha}" file local_sum remote_sum
+  for file in sandbox-ownership.sh webnestdev-sandbox-ownership.service webnestdev-sandbox-ownership.timer install-sandbox-ownership.sh; do
+    [ -f "$src/$file" ] || { log "нет $src/$file — владелец каталогов на node-3 не обновлён"; return 0; }
+  done
+  local_sum=$(cat "$src/sandbox-ownership.sh" "$src/webnestdev-sandbox-ownership.service" "$src/webnestdev-sandbox-ownership.timer" | sha256sum | cut -d' ' -f1)
+  remote_sum=$(ssh3 "cat /usr/local/sbin/webnestdev-sandbox-ownership /etc/systemd/system/webnestdev-sandbox-ownership.service /etc/systemd/system/webnestdev-sandbox-ownership.timer 2>/dev/null | sha256sum" | cut -d' ' -f1 || true)
+  if [ "$local_sum" = "$remote_sum" ] && ssh3 "systemctl is-active --quiet webnestdev-sandbox-ownership.timer"; then
+    return 0
+  fi
+  log "обновляю нормализатор владельца каталогов на node-3"
+  run ssh3 "rm -rf /tmp/webnestdev-ownership && mkdir -p /tmp/webnestdev-ownership"
+  for file in sandbox-ownership.sh webnestdev-sandbox-ownership.service webnestdev-sandbox-ownership.timer install-sandbox-ownership.sh; do
+    run ssh3_stdin "cat > /tmp/webnestdev-ownership/$file" < "$src/$file"
+  done
+  run ssh3 "sudo -n bash /tmp/webnestdev-ownership/install-sandbox-ownership.sh" \
+    || { log "владелец каталогов на node-3 не установился — проверьте systemctl status webnestdev-sandbox-ownership.timer"; exit 1; }
+  run ssh3 "rm -rf /tmp/webnestdev-ownership"
+}
+
+#
+# Перемонтирование общих Gluster-томов. Установка жила только в install-node1/node2/arm и в
+# ручном запуске install-storage-guard.sh, поэтому на node-3 таймера могло не быть вовсе. Это
+# опаснее, чем EACCES: брокер и API считают путь предпросмотра общим, а при отвалившемся FUSE
+# тот же путь оказывается локальным каталогом. Предпросмотр тогда пишет на диск ноды, и его не
+# видит ни одна другая нода. Ставим тот же installer, что и на первых двух.
+#
+# install-storage-guard.sh вызывает install-sandbox-ownership.sh из своего каталога ($SRC),
+# поэтому кладём рядом файлы обоих установщиков, иначе второй шаг упадёт на отсутствии файла.
+sync_storage_guard(){
+  local src="${HA_SRC:-$APP_DIR/deploy/ha}" file local_sum remote_sum
+  local files="storage-ensure.sh webnestdev-storage.service webnestdev-storage.timer install-storage-guard.sh sandbox-ownership.sh webnestdev-sandbox-ownership.service webnestdev-sandbox-ownership.timer install-sandbox-ownership.sh"
+  for file in $files; do
+    [ -f "$src/$file" ] || { log "нет $src/$file — storage-guard на node-3 не обновлён"; return 0; }
+  done
+  local_sum=$(cat "$src/storage-ensure.sh" "$src/webnestdev-storage.service" "$src/webnestdev-storage.timer" | sha256sum | cut -d' ' -f1)
+  remote_sum=$(ssh3 "cat /usr/local/sbin/webnestdev-storage-ensure /etc/systemd/system/webnestdev-storage.service /etc/systemd/system/webnestdev-storage.timer 2>/dev/null | sha256sum" | cut -d' ' -f1 || true)
+  if [ "$local_sum" = "$remote_sum" ] && ssh3 "systemctl is-active --quiet webnestdev-storage.timer"; then
+    return 0
+  fi
+  log "обновляю storage-guard на node-3 (перемонтирование Gluster)"
+  run ssh3 "rm -rf /tmp/webnestdev-storage && mkdir -p /tmp/webnestdev-storage"
+  for file in $files; do
+    run ssh3_stdin "cat > /tmp/webnestdev-storage/$file" < "$src/$file"
+  done
+  # API-контейнер называется одинаково на всех нодах, runner — свой у каждой.
+  run ssh3 "sudo -n env RUNNER_CONTAINER='$NODE3_RUNNER' bash /tmp/webnestdev-storage/install-storage-guard.sh" \
+    || { log "storage-guard на node-3 не установился — проверьте systemctl status webnestdev-storage.timer"; exit 1; }
+  run ssh3 "rm -rf /tmp/webnestdev-storage"
+}
+
+#
 # Общий потолок памяти контейнеров песочниц. Override node-3 (выведенный из override node-2)
 # уже передаёт контейнерам SANDBOX_CGROUP_PARENT=webnestdev-sandbox.slice, но сам юнит ставит
 # только vm-deploy (node-1) и node2-sync (node-2) — при выкатке на третью ноду его не было, и
@@ -276,6 +333,8 @@ pin_image(){
 pin_image
 harden_env_files
 install_sandbox_slice_node3 || { log "slice песочниц на node-3 не установлен — выкатка не принята"; exit 1; }
+sync_storage_guard
+sync_sandbox_ownership
 
 compose_cmd(){
   local args="" file

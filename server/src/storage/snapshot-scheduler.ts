@@ -2,9 +2,12 @@ import { listProjectOwnersOnThisNode } from "../project-store.js";
 import { hydratePreview } from "../preview/preview-store.js";
 import { listSandboxJobs } from "../sandbox/jobs.js";
 import { isRunActiveAnywhere } from "../agent/run-activity.js";
+import { sandboxRootPath } from "../sandbox/config.js";
 import { isLocalWorkspace, localProjectIds, workspaceMode } from "../sandbox/workspace-mode.js";
 import { objectStoreConfigFromEnv } from "./object-store.js";
+import { readArchiveRecord } from "./project-archive-state.js";
 import { getProjectWorkspaceMeta } from "./project-workspace-store.js";
+import { workspacePresence } from "./workspace-presence.js";
 import { snapshotProject } from "./workspace-snapshot.js";
 
 /**
@@ -31,8 +34,8 @@ function snapshotMinAgeMs(value = process.env.WORKSPACE_SNAPSHOT_MIN_AGE_MS): nu
   return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_MIN_AGE_MS;
 }
 
-export async function snapshotLocalProjectsOnce(now = Date.now()): Promise<{ snapshotted: number; skipped: number; failed: number }> {
-  const result = { snapshotted: 0, skipped: 0, failed: 0 };
+export async function snapshotLocalProjectsOnce(now = Date.now()): Promise<{ snapshotted: number; skipped: number; archivedSkipped: number; failed: number }> {
+  const result = { snapshotted: 0, skipped: 0, archivedSkipped: 0, failed: 0 };
   if (workspaceMode() !== "local" && localProjectIds().size === 0) return result;
   let projects;
   try {
@@ -63,6 +66,25 @@ export async function snapshotLocalProjectsOnce(now = Date.now()): Promise<{ sna
       }
       if (await isRunActiveAnywhere(project.id).catch(() => true)) {
         result.skipped++;
+        continue;
+      }
+      // Рабочей папки может не быть по двум разным причинам, и путать их нельзя.
+      // У проекта холодного яруса её нет по определению — это пропуск, а не ошибка: раньше
+      // snapshotProject бросал «Рабочая папка проекта не найдена», и каждый проход писал
+      // 19 таких строк в лог. Если же отметки архива нет, каталог пропал у активного проекта:
+      // это настоящая потеря, и она должна быть видна отдельной строкой, а не только счётчиком.
+      const root = sandboxRootPath(project.id);
+      const presence = await workspacePresence(root, () => readArchiveRecord(project.id));
+      if (presence === "archived") {
+        result.skipped++;
+        result.archivedSkipped++;
+        continue;
+      }
+      if (presence === "lost") {
+        result.failed++;
+        console.warn(
+          "[snapshot] рабочая папка пропала у активного проекта " + project.id + " (" + root + "): snapshot невозможен",
+        );
         continue;
       }
       await snapshotProject(project.id, project.userId);
@@ -98,6 +120,7 @@ export function startWorkspaceSnapshotScheduler(): void {
       if (result.snapshotted || result.failed) {
         console.log(
           "[snapshot] проход: создано " + result.snapshotted + ", пропущено " + result.skipped +
+            (result.archivedSkipped ? " (архивных " + result.archivedSkipped + ")" : "") +
             ", ошибок " + result.failed,
         );
       }

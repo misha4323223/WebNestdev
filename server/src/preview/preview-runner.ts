@@ -17,6 +17,7 @@ import { previewSecretMounts } from "../secrets/preview-secrets.js";
 import { egressProxyEnv } from "../egress/config.js";
 import { setPreviewStartProgress } from "./preview-start-progress.js";
 import { dependencyCacheEnabled, dependencyCacheMountArgs, ensureDependencyCache } from "./dependency-cache.js";
+import { ensureWorkspaceMountTargets } from "../sandbox/workspace-mounts.js";
 
 const READY_ATTEMPTS=30;
 const READY_DELAY_MS=500;
@@ -162,6 +163,13 @@ export async function startPreviewProcess(config: SandboxConfig, options: StartP
   }
   const host = await resolveSandboxHost(config.node || nodeId());
   if (dependencyCacheEnabled()) await ensureDependencyCache(host, config.projectId);
+  // Каталог проекта монтируется в контейнер целиком, поэтому отсутствующий `node_modules` создал бы
+  // Docker от root — и `npm install` внутри предпросмотра получил бы EPERM на нём самом.
+  if (dependencyCacheEnabled()) {
+    await ensureWorkspaceMountTargets(config.root, ["node_modules"]).catch(error =>
+      console.warn("[preview] точка монтирования node_modules не подготовлена: " + (error instanceof Error ? error.message : String(error))),
+    );
+  }
   const docker = (args: string[], timeoutMs?: number) => host.docker(args, timeoutMs);
   const networks = host.networks ? await host.networks() : await previewNetworks(docker);
   const network = networks.preview;

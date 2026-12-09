@@ -11,6 +11,8 @@ test("все экспериментальные возможности выкл�
     reviewer: false,
     multiWriter: false,
     modelRouter: false,
+    conversationMemory: false,
+    historyWindow: false,
   });
   assert.match(describeAgentFeatures({}), /выключены/);
 });

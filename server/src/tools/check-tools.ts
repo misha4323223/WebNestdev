@@ -5,6 +5,7 @@ import { readFileInside, resolveInsideSandbox } from "../sandbox/path-guard.js";
 import { runInSandbox } from "../sandbox-worker.js";
 import { registerTool } from "../tool-registry.js";
 import { EXPO_WEB_EXPORT_TIMEOUT_MS, expoWebExportPlan } from "../expo/web-export.js";
+import { classifyCheckFailure, type CheckFailure, type CheckFailureKind } from "./check-failure.js";
 
 /**
  * `project.check` — проверка исходников, которую не делает `vite build`.
@@ -37,7 +38,37 @@ type CheckOutcome = {
   stdout?: string;
   stderr?: string;
   reason?: string;
+  /** Только для `failed`: чем именно был провал — кодом, отсутствующим инструментом или средой. */
+  classification?: CheckFailureKind;
 };
+
+/**
+ * Какой бинарь должен появиться в `node_modules` для объявленного скрипта проверки.
+ *
+ * `expo lint` запускает ESLint из своих зависимостей, поэтому скрипт `lint: expo lint` без
+ * `eslint` в `node_modules` — это не ошибка кода, а незавершённая установка: Expo в этом случае
+ * сам пытается `npm install eslint`, а в песочнице без сети получает `EAI_AGAIN`. Раньше проверка
+ * запускалась и падала «No ESLint config found», хотя линтера в проекте просто нет.
+ */
+const LINT_BINARIES: ReadonlyArray<{ script: RegExp; binary: string; packageName: string }> = [
+  { script: /(?:^|[\s&|;])expo\s+lint\b/, binary: "eslint", packageName: "eslint" },
+  { script: /(?:^|[\s&|;])next\s+lint\b/, binary: "next", packageName: "next" },
+  { script: /(?:^|[\s&|;])eslint\b/, binary: "eslint", packageName: "eslint" },
+  { script: /(?:^|[\s&|;])biome\s+(?:lint|check)\b/, binary: "biome", packageName: "@biomejs/biome" },
+  { script: /(?:^|[\s&|;])prettier\b/, binary: "prettier", packageName: "prettier" },
+];
+
+/** Первый объявленный линтер, которого нет в `node_modules`; `null` — либо он есть, либо не распознан. */
+async function missingLintBinary(root: string, script: string) {
+  for (const entry of LINT_BINARIES) {
+    if (!entry.script.test(script)) continue;
+    const binary = path.join(root, "node_modules", ".bin", entry.binary);
+    const packageDir = path.join(root, "node_modules", entry.packageName, "package.json");
+    if (await exists(binary) || await exists(packageDir)) return null;
+    return entry;
+  }
+  return null;
+}
 
 function tail(text: string, limit = MAX_OUTPUT_CHARS) {
   if (text.length <= limit) return text;
@@ -100,7 +131,19 @@ export async function resolveChecks(
 
   if (want.lint) {
     if (typeof scripts.lint === "string" && scripts.lint.trim()) {
-      checks.push({ name: "lint", command: "npm run lint" });
+      const missing = await missingLintBinary(root, scripts.lint);
+      if (missing) {
+        skipped.push({
+          name: "lint",
+          status: "not_configured",
+          reason:
+            "линтер объявлен в package.json (\"lint\": \"" + scripts.lint.trim() + "\"), но не установлен: в node_modules нет " +
+            missing.packageName + ". Это состояние зависимостей проекта, а не ошибка правок: выполните npm.install; " +
+            "если пакета нет в замке, добавьте его в devDependencies и пересоберите замок.",
+        });
+      } else {
+        checks.push({ name: "lint", command: "npm run lint" });
+      }
     } else {
       skipped.push({
         name: "lint",
@@ -166,6 +209,8 @@ registerTool({
       sandbox.root,
     );
     const outcomes: CheckOutcome[] = [...skipped];
+    // Причина провала считается один раз: её же получает ответ, а не пересчитывается по обрезанному выводу.
+    let failure: CheckFailure | undefined;
 
     for (const check of checks) {
       try {
@@ -176,6 +221,14 @@ registerTool({
           timeoutMs: check.name === "expo-web" ? Math.max(timeoutMs, EXPO_WEB_EXPORT_TIMEOUT_MS) : timeoutMs,
         });
         const passed = result.ok === true && result.exitCode === 0 && result.signal == null;
+        if (!passed) {
+          failure = classifyCheckFailure({
+            stdout: result.stdout,
+            stderr: result.stderr,
+            exitCode: result.exitCode,
+            signal: result.signal,
+          });
+        }
         outcomes.push({
           name: check.name,
           status: passed ? "passed" : "failed",
@@ -183,16 +236,19 @@ registerTool({
           exitCode: result.exitCode,
           ...(result.stdout ? { stdout: tail(result.stdout) } : {}),
           ...(result.stderr ? { stderr: tail(result.stderr) } : {}),
+          ...(failure ? { classification: failure.kind, reason: failure.reason } : {}),
         });
         // Первый провал останавливает дальнейшие проверки: линт после сломанного TypeScript
         // только добавляет шум, а агент всё равно сначала исправляет типы.
         if (!passed) break;
       } catch (error) {
+        failure = classifyCheckFailure({ error: error instanceof Error ? error.message : String(error) });
         outcomes.push({
           name: check.name,
           status: "failed",
           command: check.command,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: failure.reason,
+          classification: failure.kind,
         });
         break;
       }
@@ -200,13 +256,12 @@ registerTool({
 
     const failed = outcomes.find(check => check.status === "failed");
     const configured = outcomes.some(check => check.status !== "not_configured");
-    // Провал без вывода — это не ошибка в коде, а недоступная команда: подсказка не должна
-    // отправлять агента искать строку в пустом выводе.
-    const failedOutput = failed?.stdout || failed?.stderr;
-    const lintNote =
-      want.lint && outcomes.some(check => check.name === "lint" && check.status === "not_configured")
-        ? "Скрипт lint в package.json не объявлен, поэтому линтер не запускался. Добавьте, например, \"lint\": \"biome check .\" (или eslint) и повторите project.check: инструмент не устанавливает и не выбирает линтер сам."
-        : undefined;
+    // Причина пропущенного линта уже собрана в `reason` (нет скрипта / нет установленного бинаря),
+    // поэтому общий текст «скрипт не объявлен» здесь больше не подставляется.
+    const lintSkipped = want.lint
+      ? outcomes.find(check => check.name === "lint" && check.status === "not_configured")
+      : undefined;
+    const lintNote = lintSkipped?.reason;
     return {
       ok: !failed,
       configured,
@@ -214,10 +269,10 @@ registerTool({
       checks: outcomes,
       ...(failed
         ? {
-            reason: failed.name + " не прошёл: " + (failed.reason ?? (failed.stderr?.split("\n").find(Boolean) ?? "exit code " + failed.exitCode)),
-            nextAction: failedOutput
-              ? "Исправьте первую ошибку в выводе и запустите project.check снова. Не считайте сборку доказательством типов."
-              : "Проверка не дошла до вывода: " + (failed.reason ?? "exit code " + failed.exitCode) + ". Устраните причину (например, npm.install) и повторите project.check.",
+            reason: failed.name + " не прошёл: " + (failure?.reason ?? failed.reason ?? "exit code " + failed.exitCode),
+            nextAction: failure?.nextAction ??
+              "Проверка завершилась ошибкой без вывода: устраните причину (например, npm.install) и повторите project.check.",
+            ...(failure ? { classification: failure.kind } : {}),
             ...(lintNote ? { lint: lintNote } : {}),
           }
         : configured

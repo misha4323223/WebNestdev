@@ -15,6 +15,10 @@ export const AGENT_FEATURE_ENV = {
   reviewer: "AGENT_REVIEWER",
   multiWriter: "AGENT_MULTI_WRITER",
   modelRouter: "AGENT_MODEL_ROUTER",
+  // Память глав между запусками и окно загрузки истории: два независимых шага, у каждого свой
+  // выключатель (см. `agent/conversation-memory.ts`, `agent/history-window.ts`).
+  conversationMemory: "AGENT_CONVERSATION_MEMORY",
+  historyWindow: "AGENT_HISTORY_WINDOW",
 } as const;
 
 export type AgentFeature = keyof typeof AGENT_FEATURE_ENV;

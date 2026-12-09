@@ -12,10 +12,9 @@ install -m 755 "$SRC/storage-ensure.sh" /usr/local/sbin/webnestdev-storage-ensur
 install -m 644 "$SRC/webnestdev-storage.service" /etc/systemd/system/webnestdev-storage.service
 install -m 644 "$SRC/webnestdev-storage.timer" /etc/systemd/system/webnestdev-storage.timer
 
-# Владелец каталогов проектов: см. sandbox-ownership.sh.
-install -m 755 "$SRC/sandbox-ownership.sh" /usr/local/sbin/webnestdev-sandbox-ownership
-install -m 644 "$SRC/webnestdev-sandbox-ownership.service" /etc/systemd/system/webnestdev-sandbox-ownership.service
-install -m 644 "$SRC/webnestdev-sandbox-ownership.timer" /etc/systemd/system/webnestdev-sandbox-ownership.timer
+# Владелец каталогов проектов: один установщик на всех, чтобы ручной запуск и выкатка не
+# расходились версиями (именно так на node-1 остался скрипт от 10.11.2026).
+bash "$SRC/install-sandbox-ownership.sh"
 
 # nofail: неудачный Gluster-моунт при загрузке не должен блокировать boot.
 if ! grep -qE '^[^#]*/var/lib/webnestdev/(data|sandboxes|sites).*nofail' /etc/fstab; then
@@ -38,9 +37,6 @@ EOF
 
 systemctl daemon-reload
 systemctl enable webnestdev-storage.service webnestdev-storage.timer >/dev/null
-systemctl enable webnestdev-sandbox-ownership.timer >/dev/null
 systemctl start webnestdev-storage.timer
 systemctl start webnestdev-storage.service
-systemctl start webnestdev-sandbox-ownership.timer
-systemctl start webnestdev-sandbox-ownership.service
 echo "storage-guard установлен; таймеры: storage=$(systemctl is-active webnestdev-storage.timer) ownership=$(systemctl is-active webnestdev-sandbox-ownership.timer)"

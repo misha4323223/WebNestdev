@@ -4,7 +4,9 @@ import {
   declaredPackageManager,
   installCommandFor,
   lockfileFor,
+  lockfileOutOfSync,
   lockfilePackageManager,
+  lockfileUpdateCommandFor,
   packageManagerFor,
 } from "./package-manager.js";
 
@@ -33,4 +35,27 @@ test("npm использует ci только при своём lock-файле
   assert.equal(installCommandFor("pnpm", true), "pnpm install --frozen-lockfile");
   assert.equal(installCommandFor("yarn", false), "yarn install");
   assert.equal(installCommandFor("bun", true), "bun install --frozen-lockfile");
+});
+
+test("пересборка замка есть только там, где у неё есть отдельная команда", () => {
+  assert.equal(
+    lockfileUpdateCommandFor("npm"),
+    "npm install --package-lock-only --no-audit --no-fund --ignore-scripts",
+  );
+  assert.equal(lockfileUpdateCommandFor("pnpm"), "pnpm install --lockfile-only");
+  assert.equal(lockfileUpdateCommandFor("yarn"), null);
+  assert.equal(lockfileUpdateCommandFor("bun"), null);
+});
+
+// Строки из реального прогона `npm ci` на замке admin-app: раньше это был просто exitCode 1.
+test("рассинхрон замка распознаётся по выводу npm ci", () => {
+  const output = [
+    "npm error code EUSAGE",
+    "npm error `npm ci` can only install packages when your package.json and package-lock.json are in sync.",
+    "npm error Missing: eslint@9.39.5 from lock file",
+  ].join("\n");
+  assert.equal(lockfileOutOfSync(output), true);
+  assert.equal(lockfileOutOfSync("npm ERR! code EUSAGE"), true);
+  assert.equal(lockfileOutOfSync("npm error code ENOTFOUND"), false);
+  assert.equal(lockfileOutOfSync("error TS2322: Type 'string' is not assignable"), false);
 });

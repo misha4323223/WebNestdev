@@ -64,3 +64,34 @@ export function installCommandFor(manager: NodePackageManager, hasLockfile: bool
       return hasLockfile ? "bun install --frozen-lockfile" : "bun install";
   }
 }
+
+/**
+ * Пересборка замка без установки пакетов и без lifecycle-скриптов проекта.
+ *
+ * `npm ci` на рассинхроне не ставит ничего и не меняет замок, поэтому выхода у агента не было.
+ * Молча заменить `npm ci` на `npm install` нельзя: это скрыто меняет замок проекта и ломает
+ * воспроизводимость сборки. Поэтому пересборка — отдельный шаг, который запускается только по
+ * явному `updateLock: true` и только там, где его команда существует.
+ *
+ * Для yarn и bun такой отдельной команды нет (у них нет режима «обновить только замок» с
+ * одинаковым синтаксисом в классике и новых версиях), поэтому инструмент честно отказывает вместо
+ * угадывания флага.
+ */
+export function lockfileUpdateCommandFor(manager: NodePackageManager): string | null {
+  switch (manager) {
+    case "npm":
+      return "npm install --package-lock-only --no-audit --no-fund --ignore-scripts";
+    case "pnpm":
+      return "pnpm install --lockfile-only";
+    default:
+      return null;
+  }
+}
+
+/** Рассинхрон замка в выводе `npm ci`: именно он требует `updateLock`, а не правки кода. */
+export function lockfileOutOfSync(output: string): boolean {
+  return /npm (?:error|ERR!) code EUSAGE/i.test(output) ||
+    /lock file does not satisfy/i.test(output) ||
+    /Missing: .* from lock file/i.test(output) ||
+    /can only install packages when your package\.json and package-lock\.json are in sync/i.test(output);
+}

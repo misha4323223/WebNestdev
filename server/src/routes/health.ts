@@ -20,6 +20,7 @@ import { previewStartStats } from "../preview/preview-metrics.js";
 import { functionsPreviewStats } from "../preview/functions-preview.js";
 import { functionMetricsSnapshot } from "../functions/metrics.js";
 import { functionCacheInvalidationActive } from "../functions/cache-invalidation.js";
+import { postgresNotificationStats } from "../storage/pg-notifications.js";
 import { previewHostBind, previewHostLimits, previewHostPort } from "../preview/preview-host-server.js";
 import { probePreviewDoor } from "../preview/door-client.js";
 import { egressInfo } from "../egress/proxy-health.js";
@@ -28,6 +29,7 @@ import { agentStepLimit,contextBudgetTokensFor,contextMaxMessagesFor,DEFAULT_CHA
 import { sandboxHostRootDir,sandboxRootDir,sandboxRuntime } from "../sandbox/config.js";
 import { workspaceSettings } from "../sandbox/workspace-mode.js";
 import { lastSandboxMountCheck } from "../sandbox/sandbox-check.js";
+import { runtimeDirsHealth } from "../sandbox/runtime-health.js";
 import { nodeId } from "../nodes/identity.js";
 import { diskStatus, memoryStatus } from "../health/host-metrics.js";
 import { renderPrometheusMetrics } from "../health/metrics.js";
@@ -69,6 +71,14 @@ async function dependencyStatus(){
     // каталог, контейнеры монтируют другой» выглядит как жалоба агента на пропавшие файлы,
     // а не как ошибка выкатки с понятным исправлением.
     sandbox:{...sandbox,runtime:sandboxRuntime(),sandboxDir:sandboxRootDir(),sandboxHostDir:sandboxHostRootDir(),mount:lastSandboxMountCheck()},
+    // Право записи в `.secret-runtime*` — это и есть следствие drift установленного скрипта
+    // владельцев: таймер может быть активен, а каталог — root:root, и тогда предпросмотр падает
+    // с EACCES до первого байта кода. Хеш скрипта из контейнера не сравнить (`/usr/local/sbin`
+    // хоста не смонтирован), а право записи видно здесь и отвечает на тот же вопрос.
+    runtimeDirs: await runtimeDirsHealth(sandboxRootDir()).catch(error => ({
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    })),
     // Режим хранения workspace и готовность owner-маршрутизации. Секретов здесь нет: токен
     // показывается только как факт настройки, чтобы диагностика не превращалась в утечку.
     workspace: workspaceSettings(),
@@ -122,6 +132,9 @@ async function activity(){
       ...functionMetricsSnapshot(),
       // `pg_notify` — слушатель подключён; `local` — JSON-режим или выключенный кеш.
       cacheInvalidation: functionCacheInvalidationActive() ? "pg_notify" as const : "local" as const,
+      // Обрывы LISTEN/NOTIFY не видны в ответах приложения: уведомления просто перестают
+      // приходить, а кеш живёт до TTL. Счётчик переподключений показывает это сразу.
+      notifications: postgresNotificationStats(),
     },
     previews: {
       runtime: previewStates.filter(state => isRuntimePreviewMode(state.mode)).length,

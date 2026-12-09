@@ -132,7 +132,9 @@ Baseline фиксируется на этапе 0. Цели:
 - Метрики: успех, тесты, регрессии, файлы, токены, стоимость, время, вмешательства,
   обрезка контекста, cache hit.
 - Фича-флаги: `AGENT_REPO_MAP`, `AGENT_TEST_RUNNER`, `AGENT_ARCH_MEMORY`,
-  `AGENT_MILESTONES`, `AGENT_REVIEWER`, `AGENT_MULTI_WRITER`, `AGENT_MODEL_ROUTER`.
+  `AGENT_MILESTONES`, `AGENT_REVIEWER`, `AGENT_MULTI_WRITER`, `AGENT_MODEL_ROUTER`,
+  `AGENT_CONVERSATION_MEMORY` (главы рабочей памяти переживают запуск),
+  `AGENT_HISTORY_WINDOW` (запуск читает окно истории `AGENT_HISTORY_LOAD_MESSAGES`, по умолчанию 400).
 - Kill switch и лимиты стоимости.
 
 **Приёмка:**

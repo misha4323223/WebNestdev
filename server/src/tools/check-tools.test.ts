@@ -44,9 +44,28 @@ test("project.check честно говорит not_configured вместо вы
   assert.match(result.skipped[0]?.reason ?? "", /TypeScript не установлен/);
 });
 
-test("lint запускается только по объявленному скрипту", async t => {
-  const root = await makeProject({ "package.json": JSON.stringify({ scripts: { lint: "eslint ." } }) });
+test("lint запускается только по объявленному скрипту и установленному линтеру", async t => {
+  const root = await makeProject({
+    "package.json": JSON.stringify({ scripts: { lint: "eslint ." } }),
+    "node_modules/.bin/eslint": "",
+  });
   t.after(() => rm(root, { recursive: true, force: true }));
   const result = await resolveChecks(root, { scripts: { lint: "eslint ." } }, { typecheck: false, lint: true });
   assert.deepEqual(result.checks, [{ name: "lint", command: "npm run lint" }]);
+});
+
+// Ровно случай admin-app: скрипт `lint: expo lint` объявлен, eslint нет в node_modules, сети нет.
+// Раньше проверка запускалась и падала предупреждением Expo; теперь это not_configured.
+test("линтер объявлен, но не установлен — not_configured, а не провал кода", async t => {
+  const root = await makeProject({
+    "package.json": JSON.stringify({ scripts: { lint: "expo lint" } }),
+    "node_modules/expo/package.json": "{}",
+  });
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const result = await resolveChecks(root, { scripts: { lint: "expo lint" } }, { typecheck: false, lint: true });
+  assert.equal(result.checks.length, 0);
+  assert.equal(result.skipped[0]?.name, "lint");
+  assert.equal(result.skipped[0]?.status, "not_configured");
+  assert.match(result.skipped[0]?.reason ?? "", /expo lint/);
+  assert.match(result.skipped[0]?.reason ?? "", /нет eslint/);
 });

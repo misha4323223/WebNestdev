@@ -9,7 +9,7 @@ import { registerTool } from "../tool-registry.js";
 import { npmInstallTimeoutMs } from "../sandbox/config.js";
 import { egressDenyHint } from "../egress/deny-hint.js";
 import { markDependencyCache } from "../preview/dependencies.js";
-import { installCommandFor, NODE_LOCKFILES, packageManagerFor } from "./package-manager.js";
+import { installCommandFor, lockfileOutOfSync, lockfileUpdateCommandFor, NODE_LOCKFILES, packageManagerFor } from "./package-manager.js";
 import { checkPlanCanBuildProject, PlanWorkRefusedError } from "../agent/plan-work-guard.js";
 import { assertPlanFeature, planAllows } from "../account/entitlements.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -278,10 +278,10 @@ registerTool({
 
 registerTool({
   name: "npm.install",
-  description: "Install the project's Node dependencies in the sandbox. This is the only tool that enables outbound network access for package installation. It selects npm/pnpm/yarn/bun from package.json#packageManager and the lockfile (`npm ci` for npm with a lock). Input: {cwd?:string, workspace?:string}. Use only when package.json exists. Use it whenever an `npm install` in the terminal failed or timed out with ENOTFOUND/EAI_AGAIN, and before preview.start on a project without node_modules. In a monorepo `cwd` still installs every workspace package, because npm walks up to the root lockfile; pass `workspace` (an npm workspace name, npm only) to install just that package.",
-  parameters: { type: "object", additionalProperties: false, properties: { cwd: { type: "string", description: "Каталог с package.json внутри проекта; по умолчанию корень проекта" }, workspace: { type: "string", description: "Имя workspace-пакета npm (например admin-app): установка только его, а не всего монорепозитория" } } },
+  description: "Install the project's Node dependencies in the sandbox. This is the only tool that enables outbound network access for package installation. It selects npm/pnpm/yarn/bun from package.json#packageManager and the lockfile (`npm ci` for npm with a lock). Input: {cwd?:string, workspace?:string, updateLock?:boolean}. Use only when package.json exists. Use it whenever an `npm install` in the terminal failed or timed out with ENOTFOUND/EAI_AGAIN, and before preview.start on a project without node_modules. In a monorepo `cwd` still installs every workspace package, because npm walks up to the root lockfile; pass `workspace` (an npm workspace name, npm only) to install just that package. An `npm ci` that fails with EUSAGE / `Missing: … from lock file` installs nothing and does not touch the lock: that is a stale lockfile, not a code error. When the lock may change, call again with `updateLock:true` — the tool refreshes the lock (`npm install --package-lock-only --ignore-scripts`, pnpm `--lockfile-only`) and then installs; without that flag the lock is never rewritten silently.",
+  parameters: { type: "object", additionalProperties: false, properties: { cwd: { type: "string", description: "Каталог с package.json внутри проекта; по умолчанию корень проекта" }, workspace: { type: "string", description: "Имя workspace-пакета npm (например admin-app): установка только его, а не всего монорепозитория" }, updateLock: { type: "boolean", description: "Пересобрать замок перед установкой (npm/pnpm): нужен, когда npm ci падает с EUSAGE из-за рассинхрона package-lock.json и package.json. По умолчанию false — замок не меняется" } } },
   execute: async (input, context) => {
-    const value = input as { cwd?: string; workspace?: string };
+    const value = input as { cwd?: string; workspace?: string; updateLock?: boolean };
     const sandbox = await getSandbox(context.projectId, context.userId);
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (value.cwd ?? ""));
     let pkg: { packageManager?: string } | null = null;
@@ -304,6 +304,16 @@ registerTool({
     // npm-shrinkwrap.json и bun.lock — такие же lock-файлы, как их основные аналоги.
     const hasLockfile = lockfiles.some(name => NODE_LOCKFILES.some(entry => entry.name === name && entry.manager === packageManager));
     const baseCommand = installCommandFor(packageManager, hasLockfile);
+    // Пересборка замка — отдельный явный шаг, а не скрытая замена `npm ci` на `npm install`:
+    // иначе установка молча меняла бы замок проекта и ломала воспроизводимость сборки.
+    const updateLock = value.updateLock === true;
+    const lockfileCommand = updateLock && hasLockfile ? lockfileUpdateCommandFor(packageManager) : null;
+    if (updateLock && hasLockfile && !lockfileCommand) {
+      throw new Error(
+        "Пересборка замка через npm.install поддерживается для npm и pnpm: у " + packageManager +
+          " отдельной команды только для замка нет — обновите замок вручную и повторите установку.",
+      );
+    }
     // У монорепозитория `npm ci` в корне ставит все workspace: сотни пакетов на 1 ГБ памяти и
     // лишние минуты, хотя задача касается одного приложения. `cwd` этого не меняет — npm всё
     // равно поднимается к корневому lock-файлу. Сужает установку только `--workspace`.
@@ -320,7 +330,26 @@ registerTool({
     }
     // `install` выполняет lifecycle-скрипты проекта; они тоже не должны видеть секреты.
     // Таймаут — установочный, а не общий: дерево из сотен пакетов не укладывается в 120 с.
-    const result = await runInSandbox(sandbox, command, cwd, { network: "bridge", signal: context.signal, maskSecretEnvFiles: true, timeoutMs: npmInstallTimeoutMs() });
+    const options = { network: "bridge" as const, signal: context.signal, maskSecretEnvFiles: true, timeoutMs: npmInstallTimeoutMs() };
+    let lockfileUpdated = false;
+    if (lockfileCommand) {
+      const refresh = await runInSandbox(sandbox, lockfileCommand, cwd, options);
+      if (refresh.ok !== true || refresh.exitCode !== 0 || refresh.signal != null) {
+        const reason = (refresh.stderr || refresh.stdout || "").split("\n").find(Boolean) ?? "exit code " + refresh.exitCode;
+        return {
+          ...refresh,
+          ok: false,
+          packageManager,
+          installCommand: lockfileCommand,
+          lockfileUpdated: false,
+          nextAction:
+            "Пересобрать замок не удалось: " + reason +
+            ". Замок и node_modules не изменены — исправьте package.json или сеть и повторите npm.install.",
+        };
+      }
+      lockfileUpdated = true;
+    }
+    const result = await runInSandbox(sandbox, command, cwd, options);
     // Сеть у этой установки есть, поэтому обычная подсказка «сеть выключена» здесь соврала бы:
     // если установка упала на отказе прокси, причина — домен в фильтре, а не песочница.
     const hint = result.ok ? undefined : egressDenyHint(result.stdout + "\n" + result.stderr);
@@ -330,6 +359,25 @@ registerTool({
     if (result.ok && packageManager === "npm") {
       await markDependencyCache(sandbox, cwd).catch(() => false);
     }
-    return { ...result, packageManager, installCommand: command, ...(workspace ? { workspace } : {}), ...(hint ? { hint } : {}) };
+    // Рассинхрон замка — это не ошибка проекта-кода и не повод повторять ту же команду: у агента
+    // должен быть названный выход (updateLock), иначе он упирается в ту же стену, что и в admin-app.
+    const outOfSync = !result.ok && lockfileOutOfSync(result.stdout + "\n" + result.stderr);
+    return {
+      ...result,
+      packageManager,
+      installCommand: command,
+      ...(workspace ? { workspace } : {}),
+      ...(lockfileUpdated ? { lockfileUpdated: true } : {}),
+      ...(hint ? { hint } : {}),
+      ...(outOfSync
+        ? {
+            lockfileOutOfSync: true,
+            nextAction:
+              "package-lock.json рассинхронизирован с package.json: `npm ci` ничего не установил и замок не изменил. " +
+              "Если замок менять можно, вызовите npm.install {updateLock:true} — инструмент пересоберёт замок и поставит зависимости; " +
+              "иначе исправьте package.json и замок в проекте и повторите установку.",
+          }
+        : {}),
+    };
   },
 });

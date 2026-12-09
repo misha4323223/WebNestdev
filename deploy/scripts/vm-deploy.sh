@@ -1914,6 +1914,27 @@ install_caddy_reload_timer(){
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 }
 
+#
+# Владелец проектных каталогов ставится каждой выкаткой. Раньше эта установка жила только в
+# deploy/ha/install-storage-guard.sh, который запускают руками: на node-1 осталась версия от
+# 10.11.2026 без `.secret-runtime*` и без корня workspaces. Таймер был активен, но не чинил ни
+# рабочие каталоги, ни временные каталоги секретов — в API шли EPERM и EACCES. Установка
+# идемпотентна, не перезапускает API и сама делает один прогон, поэтому drift больше не нужно
+# замечать глазами по логам.
+#
+install_sandbox_ownership(){
+  local script="$APP_DIR/deploy/ha/install-sandbox-ownership.sh"
+  if [ ! -f "$script" ]; then
+    log "install-sandbox-ownership.sh нет в $APP_DIR/deploy/ha — владелец каталогов не обновлён"
+    return 0
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: установил бы webnestdev-sandbox-ownership"
+    return 0
+  fi
+  bash "$script" || log "не удалось установить webnestdev-sandbox-ownership — EPERM/EACCES вернутся"
+}
+
 reload_caddy(){
   if ! docker compose "${COMPOSE_FILES[@]}" config --services 2>/dev/null | grep -qx "$CADDY_SERVICE"; then
     return 0
@@ -2907,6 +2928,7 @@ case "$MODE" in
     stop_legacy_postgres
     reload_caddy
     install_caddy_reload_timer
+    install_sandbox_ownership
     # Runner переводится на новую сборку после проверки версии (ниже): упавшая выкатка не
     # должна оставить runner на образе, который сервис не принял.
     ;;
@@ -2938,6 +2960,7 @@ case "$MODE" in
       run docker compose "${COMPOSE_FILES[@]}" up -d --no-build "${COMPOSE_NO_DEPS[@]}" "$CADDY_SERVICE"
       reload_caddy
       install_caddy_reload_timer
+    install_sandbox_ownership
     fi
     ;;
   repair)
@@ -2973,6 +2996,7 @@ case "$MODE" in
     stop_legacy_postgres
     update_runner_version
     install_caddy_reload_timer
+    install_sandbox_ownership
     ;;
   housekeeping)
     log "режим housekeeping: ротация логов, сервис не перезапускаю"

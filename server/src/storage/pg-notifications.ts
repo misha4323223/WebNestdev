@@ -17,6 +17,31 @@ export type PostgresNotificationHandle = {
   close: () => Promise<void>;
 };
 
+/**
+ * Состояние слушателя для /health.
+ *
+ * Счётчик переподключений — единственный видимый след тихого обрыва: LISTEN привязан к сессии,
+ * и после разрыва уведомления теряются, пока слушатель не подключится заново. Раньше это было
+ * видно только в логах, то есть нигде: кеш продолжал отдавать старые ответы до истечения TTL,
+ * и отличить «редкая инвалидация» от «слушатель умер» было нельзя.
+ */
+export type PostgresNotificationStats = {
+  channel: string;
+  /** Успешных подключений с момента старта процесса (первое тоже считается). */
+  connections: number;
+  /** Из них — восстановление после обрыва. */
+  reconnects: number;
+  lastError: string | null;
+  lastReconnectAt: string | null;
+};
+
+let currentStats: PostgresNotificationStats | null = null;
+
+/** Слушает ли этот процесс канал и сколько раз переподключался; `null` — не слушает. */
+export function postgresNotificationStats(): PostgresNotificationStats | null {
+  return currentStats;
+}
+
 export type PostgresNotificationOptions = {
   channel: string;
   onPayload: (payload: string) => void;
@@ -51,6 +76,14 @@ export async function listenPostgresNotifications(
   let ready = false;
   let client: Client | null = null;
   let reconnectTimer: NodeJS.Timeout | null = null;
+  let connections = 0;
+  let reconnects = 0;
+  let lastError: string | null = null;
+  let lastReconnectAt: string | null = null;
+
+  const publishStats = () => {
+    currentStats = { channel, connections, reconnects, lastError, lastReconnectAt };
+  };
 
   const scheduleReconnect = () => {
     if (stopped || reconnectTimer) return;
@@ -79,6 +112,8 @@ export async function listenPostgresNotifications(
       }
     });
     current.on("error", error => {
+      lastError = errorMessage(error);
+      publishStats();
       log("warn", "function cache invalidation connection error: " + errorMessage(error));
     });
     current.on("end", () => {
@@ -88,12 +123,21 @@ export async function listenPostgresNotifications(
     try {
       await current.connect();
       await current.query(`LISTEN "${channel}"`);
+      const reconnected = ready || connections > 0;
       ready = true;
+      connections += 1;
+      if (reconnected) {
+        reconnects += 1;
+        lastReconnectAt = new Date().toISOString();
+      }
+      publishStats();
       log("info", "function cache invalidation listening on " + channel);
     } catch (error) {
       if (client === current) client = null;
       await current.end().catch(() => undefined);
       if (!ready) throw error;
+      lastError = errorMessage(error);
+      publishStats();
       log("warn", "function cache invalidation reconnect failed: " + errorMessage(error));
       scheduleReconnect();
     }
@@ -105,6 +149,7 @@ export async function listenPostgresNotifications(
     channel,
     close: async () => {
       stopped = true;
+      currentStats = null;
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

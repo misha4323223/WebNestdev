@@ -6,7 +6,8 @@ import { commandMemoryMb } from "./sandbox/command-memory.js";
 import { openProjectForSandbox } from "./sandbox/permissions.js";
 import type { SandboxConfig } from "./sandbox-manager.js";
 import { previewSecretMounts } from "./secrets/preview-secrets.js";
-import { dependencyCacheMountArgs, ensureDependencyCache } from "./preview/dependency-cache.js";
+import { dependencyCacheEnabled, dependencyCacheMountArgs, ensureDependencyCache } from "./preview/dependency-cache.js";
+import { ensureWorkspaceMountTargets } from "./sandbox/workspace-mounts.js";
 export type CommandResult = DockerCommandResult;
 // Existing callers import the option type from this module; keep that public surface stable.
 export type { SandboxRunOptions } from "./sandbox/host.js";
@@ -22,6 +23,14 @@ export async function runInSandbox(config:SandboxConfig,command:string,cwd:strin
   // создаёт `dist` рядом с файлами — и получает EACCES задолго до первой ошибки сборки.
   // Обход пропускает node_modules и .git, поэтому для обычного проекта это единицы миллисекунд.
   await openProjectForSandbox(config.root);
+  // Точка монтирования кэша должна существовать до Docker. Если её нет, демон создаёт её от root
+  // и передаёт контейнеру чужой inode: отсюда серия `EPERM chmod …/node_modules` и повторные
+  // обходы прав на Gluster. Ошибка подготовки не отменяет команду — Docker справится сам, как раньше.
+  if (dependencyCacheEnabled()) {
+    await ensureWorkspaceMountTargets(config.root, ["node_modules"]).catch(error =>
+      console.warn("[sandbox] точка монтирования node_modules не подготовлена: " + (error instanceof Error ? error.message : String(error))),
+    );
+  }
   // The project is pinned to a node. Resolve before taking a slot: a missing runner must not
   // queue work that can never execute, and there is deliberately no fallback to the API host.
   const host=await resolveSandboxHost(config.node||nodeId());

@@ -43,7 +43,7 @@ export type Project = {
   snapshotAt?: string;
   workspaceBytes?: number;
 };
-export type Conversation = { id:string; projectId:string; title:string; messages:ChatMessage[]; /** Время каждого сообщения: по нему чекпоинт возвращается к своему ответу. */ messageTimes?:string[]; plan?:PlanState|null; createdAt:string; updatedAt:string };
+export type Conversation = { id:string; projectId:string; title:string; messages:ChatMessage[]; /** Время каждого сообщения: по нему чекпоинт возвращается к своему ответу. */ messageTimes?:string[]; plan?:PlanState|null; /** Главы рабочей памяти прошлых запусков (сырой JSON, разбирает agent/conversation-memory.ts). */ memoryJson?:string; createdAt:string; updatedAt:string };
 export type ProjectProviderConfig = { provider:string; baseUrl:string; model:string; token?:string };
 const root=process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
 
@@ -744,8 +744,8 @@ export async function createConversation(projectId:string,title="Новая се
 
 export async function getConversation(id:string):Promise<Conversation|null>{
   if(isYdbEnabled()){
-    const [rows]=await ydbQuery()<Array<{id:string;project_id:string;title:string;messages_json:string;plan_json:string;created_at:string;updated_at:string}>>`
-      SELECT id,project_id,title,messages_json,plan_json,created_at,updated_at
+    const [rows]=await ydbQuery()<Array<{id:string;project_id:string;title:string;messages_json:string;plan_json:string;memory_json:string;created_at:string;updated_at:string}>>`
+      SELECT id,project_id,title,messages_json,plan_json,memory_json,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("conversations"))}
       WHERE id = ${id}
       LIMIT 1
@@ -760,7 +760,7 @@ export async function getConversation(id:string):Promise<Conversation|null>{
     `;
     const messages=messageRows.length ? messageRows.map(messageFromRow) : JSON.parse(row.messages_json || "[]") as ChatMessage[];
     const messageTimes=messageRows.length ? messageRows.map(messageRow => messageRow.created_at) : undefined;
-    return {id:row.id,projectId:row.project_id,title:row.title,messages,...(messageTimes?{messageTimes}:{}),plan:row.plan_json ? JSON.parse(row.plan_json) as PlanState : null,createdAt:row.created_at,updatedAt:row.updated_at};
+    return {id:row.id,projectId:row.project_id,title:row.title,messages,...(messageTimes?{messageTimes}:{}),plan:row.plan_json ? JSON.parse(row.plan_json) as PlanState : null,...(row.memory_json ? {memoryJson:row.memory_json} : {}),createdAt:row.created_at,updatedAt:row.updated_at};
   }
   try{return JSON.parse(await readFile(path.join(root,"conversations",id+".json"),"utf8")) as Conversation}catch{return null}
 }
@@ -833,7 +833,7 @@ export async function deleteConversation(id:string):Promise<boolean>{
  * the append does not need. The JSON backend keeps a whole conversation in one file and has to
  * rewrite it anyway, so there the cheap read only saves the parse of what is about to be written.
  */
-async function conversationMeta(id:string):Promise<{id:string;projectId:string}|null>{
+export async function conversationMeta(id:string):Promise<{id:string;projectId:string}|null>{
   if(isYdbEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;project_id:string}>>`
       SELECT id,project_id
@@ -846,6 +846,24 @@ async function conversationMeta(id:string):Promise<{id:string;projectId:string}|
   }
   const c=await getConversation(id);
   return c?{id:c.id,projectId:c.projectId}:null;
+}
+
+/**
+ * Только реплики пользователя: по ним считается, какие из присланных сообщений новые.
+ * Полная история для этого не нужна — результаты инструментов её не участвуют и составляют
+ * основную часть объёма.
+ */
+export async function loadConversationUserMessages(id:string):Promise<ChatMessage[]>{
+  if(isYdbEnabled()){
+    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
+      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+      FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
+      WHERE conversation_id = ${id} AND role = 'user'
+      ORDER BY created_at,message_id
+    `;
+    return rows.map(messageFromRow);
+  }
+  return ((await getConversation(id))?.messages ?? []).filter(message=>message.role==="user");
 }
 
 /** What an append reports back: which conversation grew and by how much. */
@@ -927,4 +945,70 @@ export async function saveConversationPlan(id:string,plan:PlanState){
   c.updatedAt=updatedAt;
   await writeFile(path.join(root,"conversations",id+".json"),JSON.stringify(c,null,2));
   return plan;
+}
+
+/**
+ * Память разговора отдельным чтением: длинный диалог не нужно грузить целиком, чтобы узнать,
+ * что агент уже помнит из прошлых запусков. Сырой JSON: разбор и квоты — в
+ * `agent/conversation-memory.ts`, здесь только хранение.
+ */
+export async function getConversationMemory(id:string):Promise<string>{
+  if(isYdbEnabled()){
+    const [rows]=await ydbQuery()<Array<{memory_json:string}>>`
+      SELECT memory_json
+      FROM ${ydbQuery().identifier(getTable("conversations"))}
+      WHERE id = ${id}
+      LIMIT 1
+    `;
+    return rows?.[0]?.memory_json ?? "";
+  }
+  return (await getConversation(id))?.memoryJson ?? "";
+}
+
+/** Память переживает перезагрузку и новый запуск: она лежит рядом с планом разговора. */
+export async function saveConversationMemory(id:string,memoryJson:string){
+  const updatedAt=new Date().toISOString();
+  if(isYdbEnabled()){
+    await ydbQuery()`
+      UPDATE ${ydbQuery().identifier(getTable("conversations"))}
+      SET memory_json=${memoryJson},updated_at=${updatedAt}
+      WHERE id=${id}
+    `;
+    return;
+  }
+  const c=await getConversation(id);
+  if(!c)throw new Error("Сессия не найдена");
+  c.memoryJson=memoryJson;
+  c.updatedAt=updatedAt;
+  await writeFile(path.join(root,"conversations",id+".json"),JSON.stringify(c,null,2));
+}
+
+/**
+ * Хвост разговора и его полный размер.
+ *
+ * Окно читается из базы в обратном порядке и разворачивается: `ORDER BY … DESC LIMIT n` берёт
+ * последние n записей по индексу `(conversation_id, created_at, message_id)`, вместо выборки
+ * тысяч строк ради тех же последних сообщений. Файловый бэкенд хранит разговор одним файлом,
+ * поэтому там хвост — это просто последние записи уже прочитанного.
+ */
+export async function loadConversationTail(id:string,limit:number):Promise<{messages:ChatMessage[];total:number}>{
+  const size=Math.max(1,Math.min(5_000,Math.floor(limit)));
+  if(isYdbEnabled()){
+    const [countRows]=await ydbQuery()<Array<{total:number|string}>>`
+      SELECT COUNT(*) AS total
+      FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
+      WHERE conversation_id = ${id}
+    `;
+    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
+      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+      FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
+      WHERE conversation_id = ${id}
+      ORDER BY created_at DESC, message_id DESC
+      LIMIT ${size}
+    `;
+    return {messages:rows.slice().reverse().map(messageFromRow),total:Number(countRows?.[0]?.total ?? rows.length)};
+  }
+  const conversation=await getConversation(id);
+  if(!conversation)return {messages:[],total:0};
+  return {messages:conversation.messages.slice(-size),total:conversation.messages.length};
 }

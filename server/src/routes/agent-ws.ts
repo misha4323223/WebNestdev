@@ -3,7 +3,9 @@ import type { RawData } from "ws";
 import { z } from "zod";
 import { AgentRuntime } from "../agent-runtime.js";
 import { getCurrentUser } from "../auth/auth.js";
-import { getProject,getConversation,appendConversationMessages,getProjectProvider } from "../project-store.js";
+import { getProject,getConversation,appendConversationMessages,getProjectProvider,conversationMeta,loadConversationTail,loadConversationUserMessages } from "../project-store.js";
+import { agentFeatureEnabled } from "../agent/features.js";
+import { historyWindowSize, windowHistory } from "../agent/history-window.js";
 import type { ChatMessage } from "../types.js";
 import { consumeAgentRun } from "../account/usage-store.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -183,13 +185,35 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         // не зависит от того, сколько переписки панель смогла отправить.
         let history:ChatMessage[]|undefined;
         if(parsed.conversationId){
-          const conversation=await getConversation(parsed.conversationId);
-          if(!conversation||conversation.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
-          const newMessages=newUserMessages(conversation.messages,parsed.messages);
-          if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
-          // Ровно то, что лежит в сессии сейчас: сохранённые ходы плюс только что добавленные.
-          const stored=[...conversation.messages,...newMessages];
-          if(stored.length)history=stored;
+          // Окно истории за флагом: разговор читается хвостом, а не целиком. Иначе каждый запуск
+          // длинного диалога читает и разбирает мегабайты (1 943 сообщения / 4,9 млн знаков),
+          // чтобы потом всё равно оставить 24 последних. Факты из выброшенной части держит
+          // память разговора (AGENT_CONVERSATION_MEMORY).
+          if(agentFeatureEnabled("historyWindow")){
+            const meta=await conversationMeta(parsed.conversationId);
+            if(!meta||meta.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
+            // Дедупликация новых реплик не требует результатов инструментов: хватает сообщений
+            // пользователя, они же и есть весь объём присланных клиентом сообщений.
+            const storedUser=await loadConversationUserMessages(parsed.conversationId);
+            const newMessages=newUserMessages(storedUser,parsed.messages);
+            if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
+            const size=historyWindowSize();
+            const tail=await loadConversationTail(parsed.conversationId,size);
+            const window=windowHistory(tail.messages,size);
+            if(window.dropped>0){
+              console.log("[context] история разговора: загружено " + tail.messages.length + " из " + tail.total +
+                " сообщений (окно " + size + "): старшие факты — в памяти разговора");
+            }
+            if(window.messages.length)history=window.messages;
+          }else{
+            const conversation=await getConversation(parsed.conversationId);
+            if(!conversation||conversation.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
+            const newMessages=newUserMessages(conversation.messages,parsed.messages);
+            if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
+            // Ровно то, что лежит в сессии сейчас: сохранённые ходы плюс только что добавленные.
+            const stored=[...conversation.messages,...newMessages];
+            if(stored.length)history=stored;
+          }
         }
         // Only so many runs this host can hold at once, so a busy server makes the new run wait
         // instead of starting a second build container and a second Chromium. The weekly quota is
