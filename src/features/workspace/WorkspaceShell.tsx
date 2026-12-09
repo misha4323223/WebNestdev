@@ -10,6 +10,7 @@ import { ProjectWakeCard } from "./ProjectWakeCard";
 import { useChatSessions } from "../agent/ChatSessions";
 import { composeAgentPrompt } from "../../lib/agent-compose";
 import { NestLoader } from "../../components/NestLoader";
+import { HeartbeatLine } from "../../components/HeartbeatLine";
 import { createConversation, deleteConversation, type ConversationSummary } from "../../lib/project-api";
 import { getEntitlements, type PlanEntitlements } from "../../lib/entitlements-api";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -206,7 +207,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
     setSettingsOpen(true);
   },[]);
 
-  if(loading)return <div className="app-loading"><NestLoader size={46} label={t("workspace.shell.loading")}/><span>{t("workspace.shell.loadingText")}</span></div>;
+  if(loading)return <div className="app-loading"><NestLoader size={46} label={t("workspace.shell.loading")}/><HeartbeatLine width={200}/><span>{t("workspace.shell.loadingText")}</span></div>;
   if(error)return <div className="app-loading"><strong>{t("workspace.shell.apiUnavailable")}</strong><span>{error}</span><button className="ghost-button" onClick={()=>void retry()}>{t("workspace.shell.retry")}</button></div>;
   if(!projectId||!conversationId)return <div className="app-loading">{t("workspace.shell.notCreated")}</div>;
 

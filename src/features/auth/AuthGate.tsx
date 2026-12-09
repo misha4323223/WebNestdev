@@ -4,6 +4,7 @@ import { refreshPreferences } from "../../lib/preferences";
 import { rememberedScreen,rememberScreen } from "../../lib/screen";
 import { AuthScreen } from "./AuthScreen";
 import { NestLoader } from "../../components/NestLoader";
+import { HeartbeatLine } from "../../components/HeartbeatLine";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { onboardingBrief, type OnboardingAnswers } from "../../lib/onboarding";
 import { startProjectWithAgent } from "../../lib/start-project";
@@ -16,7 +17,7 @@ const WorkspaceShell = lazy(() => import("../workspace/WorkspaceShell").then(mod
 const OnboardingFlow = lazy(() => import("../onboarding/OnboardingFlow").then(module => ({ default: module.OnboardingFlow })));
 
 function PaneFallback({label}:{label:string}){
-  return <div className="app-loading"><NestLoader size={46} label={label}/><span>{label}…</span></div>;
+  return <div className="app-loading"><NestLoader size={46} label={label}/><HeartbeatLine width={200}/><span>{label}…</span></div>;
 }
 
 function OnboardingFallback(){
@@ -151,6 +152,7 @@ export function AuthGate(){
   // Знак крупный (в пять раз больше прежнего), подпись объясняет, что происходит и сколько ждать.
   if(state==="loading") return <div className="app-loading app-loading--boot">
     <NestLoader size={290} label={t("common.checkingSession")}/>
+    <HeartbeatLine width={320} className="app-loading__heartbeat"/>
     <strong>{t("common.checkingSession")}…</strong>
     <span>{t("common.bootNote")}</span>
   </div>;

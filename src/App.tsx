@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { AuthGate } from "./features/auth/AuthGate";
 import { CookieConsent } from "./features/legal/CookieConsent";
 import { NestLoader } from "./components/NestLoader";
+import { HeartbeatLine } from "./components/HeartbeatLine";
 import { isLegalPath } from "./lib/legal";
 import { isBlogPath } from "./features/blog/blog-posts";
 import { watchForNewBuild } from "./lib/app-build";
@@ -32,9 +33,9 @@ export function App(){
   const blog = isBlogPath(window.location.pathname);
   return <div className="app">
     {blog
-      ? <Suspense fallback={<div className="app-loading"><NestLoader size={48} label={t("common.loadingBlog")}/></div>}><BlogScreen/></Suspense>
+      ? <Suspense fallback={<div className="app-loading"><NestLoader size={48} label={t("common.loadingBlog")}/><HeartbeatLine width={200}/></div>}><BlogScreen/></Suspense>
       : legal
-        ? <Suspense fallback={<div className="app-loading"><NestLoader size={48} label={t("common.loadingLegal")}/></div>}><LegalScreen/></Suspense>
+        ? <Suspense fallback={<div className="app-loading"><NestLoader size={48} label={t("common.loadingLegal")}/><HeartbeatLine width={200}/></div>}><LegalScreen/></Suspense>
         : <AuthGate/>}
     <CookieConsent/><TooltipLayer/>
   </div>;

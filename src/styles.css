@@ -769,6 +769,16 @@ button,textarea{font:inherit}button{color:inherit}
   .nest-loader__code{display:none}
 }
 
+/* Кардиограмма на загрузочных страницах: спокойная линия и волна, которая бежит по ней.
+   Штрих нормирован через pathLength="1", поэтому цикл сходится при любом размере. */
+.heartbeat-line{display:block;width:100%;max-width:var(--hb-width,260px);height:auto;overflow:visible;color:#c49e6d}
+.heartbeat-line__base{fill:none;stroke:currentColor;stroke-opacity:.3;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.heartbeat-line__pulse{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.16 .84;animation:heartbeat-run 2.8s linear infinite;filter:drop-shadow(0 0 5px rgba(232,216,182,.45))}
+@keyframes heartbeat-run{from{stroke-dashoffset:.16}to{stroke-dashoffset:-.84}}
+@media(prefers-reduced-motion:reduce){
+  .heartbeat-line__pulse{animation:none;stroke-dasharray:none;stroke-opacity:.85}
+}
+
 
 /* Account settings and the plan center */
 /* The overlay panel is the single scroll container; the hub grows inside it, so the
