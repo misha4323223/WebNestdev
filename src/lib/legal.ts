@@ -10,7 +10,6 @@
 export type LegalDocId =
   | "offer"
   | "terms"
-  | "copyright"
   | "abuse"
   | "privacy"
   | "consent"
@@ -91,14 +90,6 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     summary: "Правила работы с аккаунтом, проектами, ИИ-функциями и допустимое использование сервиса.",
     group: "Договор",
     updated: "27 октября 2026 г.",
-  },
-  {
-    id: "copyright",
-    title: "Авторские права и удаление материалов",
-    short: "Авторские права",
-    summary: "Как правообладатель подаёт заявление, в какие сроки удаляется материал и как оспорить удаление.",
-    group: "Правила",
-    updated: "22 ноября 2026 г.",
   },
   {
     id: "abuse",
@@ -190,7 +181,6 @@ export function legalDocFromPath(pathname: string): LegalDocId | null {
 export const LEGAL_FOOTER_LINKS: LegalDocId[] = [
   "offer",
   "terms",
-  "copyright",
   "abuse",
   "privacy",
   "security",

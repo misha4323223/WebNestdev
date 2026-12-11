@@ -58,7 +58,7 @@ export const DOMAIN_REGISTRARS: DomainRegistrar[] = [
   {
     id: "beget",
     name: "Beget",
-    tagline: "Домены и хостинг",
+    tagline: "Домены и публикация",
     keyUrl: "https://beget.com/ru/kb/manual/nastrojki-akkaunta",
     docsUrl: "https://beget.com/ru/kb/api/obshhij-princzip-raboty-s-api",
     fields: [

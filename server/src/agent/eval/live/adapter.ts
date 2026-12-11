@@ -293,6 +293,8 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         ...(testsPassed !== undefined ? { testsPassed } : {}),
         steps: trace.steps || undefined,
         tokens: usage ? { input: usage.input, output: usage.output, cached: usage.cached } : undefined,
+        // Доля кэша у провайдера: без неё в отчёте всегда был бы ноль, хотя `[cache]` в логе живой.
+        ...(usage && usage.input > 0 ? { cacheHitRate: usage.cached / usage.input } : {}),
         ...(trace.contextTrims ? { contextTrims: trace.contextTrims } : {}),
         ...(reads.reads ? { reads: reads.reads } : {}),
         ...(reads.rereads ? { rereads: reads.rereads } : {}),

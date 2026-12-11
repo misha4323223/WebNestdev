@@ -146,7 +146,7 @@ export const connect = {
   "connect.repo.notice.stateExpired": "{provider}: Ссылка авторизации устарела. Начните подключение заново.",
   "connect.repo.notice.tokenError": "{provider}: Сервис не выдал токен доступа. Попробуйте подключиться снова.",
   "connect.repo.notice.error": "{provider}: Не удалось завершить подключение.",
-  "connect.repo.error.unsupported": "Сервер не поддерживает этот хостинг — нужна выкатка новой версии",
+  "connect.repo.error.unsupported": "Сервер не поддерживает этот сервис — нужна выкатка новой версии",
   "connect.repo.error.status": "{provider} ответил кодом {status}",
   "connect.repo.freeNote": "На бесплатном тарифе — репозитории до 50 МБ. Отправка коммитов обратно доступна на платных тарифах.",
 } as const;

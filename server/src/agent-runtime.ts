@@ -137,6 +137,8 @@ export class AgentRuntime {
     // Знаменатель доли упавших запусков за окно: без него алерт видел бы только числитель.
     recordRunStarted();
     const usageTotals={promptTokens:0,completionTokens:0,cachedPromptTokens:0,cacheWritePromptTokens:0,estimated:false};
+    // Доля кэша по шагам: видно, на каком шаге префикс сбросился и кэш сгорел.
+    const stepCacheShares:number[]=[];
     let usageModel="";
     let usageModelId="nestdev";
     // Ставки фиксируются на старте запуска: правка каталога во время работы не меняет цену задним числом.
@@ -924,6 +926,7 @@ export class AgentRuntime {
         usageTotals.cachedPromptTokens+=result.usage.cachedPromptTokens;
         usageTotals.cacheWritePromptTokens+=result.usage.cacheWritePromptTokens;
         usageTotals.estimated=usageTotals.estimated||result.usage.estimated;
+        if(result.usage.promptTokens>0)stepCacheShares.push(Math.round(cacheHitRate(result.usage.promptTokens,result.usage.cachedPromptTokens)*100));
 
         if(toolsDisabled){
           // Инструменты на этом шаге не выдавались; если провайдер всё же вернул вызовы, они не
@@ -1366,7 +1369,8 @@ export class AgentRuntime {
         // Ноль здесь — нормальный первый шаг, а не ошибка: кэш строится после первого запроса.
         const percent=Math.round(cacheHitRate(usageTotals.promptTokens,usageTotals.cachedPromptTokens)*100);
         const written=usageTotals.cacheWritePromptTokens>0 ? ", записано в кэш "+usageTotals.cacheWritePromptTokens : "";
-        console.log("[cache] "+usageModel+": из кэша "+usageTotals.cachedPromptTokens+" из "+usageTotals.promptTokens+" входных токенов ("+percent+"%)"+written);
+        const perStep=stepCacheShares.length>1 ? " · по шагам: "+stepCacheShares.map(value=>value+"%").join(" ") : "";
+        console.log("[cache] "+usageModel+": из кэша "+usageTotals.cachedPromptTokens+" из "+usageTotals.promptTokens+" входных токенов ("+percent+"%)"+written+perStep);
       }
       if(platformModel&&usageModel&&usageTotals.promptTokens+usageTotals.completionTokens>0){
         try{

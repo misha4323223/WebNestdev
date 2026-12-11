@@ -9,6 +9,7 @@ import { providerTimeouts,ProviderTimeoutError,withIdleTimeout } from "./provide
 import type { Provider,ProviderChunk,ProviderStreamOptions,ProviderToolCall } from "./provider-types.js";
 import { DsmlTextFilter } from "./dsml-tool-calls.js";
 import type { ReasoningEffort } from "../types.js";
+import { reasoningLevelLogLine, wireReasoningEffort } from "./reasoning-levels.js";
 import {
   cacheUsageFromUsage,
   promptCachePolicy,
@@ -328,7 +329,14 @@ export class OpenAICompatibleProvider implements Provider{
         clearTimeout(timer);
       }
     };
-    const effort=reasoningEffort(options);
+    // `medium` у DeepSeek и так считается high, поэтому переводим явно и пишем в лог фактический
+    // уровень: иначе по журналу кажется, что шаг шёл на средней глубине.
+    const requestedEffort=reasoningEffort(options);
+    const effort=requestedEffort?wireReasoningEffort(requestedEffort,model):null;
+    if(requestedEffort&&effort){
+      const levelLine=reasoningLevelLogLine(normBase,model,requestedEffort,effort);
+      if(levelLine)console.log(levelLine);
+    }
     const key=probeKey(normBase,model);
     const upstreamFields=upstreamRequestFields(options);
     const payload=(withReasoning:boolean)=>({model,messages:wire,tools:wireTools,stream:true,...cacheFields,...upstreamFields,...(withReasoning&&effort?{reasoning_effort:effort}:{})});

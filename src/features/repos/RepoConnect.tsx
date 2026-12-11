@@ -40,7 +40,7 @@ const PROVIDERS: Record<RepoProviderId, {
   /** Страница, где пользователь создаёт токен: ссылка «Где взять токен». */
   tokenUrl: string;
   oauth: boolean;
-  /** Официальный знак хостинга в плитке карточки. */
+  /** Официальный знак сервиса в плитке карточки. */
   logo: BrandId;
 }> = {
   gitverse: {

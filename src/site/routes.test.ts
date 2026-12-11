@@ -39,7 +39,7 @@ describe("карта публичных страниц", () => {
 
   it("документы включены все, включая те, которых не было в старом sitemap", () => {
     expect(pages.some(page => page.path === "/legal/security")).toBe(true);
-    expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(11);
+    expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(10);
   });
 
   it("pageMeta находит страницу и не зависит от косой черты", () => {

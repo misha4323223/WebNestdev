@@ -102,7 +102,7 @@ export async function checkTraffic(
       return { allowed: true, reason: "CNAME указывает на публикацию NestDev" };
     }
     if (cnames.length) {
-      return { allowed: false, reason: "CNAME указывает на другой хостинг" };
+      return { allowed: false, reason: "CNAME указывает на другой сервис" };
     }
   } catch (error) {
     if (!DNS_ERRORS.has(errorCode(error))) {

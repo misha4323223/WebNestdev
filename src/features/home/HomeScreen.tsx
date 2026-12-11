@@ -11,6 +11,7 @@ import { logout } from "../../lib/auth-api";
 import { HomeRail, type RailSection } from "./HomeRail";
 import { AccountSettingsPanel } from "../settings/AccountSettingsPanel";
 import { NestLoader } from "../../components/NestLoader";
+import { FooterGroup } from "../../components/FooterGroup";
 import { ProjectRenameForm } from "./ProjectRename";
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { PlanPickerModal } from "../billing/PlanPickerModal";
@@ -508,28 +509,24 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
               Ссылки открываются в новой вкладке: черновик идеи и очередь запуска не теряются. */}
           <footer className="home-footer">
             <div className="home-footer-groups">
-              <section className="home-footer-group" aria-labelledby="home-footer-platform">
-                <h2 id="home-footer-platform">{t("home.footer.platform")}</h2>
+              <FooterGroup id="home-footer-platform" title={t("home.footer.platform")}>
                 <a href="/blog">{t("home.footer.blog")}</a>
                 <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
-              </section>
-              <section className="home-footer-group" aria-labelledby="home-footer-documents">
-                <h2 id="home-footer-documents">{t("home.footer.documents")}</h2>
-                {(["offer", "terms", "privacy", "cookies", "copyright"] as const).map(id => (
+              </FooterGroup>
+              <FooterGroup id="home-footer-documents" title={t("home.footer.documents")}>
+                {(["offer", "terms", "privacy", "cookies"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
-              </section>
-              <section className="home-footer-group" aria-labelledby="home-footer-support">
-                <h2 id="home-footer-support">{t("home.footer.support")}</h2>
+              </FooterGroup>
+              <FooterGroup id="home-footer-support" title={t("home.footer.support")}>
                 {(["abuse", "security"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
-              </section>
-              <section className="home-footer-group" aria-labelledby="home-footer-contacts">
-                <h2 id="home-footer-contacts">{t("home.footer.contacts")}</h2>
+              </FooterGroup>
+              <FooterGroup id="home-footer-contacts" title={t("home.footer.contacts")}>
                 <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>
                 <a href={legalPath("contacts")} target="_blank" rel="noopener noreferrer">{legalDoc("contacts").short}</a>
-              </section>
+              </FooterGroup>
             </div>
             <div className="home-footer-meta">
               <span>© {new Date().getFullYear()} NestDev</span>

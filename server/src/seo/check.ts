@@ -271,7 +271,7 @@ export async function checkSeo(input: SeoCheckInput): Promise<SeoCheckReport> {
   const dirs = input.fileDirs ?? DEFAULT_FILE_DIRS;
   const has404 = await firstFile(input.readFile, dirs, "404.html");
   if (!has404) {
-    issues.push(issue("warning", "404-missing", "Нет 404.html", "В проекте не найден 404.html: неизвестный адрес покажет стандартный ответ хостинга.", "Добавьте public/404.html (seo.templates возвращает готовую страницу)."));
+    issues.push(issue("warning", "404-missing", "Нет 404.html", "В проекте не найден 404.html: неизвестный адрес покажет стандартную страницу публикации.", "Добавьте public/404.html (seo.templates возвращает готовую страницу)."));
   }
 
   const redirects = await firstFile(input.readFile, dirs, REDIRECTS_FILE);

@@ -155,7 +155,7 @@ export function buildHealthChecks(input: HealthInput): HealthCheck[] {
     const errors = input.reconcileErrors === null ? null : Math.max(0, Math.trunc(input.reconcileErrors));
     checks.push({
       id: "reconcile",
-      label: "Уборка релизов хостинга",
+      label: "Уборка релизов публикации",
       ok: errors === null ? null : errors === 0,
       value: errors,
       limit: 0,
