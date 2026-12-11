@@ -104,7 +104,7 @@ import /etc/caddy/custom/*.caddy
 		header @html Cache-Control "no-cache"
 
 		# sitemap/robots/проверка Search Console не должны жить в CDN год.
-		@seo path /sitemap.xml /sitemap-*.xml /robots.txt /google*.html
+		@seo path /sitemap.xml /sitemap-*.xml /robots.txt /google*.html /yandex_*.html
 		header @seo Cache-Control "public, max-age=300"
 
 		# Годовая immutable-кешировка только для файлов с хешем в имени. Обычный
@@ -139,8 +139,9 @@ import /etc/caddy/custom/*.caddy
 			try_files /current/robots.txt /seo/robots.txt
 			file_server
 		}
-		# Search Console подтверждает владение файлом google<token>.html; он лежит в overlay.
-		handle /google*.html {
+		# Search Console подтверждает владение файлом google<token>.html, Яндекс.Webmaster —
+		# yandex_<code>.html; оба файла лежат в overlay, а не в релизе.
+		handle /google*.html /yandex_*.html {
 			root * /srv/sites/{http.request.host.labels.3}
 			try_files /current{path} /seo{path}
 			file_server

@@ -53,16 +53,36 @@ function normalizeToken(value: unknown, max: number) {
   return token;
 }
 
+/**
+ * Пользователь копирует из кабинета не голый токен, а имя файла или строку проверки целиком:
+ * `google-site-verification: google9c820dd2256e29ba.html`, `google9c820dd2256e29ba`.
+ * Снимаем обёртку, иначе платформа создаёт файл googlegoogle<токен>.html, и поисковик его не находит.
+ */
+function cleanGoogleToken(value: string) {
+  return value.trim()
+    .replace(/^google-site-verification\s*:\s*/i, "")
+    .replace(/\.html$/i, "")
+    .replace(/^google(?=[A-Za-z0-9_-]{10,}$)/i, "");
+}
+
+/** Яндекс даёт имя файла `yandex_<код>.html` или TXT-запись `yandex-verification: <код>`. */
+function cleanYandexToken(value: string) {
+  return value.trim()
+    .replace(/^(?:yandex[-_]verification|verification)\s*:\s*/i, "")
+    .replace(/\.html$/i, "")
+    .replace(/^yandex_(?=[A-Za-z0-9_-]+$)/i, "");
+}
+
 export function normalizeSeoSettings(value: unknown, mode: HostingResolvedMode = "spa"): HostingSeoSettings {
   if (!value || typeof value !== "object") return { trailingSlash: defaultTrailingSlash(mode) };
   const raw = value as Record<string, unknown>;
   return {
     trailingSlash: normalizeTrailingSlash(raw.trailingSlash, mode),
-    ...(normalizeToken(raw.googleVerification, MAX_GOOGLE_TOKEN)
-      ? { googleVerification: normalizeToken(raw.googleVerification, MAX_GOOGLE_TOKEN) }
+    ...(normalizeToken(typeof raw.googleVerification === "string" ? cleanGoogleToken(raw.googleVerification) : raw.googleVerification, MAX_GOOGLE_TOKEN)
+      ? { googleVerification: normalizeToken(typeof raw.googleVerification === "string" ? cleanGoogleToken(raw.googleVerification) : raw.googleVerification, MAX_GOOGLE_TOKEN) }
       : {}),
-    ...(normalizeToken(raw.yandexVerification, MAX_YANDEX_TOKEN)
-      ? { yandexVerification: normalizeToken(raw.yandexVerification, MAX_YANDEX_TOKEN) }
+    ...(normalizeToken(typeof raw.yandexVerification === "string" ? cleanYandexToken(raw.yandexVerification) : raw.yandexVerification, MAX_YANDEX_TOKEN)
+      ? { yandexVerification: normalizeToken(typeof raw.yandexVerification === "string" ? cleanYandexToken(raw.yandexVerification) : raw.yandexVerification, MAX_YANDEX_TOKEN) }
       : {}),
   };
 }

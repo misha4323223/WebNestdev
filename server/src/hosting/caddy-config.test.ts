@@ -76,6 +76,21 @@ test("канонический домен отдаёт сайт, второй а
   assert.match(config, /handle_errors/);
 });
 
+test("файлы подтверждения Google и Яндекса отдаются из overlay, а не только из релиза", () => {
+  const routes = buildCustomDomainRoutes({
+    sites: [site()],
+    domains: [domain("d1", "example.ru")],
+  });
+  const config = renderCustomDomainsCaddy(routes);
+  // Без этого правила yandex_<code>.html лежит в overlay, но отвечает 404: поисковик
+  // не может подтвердить владение, хотя интерфейс показывает файл готовым.
+  assert.match(config, /handle \/google\*\.html \/yandex_\*\.html \{/);
+  assert.match(config, /@seo path [^\n]*\/yandex_\*\.html/);
+  const blocks = config.split("handle /google*.html /yandex_*.html {");
+  assert.equal(blocks.length, 2, "оба файла подтверждения должны идти через try_files в /seo");
+  assert.match(blocks[1]!, /try_files \/current\{path\} \/seo\{path\}/);
+});
+
 test("канонический www и apex-редирект", () => {
   const routes = buildCustomDomainRoutes({
     sites: [site()],
