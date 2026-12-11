@@ -5,7 +5,10 @@ import type { CustomDomain } from "../domain-types.js";
 import { hostingCdnConfig } from "../cdn-purge.js";
 import { hostingCurrentLink, hostingReleaseDir, hostingSeoDir } from "../paths.js";
 import { readRedirectsFromRelease } from "./redirects.js";
-import { defaultTrailingSlash, googleVerificationFile, readSeoSettings, type HostingTrailingSlash } from "./settings.js";
+import {
+  defaultTrailingSlash, googleVerificationFile, readSeoSettings,
+  yandexVerificationFile, type HostingTrailingSlash,
+} from "./settings.js";
 import { getRelease, saveSeoAudit } from "../site-store.js";
 import type { ArtifactManifest } from "../artifact.js";
 import type { HostingRelease, HostingSite } from "../types.js";
@@ -37,6 +40,10 @@ export type HostingSeoView = {
   /** Файл реально лежит в overlay, а не только сохранён в настройках. */
   googleVerificationReady: boolean;
   googleVerificationUrl: string | null;
+  /** Яндекс.Вебмастер: тот же принцип, что у Google — файл в overlay, без новой публикации. */
+  yandexVerification: boolean;
+  yandexVerificationReady: boolean;
+  yandexVerificationUrl: string | null;
   /** Сколько кусков sitemap index лежит в overlay; 0 — обычный sitemap. */
   sitemapChunks: number;
   /** Реальный purge после публикации, а не обещание «CDN будет» */
@@ -111,6 +118,11 @@ export async function hostingSeoView(input: {
     googleVerificationReady: Boolean(settings.googleVerification && sitemapEntries.includes(googleVerificationFile(settings.googleVerification))),
     googleVerificationUrl: settings.googleVerification
       ? primaryUrl + "/google" + settings.googleVerification + ".html"
+      : null,
+    yandexVerification: Boolean(settings.yandexVerification),
+    yandexVerificationReady: Boolean(settings.yandexVerification && sitemapEntries.includes(yandexVerificationFile(settings.yandexVerification))),
+    yandexVerificationUrl: settings.yandexVerification
+      ? primaryUrl + "/" + yandexVerificationFile(settings.yandexVerification)
       : null,
     sitemapChunks: sitemapEntries.filter(entry => /^sitemap-\d+\.xml$/.test(entry)).length,
     cdn: { enabled: Boolean(cdn), resource: cdn?.resource ?? null },

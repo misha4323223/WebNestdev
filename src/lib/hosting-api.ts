@@ -71,6 +71,9 @@ export type HostingSeoView = {
   googleVerification: boolean;
   googleVerificationReady: boolean;
   googleVerificationUrl: string | null;
+  yandexVerification: boolean;
+  yandexVerificationReady: boolean;
+  yandexVerificationUrl: string | null;
   sitemapChunks: number;
   cdn: { enabled: boolean; resource: string | null };
   has404: boolean;
@@ -181,6 +184,8 @@ export type HostingSeoUpdate = {
   trailingSlash?: HostingTrailingSlash;
   /** null удаляет HTML-файл подтверждения Search Console. */
   googleVerification?: string | null;
+  /** null удаляет HTML-файл подтверждения Яндекс.Вебмастера. */
+  yandexVerification?: string | null;
 };
 
 export const updateHostingSeo = (projectId: string, input: HostingRoutingMode | HostingSeoUpdate) =>

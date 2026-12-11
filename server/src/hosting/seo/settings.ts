@@ -103,3 +103,21 @@ export function googleVerificationFile(token: string) {
 export function googleVerificationBody(token: string) {
   return "google-site-verification: " + googleVerificationFile(token) + "\n";
 }
+
+/** Яндекс проверяет HTML-файл с именем `yandex_<код>.html` в корне сайта. */
+export function yandexVerificationFile(token: string) {
+  return "yandex_" + token + ".html";
+}
+
+/** Тело файла должно быть ровно таким: лишняя разметка не даёт подтвердить права. */
+export function yandexVerificationBody(token: string) {
+  return [
+    '<html>',
+    '    <head>',
+    '        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">',
+    '    </head>',
+    '    <body>Verification: ' + token + '</body>',
+    '</html>',
+    '',
+  ].join("\n");
+}

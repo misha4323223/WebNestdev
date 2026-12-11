@@ -9,6 +9,7 @@ import {
   runHostingSeoAudit, updateHostingSeo,
   type HostingRoutingMode, type HostingTrailingSlash, type HostingSeoAudit, type HostingSeoView, type SeoAuditIssue,
 } from "../../lib/hosting-api";
+import { VerificationToken } from "./VerificationToken";
 
 const MODES: HostingRoutingMode[] = ["auto", "static", "spa", "hybrid"];
 
@@ -106,7 +107,6 @@ export function SeoCard({
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [audit, setAudit] = useState<HostingSeoAudit | null>(seo.audit);
-  const [googleToken, setGoogleToken] = useState("");
   // Родитель перечитывает состояние после смены режима; не держим старый аудит от
   // предыдущего проекта/релиза, если компонент остался смонтированным.
   useEffect(() => { setAudit(seo.audit); }, [seo.audit]);
@@ -131,21 +131,6 @@ export function SeoCard({
     setError("");
     try {
       await updateHostingSeo(projectId, { trailingSlash: slash });
-      await onReload();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const saveGoogle = async (remove = false) => {
-    if (busy || (!remove && !googleToken.trim())) return;
-    setBusy("google");
-    setError("");
-    try {
-      await updateHostingSeo(projectId, { googleVerification: remove ? null : googleToken.trim() });
-      if (remove) setGoogleToken("");
       await onReload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -260,27 +245,25 @@ export function SeoCard({
       <small className="seo-muted">{t("seo.redirectsRules", { star: "*", splat: ":splat" })}</small>
     </div>
 
-    <div className="seo-block seo-search-console">
-      <div className="hosting-section-title"><Search size={13}/><strong>{t("seo.gsc")}</strong></div>
-      {seo.googleVerification ? <>
-        <small>{seo.googleVerificationReady ? t("seo.gscReady") : t("seo.gscPending")}<a href={seo.googleVerificationUrl ?? seo.primaryUrl} target="_blank" rel="noreferrer">{seo.googleVerificationUrl ?? t("seo.gscOpen")}<ArrowUpRight size={11}/></a>. {t("seo.gscAdd")}</small>
-        <button className="ghost-button" type="button" onClick={() => void saveGoogle(true)} disabled={Boolean(busy)}>{t("seo.gscRemove")}</button>
-      </> : <>
-        <small>{t("seo.gscHint", { file: "google<token>.html" })}</small>
-        <div className="seo-token-row">
-          <input
-            value={googleToken}
-            onChange={event => setGoogleToken(event.target.value)}
-            placeholder="google-site-verification token"
-            aria-label={t("seo.gscTokenLabel")}
-            disabled={Boolean(busy) || disabled}
-          />
-          <button className="ghost-button" type="button" onClick={() => void saveGoogle()} disabled={Boolean(busy) || disabled || !googleToken.trim()}>
-            {busy === "google" ? <Loader2 size={12} className="spin"/> : null} {t("seo.save")}
-          </button>
-        </div>
-      </>}
-    </div>
+    <VerificationToken
+      projectId={projectId}
+      kind="google"
+      saved={seo.googleVerification}
+      ready={seo.googleVerificationReady}
+      url={seo.googleVerificationUrl}
+      onReload={onReload}
+      disabled={disabled}
+    />
+
+    <VerificationToken
+      projectId={projectId}
+      kind="yandex"
+      saved={seo.yandexVerification}
+      ready={seo.yandexVerificationReady}
+      url={seo.yandexVerificationUrl}
+      onReload={onReload}
+      disabled={disabled}
+    />
 
     <div className="seo-audit">
       <div className="seo-audit-head">

@@ -159,6 +159,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       routingMode: z.enum(["auto", "static", "spa", "hybrid"]).optional(),
       trailingSlash: z.enum(["always", "never", "ignore"]).optional(),
       googleVerification: z.union([z.string().trim().max(128).regex(/^[A-Za-z0-9_-]+$/), z.null()]).optional(),
+      yandexVerification: z.union([z.string().trim().max(128).regex(/^[A-Za-z0-9_-]+$/), z.null()]).optional(),
     }).safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.code(400).send({ error: "Некорректные SEO-настройки", code: "INVALID_SEO_SETTINGS" });
@@ -168,7 +169,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     if (site.status === "deleted") return reply.code(410).send({ error: "Сайт удалён", code: "SITE_DELETED" });
     if (site.status === "suspended") return reply.code(409).send({ error: "Сайт снят администратором", code: "SITE_SUSPENDED" });
-    if (body.routingMode === undefined && body.trailingSlash === undefined && body.googleVerification === undefined) {
+    if (body.routingMode === undefined && body.trailingSlash === undefined && body.googleVerification === undefined && body.yandexVerification === undefined) {
       return reply.code(400).send({ error: "Нет изменений", code: "INVALID_SEO_SETTINGS" });
     }
     const currentSettings = await readSeoSettings(site.slug, site.effectiveRoutingMode ?? "spa");
@@ -178,7 +179,9 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       googleVerification: body.googleVerification === null
         ? undefined
         : body.googleVerification ?? currentSettings.googleVerification,
-      ...(currentSettings.yandexVerification ? { yandexVerification: currentSettings.yandexVerification } : {}),
+      yandexVerification: body.yandexVerification === null
+        ? undefined
+        : body.yandexVerification ?? currentSettings.yandexVerification,
     });
     const effective = body.routingMode === undefined
       ? site.effectiveRoutingMode ?? "spa"

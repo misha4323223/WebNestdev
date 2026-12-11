@@ -522,7 +522,10 @@ button,textarea{font:inherit}button{color:inherit}
 .file-image img{max-width:100%;max-height:calc(100vh - 260px);object-fit:contain;border:1px solid var(--line-warm);border-radius:8px;background:#080a0d}
 .file-image a{display:inline-flex;align-items:center;gap:6px;color:#b9a984;font-size:10px;text-decoration:none;border-bottom:1px solid rgba(196,172,130,.35);padding-bottom:2px}
 .file-image a:hover{color:#d2c7b3;border-color:#c4ac82}
-.app-loading{height:100%;min-height:240px;display:grid;place-content:center;justify-items:center;gap:9px;color:#8a929d;font-size:11px;text-align:center;padding:24px}.app-loading strong{font-size:13px;color:#d5d8dd}.app-loading span{max-width:460px;line-height:1.5}
+.app-loading{height:100%;min-height:240px;display:grid;place-content:center;justify-items:center;gap:9px;color:#8a929d;font-size:11px;text-align:center;padding:24px}/* Переход между страницами: кардиограмма стоит по центру окна, а не по верхнему краю.
+   У .app и .app-pane высота не задана, поэтому height:100% у .app-loading схлопывался в min-height. */
+.app>.app-loading,.app-pane>.app-loading{height:auto;min-height:100dvh}
+.app-loading strong{font-size:13px;color:#d5d8dd}.app-loading span{max-width:460px;line-height:1.5}
 /* Экран загрузки и перезагрузки на новую сборку: крупный знак вместо маленькой иконки.
    Размер ограничен по ширине экрана, чтобы на телефоне логотип не вылезал за поля. */
 .app-loading--boot{min-height:100vh;gap:20px;background:radial-gradient(54% 42% at 50% 36%,rgba(204,195,178,.075),transparent 70%),#0b0d10}

@@ -10,7 +10,10 @@ import type { HostingRelease, HostingSite } from "../types.js";
 import { primarySiteUrl } from "./primary-domain.js";
 import { parseRouteManifest, routeManifestFromArtifact, type HostingRouteManifest } from "./route-manifest.js";
 import { renderRobotsTxt, renderSitemapBundle } from "./sitemap.js";
-import { googleVerificationBody, googleVerificationFile, readSeoSettings } from "./settings.js";
+import {
+  googleVerificationBody, googleVerificationFile, readSeoSettings,
+  yandexVerificationBody, yandexVerificationFile,
+} from "./settings.js";
 
 /**
  * Overlay — это два маленьких файла рядом с релизом, а не запись в релиз. Релиз
@@ -92,10 +95,16 @@ export async function writeSeoOverlay(input: {
     await writeAtomic(path.join(dir, verification), googleVerificationBody(settings.googleVerification!));
     files.push(verification);
   }
+  // Яндекс подтверждает владение файлом `yandex_<код>.html` с точным телом.
+  const yandexVerification = settings.yandexVerification ? yandexVerificationFile(settings.yandexVerification) : "";
+  if (yandexVerification) {
+    await writeAtomic(path.join(dir, yandexVerification), yandexVerificationBody(settings.yandexVerification!));
+    files.push(yandexVerification);
+  }
   // Старый токен после замены не должен оставаться публичным файлом. Чистим все
-  // google-файлы, которых нет в текущем наборе overlay.
+  // файлы подтверждения, которых нет в текущем наборе overlay.
   for (const entry of await readdir(dir).catch(() => [])) {
-    if (/^google[A-Za-z0-9_-]+\.html$/.test(entry) && !files.includes(entry)) {
+    if (!files.includes(entry) && /^(google[A-Za-z0-9_-]+|yandex_[A-Za-z0-9_-]+)\.html$/.test(entry)) {
       await rm(path.join(dir, entry), { force: true });
     }
   }
