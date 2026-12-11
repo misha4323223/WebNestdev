@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { providerHealthChecks, PROVIDER_THRESHOLDS } from "./provider-checks.js";
 import {
+  recordCacheUsage,
   recordProviderRequest,
   recordRunFailure,
   recordRunStarted,
@@ -67,6 +68,31 @@ test("спокойный час не поднимает тревогу", () => {
   route("baseten", 200, 0);
   for (let index = 0; index < 40; index++) recordRunStarted();
   const checks = providerHealthChecks();
-  assert.equal(checks.length, 2);
+  assert.equal(checks.length, 3);
   assert.equal(checks.every(item => item.ok === true), true);
+});
+
+test("падение доли кэша ниже порога — тревога, высокая доля — норма", () => {
+  for (let index = 0; index < 30; index++) recordCacheUsage(10_000, 1_000);
+  const low = providerHealthChecks().find(item => item.id === "cache");
+  assert.ok(low);
+  assert.equal(low.ok, false);
+  assert.equal(low.value, 10);
+  assert.equal(low.limit, PROVIDER_THRESHOLDS.cacheHitMinPercent);
+  assert.match(low.detail ?? "", /из кэша 10% входа за 5 мин/u);
+
+  resetProviderTelemetry();
+  for (let index = 0; index < 30; index++) recordCacheUsage(10_000, 7_000);
+  const good = providerHealthChecks().find(item => item.id === "cache");
+  assert.ok(good);
+  assert.equal(good.ok, true);
+  assert.equal(good.value, 70);
+});
+
+test("без ответов модели кэш не считается ни хорошим, ни плохим", () => {
+  const check = providerHealthChecks().find(item => item.id === "cache");
+  assert.ok(check);
+  assert.equal(check.ok, true);
+  assert.equal(check.value, null);
+  assert.match(check.detail ?? "", /статистики мало/u);
 });

@@ -50,6 +50,12 @@ function routeWindowKey(route: string, model: string) {
 }
 const contextTrims = new Map<string, number>();
 const failovers = new Map<string, number>();
+/**
+ * Последние ответы модели с расходом входа и кэша: по ним считается доля за окно.
+ * Хранится ограниченный хвост, чтобы память процесса не росла вместе с числом запросов.
+ */
+const CACHE_SAMPLES_MAX = 400;
+const cacheSamples: { at: number; prompt: number; cached: number }[] = [];
 
 function emptyOutcomes(): Record<ProviderOutcome, number> {
   return { ok: 0, refused: 0, "refused-shape": 0, rate: 0, auth: 0, unavailable: 0, network: 0 };
@@ -150,6 +156,31 @@ export function runFailureWindow(now = Date.now()): WindowRate {
   return windowRate(RUN_WINDOW, now);
 }
 
+/** Расход одного ответа: сколько входа пришло из кэша провайдера. */
+export function recordCacheUsage(promptTokens: number, cachedTokens: number, at = Date.now()): void {
+  const prompt = Math.max(0, Math.round(Number(promptTokens) || 0));
+  if (!prompt) return;
+  cacheSamples.push({ at, prompt, cached: Math.min(prompt, Math.max(0, Math.round(Number(cachedTokens) || 0))) });
+  if (cacheSamples.length > CACHE_SAMPLES_MAX) cacheSamples.splice(0, cacheSamples.length - CACHE_SAMPLES_MAX);
+}
+
+export type CacheWindow = { requests: number; prompt: number; cached: number; share: number | null };
+
+/** Доля кэша за окно (по умолчанию пять минут): `null` — запросов не было. */
+export function cacheUsageWindow(now = Date.now(), windowMs = 5 * 60_000): CacheWindow {
+  const from = now - windowMs;
+  let prompt = 0;
+  let cached = 0;
+  let requests = 0;
+  for (const sample of cacheSamples) {
+    if (sample.at < from) continue;
+    prompt += sample.prompt;
+    cached += sample.cached;
+    requests++;
+  }
+  return { requests, prompt, cached, share: prompt > 0 ? cached / prompt : null };
+}
+
 /** Срез контекста: причина важнее факта — по ней видно, размер или число сообщений режет шаг. */
 export function recordContextTrim(reason: "tokens" | "count" | "both"): void {
   contextTrims.set(reason, (contextTrims.get(reason) ?? 0) + 1);
@@ -175,6 +206,7 @@ export function resetProviderTelemetry(): void {
   runFailures.clear();
   contextTrims.clear();
   failovers.clear();
+  cacheSamples.length = 0;
   resetProviderWindows();
 }
 

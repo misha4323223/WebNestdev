@@ -60,7 +60,18 @@ const COUNT_HEADROOM = 5;
  * остаются байт-в-байт прежними, и кэш снова попадает почти целиком. Плата за это — несколько
  * старых сообщений уходят раньше, чем строго необходимо; их факты уже в заметке и главах.
  */
-const COUNT_CUT_BATCH = 8;
+export const COUNT_CUT_BATCH = parseCutBatch(process.env.AGENT_CONTEXT_CUT_BATCH);
+
+/**
+ * Размер пакета из окружения. `AGENT_CONTEXT_CUT_BATCH` позволяет сравнить значения на живых
+ * прогонах без правки кода: постороннее или слишком большое число возвращает привычные 8.
+ */
+export function parseCutBatch(raw: unknown): number {
+  const text = String(raw ?? "").trim();
+  if (!text) return 8;
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 4 && value <= 32 ? value : 8;
+}
 /**
  * Верхний предел заметки о сокращённой истории. Разделы внутри ограничены своими квотами, а это —
  * страховка: заметка уезжает в каждый следующий запрос, поэтому она не имеет права расти бесконечно.

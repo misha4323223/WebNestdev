@@ -32,7 +32,9 @@ export type HealthCheckId =
   /** Доля отказов маршрутов ИИ за окно; считается в health/provider-checks.ts. */
   | "provider"
   /** Доля упавших запусков агента за окно. */
-  | "runs";
+  | "runs"
+  /** Доля входа из кэша провайдера: падение значит, что префикс промпта перестал быть стабильным. */
+  | "cache";
 export type HealthUnit = "percent" | "count" | "hours" | "bytes";
 
 export type HealthCheck = {

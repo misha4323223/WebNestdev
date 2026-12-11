@@ -12,7 +12,7 @@
  * — виновники с числами: без них письмо «отказы маршрутов ИИ: 7%» не подсказывает, что чинить.
  */
 import type { HealthCheck } from "./thresholds.js";
-import { providerWindowShare, routeStatsSnapshot, runFailureWindow } from "../provider/provider-telemetry.js";
+import { cacheUsageWindow, providerWindowShare, routeStatsSnapshot, runFailureWindow } from "../provider/provider-telemetry.js";
 
 export const PROVIDER_THRESHOLDS = {
   /** Доля отказов маршрута за пять минут. */
@@ -24,6 +24,12 @@ export const PROVIDER_THRESHOLDS = {
    * сломанный маршрут. Такие окна не считаются ни отказом, ни нормой.
    */
   minRequests: 20,
+  /**
+   * Ниже 40% входа из кэша за окно — префикс промпта перестал быть стабильным: скорее всего
+   * срез истории или смена набора инструментов на каждом шаге. У DeepSeek попадание в кэш стоит
+   * около 2% от промаха, так что это деньги, а не косметика.
+   */
+  cacheHitMinPercent: 40,
 } as const;
 
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -75,5 +81,20 @@ export function providerHealthChecks(now = Date.now()): HealthCheck[] {
       : "меньше " + PROVIDER_THRESHOLDS.minRequests + " запусков за 5 мин — статистики мало",
   };
 
-  return [routesCheck, runsCheck];
+  const cache = cacheUsageWindow(now);
+  const cacheKnown = cache.requests >= PROVIDER_THRESHOLDS.minRequests && cache.share !== null;
+  const cacheCheck: HealthCheck = {
+    id: "cache",
+    label: "Кэш промпта",
+    // Здесь хорошее значение — высокое, поэтому сравнение обратное остальным процентам.
+    ok: cacheKnown ? cache.share! * 100 >= PROVIDER_THRESHOLDS.cacheHitMinPercent : true,
+    value: cache.share === null ? null : round(cache.share * 100),
+    limit: PROVIDER_THRESHOLDS.cacheHitMinPercent,
+    unit: "percent",
+    detail: cacheKnown
+      ? "из кэша " + round(cache.share! * 100) + "% входа за 5 мин (" + cache.cached + " из " + cache.prompt + " токенов)"
+      : "меньше " + PROVIDER_THRESHOLDS.minRequests + " ответов за 5 мин — статистики мало",
+  };
+
+  return [routesCheck, runsCheck, cacheCheck];
 }

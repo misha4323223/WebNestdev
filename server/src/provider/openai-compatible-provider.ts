@@ -4,7 +4,7 @@ import { lines } from "./stream-lines.js";
 import { ProviderHttpError,parseRetryAfterHeader } from "./provider-errors.js";
 import { createToolNameCodec,encodeToolDefinitions,toolNamesFromDefinitions } from "./wire-tool-names.js";
 import { refusalShape } from "./provider-refusals.js";
-import { recordProviderRequest } from "./provider-telemetry.js";
+import { recordCacheUsage, recordProviderRequest } from "./provider-telemetry.js";
 import { providerTimeouts,ProviderTimeoutError,withIdleTimeout } from "./provider-timeouts.js";
 import type { Provider,ProviderChunk,ProviderStreamOptions,ProviderToolCall } from "./provider-types.js";
 import { DsmlTextFilter } from "./dsml-tool-calls.js";
@@ -408,7 +408,11 @@ export class OpenAICompatibleProvider implements Provider{
       if(data.usage){
         // `cachedPromptTokens` — не отдельный счётчик денег, а расшифровка уже полученного
         // prompt_tokens: Polza/DeepSeek/OpenAI называют кэш по-разному, разбор один.
-        yield {type:"usage",promptTokens:Number(data.usage.prompt_tokens??0),completionTokens:Number(data.usage.completion_tokens??0),...cacheUsageFromUsage(data.usage)};
+        const promptTokens=Number(data.usage.prompt_tokens??0);
+        const usage=cacheUsageFromUsage(data.usage);
+        // Доля кэша за окно нужна алерту: падение значит, что префикс промпта стал нестабильным.
+        recordCacheUsage(promptTokens,usage.cachedPromptTokens??0);
+        yield {type:"usage",promptTokens,completionTokens:Number(data.usage.completion_tokens??0),...usage};
       }
       const delta=data.choices?.[0]?.delta;
       if(STREAM_DEBUG&&delta&&debugged<STREAM_DEBUG_CHUNKS){
