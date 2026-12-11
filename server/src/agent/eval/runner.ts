@@ -184,6 +184,11 @@ export function computeEvalMetrics(results: EvalTaskResult[]): EvalMetrics {
     regressions: observations.reduce((sum, observation) => sum + (observation.regressions ?? 0), 0),
     interventions: observations.reduce((sum, observation) => sum + (observation.interventions ?? 0), 0),
     contextTrims: observations.reduce((sum, observation) => sum + (observation.contextTrims ?? 0), 0),
+    reads: {
+      total: observations.reduce((sum, observation) => sum + (observation.reads ?? 0), 0),
+      rereads: observations.reduce((sum, observation) => sum + (observation.rereads ?? 0), 0),
+      afterCut: observations.reduce((sum, observation) => sum + (observation.rereadsAfterCut ?? 0), 0),
+    },
     tests: {
       passed: testOutcomes.filter(observation => observation.testsPassed === true).length,
       total: testOutcomes.length,
@@ -321,6 +326,7 @@ export function formatEvalReportMarkdown(report: EvalReport): string {
     "| Регрессии | " + m.regressions + " |",
     "| Вмешательства человека | " + m.interventions + " |",
     "| Сжатия контекста | " + m.contextTrims + " |",
+    "| Чтения файлов | " + m.reads.total + " (повторных " + m.reads.rereads + ", после среза " + m.reads.afterCut + ") |",
     "",
     "## По размерам",
     "",

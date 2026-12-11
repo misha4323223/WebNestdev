@@ -17,9 +17,24 @@ test("планирование и архитектура предпочитаю�
   assert.equal(classifyRouteTask({ task: "добавь новую схему заказов и миграцию" }), "architecture");
   assert.equal(classifyRouteTask({ task: "исправь API оплаты" }), "architecture", "архитектура важнее механической правки");
   assert.equal(classifyRouteTask({ task: "поправь цвет кнопки" }), "mechanical");
-  assert.equal(classifyRouteTask({ task: "переименуй переменную" }), "mechanical");
   assert.equal(classifyRouteTask({ task: "сделай сайт для кофейни с меню и формой заказа" }), "default");
   assert.equal(classifyRouteTask({ task: "" }), "default");
+});
+
+test("правки кода не уходят на Mini: глагол сам по себе ничего не значит", () => {
+  assert.equal(classifyRouteTask({ task: "исправь баг в авторизации" }), "default");
+  assert.equal(classifyRouteTask({ task: "замени логику проверки пароля" }), "default");
+  assert.equal(classifyRouteTask({ task: "переименуй переменную" }), "default");
+  assert.equal(classifyRouteTask({ task: "поправь обработку ошибки в api" }), "architecture", "архитектура важнее");
+  assert.equal(classifyRouteTask({ task: "убери стек-трейс из ответа" }), "default");
+  assert.equal(classifyRouteTask({ task: "исправь src/lib/auth.ts" }), "default");
+  assert.equal(classifyRouteTask({ task: "добавь кнопку входа" }), "mechanical", "косметика остаётся на Mini");
+});
+
+test("флаг AGENT_ROUTER_MINI_FOR_CODE возвращает старое поведение роутера", () => {
+  assert.equal(classifyRouteTask({ task: "исправь баг в авторизации", miniForCode: true }), "mechanical");
+  assert.equal(classifyRouteTask({ task: "замени логику проверки пароля", miniForCode: true }), "mechanical");
+  assert.equal(classifyRouteTask({ task: "поправь обработку ошибки в api", miniForCode: true }), "architecture");
 });
 
 test("роутер берёт первый доступный уровень и никогда не выдумывает модель", () => {

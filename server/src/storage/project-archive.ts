@@ -240,6 +240,9 @@ export const ARCHIVE_EXCLUDES = [
   "./.turbo",
   "./coverage",
   "./.webnestdev/screenshots",
+  // Полные ТЗ, которые агент дописывает сам (`agent/spec-file.ts`): это рабочая заметка, а не
+  // код проекта. В архиве она только раздувала бы восстановление.
+  "./.nestdev",
   "*.tsbuildinfo",
 ] as const;
 

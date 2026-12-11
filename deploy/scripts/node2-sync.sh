@@ -434,6 +434,9 @@ harden_env_files
 # исчезнуть при переустановке. Значение можно переопределить окружением выкатки.
 pin_platform_flag AGENT_MODEL_ROUTER "${AGENT_MODEL_ROUTER:-1}"
 pin_platform_flag AGENT_MULTI_WRITER "${AGENT_MULTI_WRITER:-1}"
+# Потолок токенов на запуск: выше реального расхода длинной задачи, иначе работа обрывается
+# на середине. Выключить можно значением 0.
+pin_platform_flag AGENT_RUN_TOKEN_BUDGET "${AGENT_RUN_TOKEN_BUDGET:-8000000}"
 
 # pin_platform_flag тоже пишет env-файлы; повторить chmod после последней правки.
 harden_env_files

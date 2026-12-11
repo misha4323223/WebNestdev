@@ -20,6 +20,7 @@ import { threadGuardNotice } from "./agent/thread-guard.js";
 import { journalToolError,journalToolResult } from "./agent/tool-journal.js";
 import { currentMilestone,milestoneCheckpointNotice,milestoneTransition } from "./agent/orchestrator/milestones.js";
 import { classifyRouteTask,createRunTokenBudget,escalationTiers,parseRunTokenBudget,routeModel,runBudgetAnswer,runBudgetNotice } from "./agent/orchestrator/routing.js";
+import { SPEC_PATH,appendSpec,isLongSpec,replaceLastUserMessage,specPromptText } from "./agent/spec-file.js";
 import { createWriterRunner } from "./agent/orchestrator/writer-runner.js";
 import { createWriterWorkspace,mergeWriterPatches,snapshotWriterFiles } from "./agent/orchestrator/writer-workspace.js";
 import { reviewChanges,reviewFeedback } from "./agent/reviewer.js";
@@ -70,7 +71,7 @@ function platformModelUnavailable(message:string){
   return error;
 }
 
-import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS,AUTO_VERIFY_MIN_INTERVAL_MS,autoVerifyDue } from "./agent/verification-policy.js";
+import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS,AUTO_VERIFY_MIN_INTERVAL_MS,autoVerifyDue,autoVerifyInterval } from "./agent/verification-policy.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
 import { separateChangeScope,separateScopeNotice,separateScopeReason,type SeparateChangeScope } from "./agent/verification-scope.js";
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
@@ -182,6 +183,8 @@ export class AgentRuntime {
             mode:request.mode==="planner"?"planner":"developer",
             planning:request.planning===true,
             task:(request.history?.length?request.history:request.messages).filter(message=>message.role==="user").at(-1)?.content??"",
+            // По умолчанию правки кода на Mini не уходят; флаг возвращает старое поведение.
+            miniForCode:agentFeatureEnabled("routerMiniForCode"),
           })
         : null;
       let routedChoice:PaidPlatformModelChoice|null=null;
@@ -303,6 +306,15 @@ export class AgentRuntime {
       // там пользователь как раз просит продолжить.
       const cleanHistory=request.resume?history:closeInterruptedTurns(history);
       let messages:ChatMessage[]=buildInitialMessages(cleanHistory,projectContext+"\n\nTASK-RELEVANT SOURCE FILES\n"+relevantFiles,mode,planning,systemPromptFor(toolNames,task));
+      // Длинное ТЗ не теряется в обрезке контекста: целиком — в .nestdev/SPEC.md, в промпте начало,
+      // хвост и путь к полному тексту. Ошибка записи не валит запуск: остаётся прежняя обрезка.
+      if(isLongSpec(task)){
+        try{
+          await appendSpec((await sandboxForRun).root,task,new Date());
+          messages=replaceLastUserMessage(messages,specPromptText(task));
+          working.spec=SPEC_PATH;
+        }catch(error){console.error("Failed to save the long spec",error);}
+      }
       // Переключатель поиска в интернете живёт в панели ввода, поэтому модель узнаёт о нём из
       // заметки, а инструменты проверяют тот же флаг сами (web-tools.ts). Выключенный поиск —
       // не повод выдумывать факты, а повод попросить пользователя включить кнопку.
@@ -1219,7 +1231,7 @@ export class AgentRuntime {
         }
         // Одна проверка на несколько правок: первая идёт сразу, следующие ждут границы или
         // шага без правок. Пять файлов больше не стоят пяти установок и сборок за две минуты.
-        const autoVerifyNow=mutationSucceeded&&autoVerifyDue(Date.now(),lastAutoVerifyAt);
+        const autoVerifyNow=mutationSucceeded&&autoVerifyDue(Date.now(),lastAutoVerifyAt,autoVerifyInterval());
         if(mutationSucceeded&&!autoVerifyNow){
           verificationDeferred=true;
           setWorkingCheck(working,"проверка","ждёт");

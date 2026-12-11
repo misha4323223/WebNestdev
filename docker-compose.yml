@@ -738,6 +738,8 @@ services:
       AGENT_REVIEWER: ${AGENT_REVIEWER:-}
       AGENT_MULTI_WRITER: ${AGENT_MULTI_WRITER:-}
       AGENT_MODEL_ROUTER: ${AGENT_MODEL_ROUTER:-}
+      # 0 (по умолчанию) — правки кода не уходят на Mini; 1 — старое поведение роутера.
+      AGENT_ROUTER_MINI_FOR_CODE: ${AGENT_ROUTER_MINI_FOR_CODE:-}
       # Контекст длинного разговора: память глав между запусками и окно загрузки истории
       # (AGENT_HISTORY_LOAD_MESSAGES, по умолчанию 400). Пусто — оба выключены, прежнее
       # поведение: история читается целиком, главы живут один запуск.

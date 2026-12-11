@@ -4,11 +4,31 @@
 [`docs/PRODUCTION_STATE.md`](docs/PRODUCTION_STATE.md). При следующей сессии читать его до
 начала работ с `node-2`.
 
-## Целевой production — две включённые ноды
+## Три production-ВМ: `node-1`, `node-2`, `node-3`
+
+В проекте **три** production-ВМ. Про `node-3` забывать нельзя: её нет в старых записях по
+HA-контуру, но она существует с 05.12.2026, описана в [`docs/PRODUCTION_STATE.md`](docs/PRODUCTION_STATE.md)
+(раздел 1, роли ВМ) и в [`docs/CLUSTER_HA_PLAN.md`](docs/CLUSTER_HA_PLAN.md), и выкатка
+раскатывает на неё образ отдельным шагом CI (`Deploy to node-3 (capacity + witness)`).
+
+| ВМ | Роль | Адрес | Обычное питание |
+| --- | --- | --- | --- |
+| `node-1` | primary: API, Caddy, PostgreSQL primary, `node1-runner` | `10.0.0.4`, management `2.59.83.250` | `ON` |
+| `node-2` | standby/worker: PostgreSQL streaming standby, API/runner, общий storage | `10.0.0.5` | включается под работу |
+| `node-3` | capacity/arbiter: API, Caddy, broker, `node3-runner`, арбитр кворума `:8792`; своей базы нет | `10.0.0.6` | включается под нагрузку |
+
+- Перед любой работой и прежде чем говорить «у нас две ноды» — сверяться с таблицей выше.
+  `node-3` — не тестовая заготовка: на ней идут API, брокер, runner и арбитр кворума, а её
+  выключение снимает арбитр и алерт `WitnessUnreachable` ожидаем только в этом режиме.
+- Выкатка на выключенную `node-3` пропускается (`NODE3_ALLOW_ABSENT=1`, предупреждение в логе
+  CI), поэтому после включения её нужно проверить отдельно: `/api/health` должен отдавать тот же
+  `build`, что и `node-1`.
+
+## Целевой production — включённые ноды
 
 - В production `node-1` и `node-2` работают **обе и постоянно**. NLB распределяет трафик между
   ними, PostgreSQL работает как primary/standby, Gluster — replica 2, preview/runner используют
-  обе машины.
+  обе машины; `node-3` добавляется как ёмкость и арбитр.
 - Выключенная `node-2` — это **временный pre-production режим из-за стоимости**, а не целевая
   архитектура и не основание для расчётов нагрузки, отказоустойчивости, storage или ingress.
 - Все ответы про capacity, производительность, отказоустойчивость и «где будет тормозить» по

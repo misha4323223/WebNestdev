@@ -11,6 +11,7 @@ test("все экспериментальные возможности выкл�
     reviewer: false,
     multiWriter: false,
     modelRouter: false,
+    routerMiniForCode: false,
     conversationMemory: false,
     historyWindow: false,
   });

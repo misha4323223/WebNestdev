@@ -15,6 +15,9 @@ export const AGENT_FEATURE_ENV = {
   reviewer: "AGENT_REVIEWER",
   multiWriter: "AGENT_MULTI_WRITER",
   modelRouter: "AGENT_MODEL_ROUTER",
+  // Разрешает роутеру отправлять правки кода на Mini. По умолчанию 0: баг, ошибка, логика,
+  // авторизация, api, тест и имя файла с код-расширением остаются на основной модели.
+  routerMiniForCode: "AGENT_ROUTER_MINI_FOR_CODE",
   // Память глав между запусками и окно загрузки истории: два независимых шага, у каждого свой
   // выключатель (см. `agent/conversation-memory.ts`, `agent/history-window.ts`).
   conversationMemory: "AGENT_CONVERSATION_MEMORY",

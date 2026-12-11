@@ -25,6 +25,8 @@ import type { SandboxConfig } from "../../../sandbox/sandbox-types.js";
 import type { EventSink } from "../../types.js";
 import type { EvalAdapter, EvalObservation, EvalTask } from "../types.js";
 import { summarizeToolCalls } from "../tool-usage.js";
+import type { EvalReadCall } from "../rereads.js";
+import { readPathOf, summarizeReads } from "../rereads.js";
 import { CHECK_FILE, EVAL_CHECKS } from "./checks.js";
 import { fixtureForRepo } from "./fixtures/index.js";
 import { materializeFixture } from "./materialize.js";
@@ -147,6 +149,10 @@ type RunTrace = {
   answer: string;
   /** Сколько сообщений агент сжал и выбросил за запуск: это и есть `contextTrims` отчёта. */
   contextTrims: number;
+  /** Чтения файлов по порядку: из них считается `rereads` и `rereadsAfterCut`. */
+  readCalls: EvalReadCall[];
+  /** Шаг первого среза истории; `null` — среза не было. */
+  firstCutStep: number | null;
 };
 
 type QuestionAsked = Extract<AgentEvent, { type: "question.asked" }>;
@@ -155,7 +161,7 @@ function observeRun(
   run: (emit: EventSink) => Promise<void>,
   onQuestion?: (event: QuestionAsked) => void,
 ): Promise<RunTrace> {
-  const trace: RunTrace = { runId: "", failed: "", steps: 0, questions: 0, calls: [], files: new Set(), answer: "", contextTrims: 0 };
+  const trace: RunTrace = { runId: "", failed: "", steps: 0, questions: 0, calls: [], files: new Set(), answer: "", contextTrims: 0, readCalls: [], firstCutStep: null };
   const emit: EventSink = event => {
     if (event.type === "run.started") trace.runId = event.runId;
     else if (event.type === "message.delta") trace.answer = (trace.answer + event.delta).slice(-500);
@@ -163,7 +169,10 @@ function observeRun(
     else if (event.type === "run.progress") {
       trace.steps = Math.max(trace.steps, event.step);
       // Сжатие и выбросы считаются вместе: оба — сокращение истории ради бюджета.
-      trace.contextTrims += (event.compacted ?? 0) + (event.dropped ?? 0);
+      const trims = (event.compacted ?? 0) + (event.dropped ?? 0);
+      trace.contextTrims += trims;
+      // Срез выполняется перед моделью этого шага, поэтому его шаг — граница «после среза».
+      if (trims > 0 && trace.firstCutStep === null) trace.firstCutStep = event.step;
     }
     else if (event.type === "question.asked") onQuestion?.(event);
     else if (event.type === "tool.started") {
@@ -171,6 +180,8 @@ function observeRun(
       if (event.name === "question.ask") trace.questions += 1;
       const changed = changedPath(event.name, event.input);
       if (changed) trace.files.add(changed);
+      const readPath = readPathOf(event.name, event.input);
+      if (readPath) trace.readCalls.push({ tool: event.name, path: readPath, step: trace.steps });
     }
   };
   return run(emit).then(() => trace);
@@ -247,6 +258,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
       const usage = trace.runId
         ? await deps.getRunUsage(options.userId, trace.runId).catch(() => null)
         : null;
+      const reads = summarizeReads(trace.readCalls, trace.firstCutStep);
 
       // Verification runs even after a failed run: it says whether the work is actually there,
       // while `ok` still reports the failure instead of hiding it behind green commands.
@@ -282,6 +294,9 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         steps: trace.steps || undefined,
         tokens: usage ? { input: usage.input, output: usage.output, cached: usage.cached } : undefined,
         ...(trace.contextTrims ? { contextTrims: trace.contextTrims } : {}),
+        ...(reads.reads ? { reads: reads.reads } : {}),
+        ...(reads.rereads ? { rereads: reads.rereads } : {}),
+        ...(reads.rereadsAfterCut ? { rereadsAfterCut: reads.rereadsAfterCut } : {}),
         filesChanged: [...trace.files],
         interventions: trace.questions,
         toolCalls: summarizeToolCalls(trace.calls),

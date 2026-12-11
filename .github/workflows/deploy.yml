@@ -545,6 +545,9 @@ jobs:
           # правкой .env: переустановленная ВМ иначе теряла его молча.
           add_platform_env AGENT_MODEL_ROUTER 1
           add_platform_env AGENT_MULTI_WRITER 1
+          # Жёсткий потолок токенов на запуск. Значение выше реального расхода длинной задачи
+          # (30–40 шагов дают 3–6 млн): 2 млн обрывали нормальный запуск на середине.
+          add_platform_env AGENT_RUN_TOKEN_BUDGET 8000000
           add_platform_env SANDBOX_RUNTIME "$SANDBOX_RUNTIME"
           add_platform_env WEBNESTDEV_ADMIN_EMAILS "$WEBNESTDEV_ADMIN_EMAILS"
           add_platform_env WEBNESTDEV_ADMIN_USER_IDS "$WEBNESTDEV_ADMIN_USER_IDS"
@@ -1007,6 +1010,9 @@ jobs:
           # правкой .env: переустановленная ВМ иначе теряла его молча.
           add_platform_env AGENT_MODEL_ROUTER 1
           add_platform_env AGENT_MULTI_WRITER 1
+          # Жёсткий потолок токенов на запуск. Значение выше реального расхода длинной задачи
+          # (30–40 шагов дают 3–6 млн): 2 млн обрывали нормальный запуск на середине.
+          add_platform_env AGENT_RUN_TOKEN_BUDGET 8000000
           add_platform_env SANDBOX_RUNTIME "$SANDBOX_RUNTIME"
           add_platform_env WEBNESTDEV_ADMIN_EMAILS "$WEBNESTDEV_ADMIN_EMAILS"
           add_platform_env WEBNESTDEV_ADMIN_USER_IDS "$WEBNESTDEV_ADMIN_USER_IDS"

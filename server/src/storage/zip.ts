@@ -20,7 +20,7 @@ import { isSecretProjectPath } from "../secrets/secret-paths.js";
  */
 
 /** Папки, которых в архиве быть не должно: зависимости, история и служебные данные платформы. */
-const SKIP_DIRS = new Set(["node_modules", ".git", ".webnestdev"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", ".webnestdev", ".nestdev"]);
 /** Больше этого файлов ZIP без ZIP64 уже не описать — честная ошибка вместо битого архива. */
 const MAX_ENTRIES = 60_000;
 

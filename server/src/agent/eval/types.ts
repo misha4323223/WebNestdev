@@ -49,6 +49,12 @@ export type EvalObservation = {
   costUsd?: number;
   /** How many times old context had to be trimmed for this task. */
   contextTrims?: number;
+  /** Всего чтений файлов за задачу (`fs.read`, `fs.outline`, `fs.grep`). */
+  reads?: number;
+  /** Из них повторные: тот же инструмент по тому же пути. */
+  rereads?: number;
+  /** Повторные чтения после первого среза истории: именно они стоят контекста. */
+  rereadsAfterCut?: number;
   cacheHitRate?: number;
   /** Фактические вызовы инструментов; отсутствует, если адаптер их не измеряет. */
   toolCalls?: EvalToolCall[];
@@ -102,6 +108,8 @@ export type EvalMetrics = {
   regressions: number;
   interventions: number;
   contextTrims: number;
+  /** Дисциплина чтения: сколько файлов прочитано и сколько раз то же самое читалось снова. */
+  reads: { total: number; rereads: number; afterCut: number };
   /** `total` counts observations that reported a test outcome; `passed` counts green ones. */
   tests: { passed: number; total: number };
   filesChanged: number;

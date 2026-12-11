@@ -40,29 +40,53 @@ export const TIER_MODEL_ID: Record<ModelTier, string> = {
 const ARCHITECTURE_RE =
   /архитектур|рефактор|миграц|схем[аыуе]|структур[аы]|api\b|контракт|безопасн|производительн|оптимизац|нагрузк|масштаб|инфраструктур|база данных|postgres|mysql|typescript|monorepo/i;
 
-/** Small, local edits: the kind of work a cheaper model handles without losing the task. */
+/**
+ * Small, local edits: only cosmetics and text. A verb alone ("исправь", "замени", "удали") says
+ * nothing about the size of the work — «исправь баг в авторизации» is a code change, not a label
+ * change. The list is deliberately about appearance and wording, not about actions.
+ */
 const MECHANICAL_RE =
+  /цвет|отступ|шрифт|заголов|подпись|текст кнопки|кнопк|опечатк|формулировк|\btypo\b|\bcolor\b|\bfont\b|\blabel\b|\bunderline\b|\bpadding\b|\bmargin\b|\bwording\b/i;
+/**
+ * Old broad list, kept only for the kill switch: with `AGENT_ROUTER_MINI_FOR_CODE=1` a short edit
+ * with these verbs goes to Mini again, exactly as before the fix.
+ */
+const LEGACY_MECHANICAL_RE =
   /исправ|поправ|переимен|поменяй|замени|удали|добавь (?:кнопку|текст|ссылку|поле|отступ)|опечатк|цвет|отступ|шрифт|заголов|текст кнопки|\bfix\b|\brename\b|\breplace\b|\btypo\b|\bcolor\b|\blabel\b/i;
+/**
+ * Signs of real code work. A task with any of them never starts on Mini by default: the cheap model
+ * loses the context of a multi-file fix and returns a plausible edit that no check confirmed.
+ */
+const CODE_RE =
+  /баг|ошибк|логик|функци|метод|класс|переменн|авториз|аутентиф|валидац|тест|\bapi\b|endpoint|стек-трейс|stack\s?trace|\.(?:ts|tsx|jsx?|mjs|cjs|py|go|rs|java|php|rb|sql|json|ya?ml|vue|svelte)\b/i;
 const MECHANICAL_MAX_CHARS = 220;
 
 export type ClassifyRouteInput = {
   mode?: string;
   planning?: boolean;
   task?: string;
+  /** `AGENT_ROUTER_MINI_FOR_CODE=1`: разрешить кодовые правки на Mini (старое поведение). */
+  miniForCode?: boolean;
 };
 
 /**
  * The task class of one run. Planner and first-run planning are always `plan`; architecture
  * signals win over mechanical ones (the stronger model is the safe side of a mistake); a short
- * local edit is `mechanical`; anything else stays on the main model.
+ * cosmetic edit is `mechanical`; anything else stays on the main model.
+ *
+ * Code work never reaches Mini unless the operator sets `AGENT_ROUTER_MINI_FOR_CODE=1`: the safe
+ * side of this mistake is the main model, not a cheap run that has to be redone.
  */
 export function classifyRouteTask(input: ClassifyRouteInput): RouteTask {
   if (input.mode === "planner" || input.planning === true) return "plan";
   const task = (input.task ?? "").trim();
   if (!task) return "default";
   if (ARCHITECTURE_RE.test(task)) return "architecture";
-  if (task.length <= MECHANICAL_MAX_CHARS && MECHANICAL_RE.test(task)) return "mechanical";
-  return "default";
+  if (task.length > MECHANICAL_MAX_CHARS) return "default";
+  const miniForCode = input.miniForCode === true;
+  if (!miniForCode && CODE_RE.test(task)) return "default";
+  if (MECHANICAL_RE.test(task)) return "mechanical";
+  return miniForCode && LEGACY_MECHANICAL_RE.test(task) ? "mechanical" : "default";
 }
 
 /**
