@@ -69,8 +69,12 @@ function buildElapsedMs(summary: { createdAt?: string | null; completedAt?: stri
   return ended - started;
 }
 
-/** Сеть и контейнер — только для этого вызова; токен берём из карточки или секретов проекта. */
-async function prepare(projectId: string, userId: string, relativeCwd = "") {
+/**
+ * Сеть и контейнер — только для этого вызова; токен берём из карточки или секретов проекта.
+ * Экспортируется для expo.update/expo.updates: у EAS Update те же требования (токен, приложение,
+ * связанный проект, сеть), и второй копии проверок быть не должно.
+ */
+export async function prepare(projectId: string, userId: string, relativeCwd = "") {
   const sandbox = await getSandbox(projectId, userId);
   // Секреты проекта и карточка интеграции равноправны: если человек уже положил EXPO_TOKEN
   // в «Секреты проекта», просить его подключить карточку заново нельзя.

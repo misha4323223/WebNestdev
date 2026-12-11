@@ -84,9 +84,12 @@ test("файлы подтверждения Google и Яндекса отдаю�
   const config = renderCustomDomainsCaddy(routes);
   // Без этого правила yandex_<code>.html лежит в overlay, но отвечает 404: поисковик
   // не может подтвердить владение, хотя интерфейс показывает файл готовым.
-  assert.match(config, /handle \/google\*\.html \/yandex_\*\.html \{/);
+  assert.match(config, /@verification path \/google\*\.html \/yandex_\*\.html/);
+  assert.match(config, /handle @verification \{/);
   assert.match(config, /@seo path [^\n]*\/yandex_\*\.html/);
-  const blocks = config.split("handle /google*.html /yandex_*.html {");
+  // handle принимает ровно один матчер: два аргумента Caddy отвергает при validate.
+  assert.doesNotMatch(config, /^\s*handle \/\S+ \/\S+/m);
+  const blocks = config.split("handle @verification {");
   assert.equal(blocks.length, 2, "оба файла подтверждения должны идти через try_files в /seo");
   assert.match(blocks[1]!, /try_files \/current\{path\} \/seo\{path\}/);
 });

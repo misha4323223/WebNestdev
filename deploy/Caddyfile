@@ -141,7 +141,9 @@ import /etc/caddy/custom/*.caddy
 		}
 		# Search Console подтверждает владение файлом google<token>.html, Яндекс.Webmaster —
 		# yandex_<code>.html; оба файла лежат в overlay, а не в релизе.
-		handle /google*.html /yandex_*.html {
+		# Две маски — только через именованный матчер: handle принимает один аргумент.
+		@verification path /google*.html /yandex_*.html
+		handle @verification {
 			root * /srv/sites/{http.request.host.labels.3}
 			try_files /current{path} /seo{path}
 			file_server

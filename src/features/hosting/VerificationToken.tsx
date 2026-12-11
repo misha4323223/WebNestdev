@@ -21,6 +21,8 @@ type ProviderLabels = {
   open: MessageKey;
   remove: MessageKey;
   hint: MessageKey;
+  /** Второе пояснение под подсказкой: какой тип ресурса нужен в кабинете поисковика. */
+  note?: MessageKey;
   tokenLabel: MessageKey;
   file: string;
   placeholder: string;
@@ -35,9 +37,10 @@ const PROVIDERS: Record<VerificationProvider, ProviderLabels> = {
     open: "seo.gscOpen",
     remove: "seo.gscRemove",
     hint: "seo.gscHint",
+    note: "seo.gscDomain",
     tokenLabel: "seo.gscTokenLabel",
-    file: "google<token>.html",
-    placeholder: "google-site-verification token",
+    file: "google<код>.html",
+    placeholder: "9c820dd2256e29ba",
   },
   yandex: {
     title: "seo.yw",
@@ -48,8 +51,8 @@ const PROVIDERS: Record<VerificationProvider, ProviderLabels> = {
     remove: "seo.ywRemove",
     hint: "seo.ywHint",
     tokenLabel: "seo.ywTokenLabel",
-    file: "yandex_<code>.html",
-    placeholder: "yandex verification code",
+    file: "yandex_<код>.html",
+    placeholder: "32faf5573ab4df9a",
   },
 };
 
@@ -103,6 +106,7 @@ export function VerificationToken({
         </>
       : <>
           <small>{t(labels.hint, { file: labels.file })}</small>
+          {labels.note ? <small>{t(labels.note)}</small> : null}
           <div className="seo-token-row">
             <input
               value={token}

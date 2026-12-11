@@ -40,6 +40,10 @@ test("переключатели и задача добавляют только
   assert.ok(deploy.includes("deploy.plan") && deploy.includes("cloud.request") && deploy.includes("yandex.request"));
   const mobile = selectToolNames({ mode: "developer", task: "собери мобильное приложение на Expo" });
   assert.ok(mobile.includes("expo.build") && mobile.includes("expo.setup"));
+  for (const name of ["expo.update", "expo.updates", "expo.update.rollback"]) {
+    assert.ok(mobile.includes(name), "мобильному запуску нужен " + name);
+  }
+  assert.ok(!selectToolNames({ mode: "developer", task: "поправь заголовок" }).includes("expo.update"), "OTA не нужна обычному сайту");
   // Проект-приложение получает сборку и без слова Expo в короткой реплике.
   const byProject = selectToolNames({ mode: "developer", task: "собери приложение", mobileProject: true });
   assert.ok(byProject.includes("expo.build") && byProject.includes("expo.status"));

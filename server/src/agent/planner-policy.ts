@@ -21,7 +21,7 @@ const PLANNER_READ_TOOLS = new Set([
   "domain.check", "domain.list",
   "cloud.status", "cloud.catalog",
   "yandex.status", "yandex.resources",
-  "expo.status",
+  "expo.status", "expo.updates",
   // Browser execution and screenshots write files or change app state; planner gets only the
   // HTTP/HTML inspection. Notes are a real project write and are not part of read-only planning.
   "browser.inspect", "browser.perf",
@@ -59,7 +59,7 @@ export const MUTATING_TOOLS = new Set([
   "preview.start", "preview.stop",
   "project.check", "project.test", "image.generate", "video.generate",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",
-  "expo.setup", "expo.build", "service.env",
+  "expo.setup", "expo.build", "expo.update", "expo.update.rollback", "service.env",
   // Delegated writers change project files through the runtime, not through a visible fs.* call.
   "agent.delegate",
 ]);

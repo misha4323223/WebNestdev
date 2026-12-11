@@ -145,6 +145,7 @@ export function selectToolNames(options: ToolCatalogOptions): string[] {
     "deploy.plan", "deploy.status", "deploy.check",
     "access.request",
     "expo.status", "expo.setup", "expo.build", "expo.build_status",
+    "expo.update", "expo.updates", "expo.update.rollback",
   ]) {
     if (!fromRegistry(name)) continue;
     names.push(name);

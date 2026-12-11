@@ -40,6 +40,9 @@ test("deploy/Caddyfile подключает map режимов, strict 404 и SE
   assert.match(config, /\/seo\/sitemap\.xml/);
   assert.match(config, /\/seo\/robots\.txt/);
   assert.match(config, /sitemap-\*\.xml/);
-  assert.match(config, /google\*\.html/);
+  assert.match(config, /@verification path \/google\*\.html \/yandex_\*\.html/);
+  // handle принимает ровно один матчер: `handle /google*.html /yandex_*.html` Caddy
+  // отвергает при validate, и reload молча оставляет старый конфиг без новых файлов.
+  assert.doesNotMatch(config, /^\s*handle \/\S+ \/\S+/m);
   assert.match(config, /X-Robots-Tag/);
 });

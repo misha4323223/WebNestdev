@@ -32,6 +32,7 @@ import "./cloud-tools.js";
 import "./domain-tools.js";
 import "./service-tools.js";
 import "./expo-tools.js";
+import "./expo-update-tools.js";
 import "./database-tools.js";
 import "./client-database-tools.js";
 import "./deploy-tools.js";
