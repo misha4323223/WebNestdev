@@ -1,14 +1,15 @@
 import test from "node:test";
 
 test("размер пакетного среза берётся из окружения и не ломается от мусора", () => {
-  assert.equal(parseCutBatch(undefined), 8);
-  assert.equal(parseCutBatch(""), 8);
+  assert.equal(parseCutBatch(undefined), 16);
+  assert.equal(parseCutBatch(""), 16);
   assert.equal(parseCutBatch("16"), 16);
   assert.equal(parseCutBatch(" 12 "), 12);
-  assert.equal(parseCutBatch("abc"), 8);
-  assert.equal(parseCutBatch("1"), 8, "слишком мелкий пакет снова обнуляет кэш на каждом шаге");
-  assert.equal(parseCutBatch("64"), 8);
-  assert.equal(parseCutBatch("8.5"), 8);
+  assert.equal(parseCutBatch("8"), 8, "прежнее значение остаётся доступным для сравнения");
+  assert.equal(parseCutBatch("abc"), 16);
+  assert.equal(parseCutBatch("1"), 16, "слишком мелкий пакет снова обнуляет кэш на каждом шаге");
+  assert.equal(parseCutBatch("64"), 16);
+  assert.equal(parseCutBatch("8.5"), 16);
 });
 import assert from "node:assert/strict";
 import type { ChatMessage } from "../types.js";

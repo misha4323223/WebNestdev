@@ -63,14 +63,17 @@ const COUNT_HEADROOM = 5;
 export const COUNT_CUT_BATCH = parseCutBatch(process.env.AGENT_CONTEXT_CUT_BATCH);
 
 /**
- * Размер пакета из окружения. `AGENT_CONTEXT_CUT_BATCH` позволяет сравнить значения на живых
- * прогонах без правки кода: постороннее или слишком большое число возвращает привычные 8.
+ * Размер пакета из окружения. По умолчанию 16: на девяти живых прогонах пакет 8 давал
+ * 48–79% кэша при той же стоимости на шаг, пакет 16 — стабильные 73–77%.
+ * `AGENT_CONTEXT_CUT_BATCH` позволяет сравнить значения без правки кода: постороннее
+ * или слишком большое число возвращает умолчание.
  */
 export function parseCutBatch(raw: unknown): number {
+  const DEFAULT_CUT_BATCH = 16;
   const text = String(raw ?? "").trim();
-  if (!text) return 8;
+  if (!text) return DEFAULT_CUT_BATCH;
   const value = Number(text);
-  return Number.isInteger(value) && value >= 4 && value <= 32 ? value : 8;
+  return Number.isInteger(value) && value >= 4 && value <= 32 ? value : DEFAULT_CUT_BATCH;
 }
 /**
  * Верхний предел заметки о сокращённой истории. Разделы внутри ограничены своими квотами, а это —
