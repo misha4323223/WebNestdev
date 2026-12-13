@@ -17,6 +17,7 @@ import { getRunUsage } from "../../../account/usage-store.js";
 import { AgentRuntime } from "../../../agent-runtime.js";
 import { stopPreview } from "../../../preview-manager.js";
 import { createConversation, createProject, deleteProject } from "../../../project-store.js";
+import { nodeId } from "../../../nodes/identity.js";
 import { getSandbox } from "../../../sandbox-manager.js";
 import { runInSandbox } from "../../../sandbox-worker.js";
 import { resolvePendingQuestion } from "../../../questions/pending-questions.js";
@@ -92,7 +93,10 @@ const MAX_ERROR_CHARS = 400;
 function defaultDeps(): LiveAdapterDeps {
   const runtime = new AgentRuntime();
   return {
-    createProject: (name, userId) => createProject(name, undefined, userId),
+    // Проект закрепляется за нодой, на которой идёт eval: агент, песочница и проверка живут в
+    // этом же процессе. Иначе проект может уехать на соседнюю ноду, и задача упадёт не по вине
+    // агента.
+    createProject: (name, userId) => createProject(name, undefined, userId, { node: nodeId() }),
     createConversation: (projectId, title) => createConversation(projectId, title),
     getSandbox: (projectId, userId) => getSandbox(projectId, userId),
     runAgent: (request, emit, signal) => runtime.run(request, emit, signal),

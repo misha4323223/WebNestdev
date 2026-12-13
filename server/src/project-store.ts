@@ -216,8 +216,11 @@ function placementRequest(){
   };
 }
 
-export async function createProject(name:string,github:GitHubRepositoryRef|undefined,userId:string):Promise<Project>{
-  const node=await chooseProjectNode(placementRequest());
+export async function createProject(name:string,github:GitHubRepositoryRef|undefined,userId:string,options:{node?:string}={}):Promise<Project>{
+  // Обычно проект уходит на самую свободную ноду. Вызывающий может закрепить его за собой —
+  // так делает eval: проект создаётся и проверяется в одном процессе, и чужая нода для него
+  // недоступна.
+  const node=await chooseProjectNode({...placementRequest(),...(options.node?{requiredNode:options.node}:{})});
   assertNodeWorkspace(node);
   return persistProject(newProject(name,github,userId,node.id));
 }
