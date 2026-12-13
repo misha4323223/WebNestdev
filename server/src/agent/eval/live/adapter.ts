@@ -78,6 +78,12 @@ export type LiveAdapterOptions = {
   /** Per-command ceiling for verification, in milliseconds. */
   commandTimeoutMs?: number;
   /**
+   * Модель каталога платформы (`nestdev`, `mini`, `max`, `nestdev-air`). Без неё запуск идёт с
+   * роутером и основной моделью, как у обычного пользователя. Нужно для прогонов на Mini и Max:
+   * иначе eval всегда меряет только основную модель.
+   */
+  model?: string;
+  /**
    * Как отвечать на `question.ask`. В eval человека нет: по умолчанию выбирается первый вариант,
    * как «разумный дефолт» из инструкции самого инструмента, а ход считается вмешательством.
    * `false` оставляет вопрос без ответа — тогда задача упрётся в таймаут, что и измеряется.
@@ -244,6 +250,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         plan: options.plan,
         mode,
         reasoning: "auto",
+        ...(options.model ? { model: options.model } : {}),
       };
       const answerQuestion = options.autoAnswer === false
         ? undefined

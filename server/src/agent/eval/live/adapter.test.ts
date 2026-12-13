@@ -24,10 +24,11 @@ async function harness(options: {
   run?: FakeRun;
   exitCode?: number;
   usage?: { input: number; output: number; cached: number; estimated: boolean } | null;
+  model?: string;
 }) {
   const root = await mkdtemp(path.join(tmpdir(), "eval-adapter-"));
   const sandbox: SandboxConfig = { projectId: "project-1", root, memoryMb: 512, cpuLimit: 1, timeoutMs: 1000 };
-  const calls: { commands: string[]; deleted: boolean; previewsStopped: number; answered: string[] } = {
+  const calls: { commands: string[]; deleted: boolean; previewsStopped: number; answered: string[]; requestModel?: string } = {
     commands: [],
     deleted: false,
     previewsStopped: 0,
@@ -49,7 +50,10 @@ async function harness(options: {
     createProject: async () => ({ id: "project-1" }),
     createConversation: async () => ({ id: "conversation-1" }),
     getSandbox: async () => sandbox,
-    runAgent: async (_request, emit) => run(emit),
+    runAgent: async (request, emit) => {
+      calls.requestModel = request.model;
+      return run(emit);
+    },
     runCommand: async (_config, command) => {
       calls.commands.push(command);
       return { code: options.exitCode ?? 0, stdout: "ok", stderr: options.exitCode ? "boom" : "" };
@@ -69,7 +73,7 @@ async function harness(options: {
       return true;
     },
   };
-  const adapter = createLiveEvalAdapter({ userId: "user-1", plan: "pro", deps });
+  const adapter = createLiveEvalAdapter({ userId: "user-1", plan: "pro", deps, ...(options.model ? { model: options.model } : {}) });
   return { adapter, calls, sandbox, root };
 }
 
@@ -192,4 +196,14 @@ test("задача без фикстуры не выдаётся за успеш
   );
   assert.equal(observation.ok, false);
   assert.match(observation.error ?? "", /нет фикстуры/);
+});
+
+test("модель каталога из --model доходит до запуска агента", async () => {
+  const { adapter, calls, root } = await harness({ model: "mini" });
+  try {
+    await adapter(TASK, { signal: new AbortController().signal, timeoutMs: 60_000 });
+    assert.equal(calls.requestModel, "mini");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

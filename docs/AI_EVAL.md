@@ -190,8 +190,9 @@ node server/dist-eval/scripts/agent-eval.js --live --size landing --out /tmp/eva
 ```
 
 Флаги: `--task <id>` (можно несколько), `--size`, `--user <id|email>` (по умолчанию первый аккаунт),
-`--plan free|pro|team` (по умолчанию `pro`), `--command-timeout-ms`, `--keep-projects`,
-`--timeout-ms`, `--duration-ms`.
+`--plan free|pro|team` (по умолчанию `pro`), `--model <id>` (модель каталога платформы: `nestdev`,
+`mini`, `max`, `nestdev-air`; без него запуск идёт с роутером и основной моделью, как у
+пользователя), `--command-timeout-ms`, `--keep-projects`, `--timeout-ms`, `--duration-ms`.
 
 Требования к процессу, который запускает `--live`:
 

@@ -110,11 +110,16 @@ async function liveAdapter(): Promise<EvalAdapter> {
   await platform.loadPlatformEnv();
   const { createLiveEvalAdapter } = await import("../agent/eval/live/adapter.js");
   const commandTimeoutMs = numberFlag("--command-timeout-ms");
+  // `--model` выбирает модель каталога платформы: без него запуск идёт с роутером и основной
+  // моделью, как у пользователя. Нужно для прогонов на Mini и Max.
+  const model = flag("--model")?.trim();
+  if (model) console.log("EVAL-LIVE model=" + model);
   return createLiveEvalAdapter({
     userId: await resolveUserId(flag("--user")),
     plan: resolvePlan(),
     keepProjects: has("--keep-projects"),
     ...(commandTimeoutMs !== undefined ? { commandTimeoutMs } : {}),
+    ...(model ? { model } : {}),
   });
 }
 
