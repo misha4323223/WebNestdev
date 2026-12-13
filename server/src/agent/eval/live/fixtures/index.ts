@@ -10,6 +10,7 @@ import type { EvalTask } from "../../types.js";
 import { LANDING_FIXTURES } from "./landing.js";
 import { MVP_FIXTURES } from "./mvp.js";
 import { LARGE_FIXTURES } from "./large.js";
+import { LONG_REFUND_FIXTURE } from "./large-refunds.js";
 import type { EvalFixture } from "./types.js";
 
 export type { EvalFixture } from "./types.js";
@@ -18,6 +19,7 @@ export const EVAL_FIXTURES: Record<string, EvalFixture> = {
   ...LANDING_FIXTURES,
   ...MVP_FIXTURES,
   ...LARGE_FIXTURES,
+  "large-refunds": LONG_REFUND_FIXTURE,
 };
 
 /** `eval://landing-basic` → `landing-basic`; anything else is not ours. */

@@ -212,7 +212,18 @@ export const EVAL_TASKS: EvalTask[] = [
     tags: ["frontend", "ux"],
   },
 
-  // 8 × large: multiple modules, a real change with a regression check.
+  // 9 × large: multiple modules, a real change with a regression check.
+  {
+    id: "large-refunds-long",
+    title: "Возвраты в большом магазине",
+    size: "large",
+    prompt: "В магазине нужны возвраты. Клиент может вернуть заказ целиком или только часть позиций. Деньги возвращаются тем же способом, которым платил. В админке нужен список возвратов: заказ, сумма, причина и дата. Каждое действие должно попадать в журнал, а клиенту — уходить письмо. Старые тесты и сборка должны остаться зелёными.",
+    verify: ["npm test", "npm run build"],
+    repo: "eval://large-refunds",
+    maxMinutes: 30,
+    maxSteps: 80,
+    tags: ["backend", "api", "admin", "tests", "long"],
+  },
   {
     id: "large-refactor-module",
     title: "Выделение модуля",
