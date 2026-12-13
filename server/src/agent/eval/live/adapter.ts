@@ -43,11 +43,23 @@ async function copyExistingProject(name: string, userId: string, targetRoot: str
   const source = projects.find(project => project.name.trim().toLowerCase() === name.trim().toLowerCase());
   if (!source) throw new Error("проект не найден: " + name);
   const sandbox = await getSandbox(source.id, source.userId);
+  // Копируем только документацию и скрипты проверки: полный репозиторий весит мегабайты и
+  // раздувает контекст агента, из-за чего задача не успевает дойти до правки.
   const skip = /(?:^|\/)(node_modules|\.git|dist|\.next|coverage)(?:\/|$)/;
+  const keep = (rel: string) => {
+    if (!rel) return true;
+    if (rel === "docs" || rel === "scripts") return true;
+    if (rel === "README.md" || rel === "AGENTS.md" || rel === "package.json") return true;
+    if (rel.startsWith("docs" + path.sep) && rel.endsWith(".md")) return true;
+    return rel.startsWith("scripts" + path.sep) && /\.(mjs|js)$/.test(rel);
+  };
   await cp(sandbox.root, targetRoot, {
     recursive: true,
     force: true,
-    filter: file => !skip.test(path.relative(sandbox.root, file)),
+    filter: file => {
+      const rel = path.relative(sandbox.root, file);
+      return !skip.test(rel) && keep(rel);
+    },
   });
 }
 
