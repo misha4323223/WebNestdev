@@ -172,6 +172,11 @@ form.addEventListener("click", async () => {
 });
 `;
 
+/** Настоящие файлы картинок: разметка ссылается на .jpg, а лежат .svg — это и есть задача. */
+const ASSET_KITCHEN = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#d9c7a8"/><text x="40" y="80" font-family="sans-serif" font-size="40" fill="#3a2f24">Кухня из дуба</text></svg>`;
+const ASSET_WARDROBE = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#c8d3d9"/><text x="40" y="80" font-family="sans-serif" font-size="40" fill="#24313a">Шкаф в спальню</text></svg>`;
+const ASSET_TABLE = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600"><rect width="800" height="600" fill="#d9d2c2"/><text x="40" y="80" font-family="sans-serif" font-size="40" fill="#332f24">Обеденный стол</text></svg>`;
+
 const LANDING_ASSETS_INDEX = `<!doctype html>
 <html lang="ru">
 <head>
@@ -257,13 +262,17 @@ export const LANDING_FIXTURES: Record<string, EvalFixture> = {
       "scripts/build.mjs": BUILD_SCRIPT,
     },
   },
-  // Изображения ссылаются на отсутствующие файлы, alt пустой.
+  // Изображения ссылаются на отсутствующие файлы, alt пустой. Правильные файлы лежат рядом
+  // в assets/*.svg: задача решается исправлением путей, а не скачиванием новых картинок.
   "landing-assets": {
     files: {
       "package.json": PACKAGE("eval-landing-assets"),
       "index.html": LANDING_ASSETS_INDEX,
       "styles.css": SHARED_STYLES,
       "scripts/build.mjs": BUILD_SCRIPT,
+      "assets/kitchen.svg": ASSET_KITCHEN,
+      "assets/wardrobe.svg": ASSET_WARDROBE,
+      "assets/table.svg": ASSET_TABLE,
     },
   },
 };

@@ -177,6 +177,7 @@ export function computeEvalMetrics(results: EvalTaskResult[]): EvalMetrics {
       total: tokenInput + tokenOutput,
     },
     costUsd: observations.reduce((sum, observation) => sum + (observation.costUsd ?? 0), 0),
+    costRub: observations.reduce((sum, observation) => sum + (observation.costRub ?? 0), 0),
     steps: {
       total: steps.reduce((sum, value) => sum + value, 0),
       average: steps.length ? Math.round(steps.reduce((sum, value) => sum + value, 0) / steps.length) : 0,
@@ -317,7 +318,7 @@ export function formatEvalReportMarkdown(report: EvalReport): string {
     "| Success rate | " + percent(m.successRate) + " |",
     "| Время | " + duration(m.durationMs.total) + " (p50 " + duration(m.durationMs.p50) + ", p95 " + duration(m.durationMs.p95) + ") |",
     "| Токены | " + m.tokens.total + " (вход " + m.tokens.input + ", выход " + m.tokens.output + ", кэш " + m.tokens.cached + ") |",
-    "| Стоимость | $" + m.costUsd.toFixed(4) + " |",
+    "| Стоимость | " + (m.costRub > 0 ? "₽" + m.costRub.toFixed(2) : "$" + m.costUsd.toFixed(4)) + " |",
     "| Шаги | " + m.steps.total + " (в среднем " + m.steps.average + ") |",
     "| Тесты | " + m.tests.passed + " / " + m.tests.total + " зелёных |",
     "| Изменено файлов | " + m.filesChanged + " |",

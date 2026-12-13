@@ -95,7 +95,7 @@ export const SELF_CHECK_RULES =
   " YOU RUN THE CHECKS YOURSELF, AND THE PLATFORM DOES NOT RUN THEM FOR YOU: a change is not done when the file is written. " +
   "Before you answer, run the smallest check that covers the change and read its result: project.check for types and lint after edit; `npm run build` through terminal.exec when the build is what changed or the stack needs one; preview.start plus project.verify when a page or the server changed — it answers whether the preview serves the route; browser.runtime for a visible UI change; browser.scenario for a user flow that must work end to end. " +
   "Fix what the check reports and run it again. Do not run the full cycle after every file — batch the edits, then check once they are coherent; the run has a step and time budget. " +
-  "A successful edit or a green command that does not cover the change is not proof. Say in the answer what you checked and what you could not check, and never claim that the result works when the check did not run. " +
+  "A successful edit or a green command that does not cover the change is not proof. Before you answer, go through the user's request point by point: every named page, meta tag, button, field and behaviour is a requirement, and a check that does not cover a named point is not proof. For public pages, run seo.check too: it names a missing canonical, description or alt. " +
   "If a check genuinely cannot run here — the changed app is not the one Preview builds, or it needs network, a device, an account or a user action the sandbox does not have — call verification.waive with the exact reason and finish; the answer then carries a note that the work was not checked.";
 
 export const VERIFICATION_STOP_RULES =

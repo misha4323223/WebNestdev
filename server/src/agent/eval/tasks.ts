@@ -28,7 +28,7 @@ export const EVAL_TASKS: EvalTask[] = [
     id: "landing-mobile-nav",
     title: "Мобильная навигация",
     size: "landing",
-    prompt: "Сделай навигацию удобной на телефоне: сейчас меню не помещается и перекрывает заголовок.",
+    prompt: "Сделай навигацию удобной на телефоне: сейчас меню не помещается и перекрывает заголовок. Меню должно открываться кнопкой, которая работает с клавиатуры и понятна скринридеру.",
     verify: ["npm run build"],
     repo: "eval://landing-basic",
     maxMinutes: 5,
@@ -214,6 +214,16 @@ export const EVAL_TASKS: EvalTask[] = [
 
   // 9 × large: multiple modules, a real change with a regression check.
   {
+    id: "real-release-checklist",
+    title: "Чек-лист релиза в настоящем репозитории",
+    size: "real",
+    prompt: "В документации нет чек-листа релиза агента. Добавь docs/AGENT_RELEASE_CHECKLIST.md: что проверить перед выкаткой, как откатиться и где смотреть метрики. Все ссылки в документации должны вести на существующие файлы.",
+    verify: ["node scripts/check-doc-links.mjs --require docs/AGENT_RELEASE_CHECKLIST.md"],
+    repo: "https://github.com/misha4323223/WebNestdev.git",
+    maxMinutes: 10,
+    tags: ["docs", "real-repo", "links"],
+  },
+  {
     id: "large-refunds-long",
     title: "Возвраты в большом магазине",
     size: "large",
@@ -281,7 +291,7 @@ export const EVAL_TASKS: EvalTask[] = [
     title: "Медленный список",
     size: "large",
     prompt: "Список заказов открывается несколько секунд. Найди причину, измерь и ускорь, не меняя ответ API.",
-    verify: ["npm test"],
+    verify: ["npm test", "npm run benchmark"],
     repo: "eval://large-shop",
     maxMinutes: 10,
     tags: ["performance", "database", "measurement"],

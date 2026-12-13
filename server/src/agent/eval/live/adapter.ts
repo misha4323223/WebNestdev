@@ -10,7 +10,7 @@
  * Cleanup is part of the measurement: a temporary project, its preview and its directory are
  * removed after every task so a suite leaves no workspaces behind.
  */
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PlanId } from "../../../account/plans.js";
 import { getRunUsage } from "../../../account/usage-store.js";
@@ -18,6 +18,7 @@ import { AgentRuntime } from "../../../agent-runtime.js";
 import { stopPreview } from "../../../preview-manager.js";
 import { createConversation, createProject, deleteProject } from "../../../project-store.js";
 import { nodeId } from "../../../nodes/identity.js";
+import { costRubForUsage, evalTokenPrices } from "../model-cost.js";
 import { getSandbox } from "../../../sandbox-manager.js";
 import { runInSandbox } from "../../../sandbox-worker.js";
 import { resolvePendingQuestion } from "../../../questions/pending-questions.js";
@@ -31,6 +32,41 @@ import { readPathOf, summarizeReads } from "../rereads.js";
 import { CHECK_FILE, EVAL_CHECKS } from "./checks.js";
 import { fixtureForRepo } from "./fixtures/index.js";
 import { materializeFixture } from "./materialize.js";
+import type { EvalFixture } from "./fixtures/types.js";
+
+/** Одна команда оболочки с безопасной кавычкой: адрес репозитория приходит из каталога задач. */
+function shellQuote(value: string) {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+/** Клонирует настоящий репозиторий в пустую песочницу проекта. */
+async function cloneRepository(
+  sandbox: SandboxConfig,
+  deps: LiveAdapterDeps,
+  url: string,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+) {
+  const result = await deps.runCommand(sandbox, "git clone --depth 1 " + shellQuote(url) + " .", sandbox.root, {
+    timeoutMs,
+    ...(signal ? { signal } : {}),
+  });
+  if (result.code !== 0) {
+    const detail = (result.stderr || result.stdout).trim().split("\n").slice(-3).join(" ");
+    throw new Error("клонирование репозитория не удалось: " + detail.slice(0, 300));
+  }
+}
+
+/** Возвращает исходные тесты фикстуры на место: их нельзя ослабить правкой проекта. */
+async function restoreOriginalTests(root: string, fixture: EvalFixture) {
+  for (const [file, content] of Object.entries(fixture.files)) {
+    if (!file.startsWith("tests/")) continue;
+    const target = path.join(root, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content, "utf8");
+  }
+}
+
 
 /** Tools whose input names a file the agent changed; only these count toward `filesChanged`. */
 const PATH_MUTATIONS = new Set(["fs.write", "fs.edit", "fs.delete", "fs.rename"]);
@@ -231,7 +267,10 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
 
   return async function runLiveTask(task: EvalTask, context): Promise<EvalObservation> {
     const fixture = fixtureForRepo(task.repo);
-    if (!fixture) {
+    // Задача может работать на настоящем репозитории: тогда вместо фикстуры он клонируется в
+    // песочницу проекта. Фикстура остаётся для задач без внешнего адреса.
+    const realRepo = !fixture && typeof task.repo === "string" && /^https?:\/\//.test(task.repo);
+    if (!fixture && !realRepo) {
       return { ok: false, error: "нет фикстуры для " + (task.repo ?? "задачи " + task.id) };
     }
 
@@ -240,7 +279,8 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
     try {
       const conversation = await deps.createConversation(projectId, "eval " + task.id);
       const sandbox = await deps.getSandbox(projectId, options.userId);
-      await materializeFixture(sandbox.root, fixture);
+      if (fixture) await materializeFixture(sandbox.root, fixture);
+      else await cloneRepository(sandbox, deps, task.repo as string, commandTimeoutMs, context.signal);
 
       const request: AgentRunRequest = {
         projectId,
@@ -270,7 +310,19 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         ? await deps.getRunUsage(options.userId, trace.runId).catch(() => null)
         : null;
       const reads = summarizeReads(trace.readCalls, trace.firstCutStep);
+      // Закупочная стоимость в рублях: отчёт раньше всегда показывал $0.0000, потому что цену
+      // никто не считал. Цена берётся по модели каталога, которой шёл прогон.
+      const prices = evalTokenPrices(options.model ?? "nestdev");
+      const rub = usage && prices
+        ? costRubForUsage({ input: usage.input, output: usage.output, ...(usage.cached !== undefined ? { cached: usage.cached } : {}) }, prices)
+        : undefined;
 
+      // Проверки проекта восстанавливаются из фикстуры: агент мог ослабить или удалить чужой
+      // тест, и тогда зелёный `npm test` ничего не доказывал бы. Свои тесты агент может
+      // добавлять — они остаются; исходные файлы `tests/` берутся из фикстуры как есть.
+      // Для задач про деньги это и есть отдельная проверка: тест повторной оплаты нельзя
+      // обойти правкой теста.
+      if (fixture) await restoreOriginalTests(sandbox.root, fixture);
       // Verification runs even after a failed run: it says whether the work is actually there,
       // while `ok` still reports the failure instead of hiding it behind green commands.
       const commands = await runCommands(task.verify, sandbox, deps, context.signal, commandTimeoutMs);
@@ -304,6 +356,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
         ...(testsPassed !== undefined ? { testsPassed } : {}),
         steps: trace.steps || undefined,
         tokens: usage ? { input: usage.input, output: usage.output, cached: usage.cached } : undefined,
+        ...(rub !== undefined ? { costRub: rub } : {}),
         // Доля кэша у провайдера: без неё в отчёте всегда был бы ноль, хотя `[cache]` в логе живой.
         ...(usage && usage.input > 0 ? { cacheHitRate: usage.cached / usage.input } : {}),
         ...(trace.contextTrims ? { contextTrims: trace.contextTrims } : {}),

@@ -62,6 +62,22 @@ function refusingProvider(seen: number[], refusals = 1, usage = { promptTokens: 
   };
 }
 
+test("отказ шлюза 400 без причины повторяется один раз тем же запросом", async () => {
+  const seen: number[] = [];
+  const provider: Provider = {
+    async *stream(): AsyncGenerator<ProviderChunk> {
+      seen.push(1);
+      if (seen.length === 1) throw new ProviderHttpError(400, '{"error":{"message":"Некорректный запрос."}}');
+      yield { type: "text", text: "готово" };
+      yield { type: "usage", promptTokens: 10, completionTokens: 2 };
+    },
+  };
+  const budget: StepBudget = { budgetTokens: 20000, charsPerToken: 3.6, maxMessages: 80 };
+  const step = await runBudgetedStep(provider, [{ role: "user", content: "привет" }], "модель", context(), budget);
+  assert.equal(step.result.text, "готово");
+  assert.equal(seen.length, 2, "ровно один повтор");
+});
+
 test("отказ по размеру контекста лечится сокращением и повтором, а не падением запуска", async () => {
   const seen: number[] = [];
   const prepared: number[] = [];

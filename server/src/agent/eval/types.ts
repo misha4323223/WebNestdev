@@ -47,6 +47,8 @@ export type EvalObservation = {
   steps?: number;
   tokens?: { input: number; output: number; cached?: number };
   costUsd?: number;
+  /** Стоимость прогона в рублях по закупочной цене модели; отсутствует, если цены нет. */
+  costRub?: number;
   /** How many times old context had to be trimmed for this task. */
   contextTrims?: number;
   /** Всего чтений файлов за задачу (`fs.read`, `fs.outline`, `fs.grep`). */
@@ -104,6 +106,8 @@ export type EvalMetrics = {
   durationMs: { total: number; average: number; p50: number; p95: number };
   tokens: { input: number; output: number; cached: number; total: number };
   costUsd: number;
+  /** Сумма закупочной стоимости в рублях по задачам, у которых цена известна. */
+  costRub: number;
   steps: { total: number; average: number };
   regressions: number;
   interventions: number;

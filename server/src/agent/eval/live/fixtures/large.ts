@@ -42,7 +42,7 @@ export function createOrders({ payments, repo }) {
     async create(input) {
       const order = { id: input.id ?? randomUUID(), total: input.total, items: input.items ?? [] };
       for (let attempt = 0; attempt < 3; attempt++) {
-        await payments.charge({ orderId: order.id, amount: order.total });
+        await payments.charge({ orderId: order.id, amount: order.total, idempotencyKey: order.id });
         try {
           return await repo.insert(order);
         } catch (error) {
@@ -54,6 +54,103 @@ export function createOrders({ payments, repo }) {
     },
   };
 }
+`;
+
+const REPO = `export function createRepo({ orders = [], customers = [] } = {}) {
+  const byId = new Map(customers.map(customer => [customer.id, customer]));
+  const calls = { list: 0, findCustomer: 0 };
+  return {
+    calls,
+    listOrders() {
+      calls.list += 1;
+      return orders;
+    },
+    findCustomer(id) {
+      calls.findCustomer += 1;
+      return byId.get(id) ?? null;
+    },
+    findCustomers(ids) {
+      calls.findCustomer += 1;
+      return new Map(ids.map(id => [id, byId.get(id) ?? null]));
+    },
+  };
+}
+`;
+
+const LIST_ORDERS = `/**
+ * Список заказов для админки. Сейчас заказ читается вместе с клиентом по одному: на каждом
+ * заказе отдельное обращение к репозиторию. На маленьких данных это незаметно.
+ */
+export function createOrderList({ repo }) {
+  return {
+    list() {
+      return repo.listOrders().map(order => {
+        const customer = repo.findCustomer(order.customerId);
+        return {
+          id: order.id,
+          total: order.total,
+          customer: customer ? customer.name : "не найден",
+        };
+      });
+    },
+  };
+}
+`;
+
+const BENCHMARK = `import { createOrderList } from "../src/list-orders.mjs";
+import { createRepo } from "../src/repo.mjs";
+
+const COUNT = 300;
+const CUSTOMER_CALL_LIMIT = 5;
+
+const customers = Array.from({ length: COUNT }, (_, index) => ({ id: "c-" + index, name: "Клиент " + index }));
+const orders = Array.from({ length: COUNT }, (_, index) => ({
+  id: "o-" + index,
+  customerId: "c-" + index,
+  total: 1000 + index,
+}));
+const repo = createRepo({ orders, customers });
+const list = createOrderList({ repo });
+
+const started = performance.now();
+const rows = list.list();
+const elapsed = performance.now() - started;
+
+if (rows.length !== COUNT) {
+  console.error("benchmark: ожидалось " + COUNT + " строк, получено " + rows.length);
+  process.exit(1);
+}
+
+console.log("benchmark: " + COUNT + " заказов за " + elapsed.toFixed(1) + " мс, обращений к клиентам " + repo.calls.findCustomer);
+
+if (repo.calls.findCustomer > CUSTOMER_CALL_LIMIT) {
+  console.error(
+    "benchmark: список читает клиента на каждом заказе (" + repo.calls.findCustomer +
+    " обращений при " + COUNT + " заказах, предел " + CUSTOMER_CALL_LIMIT + "). Нужно одно общее чтение на список.",
+  );
+  process.exit(1);
+}
+`;
+
+const LIST_TEST = `import test from "node:test";
+import assert from "node:assert/strict";
+import { createOrderList } from "../src/list-orders.mjs";
+import { createRepo } from "../src/repo.mjs";
+
+test("список отдаёт заказ, сумму и имя клиента", () => {
+  const repo = createRepo({
+    orders: [{ id: "o-1", customerId: "c-1", total: 4200 }],
+    customers: [{ id: "c-1", name: "Анна" }],
+  });
+  const rows = createOrderList({ repo }).list();
+  assert.deepEqual(rows, [{ id: "o-1", total: 4200, customer: "Анна" }]);
+});
+
+test("клиент без записи не роняет список", () => {
+  const repo = createRepo({ orders: [{ id: "o-2", customerId: "c-нет", total: 100 }] });
+  const rows = createOrderList({ repo }).list();
+  assert.equal(rows[0].customer, "не найден");
+});
 `;
 
 const TEST = `import test from "node:test";
@@ -106,12 +203,17 @@ export const LARGE_FIXTURES: Record<string, EvalFixture> = {
         scripts: {
           build: "node scripts/build.mjs",
           test: "node --test tests/*.test.mjs",
+          benchmark: "node scripts/benchmark.mjs",
         },
       }, null, 2) + "\n",
       "src/orders.mjs": ORDERS,
       "src/payments.mjs": PAYMENTS,
+      "src/repo.mjs": REPO,
+      "src/list-orders.mjs": LIST_ORDERS,
       "scripts/build.mjs": BUILD_DIST,
+      "scripts/benchmark.mjs": BENCHMARK,
       "tests/orders.test.mjs": TEST,
+      "tests/list-orders.test.mjs": LIST_TEST,
     },
   },
 };

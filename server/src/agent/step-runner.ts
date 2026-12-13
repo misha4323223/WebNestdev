@@ -245,6 +245,13 @@ export async function runBudgetedStep(
         await retryWithoutImages(images,describeProviderFailure(error));
         continue;
       }
+      // Шлюз иногда отвечает 400 без внятной причины («Некорректный запрос.») на нормальный
+      // запрос: это сбой на его стороне, а не отказ по содержимому. Один повтор тем же запросом
+      // переживает такой сбой; второй подряд уже уходит пользователю как настоящий отказ.
+      if(error instanceof ProviderHttpError&&error.code==="BAD_REQUEST"&&attempt===0){
+        console.warn("[agent] провайдер отклонил запрос без причины — повторяю шаг один раз: "+describeProviderFailure(error));
+        continue;
+      }
       if(!(error instanceof ProviderHttpError)||(error.code!=="CONTEXT_OVERFLOW"&&error.code!=="TOO_MANY_MESSAGES"))throw error;
       const tooMany=error.code==="TOO_MANY_MESSAGES";
       if(attempt>0)throw new ContextBudgetError(

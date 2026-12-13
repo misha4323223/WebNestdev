@@ -69,6 +69,7 @@ function platformModelUnavailable(message:string){
 }
 
 import { countVerificationFailure,finishGateDecision,isVerificationCheck,MAX_VERIFICATION_ATTEMPTS,opensVerificationPending,verificationFailureSummary } from "./agent/verification-policy.js";
+import { FINAL_CHECK_COMMAND,finalCheckPassed,finalCheckUnavailable } from "./agent/final-verification.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
@@ -408,6 +409,8 @@ export class AgentRuntime {
         console.error("Failed to inline the attached images",error);
       }
       let consecutiveVerifyFailures=0;
+      // Одна автоматическая проверка на запуск: она нужна только для ответа без проверки.
+      let finalCheckTried=false;
       let consecutiveScenarioFailures=0;
       let scenarioLimitNoticeShown=false;
       const resetScenarioAttempts=(argumentsValue:Record<string,unknown>)=>{
@@ -687,6 +690,34 @@ export class AgentRuntime {
               }
             }
             if(!finishUnverified){
+              // Модель закончила работу без проверки. Прежде чем принять такой ответ, платформа
+              // один раз запускает тесты проекта сама: иначе красные тесты уходят пользователю
+              // как готовый результат. Это не цикл после каждой правки — попытка одна и только
+              // на ответе; если тестов в проекте нет, гейт работает как раньше.
+              if(!finalCheckTried&&agentSafetySwitch("AGENT_FINAL_TEST")){
+                finalCheckTried=true;
+                try{
+                  const checkOutput=await executeTool({id:"final-check",name:"terminal.exec",arguments:{command:FINAL_CHECK_COMMAND}},context);
+                  if(!finalCheckUnavailable(checkOutput)){
+                    if(finalCheckPassed(checkOutput)){
+                      verificationPending=false;
+                      scenarioPending=false;
+                      unverifiedReason="";
+                      consecutiveVerifyFailures=0;
+                      setWorkingCheck(working,"проверка","пройдена");
+                      // Не завершаем запуск здесь: ниже та же дорога, что для обычного
+                      // проверенного ответа (ревью и доставка). Модель получает вердикт и
+                      // отвечает ещё раз — это один шаг, а не повторный цикл проверки.
+                      messages.push({role:"system",content:"ФИНАЛЬНАЯ ПРОВЕРКА ПРОШЛА: платформа сама запустила тесты проекта, они зелёные. Повторять проверку не нужно, ответьте пользователю."});
+                      continue;
+                    }
+                    lastVerificationFailure=verificationFailureSummary(checkOutput)||lastVerificationFailure;
+                    setWorkingCheck(working,"проверка","ошибка");
+                    messages.push({role:"system",content:"FINAL CHECK FAILED: платформа сама запустила тесты проекта перед ответом, и они не прошли. "+(lastVerificationFailure?("Причина: "+lastVerificationFailure+". "):"")+"Исправьте причину и запустите проверку сами. Ответ без исправления уйдёт с пометкой, что тесты падают."});
+                    continue;
+                  }
+                }catch(error){console.warn("[agent] final check failed to start",error);}
+              }
               if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures);
               if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
               messages.push({
