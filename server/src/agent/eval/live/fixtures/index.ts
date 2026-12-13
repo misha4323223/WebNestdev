@@ -34,14 +34,19 @@ export function fixtureForRepo(repo: string | undefined): EvalFixture | null {
   return name ? EVAL_FIXTURES[name] ?? null : null;
 }
 
+/** Задача на настоящем проекте аккаунта: файлы копируются, сеть не нужна. */
+export function isProjectTask(repo: string | undefined): boolean {
+  return typeof repo === "string" && repo.startsWith("project://");
+}
+
 /** Tasks the live adapter can actually run, in catalog order. */
 export function tasksWithFixtures(tasks: EvalTask[] = EVAL_TASKS): EvalTask[] {
-  return tasks.filter(task => fixtureForRepo(task.repo) !== null);
+  return tasks.filter(task => fixtureForRepo(task.repo) !== null || isProjectTask(task.repo));
 }
 
 /** Tasks that belong to the catalog but have no repository yet — reported, never hidden. */
 export function tasksWithoutFixtures(tasks: EvalTask[] = EVAL_TASKS): EvalTask[] {
-  return tasks.filter(task => fixtureForRepo(task.repo) === null);
+  return tasks.filter(task => fixtureForRepo(task.repo) === null && !isProjectTask(task.repo));
 }
 
 /**

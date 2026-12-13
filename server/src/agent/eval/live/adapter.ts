@@ -10,16 +10,16 @@
  * Cleanup is part of the measurement: a temporary project, its preview and its directory are
  * removed after every task so a suite leaves no workspaces behind.
  */
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PlanId } from "../../../account/plans.js";
 import { getRunUsage } from "../../../account/usage-store.js";
 import { AgentRuntime } from "../../../agent-runtime.js";
 import { stopPreview } from "../../../preview-manager.js";
-import { createConversation, createProject, deleteProject } from "../../../project-store.js";
+import { createConversation, createProject, deleteProject, listProjects } from "../../../project-store.js";
+import { getSandbox } from "../../../sandbox-manager.js";
 import { nodeId } from "../../../nodes/identity.js";
 import { costRubForUsage, evalTokenPrices } from "../model-cost.js";
-import { getSandbox } from "../../../sandbox-manager.js";
 import { runInSandbox } from "../../../sandbox-worker.js";
 import { resolvePendingQuestion } from "../../../questions/pending-questions.js";
 import type { AgentEvent, AgentMode, AgentRunRequest, ChatMessage } from "../../../types.js";
@@ -33,6 +33,23 @@ import { CHECK_FILE, EVAL_CHECKS } from "./checks.js";
 import { fixtureForRepo } from "./fixtures/index.js";
 import { materializeFixture } from "./materialize.js";
 import type { EvalFixture } from "./fixtures/types.js";
+
+/**
+ * Копирует настоящий проект аккаунта в новую песочницу. Проект и eval-задача живут на одной ноде
+ * (иначе песочница недоступна), поэтому копирование идёт файлами, без сети.
+ */
+async function copyExistingProject(name: string, userId: string, targetRoot: string) {
+  const projects = await listProjects(userId);
+  const source = projects.find(project => project.name.trim().toLowerCase() === name.trim().toLowerCase());
+  if (!source) throw new Error("проект не найден: " + name);
+  const sandbox = await getSandbox(source.id, source.userId);
+  const skip = /(?:^|\/)(node_modules|\.git|dist|\.next|coverage)(?:\/|$)/;
+  await cp(sandbox.root, targetRoot, {
+    recursive: true,
+    force: true,
+    filter: file => !skip.test(path.relative(sandbox.root, file)),
+  });
+}
 
 /** Возвращает исходные тесты фикстуры на место: их нельзя ослабить правкой проекта. */
 async function restoreOriginalTests(root: string, fixture: EvalFixture) {
@@ -244,7 +261,12 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
 
   return async function runLiveTask(task: EvalTask, context): Promise<EvalObservation> {
     const fixture = fixtureForRepo(task.repo);
-    if (!fixture) {
+    // `project://имя` — настоящий проект этого аккаунта (например, клон нашего репозитория).
+    // Такой проект копируется в новую песочницу: сеть и git-клон для этого не нужны.
+    const existingProject = !fixture && typeof task.repo === "string" && task.repo.startsWith("project://")
+      ? task.repo.slice("project://".length)
+      : null;
+    if (!fixture && !existingProject) {
       return { ok: false, error: "нет фикстуры для " + (task.repo ?? "задачи " + task.id) };
     }
 
@@ -253,7 +275,8 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
     try {
       const conversation = await deps.createConversation(projectId, "eval " + task.id);
       const sandbox = await deps.getSandbox(projectId, options.userId);
-      await materializeFixture(sandbox.root, fixture);
+      if (fixture) await materializeFixture(sandbox.root, fixture);
+      else await copyExistingProject(existingProject as string, options.userId, sandbox.root);
 
       const request: AgentRunRequest = {
         projectId,
@@ -295,7 +318,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
       // добавлять — они остаются; исходные файлы `tests/` берутся из фикстуры как есть.
       // Для задач про деньги это и есть отдельная проверка: тест повторной оплаты нельзя
       // обойти правкой теста.
-      await restoreOriginalTests(sandbox.root, fixture);
+      if (fixture) await restoreOriginalTests(sandbox.root, fixture);
       // Verification runs even after a failed run: it says whether the work is actually there,
       // while `ok` still reports the failure instead of hiding it behind green commands.
       const commands = await runCommands(task.verify, sandbox, deps, context.signal, commandTimeoutMs);

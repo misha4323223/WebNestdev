@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { materializeFixture } from "./materialize.js";
-import { EVAL_FIXTURES, fixtureForRepo, fixtureProblems, tasksWithFixtures } from "./fixtures/index.js";
+import { EVAL_FIXTURES, fixtureForRepo, fixtureProblems, isProjectTask, tasksWithFixtures } from "./fixtures/index.js";
 import { EVAL_TASKS } from "../tasks.js";
 
 test("фикстуры каталога проходят проверку путей и состава", () => {
@@ -15,6 +15,7 @@ test("каждой задаче с фикстурой соответствует
   const tasks = tasksWithFixtures();
   assert.ok(tasks.length >= 8, "ожидается хотя бы восемь задач с фикстурой, сейчас " + tasks.length);
   for (const task of tasks) {
+    if (isProjectTask(task.repo)) continue;
     assert.ok(fixtureForRepo(task.repo), task.id + ": фикстура не найдена");
   }
 });
@@ -47,7 +48,8 @@ test("путь с .. не выходит за пределы проекта", as
 
 test("у каждой живой задачи команды проверки есть в фикстуре", () => {
   for (const task of tasksWithFixtures()) {
-    const fixture = fixtureForRepo(task.repo)!;
+    const fixture = fixtureForRepo(task.repo);
+    if (!fixture) continue;
     const scripts = (JSON.parse(fixture.files["package.json"] ?? "{}") as { scripts?: Record<string, string> }).scripts ?? {};
     for (const command of task.verify) {
       const run = /^npm run ([\w:-]+)$/.exec(command);
