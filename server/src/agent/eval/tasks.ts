@@ -217,7 +217,7 @@ export const EVAL_TASKS: EvalTask[] = [
     id: "real-release-checklist",
     title: "Чек-лист релиза в настоящем проекте",
     size: "real",
-    prompt: "В документации нет чек-листа релиза агента. Добавь docs/AGENT_RELEASE_CHECKLIST.md: что проверить перед выкаткой, как откатиться и где смотреть метрики. Сошлись в нём на README.md и docs/AI_EVAL.md.",
+    prompt: "В документации нет чек-листа релиза агента. Добавь docs/AGENT_RELEASE_CHECKLIST.md: что проверить перед выкаткой, как откатиться и где смотреть метрики. Сошлись в нём на README.md и docs/AI_EVAL.md. Прочитай только эти два файла, остальные не открывай.",
     verify: ["node -e \"const fs=require('fs');const p='docs/AGENT_RELEASE_CHECKLIST.md';if(!fs.existsSync(p)){console.error('нет '+p);process.exit(1)}const t=fs.readFileSync(p,'utf8');if(t.length<300){console.error('файл слишком короткий');process.exit(1)}for(const w of ['откат','метрик','провер']){if(!t.toLowerCase().includes(w)){console.error('нет слова: '+w);process.exit(1)}}for(const l of ['README.md','docs/AI_EVAL.md']){if(!t.includes(l)){console.error('нет ссылки на '+l);process.exit(1)}if(!fs.existsSync(l)){console.error('ссылка в никуда: '+l);process.exit(1)}}console.log('CHECK OK: чек-лист релиза')\""],
     repo: "project://apiplatforma",
     maxMinutes: 10,
