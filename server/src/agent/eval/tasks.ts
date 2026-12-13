@@ -214,16 +214,6 @@ export const EVAL_TASKS: EvalTask[] = [
 
   // 9 × large: multiple modules, a real change with a regression check.
   {
-    id: "real-release-checklist",
-    title: "Чек-лист релиза в настоящем репозитории",
-    size: "real",
-    prompt: "В документации нет чек-листа релиза агента. Добавь docs/AGENT_RELEASE_CHECKLIST.md: что проверить перед выкаткой, как откатиться и где смотреть метрики. Все ссылки в документации должны вести на существующие файлы.",
-    verify: ["node scripts/check-doc-links.mjs --require docs/AGENT_RELEASE_CHECKLIST.md"],
-    repo: "https://github.com/misha4323223/WebNestdev.git",
-    maxMinutes: 10,
-    tags: ["docs", "real-repo", "links"],
-  },
-  {
     id: "large-refunds-long",
     title: "Возвраты в большом магазине",
     size: "large",

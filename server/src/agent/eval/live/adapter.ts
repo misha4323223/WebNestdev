@@ -34,32 +34,6 @@ import { fixtureForRepo } from "./fixtures/index.js";
 import { materializeFixture } from "./materialize.js";
 import type { EvalFixture } from "./fixtures/types.js";
 
-/** Одна команда оболочки с безопасной кавычкой: адрес репозитория приходит из каталога задач. */
-function shellQuote(value: string) {
-  return "'" + value.replace(/'/g, "'\\''") + "'";
-}
-
-/** Клонирует настоящий репозиторий в пустую песочницу проекта. */
-async function cloneRepository(
-  sandbox: SandboxConfig,
-  deps: LiveAdapterDeps,
-  url: string,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-) {
-  // Песочница проекта создаётся не пустой, поэтому клон идёт в служебный подкаталог, а файлы
-  // переносятся в корень проекта: git clone в существующий каталог отказывается работать.
-  const command = "rm -rf .eval-repo && git clone --depth 1 " + shellQuote(url) + " .eval-repo && cp -a .eval-repo/. . && rm -rf .eval-repo";
-  const result = await deps.runCommand(sandbox, command, sandbox.root, {
-    timeoutMs,
-    ...(signal ? { signal } : {}),
-  });
-  if (result.code !== 0) {
-    const detail = (result.stderr || result.stdout).trim().split("\n").slice(-3).join(" ");
-    throw new Error("клонирование репозитория не удалось: " + detail.slice(0, 300));
-  }
-}
-
 /** Возвращает исходные тесты фикстуры на место: их нельзя ослабить правкой проекта. */
 async function restoreOriginalTests(root: string, fixture: EvalFixture) {
   for (const [file, content] of Object.entries(fixture.files)) {
@@ -270,10 +244,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
 
   return async function runLiveTask(task: EvalTask, context): Promise<EvalObservation> {
     const fixture = fixtureForRepo(task.repo);
-    // Задача может работать на настоящем репозитории: тогда вместо фикстуры он клонируется в
-    // песочницу проекта. Фикстура остаётся для задач без внешнего адреса.
-    const realRepo = !fixture && typeof task.repo === "string" && /^https?:\/\//.test(task.repo);
-    if (!fixture && !realRepo) {
+    if (!fixture) {
       return { ok: false, error: "нет фикстуры для " + (task.repo ?? "задачи " + task.id) };
     }
 
@@ -282,8 +253,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
     try {
       const conversation = await deps.createConversation(projectId, "eval " + task.id);
       const sandbox = await deps.getSandbox(projectId, options.userId);
-      if (fixture) await materializeFixture(sandbox.root, fixture);
-      else await cloneRepository(sandbox, deps, task.repo as string, commandTimeoutMs, context.signal);
+      await materializeFixture(sandbox.root, fixture);
 
       const request: AgentRunRequest = {
         projectId,
@@ -325,7 +295,7 @@ export function createLiveEvalAdapter(options: LiveAdapterOptions): EvalAdapter 
       // добавлять — они остаются; исходные файлы `tests/` берутся из фикстуры как есть.
       // Для задач про деньги это и есть отдельная проверка: тест повторной оплаты нельзя
       // обойти правкой теста.
-      if (fixture) await restoreOriginalTests(sandbox.root, fixture);
+      await restoreOriginalTests(sandbox.root, fixture);
       // Verification runs even after a failed run: it says whether the work is actually there,
       // while `ok` still reports the failure instead of hiding it behind green commands.
       const commands = await runCommands(task.verify, sandbox, deps, context.signal, commandTimeoutMs);
