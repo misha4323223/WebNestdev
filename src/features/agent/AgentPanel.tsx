@@ -2,10 +2,10 @@ import { useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } fr
 import { AlertTriangle,ArrowDownToLine,Eye,EyeOff,ExternalLink,FileText,KeyRound,ListPlus,Paperclip,Play,RotateCcw,Send,ShieldCheck,Sparkles,Square,X } from "lucide-react";
 import { createAgentSocket } from "../../lib/agent-socket";
 import { apiJson } from "../../lib/api";
-import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,skipProjectQuestion,submitProjectSecret,uploadProjectFile,type PendingProjectSecret } from "../../lib/project-api";
+import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,saveConversationPlan,skipProjectQuestion,submitProjectSecret,uploadProjectFile,type PendingProjectSecret } from "../../lib/project-api";
 import { deleteUploadedMedia,uploadProjectMedia } from "../../lib/media-api";
 import { cancelProjectAccess,submitProjectAccess } from "../../lib/deployment-api";
-import { ActionsDock,PlanPanel,actionTarget,chatImagesByMessage,contentBefore,deriveActions,readPlan,writePlan,type ChatImage,type PanelId,type PanelState } from "./agent-activity";
+import { ActionsDock,PlanPanel,actionStatusOf,actionTarget,chatImagesByMessage,contentBefore,deriveActions,readPlan,writePlan,type ChatImage,type PanelId,type PanelState } from "./agent-activity";
 import { buildReasoningTraces } from "./reasoning-trace";
 import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
@@ -16,7 +16,7 @@ import { UiBlocks } from "./ui/UiBlocks";
 import { MessageRow,type MessageRowHandlers } from "./MessageRow";
 import { appendDelta,DELTA_FLUSH_MS,type PendingDelta } from "./delta-buffer";
 import { checkpointCardsByMessage,type CheckpointNotice } from "./checkpoint-cards";
-import type { AgentAction,AgentMode,ChatMessage,PlatformModelOption,PlanState,ReasoningBlock,ReasoningMode,ReasoningSupport } from "../../lib/types";
+import type { AgentAction,AgentMode,ChatMessage,PlatformModelOption,PlanItem,PlanState,ReasoningBlock,ReasoningMode,ReasoningSupport } from "../../lib/types";
 import { QuestionSheet,type AgentQuestion } from "./QuestionSheet";
 import { PlanningRoom } from "./PlanningRoom";
 import { AgentModeControl } from "./AgentModeControl";
@@ -790,6 +790,20 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     writePlan(conversationId,next);
   }
 
+  /**
+   * Правка резюме в окне планирования. План сразу меняется на экране и в localStorage, а затем
+   * уходит в чат на сервере: без этого правка пропадала бы после перезагрузки, потому что
+   * серверный план читается раньше локального. Ошибка сохранения не отменяет правку — человек
+   * видит её на экране и может утвердить план, но узнаёт, что в чат она не записалась.
+   */
+  function replacePlanItems(items:PlanItem[]){
+    if(!plan?.items.length||!items.length)return;
+    updatePlan({...plan,items,updatedAt:new Date().toISOString()});
+    void saveConversationPlan(conversationId,items)
+      .then(saved=>{if(saved?.items?.length)updatePlan(saved)})
+      .catch(error=>setNotice(tr("agent.planning.saveFailed")+": "+(error instanceof Error?error.message:String(error))));
+  }
+
   /** Отложенное автоматическое переподключение отменяется, когда панель переключает чат или размонтируется. */
   function cancelAutoResume(){
     if(autoResumeTimerRef.current!==null){window.clearTimeout(autoResumeTimerRef.current);autoResumeTimerRef.current=null}
@@ -1268,8 +1282,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       if(event.type==="tool.finished"&&event.name){
         const id=event.toolCallId??"";
         const output=event.output as {error?:unknown;ok?:unknown}|null;
-        const failed=Boolean(output&&typeof output==="object"&&(("error" in output&&output.error)||output.ok===false));
-        updateActions(current=>current.map(action=>action.id===id?{...action,status:failed?"failed":"done",durationMs:Date.now()-action.startedAt,output:event.output}:action));
+        const status=actionStatusOf(output);
+        const failed=status==="failed";
+        updateActions(current=>current.map(action=>action.id===id?{...action,status,durationMs:Date.now()-action.startedAt,output:event.output}:action));
         // Предпросмотр уже поднялся: открытая панель перечитывает статус и показывает кадр
         // без нажатия «Обновить».
         if(event.name==="preview.start"&&!failed)onPreviewStarted?.();
@@ -2070,6 +2085,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     onContinue={continueRun}
     onStart={startDevelopment}
     onSkip={skipPlanning}
+    onPlanItemsChange={replacePlanItems}
   />;
 
   return <section className="chat">

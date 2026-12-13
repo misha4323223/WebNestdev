@@ -89,7 +89,11 @@ export type AgentAction={
   id:string;
   name:string;
   target:string;
-  status:"running"|"done"|"failed";
+  /**
+   * `skipped` — инструмент ответил, что делать нечего (например, в проекте нет тестового
+   * скрипта). Это не ошибка: строка не краснеет и не считается сбоем запуска.
+   */
+  status:"running"|"done"|"failed"|"skipped";
   startedAt:number;
   durationMs?:number;
   /** The arguments the model sent, kept for the expandable action details. */

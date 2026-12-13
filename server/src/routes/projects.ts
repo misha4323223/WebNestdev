@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
-import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, updateProject } from "../project-store.js";
+import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { isProjectIcon } from "../project-icon.js";
 import type { Conversation } from "../project-store.js";
 import { limitsForPlan } from "../account/plans.js";
@@ -232,6 +232,30 @@ export async function registerProjectRoutes(app:FastifyInstance){
     if(isConversationRunning(p.id))return reply.code(409).send({error:"Агент ещё работает в этом чате — дождитесь окончания запуска",code:"CONVERSATION_BUSY"});
     if(!await deleteConversation(p.id))return reply.code(404).send({error:"Сессия не найдена"});
     return {deleted:true};
+  });
+  /**
+   * Правка резюме в окне планирования: человек переписывает шаги, добавляет и убирает их до того,
+   * как агент начнёт работу. План лежит с чатом, поэтому правка переживает перезагрузку и видна
+   * с другого устройства; кнопка «Переключиться на разработчика» отправляет этот же список.
+   */
+  app.patch("/api/conversations/:id/plan",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1)}).parse(request.params);
+    const body=z.object({items:z.array(z.object({
+      title:z.string().trim().min(1).max(200),
+      note:z.string().trim().max(1000).optional(),
+      status:z.enum(["pending","in_progress","done"]).optional(),
+    })).min(1).max(24)}).parse(request.body);
+    const conversation=await getConversation(p.id);
+    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
+    const project=await getProject(conversation.projectId);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    // Работающий агент публикует свой план через plan.update: чужая правка под ним пропадёт.
+    if(isConversationRunning(p.id))return reply.code(409).send({error:"Агент ещё работает в этом чате",code:"CONVERSATION_BUSY"});
+    return saveConversationPlan(p.id,{
+      items:body.items.map(item=>({title:item.title,status:item.status??"pending",...(item.note?{note:item.note}:{})})),
+      updatedAt:new Date().toISOString(),
+    });
   });
   app.get("/api/conversations/:id",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;

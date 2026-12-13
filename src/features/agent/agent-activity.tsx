@@ -15,6 +15,7 @@ import {
   FileSymlink,
   FileText,
   Film,
+  FlaskConical,
   ImagePlus,
   FolderOpen,
   FolderTree,
@@ -76,6 +77,7 @@ const TOOL_ICONS: Record<string, ActionEntry> = {
   "video.generate": { icon: Film, labelKey: "agent.tool.video.generate" },
   "image.inspect": { icon: Eye, labelKey: "agent.tool.image.inspect" },
   "project.check": { icon: ShieldCheck, labelKey: "agent.tool.project.check" },
+  "project.test": { icon: FlaskConical, labelKey: "agent.tool.project.test" },
   "project.assets": { icon: FolderTree, labelKey: "agent.tool.project.assets" },
   "browser.perf": { icon: Gauge, labelKey: "agent.tool.browser.perf" },
   "preview.start": { icon: Rocket, labelKey: "agent.tool.preview.start" },
@@ -129,6 +131,14 @@ export function actionTarget(name: string, input: unknown): string {
     if (pattern) return tr("agent.action.grep", { pattern, path: text(value.path) || tr("agent.action.projectFallback") });
   }
   if (name === "ui.render") return tr("agent.action.uiRender");
+  // У тестов нет одного пути: в строке видно, сколько изменённых файлов они затрагивают,
+  // иначе человек читал бы имя служебного ключа `changed`.
+  if (name === "project.test") {
+    const changed = Array.isArray(value.changed) ? value.changed.map(text).filter(Boolean) : [];
+    if (changed.length) return tr("agent.action.changedFiles", { count: changed.length });
+    const script = text(value.script);
+    if (script) return script;
+  }
   if (name === "npm.install") {
     const packages = [value.packages, value.dependencies].find(Array.isArray) as unknown[] | undefined;
     const list = (packages ?? []).map(text).filter(Boolean);
@@ -151,14 +161,14 @@ export function actionTarget(name: string, input: unknown): string {
  * browser tab that watched the run.
  */
 export function deriveActions(messages: ChatMessage[]): AgentAction[] {
-  const results = new Map<string, { failed: boolean; output: unknown }>();
+  const results = new Map<string, { status: "done" | "failed" | "skipped"; output: unknown }>();
   for (const message of messages) {
     // A tool result is its own `tool` turn, keyed by the call it answers. Reading it from an
     // assistant turn left every restored action without a result — and therefore without the
     // content or the diff its expanded row is supposed to show.
     if (message.role !== "tool" || !message.tool_call_id) continue;
     const parsed = parseToolResult(message.content);
-    results.set(message.tool_call_id, { failed: hasError(parsed), output: parsed });
+    results.set(message.tool_call_id, { status: actionStatusOf(parsed), output: parsed });
   }
   const actions: AgentAction[] = [];
   for (const message of messages) {
@@ -174,7 +184,7 @@ export function deriveActions(messages: ChatMessage[]): AgentAction[] {
         name: call.name,
         target: actionTarget(call.name, call.arguments).slice(0, 200),
         // A call without a stored result was interrupted: it is not reported as done.
-        status: !result ? "running" : result.failed ? "failed" : "done",
+        status: !result ? "running" : result.status,
         startedAt: 0,
         input: call.arguments,
         ...(result ? { output: result.output } : {}),
@@ -270,11 +280,17 @@ export function chatImagesByMessage(messages: ChatMessage[]): Map<ChatMessage, C
 }
 
 /** A tool result is a JSON payload; an `error` key means the call itself failed. */
-function hasError(parsed: unknown): boolean {
-  if (!parsed || typeof parsed !== "object") return false;
-  const value = parsed as { error?: unknown; ok?: unknown };
-  if ("error" in value && value.error) return true;
-  return value.ok === false;
+/**
+ * How a finished call is shown. `ok: false` with `status: "not_configured"` is a skip: the tool
+ * looked and found nothing to run (no test script, no lint config), so the work is not broken.
+ * Marking it as a failure painted a normal answer red and hid real errors among them.
+ */
+export function actionStatusOf(output: unknown): "done" | "failed" | "skipped" {
+  if (!output || typeof output !== "object") return "done";
+  const value = output as { error?: unknown; ok?: unknown; status?: unknown };
+  const bad = ("error" in value && Boolean(value.error)) || value.ok === false;
+  if (!bad) return "done";
+  return value.status === "not_configured" ? "skipped" : "failed";
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -776,7 +792,9 @@ export function ActionsDock({ actions, running, open, onOpenChange }: {
                 ? <LoaderCircle size={12} className="agent-spin"/>
                 : action.status === "failed"
                   ? <CircleAlert size={12}/>
-                  : <CircleCheck size={12}/>}
+                  : action.status === "skipped"
+                    ? <CircleDashed size={12}/>
+                    : <CircleCheck size={12}/>}
               {action.status !== "running" && typeof action.durationMs === "number" && <small>{t("agent.unit.seconds", { value: (action.durationMs / 1000).toFixed(1) })}</small>}
             </span>
           </button>

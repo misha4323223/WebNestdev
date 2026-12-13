@@ -42,6 +42,12 @@ export const createConversation=(projectId:string,title=translateFor(getLocale()
 /** Deletes one saved chat; the project and its other chats stay. */
 export const deleteConversation=(conversationId:string)=>apiJson<{deleted:boolean}>("/api/conversations/"+conversationId,{method:"DELETE"});
 export const getConversation=(conversationId:string)=>apiJson<Conversation>("/api/conversations/"+conversationId);
+/**
+ * Правка резюме проекта до перехода в разработку. План хранится с чатом на сервере, поэтому
+ * исправленные шаги не теряются после перезагрузки и видны с другого устройства.
+ */
+export const saveConversationPlan=(conversationId:string,items:Array<Pick<PlanState["items"][number],"title"|"note"|"status">>) => apiJson<PlanState>(
+  "/api/conversations/"+conversationId+"/plan",{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({items})});
 /** The project's saved chats, newest first — the ones the user can return to. */
 export const listConversations=(projectId:string)=>apiJson<{conversations:ConversationSummary[]}>("/api/projects/"+projectId+"/conversations");
 export const listProjectFiles=(projectId:string,path=".")=>apiJson<{path:string;files:FileEntry[]}>("/api/projects/"+projectId+"/files?path="+encodeURIComponent(path));

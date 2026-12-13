@@ -1,7 +1,8 @@
 import { ArrowRight, ClipboardList, Play, RotateCcw } from "lucide-react";
-import type { PlanState } from "../../lib/types";
+import type { PlanItem, PlanState } from "../../lib/types";
 import { NestLoader } from "../../components/NestLoader";
 import { QuestionSheet, type AgentQuestion } from "./QuestionSheet";
+import { PlanningSummary } from "./PlanningSummary";
 import { useI18n } from "../../lib/i18n/use-i18n";
 
 /**
@@ -12,7 +13,7 @@ import { useI18n } from "../../lib/i18n/use-i18n";
  * не спорит с остальной рабочей областью. Кнопка внизу переводит агента в разработчика и
  * отправляет утверждённый список шагов — до неё файлы не меняются.
  */
-export function PlanningRoom({ title, loaded, question, questionBusy, questionError, onAnswer, onSkipQuestion, plan, running, resume, onContinue, onStart, onSkip }: {
+export function PlanningRoom({ title, loaded, question, questionBusy, questionError, onAnswer, onSkipQuestion, plan, running, resume, onContinue, onStart, onSkip, onPlanItemsChange }: {
   title: string;
   /** Чат уже прочитан: до этого «Собираю вопросы» — это ещё не зависание. */
   loaded: boolean;
@@ -27,6 +28,8 @@ export function PlanningRoom({ title, loaded, question, questionBusy, questionEr
   onContinue: () => void;
   onStart: () => void;
   onSkip: () => void;
+  /** Правка резюме: человек меняет шаги до того, как агент начнёт по ним работу. */
+  onPlanItemsChange: (items: PlanItem[]) => void;
 }) {
   const { t } = useI18n();
   const ready = Boolean(plan?.items.length);
@@ -61,15 +64,7 @@ export function PlanningRoom({ title, loaded, question, questionBusy, questionEr
                     <h3 id="planning-summary-title">{t("agent.planning.summaryTitle")}</h3>
                     <p>{t("agent.planning.summaryLead")}</p>
                   </header>
-                  <ol className="planning-summary-list">
-                    {plan.items.map((item, index) => <li key={index}>
-                      <span className="planning-summary-index" aria-hidden="true">{index + 1}</span>
-                      <div>
-                        <strong>{item.title}</strong>
-                        {item.note && <small>{item.note}</small>}
-                      </div>
-                    </li>)}
-                  </ol>
+                  <PlanningSummary items={plan.items} onChange={onPlanItemsChange} busy={running}/>
                 </section>
                 {running
                   ? <p className="planning-room-status" role="status"><NestLoader size={15} label={t("agent.planning.refining")}/><span>{t("agent.planning.refiningNow")}</span></p>

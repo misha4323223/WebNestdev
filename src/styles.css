@@ -430,6 +430,9 @@ button,textarea{font:inherit}button{color:inherit}
 .action-done .action-status{color:#9f814c}
 .action-failed .action-icon{color:#c96f6f;background:#221717}
 .action-failed .action-status{color:#c96f6f}
+/* Пропуск — не ошибка: строка остаётся спокойной, чтобы красный цвет значил только сбой. */
+.action-skipped .action-icon{color:#8a94a0}
+.action-skipped .action-status{color:#7f8792}
 .action-open{background:#0e1318}
 .action-detail{border-top:1px solid var(--line-warm-soft);padding:0 10px 10px 31px;background:#0c1014}
 .action-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0 7px}
@@ -914,6 +917,9 @@ button,textarea{font:inherit}button{color:inherit}
 .billing-bar-track{width:100%;height:52px;display:flex;align-items:flex-end;overflow:hidden;border-radius:4px;background:#0a0d11;box-shadow:inset 0 0 0 1px #1d232b}
 .billing-bar-stack{width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
 .billing-seg{width:100%;flex:none;min-height:0}
+/* Доля картинок и видео в столбике мала рядом с работой агента: без минимальной высоты цветная
+   полоска сжималась в невидимую линию, и человек видел только цифру в подписи. */
+.billing-seg.images,.billing-seg.video{min-height:4px}
 .billing-seg.runs{background:#c4ac82}
 .billing-seg.credits{background:#d8bd8a}
 /* Генерация картинок и видео: другие цвета, чтобы отделить её от расхода агента. */
@@ -3789,6 +3795,26 @@ button,textarea{font:inherit}button{color:inherit}
 .planning-summary-list li>div{min-width:0;display:grid;gap:3px}
 .planning-summary-list strong{color:#dfe3e8;font-size:11.5px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
 .planning-summary-list small{color:#858d98;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+/* Правка резюме: шаг — это черновик, поэтому у него есть свои действия. Кнопки приглушены,
+   пока строка не в фокусе: список читается как текст, а не как панель инструментов. */
+.planning-summary-list .planning-summary-text{flex:1;min-width:0;display:grid;gap:3px}
+.planning-summary-list .planning-summary-actions{flex:none;display:flex;gap:2px;margin-left:auto;opacity:.5;transition:opacity .15s}
+.planning-summary-list li:hover .planning-summary-actions,.planning-summary-list .planning-summary-actions:focus-within{opacity:1}
+.planning-summary-actions button{width:24px;height:24px;display:grid;place-items:center;border:1px solid transparent;border-radius:6px;background:transparent;color:#8a929c;cursor:pointer}
+.planning-summary-actions button:hover:not(:disabled){border-color:var(--line-warm);background:#1b1710;color:#d8c7a4}
+.planning-summary-actions button:disabled{opacity:.28;cursor:default}
+.planning-summary-actions button.danger:hover:not(:disabled){border-color:#5a3232;background:#1e1212;color:#e0a0a0}
+.planning-summary-editor{flex:1;min-width:0;display:grid;gap:8px}
+.planning-summary-editor form{display:grid;gap:8px}
+.planning-summary-editor label{display:grid;gap:4px}
+.planning-summary-editor label>span{color:#8b7d63;font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.planning-summary-editor input,.planning-summary-editor textarea{width:100%;padding:8px 9px;border:1px solid #3b3426;border-radius:8px;background:#0b0e12;color:#e5e8eb;font:inherit;font-size:11px;line-height:1.45;resize:vertical}
+.planning-summary-editor input:focus,.planning-summary-editor textarea:focus{outline:none;border-color:#6d5b3c;box-shadow:0 0 0 2px rgba(160,136,96,.16)}
+.planning-summary-editor-actions{display:flex;justify-content:flex-end;gap:6px}
+.planning-summary-editor-actions button{width:auto;height:28px;padding:0 10px;gap:5px;font-size:10px}
+.planning-summary-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:10px;border:0;border-top:1px dashed var(--line-warm-soft);background:transparent;color:#9c8d72;font:inherit;font-size:10.5px;cursor:pointer}
+.planning-summary-add:hover:not(:disabled){background:#141920;color:#d8c7a4}
+.planning-summary-add:disabled{opacity:.45;cursor:default}
 .planning-room-start{justify-self:center;width:min(340px,100%);height:40px;justify-content:center;gap:8px;font-size:11.5px;background:#8b7350}
 .planning-room-start:hover{background:#9e835b}
 .planning-room-status{display:flex;align-items:center;justify-content:center;gap:8px;margin:0;color:#8c8578;font-size:10.5px}
@@ -3816,6 +3842,11 @@ button,textarea{font:inherit}button{color:inherit}
   .planning-question-actions{flex-direction:column-reverse;align-items:stretch}
   .planning-question-actions .send-button{width:100%;justify-content:center}
   .planning-summary-list li{padding:10px 13px}
+  /* На телефоне наведения нет: действия видны всегда, иначе правка выглядит недоступной.
+     Четыре кнопки в строке с текстом оставляли шагу 110px — поэтому они переезжают вниз. */
+  .planning-summary-list li{flex-wrap:wrap}
+  .planning-summary-list .planning-summary-actions{width:100%;margin-left:0;justify-content:flex-end;opacity:1}
+  .planning-summary-actions button{width:28px;height:28px}
   .planning-room-start{width:100%}
   .planning-room-resume{flex-wrap:wrap}
   .planning-room-resume .send-button{width:100%;justify-content:center}
