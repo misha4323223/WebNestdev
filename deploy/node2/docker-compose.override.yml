@@ -30,7 +30,9 @@ services:
       # node-1 после падения возвращается не как API, а как runner: token и адрес
       # регистрируются здесь, а общий NFS-каталог виден обоим узлам.
       WEBNESTDEV_RUNNER_TOKEN: ${NODE1_RUNNER_TOKEN:?Set NODE1_RUNNER_TOKEN}
-      WEBNESTDEV_REMOTE_NODES: '[{"id":"node-1","address":"10.0.0.4:8790"}]'
+      # node-3 — такая же ёмкость, как эта нода: без неё запрос, попавший на API node-2, не
+      # рассматривает третью ноду при размещении.
+      WEBNESTDEV_REMOTE_NODES: '[{"id":"node-1","address":"10.0.0.4:8790"},{"id":"node-3","address":"10.0.0.6:8790"}]'
       WEBNESTDEV_SHARED_SANDBOX: "1"
       # Если node-1 выпала, проект, закреплённый за ней, можно открыть на node-2:
       # общий каталог уже есть, меняется только pin (без живого preview/задания).

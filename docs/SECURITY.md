@@ -362,7 +362,10 @@ Teredo, multicast и неразбираемые строки (они счита�
 
 **Было.** Сервер работал root и монтировал `/var/run/docker.sock`: любая RCE в API (баг в
 обработчике, дырявая зависимость, утёкший админ-токен) давала `docker run -v /:/host` — то есть
-`.env` с ключами оплаты и SMS, том `postgres-data`, все песочницы и SSH-ключи хоста.
+`.env` с ключами оплаты и SMS, все песочницы и каталог `/var/lib/webnestdev/data`. Там же
+лежали бы `pki-backup.env` и приватные ключи листов PostgreSQL в `/etc/webnestdev-ha/pg-pki`.
+Приватных SSH-ключей платформа не хранит: на ВМ ставится только публичный ключ в
+`~/.ssh/authorized_keys` (`deploy/scripts/vm-deploy.sh:297`).
 
 **Стало.**
 
@@ -402,8 +405,10 @@ Teredo, multicast и неразбираемые строки (они счита�
 уязвимость ядра брокер не ловит. Поэтому в production gVisor обязателен (`SANDBOX_RUNTIME=runsc`),
 установка автоматизирована, а `SANDBOX_RUNTIME=docker` и `SANDBOX_RUNTIME_CHECK=0` отвергаются.
 Матрица HMR/WebSocket, замеры и browser-проверка закрыты (`docs/DOCKER_BROKER.md` §7,
-`docs/SCALING_3000_PLAN.md` этап 2.1). Rootless Docker на будущих runner-узлах остаётся этапом 3:
-здесь непривилегирован только API, демон на текущей ВМ — root.
+`docs/SCALING_3000_PLAN.md` этап 2.1). Rootless Docker на runner-узлах не сделан: непривилегирован
+только API, а демон Docker на каждой ВМ — root. Узлы исполнения уже есть
+(`node1-runner`, `node2-runner`, `node3-runner`), но `node-1` держит API, базу и runner на
+одной машине, поэтому риск остаётся, пока проекты размещены на нём.
 
 ## 2.2. Закрыто 2026-11-21
 

@@ -27,6 +27,11 @@
 #   COMPOSE_SRC/CADDY_SRC/PREVIEW_TLS_SRC/OVERRIDE_SRC/HA_SRC
 #                              брать файлы из чекаута сборки, а не из APP_DIR на node-1:
 #                              тот может быть старше образа
+#   EGRESS_FIREWALL_B64=…       содержимое deploy/scripts/egress-firewall.sh в base64;
+#                              важнее файла на node-1, тот может быть старше
+#   EGRESS_SCRIPT_SRC=…         путь к egress-firewall.sh вместо $APP_DIR
+#   EGRESS_PROXY_PORT=3128      порт egress-прокси на node-3
+#   FUNCTIONS_DOCKER_NETWORK=webnestdev-functions
 #   DRY_RUN=1
 set -euo pipefail
 
@@ -47,6 +52,10 @@ CADDY_SRC="${CADDY_SRC:-}"
 PREVIEW_TLS_SRC="${PREVIEW_TLS_SRC:-}"
 OVERRIDE_SRC="${OVERRIDE_SRC:-}"
 HA_SRC="${HA_SRC:-}"
+EGRESS_FIREWALL_B64="${EGRESS_FIREWALL_B64:-}"
+EGRESS_SCRIPT_SRC="${EGRESS_SCRIPT_SRC:-$APP_DIR/deploy/scripts/egress-firewall.sh}"
+EGRESS_PROXY_PORT="${EGRESS_PROXY_PORT:-3128}"
+FUNCTIONS_NETWORK="${FUNCTIONS_DOCKER_NETWORK:-webnestdev-functions}"
 DRY_RUN="${DRY_RUN:-0}"
 
 log(){ printf '[node3] %s\n' "$*"; }
@@ -336,6 +345,96 @@ install_sandbox_slice_node3 || { log "slice песочниц на node-3 не у
 sync_storage_guard
 sync_sandbox_ownership
 
+#
+# Фильтр исходящей сети (5.1) на третьей ноде. Раньше шага не было вовсе: node2-sync правила
+# ставил, а node3-sync — нет. В итоге `.env`/compose на node-3 говорили EGRESS_MODE=allowlist и
+# EGRESS_ENFORCE=1, а DOCKER-USER оставался пустым: предпросмотр мог выйти в сеть напрямую и
+# дотянуться до private-адресов и metadata. Скрипт тот же, что на node-1 и node-2; решение о
+# включении читается из env-файлов самой ноды.
+#
+# Юнит пишется здесь, а не общим installer'ом vm-deploy: на третью ноду образ приезжает без
+# `/usr/local/sbin` и `systemctl`, и без юнита правила жили бы только до перезагрузки.
+apply_egress_node3(){
+  local script="" mode enforce preview unit rules
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: правила egress на node-3"; return 0
+  fi
+  if [ -n "$EGRESS_FIREWALL_B64" ]; then
+    script=$(mktemp)
+    if ! printf '%s' "$EGRESS_FIREWALL_B64" | base64 -d > "$script" 2>/dev/null; then
+      log "egress: EGRESS_FIREWALL_B64 не читается"; rm -f "$script"; return 1
+    fi
+  elif [ -f "$EGRESS_SCRIPT_SRC" ]; then
+    script="$EGRESS_SCRIPT_SRC"
+  else
+    log "egress: egress-firewall.sh не передан и не найден ($EGRESS_SCRIPT_SRC) — правила на node-3 не ставлю"
+    return 1
+  fi
+  # Настройки читаем с самой ноды: на node-1 их нет и они могут отличаться от её значений.
+  local env_paths="" file
+  for file in $NODE3_ENV_FILES; do env_paths="$env_paths '$NODE3_APP_DIR/$file'"; done
+  mode=$(ssh3 "grep -h '^EGRESS_MODE='$env_paths 2>/dev/null | tail -n 1" || true)
+  mode=${mode#EGRESS_MODE=}
+  mode=${mode:-allowlist}
+  enforce=$(ssh3 "grep -h '^EGRESS_ENFORCE='$env_paths 2>/dev/null | tail -n 1" || true)
+  enforce=${enforce#EGRESS_ENFORCE=}
+  enforce=${enforce:-1}
+  if [ "$mode" = "off" ] || [ "$enforce" = "0" ]; then
+    if ssh3 "test -f /usr/local/sbin/webnestdev-egress"; then
+      ssh3 "sudo -n /usr/local/sbin/webnestdev-egress clear" >/dev/null 2>&1 || true
+    fi
+    log "egress: правила не применяются (EGRESS_MODE=$mode, EGRESS_ENFORCE=$enforce)"
+    if [ -n "$EGRESS_FIREWALL_B64" ]; then rm -f "$script"; fi
+    return 0
+  fi
+  preview=$(ssh3 "docker network ls --format '{{.Name}}' 2>/dev/null | grep -E '(^|[-_])preview\$' | grep -vE '(^|[-_])db\$' | head -n 1" || true)
+  if [ -z "$preview" ]; then
+    log "egress: сеть предпросмотра на node-3 не найдена — правила не ставлю"
+    if [ -n "$EGRESS_FIREWALL_B64" ]; then rm -f "$script"; fi
+    return 1
+  fi
+  if ! ssh3_stdin "umask 077; cat > /tmp/webnestdev-egress.sh" < "$script"; then
+    log "egress: скрипт правил не передан на node-3"
+    if [ -n "$EGRESS_FIREWALL_B64" ]; then rm -f "$script"; fi
+    return 1
+  fi
+  if [ -n "$EGRESS_FIREWALL_B64" ]; then rm -f "$script"; fi
+  # Имена сетей передаются юниту явно: после перезагрузки compose может быть ещё не поднят.
+  unit="[Unit]
+Description=WebNestDev egress firewall for project containers
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PREVIEW_NETWORK=$preview
+Environment=FUNCTIONS_DOCKER_NETWORK=$FUNCTIONS_NETWORK
+Environment=EGRESS_PROXY_PORT=$EGRESS_PROXY_PORT
+ExecStart=/usr/local/sbin/webnestdev-egress apply
+ExecStop=/usr/local/sbin/webnestdev-egress clear
+
+[Install]
+WantedBy=multi-user.target
+"
+  printf '%s' "$unit" | ssh3_stdin "sudo -n tee /etc/systemd/system/webnestdev-egress.service >/dev/null" \
+    || { log "egress: юнит правил не записан на node-3"; return 1; }
+  ssh3 "sudo -n install -m 0755 -o root -g root /tmp/webnestdev-egress.sh /usr/local/sbin/webnestdev-egress && rm -f /tmp/webnestdev-egress.sh" \
+    || { log "egress: скрипт правил не установлен на node-3"; return 1; }
+  ssh3 "sudo -n systemctl daemon-reload && sudo -n systemctl enable webnestdev-egress.service >/dev/null 2>&1 && sudo -n systemctl restart webnestdev-egress.service" \
+    || { log "egress: юнит правил не запустился на node-3"; return 1; }
+  # Проверяем ядро, а не статус юнита: пустой DOCKER-USER — это ровно исходный дефект.
+  rules=$(ssh3 "sudo -n iptables -S DOCKER-USER 2>/dev/null" || true)
+  if ! printf '%s\n' "$rules" | grep -F -- "webnestdev-egress" | grep -F -- "--dport $EGRESS_PROXY_PORT" >/dev/null; then
+    log "egress: правила node-3 в DOCKER-USER не найдены"; return 1
+  fi
+  if ! printf '%s\n' "$rules" | grep -F -- "webnestdev-egress" | grep -F -- "-d 10.0.0.0/8" >/dev/null; then
+    log "egress: в правилах node-3 нет запрета private-сетей"; return 1
+  fi
+  log "egress: правила node-3 применены (preview $preview, порт прокси $EGRESS_PROXY_PORT)"
+  return 0
+}
+
 compose_cmd(){
   local args="" file
   for file in $NODE3_ENV_FILES; do args="$args --env-file '$NODE3_APP_DIR/$file'"; done
@@ -356,6 +455,8 @@ if [ -f "$APP_DIR/deploy/scripts/update-runner.sh" ]; then
   run ssh3 "sudo -n env IMAGE_REF='$IMAGE_REF' RUNNER_CONTAINER='$NODE3_RUNNER' SANDBOX_CGROUP_PARENT=webnestdev-sandbox.slice bash /tmp/webnestdev-update-runner.sh" \
     || { log "runner на node-3 не обновился — проверьте docker logs $NODE3_RUNNER"; exit 1; }
 fi
+
+apply_egress_node3 || { log "правила egress на node-3 не применены — выкатка не принята"; exit 6; }
 
 if [ "$DRY_RUN" != "1" ]; then
   ssh3 "cd '$NODE3_APP_DIR' && $(compose_cmd) exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile </dev/null || $(compose_cmd) restart caddy >/dev/null" \

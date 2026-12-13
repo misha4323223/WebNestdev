@@ -13,7 +13,14 @@
 #      трафика включаем br_netfilter: иначе DOCKER-USER его не увидит;
 #   2) сеть serverless-функций — разрешает публичный интернет, но отклоняет private, loopback,
 #      link-local, CGNAT и metadata. Функция не может дотянуться до API, PostgreSQL, Docker или
-#      облачного metadata, а внешние API и CDN продолжают работать.
+#      облачного metadata, а внешние API и CDN продолжают работать;
+#   3) сеть bridge по умолчанию — те же запреты, что у функций: публичный интернет разрешён,
+#      private/metadata и связь между контейнерами закрыты. Брокер разрешает `bridge`, поэтому
+#      правило нужно даже там, где сейчас песочницы ходят в `none`;
+#   4) порты самой ВМ (5432 HAProxy, 5433 PostgreSQL) — отдельная цепочка в INPUT. Правила
+#      DOCKER-USER видят только транзитный трафик, а запрос контейнера на адрес хоста идёт через
+#      INPUT. Без этого проверка 12.12.2026 показала: из preview и bridge открыты 10.0.0.4:5432 и
+#      :5433, а подбор пароля к базе ничем не ограничен.
 #
 # DNS работает: контейнеры резолвят через встроенный DNS Docker, а запросы наружу делает демон на
 # хосте — вне этих правил. Это осознанно: иначе вместе с обходом прокси сломался бы и allowlist,
@@ -21,6 +28,8 @@
 #
 # Режимы:
 #   apply (по умолчанию) — поставить правила (сначала снять свои же: повторный запуск безопасен);
+#     перед этим ждёт появления сетей Docker до EGRESS_WAIT_SECONDS (по умолчанию 60): после
+#     загрузки ВМ юнит стартует раньше compose, и без ожидания правила закрывали бы пустоту;
 #   clear                — снять только свои правила, чужой трафик не трогать;
 #   status               — показать свои правила.
 #
@@ -29,6 +38,7 @@
 set -eu
 
 CHAIN="DOCKER-USER"
+HOST_CHAIN="WEBNESTDEV-HOSTGUARD"
 TAG="webnestdev-egress"
 ACTION="${1:-apply}"
 SERVER_SERVICE="${SERVER_SERVICE:-webnestdev-server}"
@@ -94,6 +104,17 @@ clear_rules() {
   done
 }
 
+# Цепочка для трафика контейнеров в порты самой ВМ. Отдельная цепочка, а не правила прямо в INPUT:
+# так её видно целиком, повторный запуск не плодит дубли, а `clear` убирает ровно своё.
+host_chain_clear() {
+  while iptables -C INPUT -j "$HOST_CHAIN" 2>/dev/null; do
+    iptables -D INPUT -j "$HOST_CHAIN" 2>/dev/null || break
+  done
+  if iptables -n -L "$HOST_CHAIN" >/dev/null 2>&1; then
+    iptables -F "$HOST_CHAIN" 2>/dev/null || true
+  fi
+}
+
 network_name() {
   if [ -n "${PREVIEW_NETWORK:-}" ]; then
     printf '%s' "$PREVIEW_NETWORK"
@@ -122,6 +143,32 @@ addresses_of() {
 
 add_rule() {
   iptables -A "$CHAIN" "$@" -m comment --comment "$TAG" || log "не удалось добавить правило: $*"
+}
+
+add_host_rule() {
+  iptables -A "$HOST_CHAIN" "$@" -m comment --comment "$TAG" || log "не удалось добавить правило: $*"
+}
+
+# Все IPv4-подсети сетей Docker. Порты ВМ закрываются для любой из них: и preview, и функции, и
+# bridge по умолчанию, и служебные сети compose.
+docker_subnets() {
+  docker network ls --filter driver=bridge -q 2>/dev/null | while read -r id; do
+    docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{"\n"}}{{end}}' "$id" 2>/dev/null || true
+  done | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$' | grep -v '^127\.' | sort -u
+}
+
+# Запреты для сети, которой не положено ходить во внутреннюю сеть и metadata. Один и тот же
+# список у функций и у bridge: он повторяет server/src/security/address-policy.ts.
+apply_deny_list() {
+  cidr="$1"
+  label="$2"
+  for destination in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
+    add_rule -s "$cidr" -d "$destination" -j REJECT --reject-with icmp-port-unreachable
+  done
+  # Своя сеть — отдельно и явно: даже если подсеть пересечётся с private-диапазоном, контейнеры
+  # не должны разговаривать друг с другом.
+  add_rule -s "$cidr" -d "$cidr" -j REJECT --reject-with icmp-port-unreachable
+  log "сеть $label ($cidr): публичный интернет разрешён, private/metadata и связь между контейнерами закрыты"
 }
 
 apply_preview_rules() {
@@ -184,32 +231,118 @@ apply_functions_rules() {
     return 0
   fi
   # Функции должны иметь доступ к публичным API. Поэтому политика не REJECT-all, а список
-  # запрещённых назначений. Он повторяет server/src/security/address-policy.ts; shell-версия
-  # нужна ядру, где JS-проверки уже нет.
-  for destination in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
-    add_rule -s "$cidr" -d "$destination" -j REJECT --reject-with icmp-port-unreachable
+  # запрещённых назначений: он такой же, как у bridge (см. apply_deny_list).
+  apply_deny_list "$cidr" "функций $net"
+}
+
+
+# Сеть `bridge` по умолчанию: интернет нужен (установка пакетов), а внутренняя сеть и metadata — нет.
+# Брокер разрешает `bridge` для create, поэтому правило ставится всегда, даже если сейчас команды
+# идут в `none`. Проверка 12.12.2026: с bridge открывались 10.0.0.4:5432/:5433 и metadata (200).
+apply_bridge_rules() {
+  if ! docker network inspect bridge >/dev/null 2>&1; then
+    log "сети bridge нет — правила bridge не ставлю"
+    return 0
+  fi
+  cidr=$(subnet_of bridge)
+  if [ -z "$cidr" ]; then
+    log "у сети bridge нет IPv4-подсети — правила bridge не ставлю"
+    return 0
+  fi
+  apply_deny_list "$cidr" "bridge"
+}
+
+# Порты самой ВМ. DOCKER-USER видит только транзит, поэтому запрос контейнера на 10.0.0.4 (или на
+# адрес шлюза своей сети) до него не доходит. Закрываем его в INPUT отдельной цепочкой.
+# Исключение — сеть API: сервер сам ходит в базу через 10.0.0.4:5432 (проверено 12.12.2026:
+# источник 172.30.0.3). Сеть исключена целиком, а не по адресу контейнера: после перезапуска
+# адрес меняется, а починки правил без выкатки не было бы.
+apply_host_rules() {
+  subnets=$(docker_subnets)
+  if [ -z "$subnets" ]; then
+    log "подсетей Docker нет — порты ВМ не закрываю"
+    return 0
+  fi
+  iptables -n -L "$HOST_CHAIN" >/dev/null 2>&1 || iptables -N "$HOST_CHAIN" || {
+    log "не удалось создать цепочку $HOST_CHAIN"
+    return 1
+  }
+  iptables -F "$HOST_CHAIN"
+  api_net=$(docker network ls --filter label=com.docker.compose.network=webnestdev --format '{{.Name}}' 2>/dev/null | head -n 1 || true)
+  api_cidr=""
+  if [ -n "$api_net" ]; then
+    api_cidr=$(subnet_of "$api_net")
+  fi
+  if [ -z "$api_cidr" ]; then
+    # Без исключения сервер потерял бы базу (его адрес в этой же docker-подсети). Пусть лучше
+    # правила появятся на выкатке, когда контейнеры уже подняты, чем прод останется без базы.
+    log "сеть API не найдена (контейнеры не подняты?) — порты ВМ не закрываю"
+    return 0
+  fi
+  for port in 5432 5433; do
+    add_host_rule -s "$api_cidr" -p tcp --dport "$port" -j RETURN
   done
-  # Своя сеть — отдельно и явно: даже если подсеть пересечётся с private-диапазоном, контейнеры
-  # функций не должны разговаривать друг с другом.
-  add_rule -s "$cidr" -d "$cidr" -j REJECT --reject-with icmp-port-unreachable
-  log "сеть функций $net ($cidr): публичный интернет разрешён, private/metadata и связь между функциями закрыты"
+  for cidr in $subnets; do
+    for port in 5432 5433; do
+      add_host_rule -s "$cidr" -p tcp --dport "$port" -j REJECT --reject-with icmp-port-unreachable
+    done
+  done
+  # Первое место в INPUT: иначе чужое правило ACCEPT успело бы пропустить пакет раньше.
+  iptables -C INPUT -j "$HOST_CHAIN" 2>/dev/null || iptables -I INPUT 1 -j "$HOST_CHAIN" || {
+    log "не удалось подключить $HOST_CHAIN к INPUT"
+    return 1
+  }
+  log "порты ВМ 5432/5433 закрыты для подсетей Docker ($(printf '%s\n' "$subnets" | wc -l) шт.), сеть API в исключении; цепочка $HOST_CHAIN"
+}
+
+# Юнит systemd стартует после docker.service, но контейнеры compose поднимаются позже: сетей ещё
+# нет, и правила закрывали бы пустоту. Проверка 12.12.2026: после такой загрузки юнит `active`,
+# а `DOCKER-USER` пуст. Поэтому `apply` сам ждёт сети — но не бесконечно, иначе правка руками
+# висела бы минуту на машине без compose.
+wait_for_networks() {
+  wait_s="${EGRESS_WAIT_SECONDS:-60}"
+  case "$wait_s" in ''|*[!0-9]*) wait_s=60 ;; esac
+  [ "$wait_s" -gt 0 ] || return 0
+  waited=0
+  while :; do
+    if [ -n "$(network_name)" ] && [ -n "$(docker_subnets)" ]; then
+      [ "$waited" -eq 0 ] || log "сети Docker появились через ${waited} с"
+      return 0
+    fi
+    if [ "$waited" -ge "$wait_s" ]; then
+      log "сети Docker не появились за ${wait_s} с — применяю правила без них"
+      return 0
+    fi
+    # В журнале загрузки нужна одна понятная строка, а не запись каждые пять секунд.
+    [ "$waited" -gt 0 ] || log "жду сети Docker до ${wait_s} с: после загрузки compose поднимается позже юнита"
+    sleep 5
+    waited=$((waited + 5))
+  done
 }
 
 apply_rules() {
+  wait_for_networks
   ensure_bridge_netfilter || exit 2
   clear_rules
+  host_chain_clear
   apply_preview_rules
   apply_functions_rules
+  apply_bridge_rules
+  apply_host_rules
 }
 
 case "$ACTION" in
   apply) apply_rules ;;
   clear)
     clear_rules
-    log "правила сняты: выход из сетей снова открыт напрямую"
+    host_chain_clear
+    log "правила сняты: выход из сетей и порты ВМ снова открыты напрямую"
     ;;
   status)
-    if [ -z "$(our_rules)" ]; then log "правил нет"; else our_rules; fi
+    if [ -z "$(our_rules)" ]; then log "правил в $CHAIN нет"; else our_rules; fi
+    if iptables -n -L "$HOST_CHAIN" >/dev/null 2>&1; then
+      log "порты ВМ:"; iptables -S "$HOST_CHAIN"
+    fi
     ;;
   *)
     log "неизвестное действие: $ACTION (ожидается apply, clear или status)"

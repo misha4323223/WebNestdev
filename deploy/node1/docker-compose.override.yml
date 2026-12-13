@@ -32,7 +32,9 @@ services:
       # второй токен в git или в новом файле окружения.
       WEBNESTDEV_INTERNAL_TOKEN: ${NODE1_RUNNER_TOKEN:?Set NODE1_RUNNER_TOKEN}
       WEBNESTDEV_RUNNER_TOKEN: ${NODE1_RUNNER_TOKEN:?Set NODE1_RUNNER_TOKEN}
-      WEBNESTDEV_REMOTE_NODES: '[{"id":"node-2","address":"10.0.0.5:8790"}]'
+      # node-3 — такая же рабочая ёмкость, как node-2: без неё размещение не знает о третьей
+      # ноде, и проекты туда не поедут даже при свободной памяти.
+      WEBNESTDEV_REMOTE_NODES: '[{"id":"node-2","address":"10.0.0.5:8790"},{"id":"node-3","address":"10.0.0.6:8790"}]'
       WEBNESTDEV_SHARED_SANDBOX: "1"
       WEBNESTDEV_AUTO_MOVE_PROJECTS: "1"
       HOSTING_SHARED_STORAGE: "1"

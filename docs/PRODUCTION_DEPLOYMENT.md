@@ -359,7 +359,7 @@ At startup the entrypoint:
 
 The internal `GET /api/health` response carries `sandbox.runtime` (the runtime the server will pass to the next container) and `activity.process.uid`/`gid`; the uid/gid come from the running process, not from an environment variable. A deploy prints `SERVER-USER=ok uid=1000` after reading `/proc/1/status` inside the container (`SERVER_USER_CHECK=0` skips it). `docker compose exec` itself still runs as root — that is why the check reads PID 1, not `id` in an exec session. If the entrypoint cannot prepare a volume, it logs the exact path and the server may fail to write; the previous image still works because it can write files owned by 1000.
 
-Rootless Docker on future runner nodes remains part of stage 3; this change makes the API process unprivileged on the current single VM without pretending that the Docker daemon itself is rootless.
+Runner nodes already exist and run the platform's containers (`node1-runner`, `node2-runner`, `node3-runner`), but the Docker daemon on each of them is still root. Rootless Docker on those nodes is open work, not part of this change: it makes the API process unprivileged without pretending that the Docker daemon itself is rootless.
 
 Rollback is asymmetric, and this matters during an incident. gVisor is no longer turned off with `SANDBOX_RUNTIME=docker`: production rejects that value. Roll back to the previous application image or repair the host's `runsc`; do not disable the sandbox to recover. The non-root server is reverted by deploying the previous image, because the old image is the one that runs as root. Mounting `/var/run/docker.sock` back into the current image does **not** restore Docker access: the socket is `root:docker 0660`, and uid 1000 is not in that group. `WEBNESTDEV_DOCKER_BROKER=0` is likewise not a rollback for the current image. The full sequence is in `docs/DOCKER_BROKER.md` §6.
 
@@ -881,7 +881,20 @@ The two numbers to watch when a preview address misbehaves: `/api/health` → `a
   сети предпросмотра и отдельной сети serverless-функций `webnestdev-functions`. Из preview
   разрешён только egress-прокси сервера на `:3128` (и ответный трафик API); контейнеры preview
   не видят друг друга, API и базу. Функциям разрешён публичный интернет, но запрещены private,
-  loopback, link-local, CGNAT и metadata. Сеть функций создаётся выкаткой до старта API
+  loopback, link-local, CGNAT и metadata. Те же запреты стоят на сети `bridge` по умолчанию:
+  брокер разрешает `bridge` для `create`, и без правил оттуда был виден облачный metadata.
+  Порты самой ВМ (`5432` HAProxy, `5433` PostgreSQL) закрыты для подсетей Docker отдельной
+  цепочкой `WEBNESTDEV-HOSTGUARD` в `INPUT`: `DOCKER-USER` видит только транзит, а запрос
+  контейнера на адрес хоста приходит в `INPUT`. Исключение — подсеть сети API, иначе сервер
+  потеряет базу; если сеть API не найдена (контейнеры не подняты), порты не закрываются.
+  Скрипт ставят оба шага выкатки соседних нод: `node2-sync.sh` и `node3-sync.sh`. Второй ставит
+  его вместе с юнитом `webnestdev-egress.service` и проверяет ядро (`DOCKER-USER`, `--dport 3128`
+  и `-d 10.0.0.0/8`) — без этого шага на `node-3` оставались `EGRESS_MODE=allowlist`, но пустой
+  `DOCKER-USER`.
+  `apply` ждёт появления сетей Docker до `EGRESS_WAIT_SECONDS` (60 с): юнит стартует после
+  `docker.service`, а compose поднимается позже, и без ожидания после загрузки правила некуда
+  было ставить. Не дождался — пишет об этом и применяет правила без сетей.
+  Сеть функций создаётся выкаткой до старта API
   (вне compose), а брокер разрешает ровно её имя. Выкатка кладёт скрипт в
   `/usr/local/sbin/webnestdev-egress`, включает юнит `webnestdev-egress.service` (правила
   возвращаются после перезагрузки ВМ) и **перезапускает** его, чтобы уже активный oneshot

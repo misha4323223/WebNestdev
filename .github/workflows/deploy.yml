@@ -1239,6 +1239,7 @@ jobs:
               PREVIEW_TLS_SRC="$PWD/deploy/preview-tls.caddy" \
               OVERRIDE_SRC="$PWD/deploy/node2/docker-compose.override.yml" \
               HA_SRC="$PWD/deploy/ha" \
+              EGRESS_FIREWALL_B64="$(base64 -w0 deploy/scripts/egress-firewall.sh)" \
               bash deploy/scripts/node3-sync.sh
             exit 0
           fi
@@ -1248,13 +1249,14 @@ jobs:
           ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'; mkdir -p '$STAGING'"
           tar -cf - docker-compose.yml deploy/Caddyfile deploy/preview-tls.caddy \
             deploy/node1/docker-compose.override.yml deploy/node2/docker-compose.override.yml \
-            deploy/ha \
+            deploy/ha deploy/scripts/egress-firewall.sh \
             | ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xf - -C '$STAGING'"
           ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
             "IMAGE_REF='$image' APP_DIR='$DEPLOY_APP_DIR' NODE3_ALLOW_ABSENT='1' \
              COMPOSE_SRC='$STAGING/docker-compose.yml' CADDY_SRC='$STAGING/deploy/Caddyfile' \
              PREVIEW_TLS_SRC='$STAGING/deploy/preview-tls.caddy' \
              OVERRIDE_SRC='$STAGING/deploy/node2/docker-compose.override.yml' \
-             HA_SRC='$STAGING/deploy/ha' bash -s" \
+             HA_SRC='$STAGING/deploy/ha' \
+             EGRESS_SCRIPT_SRC='$STAGING/deploy/scripts/egress-firewall.sh' bash -s" \
             < deploy/scripts/node3-sync.sh
           ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'" || true

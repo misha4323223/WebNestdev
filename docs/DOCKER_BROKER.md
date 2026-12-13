@@ -8,8 +8,16 @@ root, сокет брокера доступен ему по общей груп
 
 ## 1. Что это меняет и чего не меняет
 
-Сегодня сервер запускает `docker ...` напрямую и получает полный Engine API: можно смонтировать `/`,
-прочитать `.env` на хосте, том `postgres-data`, SSH-ключи и закрепиться в системе.
+До брокера сервер запускал `docker ...` напрямую и получал полный Engine API: можно было
+смонтировать `/` и прочитать на хосте всё, до чего достаёт root, — `.env` развёртывания (`$APP_DIR/.env`),
+каталоги `/var/lib/webnestdev/data` и `/var/lib/webnestdev/sandboxes`, файл
+`/etc/webnestdev-ha/pki-backup.env` (ключ к off-site backup PKI) и приватные ключи листов
+PostgreSQL в `/etc/webnestdev-ha/pg-pki/nodes`; так же можно закрепиться в системе.
+
+Приватных SSH-ключей платформа не хранит и API их не читает: выкатка ставит на ВМ только
+публичный ключ в `~/.ssh/authorized_keys` (`deploy/scripts/vm-deploy.sh:297`, переменная
+`AGENT_SSH_PUBKEY`). Отдельный ключ администратора к `node-2` (`~/.ssh/node2_key`) нужен только
+скриптам из `deploy/`, а не серверу, и его наличие проверяется на ВМ, а не по репозиторию.
 
 После включения брокера сервер говорит с Docker через `/run/webnestdev-docker/docker.sock`, а
 брокер — единственный, кто видит настоящий сокет. Он пропускает ровно те операции, которые нужны
@@ -217,3 +225,8 @@ docker compose exec -T webnestdev-server node server/dist/scripts/preview-selfch
   друга.
 - `exec` внутри контейнера разрешён только от uid 1000: root внутри песочницы всё равно имеет
   доступ к смонтированному проекту, поэтому запрос на root отклоняется брокером.
+- Узлы исполнения уже есть (`node1-runner`, `node2-runner`, `node3-runner`), размещение и drain
+  работают (`server/src/nodes/placement.ts`, `POST /api/admin/nodes/:id/status`). Но `node-1`
+  держит на одной машине API, PostgreSQL, `node1-runner` и `.env`, так что риски выше остаются,
+  пока проекты размещены на нём. Первый шаг — вывести `node-1` из размещения (`draining`).
+  Rootless Docker на runner-узлах не сделан: демон там по-прежнему root.

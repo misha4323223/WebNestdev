@@ -489,7 +489,8 @@ Playwright-Chromium установил `wss://<project>.preview.nestdev.ru/?toke
 - entrypoint сбрасывает права на непривилегированного пользователя;
 - общая группа на сокет брокера (`BROKER_SOCKET_MODE`), права на каталог песочниц;
 - проверить запись файлов проекта, `git`, монтирование секретов и работу превью от нового uid;
-- на будущих runner-узлах — rootless Docker (после этапа 3).
+- на runner-узлах — rootless Docker. Это не сделано: этап 3 закрыл размещение и relay, а демон
+  Docker на `node-1`, `node-2` и `node-3` остаётся root.
 
 **Сделано (30.10.2026, выкатка `9341f03`):**
 
@@ -506,8 +507,8 @@ Playwright-Chromium установил `wss://<project>.preview.nestdev.ru/?toke
   root, поэтому проверять надо именно PID 1;
 - `HOME` и `XDG_CACHE_HOME` перенесены в writable `/tmp`, иначе Chromium/Node пытаются писать в
   `/root`;
-- rootless Docker на будущих runner-узлах остаётся этапом 3 — здесь API лишь перестаёт быть
-  root, а демон Docker на текущей ВМ по-прежнему root.
+- rootless Docker на runner-узлах не сделан: здесь API лишь перестаёт быть root, а демон
+  Docker на ВМ по-прежнему root.
 
 **Проверки в workspace:** серверный typecheck, broker-тесты, shell-syntax; entrypoint вручную
 запущен на временных root-owned каталогах — процесс стал uid/gid 1000, запись в data и sandbox
