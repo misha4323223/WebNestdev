@@ -34,14 +34,19 @@ export function fixtureForRepo(repo: string | undefined): EvalFixture | null {
   return name ? EVAL_FIXTURES[name] ?? null : null;
 }
 
+/** Настоящий репозиторий: адаптер клонирует его вместо фикстуры. */
+export function isRealRepository(repo: string | undefined): boolean {
+  return typeof repo === "string" && /^https?:\/\//.test(repo);
+}
+
 /** Tasks the live adapter can actually run, in catalog order. */
 export function tasksWithFixtures(tasks: EvalTask[] = EVAL_TASKS): EvalTask[] {
-  return tasks.filter(task => fixtureForRepo(task.repo) !== null);
+  return tasks.filter(task => fixtureForRepo(task.repo) !== null || isRealRepository(task.repo));
 }
 
 /** Tasks that belong to the catalog but have no repository yet — reported, never hidden. */
 export function tasksWithoutFixtures(tasks: EvalTask[] = EVAL_TASKS): EvalTask[] {
-  return tasks.filter(task => fixtureForRepo(task.repo) === null);
+  return tasks.filter(task => fixtureForRepo(task.repo) === null && !isRealRepository(task.repo));
 }
 
 /**
