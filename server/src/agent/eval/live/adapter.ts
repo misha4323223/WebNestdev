@@ -47,7 +47,10 @@ async function cloneRepository(
   timeoutMs: number,
   signal: AbortSignal | undefined,
 ) {
-  const result = await deps.runCommand(sandbox, "git clone --depth 1 " + shellQuote(url) + " .", sandbox.root, {
+  // Песочница проекта создаётся не пустой, поэтому клон идёт в служебный подкаталог, а файлы
+  // переносятся в корень проекта: git clone в существующий каталог отказывается работать.
+  const command = "rm -rf .eval-repo && git clone --depth 1 " + shellQuote(url) + " .eval-repo && cp -a .eval-repo/. . && rm -rf .eval-repo";
+  const result = await deps.runCommand(sandbox, command, sandbox.root, {
     timeoutMs,
     ...(signal ? { signal } : {}),
   });
