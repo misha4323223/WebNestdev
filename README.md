@@ -12,17 +12,17 @@ Browser -> Fastify API/WebSocket -> Agent Runtime -> OpenAI-compatible Provider 
 
 The Electron NestDev project remains separate and is not modified.
 
-## AI provider
+## Platform model
 
-The web version uses an OpenAI-compatible API. Configure the provider with a Base URL, optional API key, and model. This supports hosted providers and compatible gateways without requiring a local model runtime.
+The web version runs on the platform model; the model name and the upstream provider are not disclosed to users. A project can also connect its own OpenAI-compatible provider with a Base URL, optional API key and model.
 
-Projects that need pictures get them from the agent's `image.generate` tool, which is not a second chat model: the tool asks the platform's image service (Cloudflare Workers AI by default) for a picture, saves the file inside the project and hands the path back to the model so the code can use it as a normal asset. Its credentials are separate (`PLATFORM_IMAGE_BASE_URL`, `PLATFORM_IMAGE_MODEL`, `PLATFORM_IMAGE_KEY_1..3`), the request leaves from the API host and never from the project sandbox, and the destination is fixed by that configuration rather than chosen by the model. When the user asked to see the picture, the call carries `show: true` and the finished image appears in the chat under the answer; a picture drawn as material for the project is saved without a chat card. Any project image opens in full size from the «Файлы» panel through `GET /api/projects/:id/asset` — see `docs/PLATFORM_AI.md`.
+Projects that need pictures get them from the agent's `image.generate` tool, which is not a second chat model: the tool asks the platform's image service for a picture, saves the file inside the project and hands the path back to the model so the code can use it as a normal asset. Its credentials are separate (`PLATFORM_IMAGE_BASE_URL`, `PLATFORM_IMAGE_MODEL`, `PLATFORM_IMAGE_KEY_1..3`), the request leaves from the API host and never from the project sandbox, and the destination is fixed by that configuration rather than chosen by the model. When the user asked to see the picture, the call carries `show: true` and the finished image appears in the chat under the answer; a picture drawn as material for the project is saved without a chat card. Any project image opens in full size from the «Файлы» panel through `GET /api/projects/:id/asset` — see `docs/PLATFORM_AI.md`.
 
 ## Security boundary
 
 Agent commands run through a Docker sandbox by default.
 
-Each command gets only the project workspace, a read-only container root, isolated network by default, CPU/memory/PID limits, a timeout, and bounded output. Provider credentials are not passed into the sandbox.
+Each command gets only the project workspace, a read-only container root, isolated network by default, CPU/memory/PID limits, a timeout, and bounded output. Model and service credentials are not passed into the sandbox.
 
 ## Current implementation status
 
@@ -44,7 +44,7 @@ The white screen was still being missed, because a page whose styles never arriv
 
 And the check no longer looks only through the door the *agent* has. `browser.runtime` loads the page twice: at the container address (`url`, `rendered`) and through the platform's own preview proxy (`panelDoor`) with a short-lived session for the project owner — the same route, cookie and headers the panel's iframe uses. A page that breaks in the proxy (rewritten paths, framing, headers) is invisible from the container address; the proxy pass mints a session, deletes it afterwards, and reports "could not check" rather than a failure when the platform address is unreachable from inside the check.
 
-After mutating tools such as `fs.write`, `fs.edit`, `fs.rename`, `fs.delete`, `terminal.exec`, `npm.install`, `pip.install`, and `net.download`, Agent Runtime automatically starts Preview and runs `project.verify`; for relevant web changes it also runs `browser.runtime`. Failures of that automatic check are returned to the model as actionable diagnostics and are **not** counted toward the run's limit: a project that is still being scaffolded cannot build yet (`tsc` runs before `npm install` exists, then `Cannot find module './App'`), and counting those ended normal runs on the third written file. What is counted is an attempt to finish while verification is still failing — three of those stop the run, and the message now names the last failure (`server/src/agent/verification-policy.ts`). The build step itself is skipped when the project declares no build script: `npm run build` in a plain static page fails with `ENOENT …/package.json`, which is not a defect of the page.
+Verification is the agent's job, not a side effect of writing a file. The system prompt tells it to run the smallest check that covers the change and to read the result: `project.check` for types, `npm run build` through `terminal.exec` when the build is what changed, `preview.start` plus `project.verify` when a page or the server changed, `browser.runtime` for a visible UI change, `browser.scenario` for an end-to-end flow. The runtime no longer starts a build, a preview or a Chromium check after every mutation: that cycle ran `npm run build` in the middle of a run, made several builds out of five consecutive edits, and competed with the agent's own work. What is counted is an attempt to finish while the change was never checked — one reminder, then the answer is delivered with a note that names what was not checked (`server/src/agent/verification-policy.ts`). `verification.waive` is the legal exit when a check cannot run here. A project without a build script is simply not asked to build.
 
 A dev-server preview does not trust the launch flags for its address. The command gets `--host 0.0.0.0 --port 3000`, but a script such as `concurrently "vite" "node server.js"` ignores them, and Vite without `--host` listens on `127.0.0.1` inside the container only — reachable for `docker exec`, invisible to the server, the panel's proxy and Chromium. So the address is settled from evidence instead: the real port comes from the container's `/proc/net/tcp`, and an app bound to loopback gets a TCP relay inside its own container on the platform's port (`server/src/preview/preview-address.ts`). Before this, `preview.ready` was honest ("the app answers") while `project.verify` failed with `Unable to reach Preview: fetch failed` three times and ended the run on the verification-attempt limit.
 
@@ -113,7 +113,7 @@ request again, up to `AGENT_PROVIDER_RETRIES` attempts (default **5**) with a do
 `AGENT_PROVIDER_RETRY_MAX_MS` (default **60 s**), inside a total budget of
 `AGENT_PROVIDER_RETRY_BUDGET_MS` (default **5 min**) per step. A numeric `Retry-After` from the
 gateway — header or body — wins over the backoff, so a router that asks for 40 seconds gets 40
-seconds. The panel shows `провайдер ограничил частоту запросов — жду N с и продолжаю (попытка k из n)`
+seconds. The panel shows `модель ограничила частоту запросов — жду N с и продолжаю (попытка k из n)`
 while that happens; it is a progress line, not an error, and the run keeps its place, its history and
 its plan. Only when the whole budget is spent does the run stop, with a sentence saying how long it
 already waited (`provider/provider-retry.ts`). That is why a free-tier router no longer turns a

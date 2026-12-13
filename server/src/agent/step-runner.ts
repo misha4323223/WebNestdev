@@ -228,7 +228,7 @@ export async function runBudgetedStep(
           console.warn("[agent] провайдер вернул пустой шаг без изображений — повторяю запрос");
           continue;
         }
-        throw new Error("Провайдер модели вернул пустой ответ. Запуск остановлен — повторите задачу.");
+        throw new Error("Модель вернула пустой ответ. Запуск остановлен — повторите задачу.");
       }
       if(!result.usage.estimated&&result.usage.promptTokens>0){
         // The provider counted the real prompt, so it says how many characters a token really is.

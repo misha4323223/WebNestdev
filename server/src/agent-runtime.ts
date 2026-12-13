@@ -37,9 +37,6 @@ import { agentStepLimit,contextBudgetTokensFor,contextMaxMessagesFor,boundToolOu
 import { contextTrimLogLine } from "./agent/context-trim-log.js";
 import { createProgressDetector,softStepLimit,softStepNotice,stepLimitAnswer,stepLimitNotice } from "./agent/step-guard.js";
 import { agentFeatureEnabled,agentSafetySwitch } from "./agent/features.js";
-import { planQaScenario } from "./qa/scenario-planner.js";
-import { analyzeChangedFiles } from "./qa/diff-analyzer.js";
-import { parseChangedSource, type ParsedChange } from "./qa/change-parser.js";
 import { finalizeRunChanges } from "./changes/changes-service.js";
 import { commitSubject } from "./changes/commit-subject.js";
 import { changesSomething, mutatesProject } from "./agent/planner-policy.js";
@@ -71,9 +68,8 @@ function platformModelUnavailable(message:string){
   return error;
 }
 
-import { commandSucceeded,countVerificationFailure,finishGateDecision,MAX_VERIFICATION_ATTEMPTS,routeFromMutation,shouldRunBrowserRuntime,testVerificationOutcome,verificationBuildCommand,verificationFailureSummary,VERIFICATION_BUILD_TIMEOUT_MS,AUTO_VERIFY_MIN_INTERVAL_MS,autoVerifyDue,autoVerifyInterval } from "./agent/verification-policy.js";
+import { countVerificationFailure,finishGateDecision,isVerificationCheck,MAX_VERIFICATION_ATTEMPTS,opensVerificationPending,verificationFailureSummary } from "./agent/verification-policy.js";
 import { blockedVerificationNotice,verificationBlockerFromError,verificationBlockerFromOutput,withBlockedVerificationNote,type VerificationBlocker } from "./agent/verification-blocker.js";
-import { separateChangeScope,separateScopeNotice,separateScopeReason,type SeparateChangeScope } from "./agent/verification-scope.js";
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
 import { createModelChainProvider } from "./provider/model-chain.js";
@@ -81,10 +77,6 @@ import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platfo
 import { createFreeModelRoute } from "./provider/free-model.js";
 import { cacheHitRate } from "./provider/prompt-caching.js";
 import { getSandbox } from "./sandbox-manager.js";
-import type { SandboxConfig } from "./sandbox/sandbox-types.js";
-import { readBuildScript } from "./preview/static-plan.js";
-import { missingDependencies,projectDependenciesReady } from "./preview/dependencies.js";
-import { checkPlanCanBuildProject, type PlanWorkGuardRefusal } from "./agent/plan-work-guard.js";
 import { findExpoApps } from "./expo/expo-detect.js";
 import { mobileBuildIntent } from "./expo/mobile-build-intent.js";
 import { recordRunUsage } from "./account/usage-store.js";
@@ -92,42 +84,6 @@ import { creditsForUsage, mainCreditRates, type CreditRates } from "./account/cr
 import { beginRun,endRun } from "./agent/active-runs.js";
 import { recordContextTrim,recordRunFailure,recordRunStarted } from "./provider/provider-telemetry.js";
 
-
-/**
- * Сборка проекта — только если он её объявил. Статическая страница без `package.json` не имеет
- * скрипта сборки, и `npm run build` в ней падает с `ENOENT …/package.json`: это не дефект проекта,
- * а проверка, которая спрашивает не о том. Раньше такие падения считались отказом проверки и
- * останавливали запуск на третьем файле статического сайта.
- */
-type ProjectBuildPlan={command:string;needsInstall:boolean;refusal:PlanWorkGuardRefusal|null};
-
-async function projectBuildPlan(projectId:string,userId:string):Promise<ProjectBuildPlan>{
-  let root:string;
-  let command:string;
-  let config:SandboxConfig|null=null;
-  try{
-    config=await getSandbox(projectId,userId);
-    root=config.root;
-    command=verificationBuildCommand(await readBuildScript(root));
-  }catch{
-    // Тип проекта неизвестен — ведём себя как раньше, а не пропускаем сборку молча.
-    return {command:"npm run build",needsInstall:false,refusal:null};
-  }
-  if(!command)return {command,needsInstall:false,refusal:null};
-  // Guard внутри `terminal.exec` отказал бы уже вызовом: пользователь увидел бы «сборка не
-  // прошла», а модель — шаг, который нельзя исправить правкой. Причина известна заранее.
-  const plan=await checkPlanCanBuildProject({root,userId,command}).catch(()=>null);
-  if(plan&&!plan.allowed)return {command,needsInstall:false,refusal:plan};
-  // Зависимости — до сборки: у только что созданного проекта `node_modules` ещё нет, и первый
-  // `npm run build` падал на отсутствующем пакете вместо настоящей ошибки проекта.
-  // Готовность спрашиваем там, где лежит дерево пакетов: кэш проекта смонтирован в контейнер
-  // как `node_modules`, а на общем storage этого каталога нет. Проверка файлов всегда отвечала
-  // «пакетов нет» и ставила все 347 после каждой правки.
-  const ready=config?await projectDependenciesReady(config).catch(()=>null):null;
-  if(ready!==null)return {command,needsInstall:!ready,refusal:null};
-  const missing=await missingDependencies(root).catch(()=>null);
-  return {command,needsInstall:Boolean(missing&&missing.length),refusal:null};
-}
 
 export class AgentRuntime {
   async run(request:AgentRunRequest,emit:EventSink,signal?:AbortSignal){
@@ -281,8 +237,8 @@ export class AgentRuntime {
         // Планировщик обещал не менять проект: даже служебный кэш карты ему не пишем.
         useDiskCache:mode!=="planner",
       });
-      // Браузерная проверка — разрешение на этот запуск, а не свойство тарифа. Выключенная
-      // проверка отключает и автоматическую Chromium-QA после правок.
+      // Браузерная проверка — разрешение на этот запуск, а не свойство тарифа. Без него модель
+      // не может запустить Chromium-инструменты сама.
       const browserCheckEnabled=request.browserCheck===true;
       // Каталог фиксируется один раз на запуск: схемы не должны меняться между шагами,
       // иначе кэш префикса DeepSeek будет промахиваться на каждом запросе.
@@ -467,10 +423,6 @@ export class AgentRuntime {
       };
       let lastVerificationFailure="";
       let verificationPending=false;
-      // Когда шла последняя автоматическая проверка. Правки внутри границы делят один круг.
-      let lastAutoVerifyAt=0;
-      // Правка не проверена сейчас и ждёт ближайшего шага без правок.
-      let verificationDeferred=false;
       // Проверка, которую нельзя пройти на этом тарифе: она не считается неудачей модели.
       let verificationBlocked:VerificationBlocker|null=null;
       // Причина, которую пользователь увидит рядом с ответом, если работа осталась непроверенной:
@@ -485,11 +437,6 @@ export class AgentRuntime {
       let milestoneNoticeShown=false;
       let reviewAttempts=0;
       const changedFiles=new Set<string>();
-      // Маршруты и браузерная проверка копятся за запуск: отложенная проверка использует то,
-      // что собрали прошлые правки.
-      const verificationRoutes=new Set<string>();
-      let browserRuntimeRequired=false;
-      const parsedChanges:ParsedChange[]=[];
       // A model can get stuck repeating one failing call. The message is not a hard stop: it names
       // the repetition and asks for a different action, so a temporary error is still recoverable.
       const repeatedToolFailures=new Map<string,number>();
@@ -558,223 +505,6 @@ export class AgentRuntime {
           console.error("Failed to attach the tool screenshot",error);
           return output;
         }
-      };
-
-      type VerificationOutcome={verified:true}|{verified:false;blocker:VerificationBlocker|null;separate?:SeparateChangeScope};
-      const runVerification=async (browserRuntime:boolean,routes:string[],checkTypeScript=false):Promise<VerificationOutcome>=>{
-        // Где лежит изменение: веб-корень проверяется конвейером, а отдельное приложение (Expo в
-        // подкаталоге) этот конвейер не собирает вовсе. Раньше такая правка считалась проваленной
-        // проверкой, и запуск трижды просил «исправить сборку» чужого корня.
-        const scope=separateChangeScope(changedFiles,expoApps);
-        let blocker:VerificationBlocker|null=null;
-        // Отказ тарифа отмечается как «недоступна», а не «ошибка»: сборка не падала, запускать её
-        // просто нельзя. Возвращаемое значение говорит вызывающему, повторять ли проверку.
-        const noteBlocker=(output:unknown,check:string)=>{
-          const found=verificationBlockerFromOutput(output);
-          if(!found)return false;
-          blocker=found;
-          setWorkingCheck(working,"проверка","недоступна");
-          setWorkingCheck(working,check,"недоступна");
-          return true;
-        };
-        const failRun=()=>({verified:false as const,blocker});
-        if(scope){
-          // Веб-конвейер отдельное приложение не собирает, но у него есть своя проверка —
-          // typecheck в его каталоге. Раньше запуск сразу закрывал проверку пометкой «не проверено»,
-          // хотя `project.check dir` мог ответить exit 0; теперь результат этой проверки и есть
-          // проверка запуска, а её провал — обычная диагностика, которую модель исправляет.
-          const dir=scope.directories[0];
-          const call={id:randomUUID(),name:"project.check",arguments:{typecheck:true,lint:false,dir}};
-          messages.push({role:"assistant",content:"",tool_calls:[{id:call.id,name:call.name,arguments:call.arguments}]});
-          emit({type:"tool.started",runId,toolCallId:call.id,name:call.name,input:call.arguments});
-          try{
-            const output=await executeTool(call as any,{runId,request,emit,signal,toolNames,model});
-            await finishTool(call,output);
-            messages.push({role:"tool",content:boundToolOutput(call.name,output),tool_call_id:call.id});
-                        if((output as {ok?:boolean}).ok!==true){
-              lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-              // Провалилась не обязательно типовая проверка: в Expo-приложении это может быть
-              // сборка в web, и называть её «TypeScript» — значит послать модель читать не то.
-              const failedName=((output as {checks?:Array<{name?:string;status?:string}>}).checks??[]).find(check=>check.status==="failed")?.name;
-              const failedLabel=failedName==="expo-web"?"сборка":"TypeScript";
-              if(!noteBlocker(output,failedLabel)){
-                setWorkingCheck(working,"проверка","ошибка");
-                setWorkingCheck(working,failedLabel,"ошибка");
-              }
-              return failRun();
-            }
-              const ownChecks=((output as {checks?:Array<{name?:string;status?:string}>}).checks??[]);
-              const ownBuild=ownChecks.find(check=>check.name==="expo-web");
-              setWorkingCheck(working,"TypeScript",(output as {configured?:boolean}).configured===false?"не настроена":"пройдена");
-              if(ownBuild)setWorkingCheck(working,"сборка",ownBuild.status==="passed"?"пройдена":ownBuild.status==="not_configured"?"не настроена":"ошибка");
-            setWorkingCheck(working,"проверка","не применима");
-            return {verified:false as const,blocker:null,separate:scope};
-          }catch(error){
-            const message=error instanceof Error?error.message:String(error);
-            lastVerificationFailure=message;
-            blocker=verificationBlockerFromError(error)??blocker;
-            setWorkingCheck(working,"проверка",blocker?"недоступна":"ошибка");
-            await finishTool(call,{ok:false,error:message});
-            messages.push({role:"tool",content:boundToolOutput(call.name,{ok:false,error:message}),tool_call_id:call.id});
-            return failRun();
-          }
-        }
-        const build=await projectBuildPlan(request.projectId,request.userId);
-        // Отказ тарифа известен до запуска: сборка не попадает в проверку вовсе, а причина
-        // остаётся в итоговом ответе. Вызов инструмента дал бы то же самое, но выглядел бы как
-        // упавшая сборка и стоил бы шага.
-        const buildCommand=build.refusal?"":build.command;
-        if(build.refusal){
-          blocker=build.refusal;
-          setWorkingCheck(working,"проверка","недоступна");
-          setWorkingCheck(working,"сборка","недоступна");
-        }
-        // Typecheck → install → build → tests → preview → HTTP → browser. Tests come after a successful
-        // build so a missing dependency does not produce a second, less useful failure log.
-        const verifyCalls=[
-          ...(checkTypeScript?[{id:randomUUID(),name:"project.check",arguments:{typecheck:true,lint:false}}]:[]),
-          ...(build.needsInstall?[{id:randomUUID(),name:"npm.install",arguments:{}}]:[]),
-          // Свой предел времени: 120 с по умолчанию не хватает монорепозиторию, и таймаут
-          // приходил как обычная упавшая сборка.
-          ...(buildCommand?[{id:randomUUID(),name:"terminal.exec",arguments:{command:buildCommand,timeoutMs:VERIFICATION_BUILD_TIMEOUT_MS}}]:[]),
-          ...(testRunner?[{id:randomUUID(),name:"project.test",arguments:{changed:[...changedFiles]}}]:[]),
-          {id:randomUUID(),name:"preview.start",arguments:{}},
-          {id:randomUUID(),name:"project.verify",arguments:{path:routes[0]??"/"}},
-          ...(browserRuntime?routes.map(path=>({id:randomUUID(),name:"browser.runtime",arguments:{path}})):[]),
-        ];
-        let testsStatus:"off"|"skipped"|"passed"|"failed"=testRunner?"skipped":"off";
-        const qa={build:!buildCommand,tests:!testRunner,preview:false,ssr:false,browser:browserRuntime?false:true};
-        // Verification is the runtime's own turn, but its tool results still need a call before
-        // them: a strict OpenAI/DeepSeek request rejects a tool message without an assistant
-        // tool_call. One synthetic turn covers every check; skipped checks get a paired result too.
-        messages.push({
-          role:"assistant",
-          content:"",
-          tool_calls:verifyCalls.map(call=>({id:call.id,name:call.name,arguments:call.arguments})),
-        });
-        const skipRemaining=(failedId:string,reason:string)=>{
-          let afterFailed=false;
-          for(const call of verifyCalls){
-            if(afterFailed)messages.push({role:"tool",content:JSON.stringify({ok:false,skipped:true,reason}),tool_call_id:call.id});
-            if(call.id===failedId)afterFailed=true;
-          }
-        };
-        for(const verifyCall of verifyCalls){
-          if(signal?.aborted)throw new Error("Запуск агента отменён");
-          emit({type:"tool.started",runId,toolCallId:verifyCall.id,name:verifyCall.name,input:verifyCall.arguments});
-          try{
-            const output=await withToolScreenshot(await executeTool(verifyCall as any,{runId,request,emit,signal,toolNames,model}));
-            await finishTool(verifyCall,output);
-            messages.push({role:"tool",content:boundToolOutput(verifyCall.name,output),tool_call_id:verifyCall.id});
-            if(verifyCall.name==="project.check"){
-              const passed=Boolean((output as {ok?:boolean}).ok);
-              if(!passed){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"TypeScript")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"TypeScript","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"TypeScript не прошёл");
-                return failRun();
-              }
-              setWorkingCheck(working,"TypeScript",(output as {configured?:boolean}).configured===false?"не настроена":"пройдена");
-            }
-            if(verifyCall.name==="npm.install"){
-              if(!commandSucceeded(output)){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"зависимости")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"зависимости","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"зависимости не установились");
-                return failRun();
-              }
-              setWorkingCheck(working,"зависимости","установлены");
-            }
-            if(verifyCall.name==="terminal.exec"){
-              qa.build=commandSucceeded(output);
-              if(!qa.build){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"сборка")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"сборка","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"сборка не прошла");
-                return failRun();
-              }
-            }
-            if(verifyCall.name==="project.test"){
-              testsStatus=testVerificationOutcome(output);
-              qa.tests=testsStatus!=="failed";
-              if(testsStatus==="failed"){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"тесты")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"тесты","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"тесты не прошли");
-                return failRun();
-              }
-              setWorkingCheck(working,"тесты",testsStatus==="skipped"?"не настроены":"пройдены");
-            }
-            if(verifyCall.name==="preview.start"){
-              qa.preview=Boolean((output as {running?:boolean;ok?:boolean}).running??(output as {ok?:boolean}).ok);
-              if(!qa.preview){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"превью")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"превью","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"превью не запустилось");
-                return failRun();
-              }
-            }
-            if(verifyCall.name==="project.verify"){
-              qa.ssr=Boolean((output as {ok?:boolean}).ok);
-              if(!qa.ssr){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"SSR")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"SSR","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"SSR не прошёл");
-                return failRun();
-              }
-            }
-            if(verifyCall.name==="browser.runtime"){
-              qa.browser=Boolean((output as {ok?:boolean}).ok);
-              if(!qa.browser){
-                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
-                if(!noteBlocker(output,"браузер")){
-                  setWorkingCheck(working,"проверка","ошибка");
-                  setWorkingCheck(working,"браузер","ошибка");
-                }
-                skipRemaining(verifyCall.id,lastVerificationFailure||"браузерная проверка не прошла");
-                return failRun();
-              }
-            }
-          }catch(error){
-            const message=error instanceof Error?error.message:String(error);
-            const output={ok:false,error:message};
-            lastVerificationFailure=message;
-            // Отказ тарифа приходит исключением из инструмента: он тоже не повод повторять проверку.
-            blocker=verificationBlockerFromError(error)??blocker;
-            setWorkingCheck(working,"проверка",blocker?"недоступна":"ошибка");
-            await finishTool(verifyCall,output);
-            messages.push({role:"tool",content:boundToolOutput(verifyCall.name,output),tool_call_id:verifyCall.id});
-            skipRemaining(verifyCall.id,message);
-            return failRun();
-          }
-        }
-        setWorkingCheck(working,"проверка","пройдена");
-        setWorkingCheck(working,"сборка",buildCommand?"пройдена":"не требуется");
-        if(testRunner)setWorkingCheck(working,"тесты",testsStatus==="passed"?"пройдены":"не настроены");
-        setWorkingCheck(working,"превью","запущено");
-        setWorkingCheck(working,"SSR","пройден");
-        if(browserRuntime)setWorkingCheck(working,"браузер","пройден");
-        const testsMessage=!testRunner?"SKIPPED (test runner off)":testsStatus==="passed"?"PASS":"SKIPPED (no test script)";
-        messages.push({role:"system",content:"QA VERIFICATION PASSED: TS="+(checkTypeScript?"CHECKED":"SKIPPED (no TypeScript files changed)")+", BUILD="+(buildCommand?"PASS":"SKIPPED (the project declares no build script)")+", TESTS="+testsMessage+", PREVIEW=PASS, SSR=PASS"+(browserRuntime?", BROWSER=PASS":"")});
-        return {verified:true as const};
       };
 
       /**
@@ -941,29 +671,29 @@ export class AgentRuntime {
 
         if(!result.calls.length){
           if(verificationPending||scenarioPending){
-            // Модель объявила задачу готовой, а проверка не прошла — вот это и есть неудачная попытка.
+            // Модель объявила задачу готовой, а работу никто не проверил — вот это неудачная попытка.
             let finishUnverified=false;
             if(verificationPending){
-              consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"finish");
+              consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures);
               // Явная остановка: одна пересправка, затем ответ доставляется с пометкой. Ответ уже
               // написан и принадлежит пользователю; прежний предел в три круга заканчивал запуск
               // ошибкой, в которой этот ответ терялся целиком.
               if(finishGateDecision(consecutiveVerifyFailures)==="finish-unverified"){
                 verificationPending=false;
                 scenarioPending=false;
-                unverifiedReason=lastVerificationFailure||"автоматическая проверка не прошла";
+                unverifiedReason=lastVerificationFailure||"проверка не запускалась";
                 setWorkingCheck(working,"проверка","не проверена");
                 finishUnverified=true;
               }
             }
             if(!finishUnverified){
-              if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures,"finish");
+              if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures);
               if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
               messages.push({
                 role:"system",
                 content:scenarioPending
-                ? "The user-visible change passed build, preview, SSR and browser smoke verification, but Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
-                : "The requested change is not verified yet. Do not finish the task. Inspect the latest verification diagnostic, make the smallest necessary fix, and run the verification again. If the remaining gap genuinely cannot be verified here — the changed app is not the one Preview builds, or the check needs network, a device or a user action the sandbox does not have — call verification.waive with the exact reason, then finish. A successful tool call is not sufficient proof of completion.",
+                ? "The user-visible change is not checked in the browser yet: Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
+                : "The change is not checked yet, and the platform does not build or test the project for you: the check is your job. Run the smallest check that covers your change yourself — project.check for types, `npm run build` through terminal.exec when the build is what changed, preview.start plus project.verify for the page, browser.runtime or browser.scenario for a visible UI change. Fix what the check reports, then finish. If the check genuinely cannot run here — the changed app is not the one Preview builds, or it needs network, a device or a user action the sandbox does not have — call verification.waive with the exact reason, name what was not run in your answer, and finish. A successful tool call is not proof of completion.",
               });
               continue;
             }
@@ -1190,22 +920,37 @@ export class AgentRuntime {
                 lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
                 setWorkingCheck(working,"проверка","ошибка");
                 setWorkingCheck(working,call.name==="browser.runtime"?"браузер":"страница","ошибка");
-                consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"tool");
+                consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures);
+              }
+            }
+
+            // Любая проверка, которую модель запустила сама, закрывает пометку «не проверено»:
+            // платформа больше не делает это за неё.
+            if(isVerificationCheck(call.name,call.arguments)){
+              if((output as {ok?:boolean}).ok===true){
+                verificationPending=false;
+                verificationBlocked=null;
+                unverifiedReason="";
+                consecutiveVerifyFailures=0;
+                setWorkingCheck(working,"проверка","пройдена");
+              }else{
+                lastVerificationFailure=verificationFailureSummary(output)||lastVerificationFailure;
               }
             }
 
             if(mutatesProject(call.name,call.arguments)){
               mutationSucceeded=true;
-              browserRuntimeRequired=browserRuntimeRequired||shouldRunBrowserRuntime(call.name,call.arguments);
-              verificationRoutes.add(routeFromMutation(call.name,call.arguments));
+              // Правка открывает пометку «не проверено» сразу в порядке вызовов: проверка,
+              // запущенная после неё, закрывает её, а правка после проверки — снова открывает.
+              if(opensVerificationPending(call.name,call.arguments)){
+                verificationPending=true;
+                unverifiedReason="";
+                setWorkingCheck(working,"проверка","нужна");
+              }
               const changedPath=typeof call.arguments.path==="string"?call.arguments.path:typeof call.arguments.to==="string"?call.arguments.to:"";
               if(changedPath){
                 changedFiles.add(changedPath);
                 recordWorkingChange(working,changedPath,mutationSummary(call.name,call.arguments,output));
-                const source=typeof call.arguments.content==="string"?call.arguments.content:"";
-                if(source) parsedChanges.push(...parseChangedSource(changedPath,source).changes);
-                const removedChanges=(output as {removedChanges?:ParsedChange[]}).removedChanges;
-                if(call.name==="fs.delete"&&Array.isArray(removedChanges)) parsedChanges.push(...removedChanges);
               }
               // Files changed by delegated writers are not fs.* calls of the main loop: the tool
               // returns them, and verification/review must see them like any other change.
@@ -1227,93 +972,6 @@ export class AgentRuntime {
           }
         }
 
-        if(mutationSucceeded){
-          verificationPending=true;
-          // Новая правка — новая область: прежняя пометка «не проверено» к ней не относится.
-          unverifiedReason="";
-        }
-        // Одна проверка на несколько правок: первая идёт сразу, следующие ждут границы или
-        // шага без правок. Пять файлов больше не стоят пяти установок и сборок за две минуты.
-        const autoVerifyNow=mutationSucceeded&&autoVerifyDue(Date.now(),lastAutoVerifyAt,autoVerifyInterval());
-        if(mutationSucceeded&&!autoVerifyNow){
-          verificationDeferred=true;
-          setWorkingCheck(working,"проверка","ждёт");
-        }
-        if(autoVerifyNow||(!mutationSucceeded&&verificationDeferred)){
-          verificationDeferred=false;
-          lastAutoVerifyAt=Date.now();
-          const checkTypeScript=[...changedFiles].some(file=>/\.(ts|tsx|mts|cts)$/i.test(file));
-          const verification=await runVerification(browserCheckEnabled&&browserRuntimeRequired,[...verificationRoutes],checkTypeScript);
-          if(verification.verified){
-            consecutiveVerifyFailures=0;
-            verificationPending=false;
-            verificationBlocked=null;
-            unverifiedReason="";
-            if(browserCheckEnabled&&browserRuntimeRequired){
-              scenarioPending=true;
-              consecutiveScenarioFailures=0;
-              const affectedRoute=[...verificationRoutes][0]??"/";
-              const changeAnalysis=analyzeChangedFiles([...changedFiles],parsedChanges);
-              const plannedScenario=planQaScenario(task,affectedRoute,changeAnalysis.kind,changeAnalysis.confidence,parsedChanges);
-              (plannedScenario as Record<string,unknown>).changeAnalysis=changeAnalysis;
-              const scenarioCall={id:randomUUID(),name:"browser.scenario",arguments:plannedScenario};
-              emit({type:"tool.started",runId,toolCallId:scenarioCall.id,name:scenarioCall.name,input:scenarioCall.arguments});
-              try{
-                const scenarioOutput=await withToolScreenshot(await executeTool(scenarioCall as any,{runId,request,emit,signal,toolNames,model}));
-                await finishTool(scenarioCall,scenarioOutput);
-                messages.push({role:"tool",content:boundToolOutput(scenarioCall.name,scenarioOutput),tool_call_id:scenarioCall.id});
-                if((scenarioOutput as {ok?:boolean}).ok===true){
-                  scenarioPending=false;
-                  consecutiveScenarioFailures=0;
-                  scenarioLimitNoticeShown=false;
-                  messages.push({role:"system",content:"BROWSER QA SCENARIO PASSED: the automatically planned user flow passed in Chromium with no browser console, page, HTTP, or network errors."});
-                }else{
-                  scenarioPending=true;
-                  setWorkingCheck(working,"сценарий браузера","ошибка");
-                  consecutiveScenarioFailures++;
-                  messages.push({role:"system",content:"AUTOMATIC BROWSER QA FAILED. Inspect the scenario diagnostics and failure screenshot, fix the smallest necessary issue, then repeat verification. Do not finish while Browser QA is pending."});
-                  if(consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
-                }
-              }catch(error){
-                const message=error instanceof Error?error.message:String(error);
-                scenarioPending=true;
-                setWorkingCheck(working,"сценарий браузера","ошибка");
-                consecutiveScenarioFailures++;
-                await finishTool(scenarioCall,{ok:false,error:message});
-                messages.push({role:"tool",content:JSON.stringify({ok:false,error:message}),tool_call_id:scenarioCall.id});
-                if(consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
-              }
-            }else{
-              scenarioPending=false;
-            }
-          }else if(verification.blocker){
-            // Отказ тарифа: правкой кода его не исправить. Запуск не просит модель повторять
-            // проверку и не заканчивается ошибкой после её финального ответа — он завершается
-            // этим ответом с названной причиной.
-            consecutiveVerifyFailures=0;
-            verificationPending=false;
-            verificationBlocked=verification.blocker;
-            unverifiedReason="";
-            scenarioPending=false;
-            setWorkingCheck(working,"проверка","недоступна");
-            messages.push({role:"system",content:blockedVerificationNotice(verification.blocker)});
-          }else if(verification.separate){
-            // Правка в отдельном приложении: веб-конвейер его не собирает. Это не провал и не
-            // повод просить модель «исправить сборку» — проверять нужно своим каталогом.
-            consecutiveVerifyFailures=0;
-            verificationPending=false;
-            verificationBlocked=null;
-            scenarioPending=false;
-            unverifiedReason=separateScopeReason(verification.separate);
-            setWorkingCheck(working,"проверка","не применима");
-            messages.push({role:"system",content:separateScopeNotice(verification.separate)});
-          }else{
-            // Диагностика, а не отказ: модель ещё не видела её и продолжает собирать проект.
-            consecutiveVerifyFailures=countVerificationFailure(consecutiveVerifyFailures,"auto");
-            verificationPending=true;
-          }
-        }
-
         // Asked once per run: a task that already changed files should be visible as a
         // plan. Waiting for the model to remember on its own would make the plan empty.
         if(!planSeen&&!planNudged&&(mutationSucceeded||(mode==="planner"&&step>=1&&!planning))){
@@ -1324,9 +982,18 @@ export class AgentRuntime {
         }
       }
 
-      if(verificationPending)throw new Error("Достигнут лимит шагов агента, а изменения не проверены");
-      if(scenarioPending)throw new Error("Достигнут лимит шагов агента, проверка в браузере не завершена");
-      throw new Error("Достигнут лимит шагов агента");
+      // Предел шагов — это конец работы, а не потеря уже написанного ответа. Непроверенная
+      // работа остаётся видимой: причина уходит пометкой рядом с ответом, как при отказе от
+      // проверки. Иначе длинный запуск заканчивался ошибкой, в которой ответ пропадал целиком.
+      if(verificationPending){
+        unverifiedReason=lastVerificationFailure||"проверка не запускалась";
+        setWorkingCheck(working,"проверка","не проверена");
+      }
+      if(scenarioPending){
+        if(!unverifiedReason)unverifiedReason="браузерная проверка не завершена";
+        setWorkingCheck(working,"сценарий браузера","не проверен");
+      }
+      await finishRun(stepLimitAnswer(),{});
     }catch(error){
       // Оборванный шаг: модель уже что-то написала или подумала, но шаг не завершился. Эта часть
       // живёт только в потоке, поэтому остановка или перезагрузка стирала бы её. Дописываем в

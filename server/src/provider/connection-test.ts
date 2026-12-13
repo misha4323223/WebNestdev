@@ -68,7 +68,7 @@ export async function testProviderConnection(
       provider: config.provider,
       model: config.model,
       latencyMs: Date.now() - started,
-      error: /abort/i.test(raw) ? "Провайдер не ответил за 20 секунд" : raw,
+      error: /abort/i.test(raw) ? "Модель не ответила за 20 секунд" : raw,
       reasoning: reasoningSupport(config.baseUrl, config.model),
     };
   } finally {

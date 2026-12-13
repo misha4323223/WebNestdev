@@ -118,13 +118,13 @@ export function describeWait(ms: number) {
 function describeRetryExhausted(error: unknown, code: string | undefined, waitedMs: number, attempts: number) {
   const status = error instanceof ProviderHttpError ? " (HTTP " + error.status + ")" : "";
   const head = code === "RATE_LIMIT"
-    ? "Провайдер ограничил частоту запросов" + status
+    ? "Модель ограничила частоту запросов" + status
     : code === "NETWORK"
-      ? "Связь с провайдером не восстанавливается" + status
-      : "Провайдер недоступен" + status;
+      ? "Связь с моделью не восстанавливается" + status
+      : "Модель недоступна" + status;
   const retries = Math.max(1, attempts);
   return head + ". Агент подождал " + describeWait(waitedMs) + " и повторил запрос " + retries + " " + pluralRu(retries, "раз", "раза", "раз") +
-    " — ограничение ещё держится. Это ограничение на стороне провайдера: подождите немного и нажмите «Продолжить», работа продолжится с этого же шага.";
+    " — ограничение ещё держится. Это ограничение на стороне модели: подождите немного и нажмите «Продолжить», работа продолжится с этого же шага.";
 }
 
 /** The provider kept saying "not now" until the waiting budget ran out. */

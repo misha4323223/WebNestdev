@@ -138,12 +138,10 @@ async function buildPlatformState(
 
 function platformDefaultOf(state: PlatformState, main: PlatformProviderConfig | null) {
   const option = state.current;
-  if (!option) return { available: false, providerName: "", model: "", displayName: "", id: "", description: "", freeModel: false };
+  if (!option) return { available: false, displayName: "", id: "", description: "", freeModel: false };
   if (option.freeModel) {
     return {
       available: option.available,
-      providerName: "",
-      model: "",
       displayName: option.name,
       id: option.id,
       description: option.description,
@@ -152,8 +150,6 @@ function platformDefaultOf(state: PlatformState, main: PlatformProviderConfig | 
   }
   return {
     available: option.available,
-    providerName: state.record?.provider ?? main?.provider ?? "",
-    model: state.record?.model ?? main?.model ?? "",
     displayName: option.name,
     id: option.id,
     description: option.description,
@@ -242,12 +238,12 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     try {
       const response = await fetch(modelUrl(baseUrl), {method:"GET",headers:{Accept:"application/json",...(token ? {Authorization:`Bearer ${token}`}: {})},signal:controller.signal});
       const text = await response.text(); let data: unknown; try { data=JSON.parse(text); } catch { data=null; }
-      if (!response.ok) return reply.code(502).send({error:data&&typeof data==="object"&&data!==null&&"error"in data?String((data as {error:unknown}).error):`Провайдер вернул HTTP ${response.status}`});
+      if (!response.ok) return reply.code(502).send({error:data&&typeof data==="object"&&data!==null&&"error"in data?String((data as {error:unknown}).error):`Сервис вернул HTTP ${response.status}`});
       const rawModels=Array.isArray(data)?data:data&&typeof data==="object"&&Array.isArray((data as {data?:unknown}).data)?(data as {data:unknown[]}).data:[];
       const models=rawModels.map(item=>{if(typeof item==="string")return{id:item,name:item};if(item&&typeof item==="object"&&"id"in item&&typeof item.id==="string"){const value=item as {id:string;name?:unknown};return{id:value.id,name:typeof value.name==="string"?value.name:value.id}}return null}).filter((item):item is {id:string;name:string}=>item!==null);
       return {models};
     } catch(error) {
-      const message=error instanceof Error&&error.name==="AbortError"?"Провайдер не ответил вовремя":error instanceof Error?error.message:String(error);
+      const message=error instanceof Error&&error.name==="AbortError"?"Сервис не ответил вовремя":error instanceof Error?error.message:String(error);
       return reply.code(502).send({error:"Не удалось подключиться к провайдеру: "+message});
     } finally { clearTimeout(timeout); }
   });
@@ -269,12 +265,15 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const platformConfig = getPlatformProviderConfig();
     const effective = projectConfig ?? (freeRoute ? null : platformConfig);
     const source = projectConfig ? "project" : "platform";
-    if (!effective && !freeRoute) return reply.code(400).send({ ok: false, error: "Провайдер не настроен: заполните настройки проекта или задайте PLATFORM_AI_* в окружении." });
+    if (!effective && !freeRoute) return reply.code(400).send({ ok: false, error: "Модель не настроена: заполните настройки проекта или задайте PLATFORM_AI_* в окружении." });
     const provider = freeRoute ? freeRoute.provider : createProvider(effective!);
     const model = freeRoute ? freeRoute.model : effective!.model;
+    // Имя поставщика платформы не уходит клиенту: у платформенной модели только её название.
     const presented = freeModel
       ? { provider: "NestDev Air", model: "", freeModel: true }
-      : { provider: effective!.provider, model: effective!.model };
+      : projectConfig
+        ? { provider: projectConfig.provider, model: projectConfig.model }
+        : { provider: "NestDev", model: "" };
     const reasoningTarget = freeRoute ?? effective;
     const started = Date.now();
     const controller = new AbortController();
@@ -294,7 +293,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
       return { ok: true, source, ...presented, latencyMs: Date.now() - started, tools: toolCalls.length > 0, toolCalls, text: text.slice(0, 400), usage, reasoning };
     } catch (error) {
       const raw = error instanceof Error ? error.message : String(error);
-      const message = /abort/i.test(raw) ? "Провайдер не ответил за 20 секунд" : raw;
+      const message = /abort/i.test(raw) ? "Модель не ответила за 20 секунд" : raw;
       return reply.code(502).send({ ok: false, source, ...presented, latencyMs: Date.now() - started, error: message, ...(reasoningTarget ? { reasoning: reasoningSupport(reasoningTarget.baseUrl, reasoningTarget.model) } : {}) });
     } finally {
       clearTimeout(timer);

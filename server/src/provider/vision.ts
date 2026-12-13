@@ -41,7 +41,6 @@ export type VisionRequest = {
 export type VisionResult = {
   analysis: string;
   model: string;
-  provider: string;
   usage?: { promptTokens?: number; completionTokens?: number };
 };
 
@@ -244,25 +243,24 @@ export async function inspectImage(config: VisionConfig, request: VisionRequest,
 
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    throw new Error("vision-провайдер ответил HTTP " + response.status + (text ? ": " + text.slice(0, MAX_ERROR_CHARS) : ""));
+    throw new Error("Модель зрения ответила HTTP " + response.status + (text ? ": " + text.slice(0, MAX_ERROR_CHARS) : ""));
   }
   let payload: unknown;
   try {
     payload = await response.json();
   } catch {
-    throw new Error("vision-провайдер вернул не JSON");
+    throw new Error("Модель зрения вернула не JSON");
   }
   const failure = providerError(payload);
-  if (failure) throw new Error("vision-провайдер отказал: " + failure);
+  if (failure) throw new Error("Модель зрения отказала: " + failure);
   const choices = (payload as { choices?: unknown }).choices;
   const first = Array.isArray(choices) ? choices[0] as { message?: { content?: unknown } } | undefined : undefined;
   const analysis = contentText(first?.message?.content).trim();
-  if (!analysis) throw new Error("vision-провайдер вернул пустой ответ");
+  if (!analysis) throw new Error("Модель зрения вернула пустой ответ");
   const usage = (payload as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } }).usage;
   return {
     analysis,
     model: config.model,
-    provider: config.provider,
     ...(usage && (typeof usage.prompt_tokens === "number" || typeof usage.completion_tokens === "number")
       ? { usage: { ...(typeof usage.prompt_tokens === "number" ? { promptTokens: usage.prompt_tokens } : {}), ...(typeof usage.completion_tokens === "number" ? { completionTokens: usage.completion_tokens } : {}) } }
       : {}),

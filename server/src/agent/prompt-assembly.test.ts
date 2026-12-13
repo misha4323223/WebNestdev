@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEPLOYMENT_RULES, SEO_RULES, SYSTEM_PROMPT, VERIFICATION_STOP_RULES } from "./message-builder.js";
+import { DEPLOYMENT_RULES, SELF_CHECK_RULES, SEO_RULES, SYSTEM_PROMPT, VERIFICATION_STOP_RULES } from "./message-builder.js";
 import { MOBILE_TOOL_RULES } from "./expo-tool-rules.js";
 import { systemPromptFor } from "./prompt-assembly.js";
 import { ENGINEERING_RULES } from "./engineering-rules.js";
@@ -19,6 +19,8 @@ test("без групп промт не требует их инструмент
 test("правило выхода из проверки приходит только с verification.waive", () => {
   // Планировщик инструмента не получает: правило про отказ от проверки ему только мешает.
   assert.match(systemPromptFor(["fs.read", "verification.waive"]), /VERIFICATION HAS TWO LEGAL EXITS/);
+  assert.ok(systemPromptFor(["fs.read"]).includes(SELF_CHECK_RULES), "правило самопроверки есть в каждом запуске");
+  assert.match(SELF_CHECK_RULES, /YOU RUN THE CHECKS YOURSELF/);
   assert.ok(!systemPromptFor(["fs.read"]).includes(VERIFICATION_STOP_RULES));
   assert.ok(SYSTEM_PROMPT.includes(VERIFICATION_STOP_RULES));
 });

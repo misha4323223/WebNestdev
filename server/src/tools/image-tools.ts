@@ -220,7 +220,6 @@ registerTool({
         bytes: stored.bytes,
         contentType: image.contentType,
         model: image.model,
-        provider: image.providerName,
         credits: charged,
         ...(image.fallbackUsed ? { fallbackUsed: true } : {}),
         stored: "bucket",

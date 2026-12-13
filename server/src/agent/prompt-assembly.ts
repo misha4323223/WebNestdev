@@ -8,6 +8,7 @@ import {
   PREVIEW_RUNTIME_RULES,
   SCOUT_RULES,
   SEO_RULES,
+  SELF_CHECK_RULES,
   VERIFICATION_STOP_RULES,
 } from "./message-builder.js";
 import { ENGINEERING_RULES } from "./engineering-rules.js";
@@ -61,6 +62,7 @@ export function systemPromptFor(toolNames: readonly string[], task = ""): string
   }
   const seoRules = !agentSafetySwitch("AGENT_PROMPT_SLIM") || deploy || wantsPublicPages(task);
   return CORE_PROMPT +
+    SELF_CHECK_RULES +
     (waive ? VERIFICATION_STOP_RULES : "") +
     ENGINEERING_RULES +
     (expo ? MOBILE_TOOL_RULES : "") +

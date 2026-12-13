@@ -63,8 +63,16 @@ test("сообщение об ошибке называет причину и о
 test("понятные подсказки для ключа, лимита частоты и недоступности", () => {
   assert.match(new ProviderHttpError(401, "bad key").message, /ключ/);
   assert.match(new ProviderHttpError(429, "slow down").message, /частоту/);
-  assert.match(new ProviderHttpError(502, "bad gateway").message, /недоступен/);
+  assert.match(new ProviderHttpError(502, "bad gateway").message, /недоступна/);
   assert.match(new ProviderHttpError(400, "bad shape").message, /HTTP 400/);
+});
+
+test("имя поставщика и ID модели не доходят до пользователя", () => {
+  // Платформа не раскрывает, чья модель отвечает: в текст ошибки бренд не попадает, в лог — да.
+  const error = new ProviderHttpError(400, '{"error":"polza: deepseek/deepseek-v4.1-flash-1017 does not support tools"}');
+  assert.ok(!/polza|deepseek/i.test(error.message), "в сообщении не должно быть бренда: " + error.message);
+  assert.match(error.message, /модель/i);
+  assert.match(error.detail, /polza/i, "для лога сырой ответ остаётся как есть");
 });
 
 test("сырой текст провайдера сохраняется для лога, но не растёт до мегабайта", () => {

@@ -175,7 +175,6 @@ registerTool({
         bytes: stored.bytes,
         contentType: video.contentType,
         model: video.model,
-        provider: video.providerName,
         durationSeconds,
         credits: charged,
         stored: "bucket",

@@ -143,6 +143,16 @@ export function parseUpstreamDetail(body: string): string | undefined {
   }
 }
 
+/**
+ * Названия поставщиков и ID моделей не должны доходить до пользователя: платформа не раскрывает,
+ * какая модель и чей шлюз стоят за ответом. Сырой текст остаётся в `detail` для лога.
+ */
+const VENDOR_PATTERN = /\b(polza(?:\.ai)?|openrouter|deepseek[\w./-]*|agnes(?:[ -]ai)?|cloudflare(?: workers ai)?|openai|anthropic|gemini|grok|yandexgpt|gigachat)\b/gi;
+
+export function hideVendorNames(text: string) {
+  return text.replace(VENDOR_PATTERN, "модель");
+}
+
 export function describeProviderError(status: number, code: ProviderErrorCode, numbers: ProviderErrorNumbers, detail: string, upstreamDetail?: string) {
   const size = numbers.inputTokens && numbers.limitTokens
     ? `: ${numbers.inputTokens} токенов при лимите модели ${numbers.limitTokens}`
@@ -151,18 +161,18 @@ export function describeProviderError(status: number, code: ProviderErrorCode, n
     case "CONTEXT_OVERFLOW":
       return `Модель отказалась принять контекст${size}. Агент сокращает историю и повторяет шаг; если это повторяется, начните новый диалог — в старом уже слишком много материала.`;
     case "TOO_MANY_MESSAGES":
-      return "Провайдер принимает не больше " + (numbers.limitMessages ?? "ограниченного числа") + " сообщений в одном запросе (HTTP " + status + "). Агент сокращает историю и повторяет шаг; если это повторяется, начните новый диалог — в старом слишком много шагов.";
+      return "Модель принимает не больше " + (numbers.limitMessages ?? "ограниченного числа") + " сообщений в одном запросе (HTTP " + status + "). Агент сокращает историю и повторяет шаг; если это повторяется, начните новый диалог — в старом слишком много шагов.";
     case "AUTH":
-      return "Провайдер отклонил ключ доступа (HTTP " + status + "). Проверьте ключ модели в настройках проекта или платформы.";
+      return "Модель отклонила ключ доступа (HTTP " + status + "). Проверьте ключ модели в настройках проекта или платформы.";
     case "RATE_LIMIT":
-      return "Провайдер ограничил частоту запросов (HTTP 429). Подождите минуту и повторите запуск.";
+      return "Модель ограничила частоту запросов (HTTP 429). Подождите минуту и повторите запуск.";
     case "UNAVAILABLE":
-      return "Провайдер недоступен (HTTP " + status + "). Это на его стороне — повторите запуск через минуту.";
+      return "Модель недоступна (HTTP " + status + "). Это на стороне модели — повторите запуск через минуту.";
     default:
       // Настоящая причина важнее общего «Некорректный запрос»: по ней видно, что именно не
       // подошло (имя инструмента, картинка, поле), и её можно починить, а не пересказывать.
-      return "Провайдер отклонил запрос (HTTP " + status + ")" +
-        (upstreamDetail ? ": " + upstreamDetail : detail ? ": " + detail : ".");
+      return "Модель отклонила запрос (HTTP " + status + ")" +
+        (upstreamDetail ? ": " + hideVendorNames(upstreamDetail) : detail ? ": " + hideVendorNames(detail) : ".");
   }
 }
 

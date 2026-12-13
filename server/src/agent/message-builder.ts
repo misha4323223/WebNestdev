@@ -91,10 +91,17 @@ export const CORE_PROMPT = "LANGUAGE RULE, READ FIRST: reason in Russian by defa
  * попадает в ответ пользователю. Блок не нужен планировщику: у него нет ни правок, ни
  * `verification.waive`, поэтому он подключается вместе с этим инструментом.
  */
+export const SELF_CHECK_RULES =
+  " YOU RUN THE CHECKS YOURSELF, AND THE PLATFORM DOES NOT RUN THEM FOR YOU: a change is not done when the file is written. " +
+  "Before you answer, run the smallest check that covers the change and read its result: project.check for types and lint after edit; `npm run build` through terminal.exec when the build is what changed or the stack needs one; preview.start plus project.verify when a page or the server changed — it answers whether the preview serves the route; browser.runtime for a visible UI change; browser.scenario for a user flow that must work end to end. " +
+  "Fix what the check reports and run it again. Do not run the full cycle after every file — batch the edits, then check once they are coherent; the run has a step and time budget. " +
+  "A successful edit or a green command that does not cover the change is not proof. Say in the answer what you checked and what you could not check, and never claim that the result works when the check did not run. " +
+  "If a check genuinely cannot run here — the changed app is not the one Preview builds, or it needs network, a device, an account or a user action the sandbox does not have — call verification.waive with the exact reason and finish; the answer then carries a note that the work was not checked.";
+
 export const VERIFICATION_STOP_RULES =
-  " VERIFICATION HAS TWO LEGAL EXITS AND ONE REMINDER: after you change files the runtime verifies the project itself, and an answer that claims success while that check has not passed is sent back to you once — not three times. " +
-  "If the check failed and the fix is yours, fix it and verify again. " +
-  "If the remaining gap genuinely cannot be verified in this run — the changed files belong to a separate app the Preview does not build, the check needs network, a device, an account or a user action the sandbox does not have, or the user asked you to stop — call verification.waive with the exact reason and then finish. " +
+  " VERIFICATION HAS TWO LEGAL EXITS AND ONE REMINDER: you check your own change, and an answer that claims success while the change was never checked is sent back to you once — not three times. " +
+  "If a check failed and the fix is yours, fix it and check again. " +
+  "If the remaining gap genuinely cannot be checked in this run — the changed files belong to a separate app the Preview does not build, the check needs network, a device, an account or a user action the sandbox does not have, or the user asked you to stop — call verification.waive with the exact reason and then finish. " +
   "The final answer automatically carries «Проверка запуском не выполнена: …», so never claim that waived work runs. " +
   "Never waive a check you can fix, never waive the same change twice, and say in the answer what was not run.";
 
@@ -104,7 +111,7 @@ export const VERIFICATION_STOP_RULES =
  * инструменты без самой группы не отправляется.
  */
 export const SYSTEM_PROMPT = CORE_PROMPT + MOBILE_TOOL_RULES + DEPLOYMENT_RULES + PLATFORM_PUBLISH_RULES +
-  SCOUT_RULES + MEDIA_RULES + INTERACTIVE_UI_RULES + PLATFORM_RULES + PREVIEW_RUNTIME_RULES + SEO_RULES + VERIFICATION_STOP_RULES;
+  SCOUT_RULES + MEDIA_RULES + INTERACTIVE_UI_RULES + PLATFORM_RULES + PREVIEW_RUNTIME_RULES + SEO_RULES + SELF_CHECK_RULES + VERIFICATION_STOP_RULES;
 
 /**
  * Planner mode is a real product mode: the user asked for a plan, so the run must not
@@ -221,14 +228,14 @@ export function webSearchNotice(enabled: boolean): string {
 
 /**
  * Что модель знает о браузерной проверке до первого шага. Это не квота тарифа, а разрешение на
- * Chromium: выключенный режим означает, что тяжёлые browser.* не запускаются и автоматическая QA
- * после правок пропускается. HTTP-проверки (preview.start, project.verify, browser.open,
+ * Chromium: выключенный режим означает, что тяжёлые browser.* недоступны, и браузерную проверку
+ * в этом запуске провести нельзя. HTTP-проверки (preview.start, project.verify, browser.open,
  * browser.inspect) остаются доступны — они не поднимают Chromium и не добавляют его вывод в контекст.
  */
 export function browserCheckNotice(enabled: boolean): string {
   return enabled
-    ? "BROWSER CHECK IS ON. The user allowed Chromium checks for this run in the «Режимы» menu. browser.runtime, browser.scenario and browser.screenshot are available, and automatic browser QA may run after UI changes. They add page results to the context and cost tokens, so use the smallest check that proves the user-visible behavior and do not repeat the same check without a fix."
-    : "BROWSER CHECK IS OFF. The user did not turn on the browser check in the «Режимы» menu, and it is off by default. Do not call browser.runtime, browser.scenario or browser.screenshot; automatic Chromium QA after UI changes is skipped. preview.start, project.verify, browser.open and browser.inspect are still available for HTTP and HTML checks. If visual or client-side behavior really needs Chromium, tell the user in one short sentence to enable «Браузерная проверка» in the «Режимы» menu next to the message box, and continue with the work that does not need it.";
+    ? "BROWSER CHECK IS ON. The user allowed Chromium checks for this run in the «Режимы» menu. browser.runtime, browser.scenario and browser.screenshot are available. Run them yourself when a user-visible change needs proof; nothing starts them for you. They add page results to the context and cost tokens, so use the smallest check that proves the user-visible behavior and do not repeat the same check without a fix."
+    : "BROWSER CHECK IS OFF. The user did not turn on the browser check in the «Режимы» menu, and it is off by default. Do not call browser.runtime, browser.scenario or browser.screenshot, and do not claim that a Chromium check ran. preview.start, project.verify, browser.open and browser.inspect are still available for HTTP and HTML checks. If visual or client-side behavior really needs Chromium, tell the user in one short sentence to enable «Браузерная проверка» in the «Режимы» menu next to the message box, and continue with the work that does not need it.";
 }
 
 /**

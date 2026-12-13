@@ -41,8 +41,8 @@ const heavyStorageMutationTools = new Set(["terminal.exec", "terminal.start", "n
 const growthTools = new Set(["npm.install", "pip.install", "net.download", "git.pull", "terminal.start", "image.generate", "video.generate"]);
 /**
  * Эти инструменты запускают Chromium. Браузерная проверка — режим запуска, а не квота тарифа,
- * поэтому без включённого переключателя они не работают: иначе автоматическая QA обходила бы
- * решение человека и тратила бы его токены.
+ * поэтому без включённого переключателя они не работают: решение человека важнее, а браузерная
+ * проверка тратит его токены.
  */
 const browserCheckTools = new Set(["browser.runtime", "browser.scenario", "browser.screenshot", "browser.perf"]);
 
@@ -74,7 +74,7 @@ export async function executeTool(call:ProviderToolCall,context:AgentContext){
   const projectMemoryWrite=call.name==="project.memory"&&(call.arguments as {action?:unknown}|null)?.action==="write";
   if(browserCheckTools.has(call.name)){
     if(context.request.browserCheck!==true){
-      throw new Error("Браузерная проверка выключена. Включите «Браузерную проверку» в меню «Режимы» у поля ввода: без этого Chromium и автоматическая браузерная QA не запускаются.");
+      throw new Error("Браузерная проверка выключена. Включите «Браузерную проверку» в меню «Режимы» у поля ввода: без этого Chromium-инструменты недоступны.");
     }
     // Счётчик браузерных проверок остаётся для аналитики. Дневной квоты у него больше нет:
     // расход ограничивают кредиты, лимит шагов и очередь Chromium.

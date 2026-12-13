@@ -14,7 +14,7 @@ type ModelItem={id:string;name?:string};
  * пустым, хотя ключ сохранён.
  */
 type StoredProviderConfig={provider:string;baseUrl:string;model:string;token?:string};
-type PlatformDefault={available:boolean;providerName:string;model:string;freeModel?:boolean};
+type PlatformDefault={available:boolean;freeModel?:boolean};
 type TestResult={ok:boolean;source?:string;provider?:string;model?:string;freeModel?:boolean;latencyMs?:number;tools?:boolean;text?:string;error?:string;usage?:{promptTokens:number;completionTokens:number}|null;reasoning?:ReasoningSupport|null};
 
 const providerStorageKey=(projectId:string)=>`webnestdev.provider.config.${projectId}`;
@@ -166,9 +166,7 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
       setModels([]);
       setHasToken(false);
       setConfigured(false);
-      setStatus(t("provider.resetDone")+(platformDefault?.freeModel
-        ?t("provider.resetFree")
-        :platformDefault?.providerName?t("provider.resetModel", { provider: platformDefault.providerName, model: platformDefault.model }):""));
+      setStatus(t("provider.resetDone")+(platformDefault?.freeModel?t("provider.resetFree"):t("provider.resetPlatform")));
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setRemoving(false)}
   }
@@ -181,7 +179,7 @@ export function SettingsPanel({projectId,projectName,onClose}:{projectId:string;
       <label>{t("provider.project")}<span>{projectName}</span></label>
       {!configured&&platformDefault?.available&&<div className="settings-status">{platformDefault.freeModel
         ? t("provider.defaultFree")
-        : t("provider.defaultPlatform", { provider: platformDefault.providerName, model: platformDefault.model })}</div>}
+        : t("provider.defaultPlatform")}</div>}
       <div className="settings-status">{configured
         ? t("provider.statusConfigured")
         : t("provider.statusFree")}</div>

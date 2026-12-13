@@ -190,7 +190,7 @@ const MAX_CONTEXT_COMPACTIONS=2;
 const RETRY_NOTICE_CLEAR_EVENTS=new Set(["message.delta","reasoning.delta","tool.started","tool.finished","plan.updated","run.completed","run.failed","error"]);
 
 /** The provider state the composer reads to show the model a run will use. */
-type ProviderStatus={configured:boolean;provider:string;model:string;platformDefault?:{available:boolean;providerName:string;model:string;freeModel?:boolean;displayName?:string;id?:string;description?:string}|null;platformModels?:PlatformModelOption[];selectedModelId?:string|null;reasoning?:ReasoningSupport|null};
+type ProviderStatus={configured:boolean;provider:string;model:string;platformDefault?:{available:boolean;freeModel?:boolean;displayName?:string;id?:string;description?:string}|null;platformModels?:PlatformModelOption[];selectedModelId?:string|null;reasoning?:ReasoningSupport|null};
 type ModelInfo={model:string;provider:string;source:"project"|"platform"|"none"|"unknown";freeModel?:boolean;id?:string;displayName?:string;description?:string};
 
 /**
@@ -1040,8 +1040,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       if(status.platformDefault?.available){
         const current=models.find(item=>item.current);
         setModelInfo({
-          model:status.platformDefault.model,
-          provider:status.platformDefault.providerName,
+          model:"",
+          provider:"",
           source:"platform",
           freeModel:status.platformDefault.freeModel===true,
           ...(selected?{id:selected}:{}),
@@ -1908,7 +1908,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Конкретное имя здесь показывать нельзя: от шага к шагу оно может меняться, а для человека
   // это один агент NestDev.
   const freeModel=modelInfo?.source==="platform"&&modelInfo.freeModel===true;
-  const modelName=modelInfo?.displayName||(freeModel?"NestDev Air":modelInfo?modelInfo.model.split("/").pop()||t("agent.model.none"):t("agent.model.detecting"));
+  // У платформенной модели ID не показываем даже в запасе: имя поставщика и модели — не для панели.
+  const modelName=modelInfo?.displayName||(freeModel?"NestDev Air":modelInfo?(modelInfo.source==="platform"?t("agent.model.platform"):modelInfo.model.split("/").pop()||t("agent.model.none")):t("agent.model.detecting"));
   const modelDetails=freeModel?"":[modelInfo?.provider,modelInfo?.model].filter(Boolean).join(" · ");
   const modelTitle=freeModel
     ?t("agent.model.airTitle")
