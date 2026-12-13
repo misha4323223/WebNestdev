@@ -14,7 +14,8 @@ test("paid plans carry a monthly price, more projects and no run cap", () => {
   assert.equal(PLAN_CATALOG.team.priceRub, 2_000);
   assert.equal(PLAN_CATALOG.team.basePriceRub, 2_500);
   assert.equal(PLAN_CATALOG.team.discountPercent, 20);
-  assert.equal(PLAN_CATALOG.team.limits.agentCreditsPerMonth, 10_000);
+  assert.equal(PLAN_CATALOG.pro.limits.agentCreditsPerMonth, 7_000);
+  assert.equal(PLAN_CATALOG.team.limits.agentCreditsPerMonth, 12_000);
   assert.ok(PLAN_CATALOG.pro.priceLabel.includes("₽"), "цена тарифа видна в интерфейсе");
   assert.equal(PLAN_CATALOG.free.limits.projects, 3);
   assert.equal(PLAN_CATALOG.pro.limits.projects, 6);

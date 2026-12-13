@@ -103,7 +103,7 @@ reason).
 
 Rates live in `server/src/account/credits.ts`. The base model starts at 100 credits per 1M input and
 1 020 per 1M output, with a minimum of 1 credit per run: at a 90/10 mix this is about 5 200 tokens
-per credit and 5 000 credits ≈ 26M tokens (≈ 41M tokens, about 250 ₽ of provider spend, at the real
+per credit and 7 000 credits ≈ 36M tokens (≈ 57M tokens, about 350 ₽ of provider spend, at the real
 97.5/2.5 mix). Max starts at 500 / 5 100 with a 2-credit minimum, Mini at 50 / 510 with a 1-credit
 minimum. The main model can be tuned with
 `PLATFORM_AI_CREDITS_INPUT_PER_MILLION`, `PLATFORM_AI_CREDITS_OUTPUT_PER_MILLION` and
@@ -122,7 +122,7 @@ credits = max(credits, minimum_per_run)
   returns `{ month, used, planLimit, limit, bonus, purchased, remaining }`. Rows written before
   credit accounting are estimated at 10 000 tokens = 1 credit; rows of the free `free-model` are not
   converted.
-- Plan budgets are `limits.agentCreditsPerMonth`: 5 000 on Pro, 10 000 on Team. `limit: 0` means
+- Plan budgets are `limits.agentCreditsPerMonth`: 7 000 on Pro, 12 000 on Team. `limit: 0` means
   “this plan has no credit pool”: the free plan counts weekly runs instead, and the UI draws no credit
   bar for it.
 - `consumeAgentRun` checks the credit pool for a paid plan before counting the run and throws
@@ -146,17 +146,21 @@ remains in the payload only as raw model-usage analytics for the owner/admin scr
 ## Purchased credits
 
 Paid accounts can buy any amount of credits from 1 000 without changing their subscription.
-The owner sets one rate per 1 000 credits (290 ₽ by default) plus the minimum and maximum amount
+The owner sets one rate per 1 000 credits (220 ₽ by default) plus the minimum and maximum amount
 through `POST /api/admin/billing/credits`; the browser sends only the number of credits.
 `POST /api/billing/credits/checkout` calculates the amount on the server, creates a separate
 Robokassa invoice and `POST /api/billing/robokassa/result` credits the account after the signed
 payment notification.
 
-| Credits | Price at the default 290 ₽ / 1 000 |
+| Credits | Price at the default 220 ₽ / 1 000 |
 |---:|---:|
-| 1 000 | 290 ₽ |
-| 5 000 | 1 450 ₽ |
-| 15 000 | 4 350 ₽ |
+| 1 000 | 220 ₽ |
+| 5 000 | 1 100 ₽ |
+| 15 000 | 3 300 ₽ |
+
+The top-up rate stays above the plan rate, where one credit costs about 141 ₽ per 1 000 on
+«Плюс» (990 ₽ for 7 000) and about 167 ₽ per 1 000 on «Премиум» (2 000 ₽ for 12 000). A buyer
+must not get credits cheaper by skipping the subscription.
 
 Amounts are whole rubles, rounded up: `ceil(credits × pricePer1000 / 1000)`. Legacy `packId`
 requests still work, but their price is calculated from the same current rate instead of a frozen

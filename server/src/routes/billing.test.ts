@@ -141,17 +141,17 @@ test("credit top-up takes any amount above the minimum, is one-off and credited 
       });
       assert.equal(response.statusCode, 200);
       const body = response.json() as { invId: number; paymentUrl: string; amount: number; credits: number; packId: string };
-      assert.equal(body.amount, 1_450);
+      assert.equal(body.amount, 1_100);
       assert.equal(body.credits, 5_000);
       assert.equal(body.packId, "custom");
-      assert.equal(new URL(body.paymentUrl).searchParams.get("OutSum"), "1450.00");
+      assert.equal(new URL(body.paymentUrl).searchParams.get("OutSum"), "1100.00");
       assert.equal(new URL(body.paymentUrl).searchParams.get("Recurring"), null, "кредиты не открывают серию списаний");
       assert.equal(await creditBalance(user.id), 0, "счёт ещё не оплачен");
 
       const notification = await app.inject({
         method: "POST", url: "/api/billing/robokassa/result",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        payload: resultBody(body.invId, "1450.00"),
+        payload: resultBody(body.invId, "1100.00"),
       });
       assert.equal(notification.statusCode, 200);
       assert.equal(notification.body, "OK" + body.invId);
@@ -160,7 +160,7 @@ test("credit top-up takes any amount above the minimum, is one-off and credited 
       const repeated = await app.inject({
         method: "POST", url: "/api/billing/robokassa/result",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        payload: resultBody(body.invId, "1450.00"),
+        payload: resultBody(body.invId, "1100.00"),
       });
       assert.equal(repeated.statusCode, 200);
       assert.equal(await creditBalance(user.id), 5_000, "повтор не зачисляет кредиты второй раз");

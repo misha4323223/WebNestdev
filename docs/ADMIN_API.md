@@ -871,17 +871,17 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/billing/
 ```json
 {
   "creditTopUp": {
-    "pricePer1000Rub": 290,
-    "pricePer1000Label": "290 ₽",
+    "pricePer1000Rub": 220,
+    "pricePer1000Label": "220 ₽",
     "minCredits": 1000,
     "maxCredits": 100000,
-    "minAmountRub": 290,
-    "maxAmountRub": 29000,
+    "minAmountRub": 220,
+    "maxAmountRub": 22000,
     "currency": "RUB"
   },
   "examples": [
-    { "credits": 1000, "amountRub": 290, "priceLabel": "290 ₽" },
-    { "credits": 5000, "amountRub": 1450, "priceLabel": "1 450 ₽" }
+    { "credits": 1000, "amountRub": 220, "priceLabel": "220 ₽" },
+    { "credits": 5000, "amountRub": 1100, "priceLabel": "1 100 ₽" }
   ]
 }
 ```
@@ -1174,11 +1174,11 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 {
   "plans": [
     { "id": "pro", "name": "Плюс", "description": "Для регулярной разработки",
-      "features": ["6 проектов", "5 000 кредитов на агента в месяц"],
+      "features": ["6 проектов", "7 000 кредитов на агента в месяц"],
       "priceRub": 1500, "discountPercent": 34,
       "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽" },
     { "id": "team", "name": "Премиум", "description": "Для больших проектов",
-      "features": ["9 проектов", "10 000 кредитов на агента в месяц"],
+      "features": ["9 проектов", "12 000 кредитов на агента в месяц"],
       "priceRub": 2500, "discountPercent": 20,
       "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽" }
   ]

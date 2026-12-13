@@ -47,16 +47,16 @@ test("настройки докупки недоступны без сессии
   assert.equal(response.statusCode, 401);
 });
 
-test("по умолчанию цена 290 ₽ за 1000, минимум 1000 и максимум 100000", async () => {
+test("по умолчанию цена 220 ₽ за 1000, минимум 1000 и максимум 100000", async () => {
   const response = await app.inject({ method: "GET", url: "/api/admin/billing/credits", headers: auth });
   assert.equal(response.statusCode, 200);
   const body = response.json() as CreditTopUpBody;
-  assert.equal(body.creditTopUp.pricePer1000Rub, 290);
-  assert.equal(body.creditTopUp.pricePer1000Label.replace(/\u00a0/g, " "), "290 ₽");
+  assert.equal(body.creditTopUp.pricePer1000Rub, 220);
+  assert.equal(body.creditTopUp.pricePer1000Label.replace(/\u00a0/g, " "), "220 ₽");
   assert.equal(body.creditTopUp.minCredits, 1_000);
   assert.equal(body.creditTopUp.maxCredits, 100_000);
-  assert.equal(body.creditTopUp.minAmountRub, 290);
-  assert.equal(body.examples.find(item => item.credits === 5_000)?.amountRub, 1_450);
+  assert.equal(body.creditTopUp.minAmountRub, 220);
+  assert.equal(body.examples.find(item => item.credits === 5_000)?.amountRub, 1_100);
 });
 
 test("ставка меняется одним полем, а остальные границы сохраняются", async () => {
