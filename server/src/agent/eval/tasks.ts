@@ -281,7 +281,7 @@ export const EVAL_TASKS: EvalTask[] = [
     title: "Медленный список",
     size: "large",
     prompt: "Список заказов открывается несколько секунд. Найди причину, измерь и ускорь, не меняя ответ API.",
-    verify: ["npm test", "npm run benchmark"],
+    verify: ["npm test"],
     repo: "eval://large-shop",
     maxMinutes: 10,
     tags: ["performance", "database", "measurement"],

@@ -45,6 +45,17 @@ test("путь с .. не выходит за пределы проекта", as
   }
 });
 
+test("у каждой живой задачи команды проверки есть в фикстуре", () => {
+  for (const task of tasksWithFixtures()) {
+    const fixture = fixtureForRepo(task.repo)!;
+    const scripts = (JSON.parse(fixture.files["package.json"] ?? "{}") as { scripts?: Record<string, string> }).scripts ?? {};
+    for (const command of task.verify) {
+      const run = /^npm run ([\w:-]+)$/.exec(command);
+      if (run) assert.ok(scripts[run[1]], task.id + ": в фикстуре нет скрипта " + run[1]);
+    }
+  }
+});
+
 test("у каждой живой задачи есть prompt без подсказок по реализации", () => {
   for (const task of EVAL_TASKS.filter(item => fixtureForRepo(item.repo))) {
     assert.ok(task.prompt.trim().length > 20, task.id + ": слишком короткий prompt");
