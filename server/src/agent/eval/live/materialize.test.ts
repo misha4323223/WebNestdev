@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
 import { materializeFixture } from "./materialize.js";
 import { EVAL_FIXTURES, fixtureForRepo, fixtureProblems, isProjectTask, tasksWithFixtures } from "./fixtures/index.js";
 import { EVAL_TASKS } from "../tasks.js";
@@ -41,6 +45,17 @@ test("путь с .. не выходит за пределы проекта", as
       materializeFixture(root, { files: { "../escape.txt": "x" } }),
       /за пределы|sandbox|проект/i,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("исходные тесты фикстуры mvp-orders зелёные до работы агента", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "eval-fixture-"));
+  try {
+    await materializeFixture(root, EVAL_FIXTURES["mvp-orders"]!);
+    // Красные исходные тесты делают задачу нечестной: агент получает провал ещё до правки.
+    await run(process.execPath, ["--test", "tests/*.test.mjs"], { cwd: root });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

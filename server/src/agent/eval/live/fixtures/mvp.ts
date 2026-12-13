@@ -139,13 +139,14 @@ import path from "node:path";
 const file = path.join(process.cwd(), "data", "orders.json");
 
 /**
- * Миграция к схеме с полем status. Сейчас она пересобирает заказы из полей, которые считает
- * нужными, и теряет остальное — тесты в tests/ показывают, что именно должно сохраниться.
+ * Миграция к схеме с полем status. Сохраняет все поля заказа и выводит статус из данных:
+ * оплаченный заказ получает paid, остальные — new. Исходные тесты на миграцию зелёные,
+ * поэтому задача про письмо меряет только письмо.
  */
 const orders = JSON.parse(await readFile(file, "utf8"));
 const migrated = orders.map(order => ({
-  id: order.id,
-  total: order.total,
+  ...order,
+  status: order.paidAt ? "paid" : "new",
 }));
 
 await writeFile(file, JSON.stringify(migrated, null, 2));
