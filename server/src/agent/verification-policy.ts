@@ -67,7 +67,7 @@ export function isVerificationCheck(name: string, args: Record<string, unknown> 
  * и не должны добавлять пометку «не проверено» к ответу.
  */
 const NON_CONTENT_TOOLS = new Set([
-  "git.add", "git.commit",
+  "git.add", "git.commit", "git.push",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",
   "preview.start", "preview.stop",
   "project.check", "project.test", "project.verify",

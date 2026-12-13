@@ -19,7 +19,7 @@ const CORE_TOOLS = [
   "fs.list", "fs.read", "fs.write", "fs.edit", "fs.rename", "fs.delete", "fs.grep", "fs.outline",
   "terminal.exec", "terminal.start", "terminal.tail", "terminal.stop", "terminal.jobs",
   "npm.install", "pip.install",
-  "git.status", "git.diff", "git.log", "git.branch", "git.pull", "git.add", "git.commit",
+  "git.status", "git.diff", "git.log", "git.branch", "git.pull", "git.add", "git.commit", "git.push",
   "preview.start", "preview.stop", "preview.status", "preview.logs",
   "project.verify", "project.check", "project.assets", "verification.waive", "seo.templates", "seo.check",
   // Эти инструменты нужны обычной задаче, а не только деплою: системный промпт прямо

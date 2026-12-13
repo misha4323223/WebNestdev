@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterSecretStatus, gitBinaryMissing, parseNumstat, redactSecretEnvDiff, secretPathspecExclusions } from "./git-tools.js";
+import { explicitPushRequest, filterSecretStatus, gitBinaryMissing, parseNumstat, redactSecretEnvDiff, secretPathspecExclusions } from "./git-tools.js";
+import { getTool } from "../tool-registry.js";
 
 test("diff секретного файла выбрасывается целиком, а обычный остаётся", () => {
   const output = [
@@ -67,6 +68,56 @@ test("статус не показывает секретные пути, вкл
   assert.match(filtered, /src\/app\.ts/);
   assert.match(filtered, /\.env\.example/);
   assert.doesNotMatch(filtered, /\.env\.local|apps\/web\/\.env|\.env\.production/);
+});
+
+test("отправка в репозиторий начинается только по явной просьбе человека", () => {
+  for (const text of [
+    "запушь изменения",
+    "отправь на GitHub",
+    "выложи в репозиторий",
+    "сделай push",
+    "залей на гитхаб",
+    "обнови репозиторий",
+  ]) {
+    assert.equal(explicitPushRequest(text), true, text);
+  }
+  // Завершение задачи и обычные слова про git — не просьба отправить коммиты.
+  for (const text of [
+    "сделай лендинг",
+    "покажи git status",
+    "закоммить изменения",
+    "пушка на главной не работает",
+    "отправь форму на почту",
+    "",
+  ]) {
+    assert.equal(explicitPushRequest(text), false, text);
+  }
+});
+
+test("git.push без просьбы человека не отправляет, а просит спросить", async () => {
+  const tool = getTool("git.push");
+  assert.ok(tool?.execute);
+  await assert.rejects(
+    tool.execute({}, {
+      projectId: "p1",
+      userId: "u1",
+      runId: "r1",
+      request: { projectId: "p1", userId: "u1", messages: [{ role: "user", content: "сделай лендинг" }] },
+    }),
+    /не просил отправлять/,
+  );
+});
+
+test("git.push с просьбой без панели подтверждения не отправляет (fail closed)", async () => {
+  const tool = getTool("git.push");
+  assert.ok(tool?.execute);
+  const result = await tool.execute({}, {
+    projectId: "p1",
+    userId: "u1",
+    runId: "r1",
+    request: { projectId: "p1", userId: "u1", messages: [{ role: "user", content: "запушь изменения" }] },
+  }) as { pushed?: boolean };
+  assert.equal(result.pushed, false);
 });
 
 test("ответ оболочки «git: not found» распознаётся как отсутствие git в образе", () => {

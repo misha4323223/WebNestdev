@@ -141,6 +141,11 @@ const PK_BY_TABLE: Record<string, string[]> = {
   providers: ["project_id"],
   user_settings: ["user_id"],
   user_profiles: ["user_id"],
+  // Без этих трёх строк UPSERT превращался в `ON CONFLICT ()` — синтаксическая ошибка, и
+  // запись молча не доходила до базы (ответы знакомства не появлялись в админке).
+  onboarding_answers: ["user_id"],
+  user_restrictions: ["user_id"],
+  mail_suppressions: ["email"],
   usage_events: ["user_id", "usage_date", "event_id"],
   usage_counters: ["user_id", "usage_date", "kind"],
   project_counters: ["user_id"],
@@ -179,7 +184,7 @@ const PK_BY_TABLE: Record<string, string[]> = {
  * `INSERT INTO <t> (cols) VALUES (...) ON CONFLICT (<pk>) DO UPDATE SET ...`.
  * Число $-параметров не меняется, порядок cols ↔ $N сохраняется.
  */
-function upsertToInsert(sql: string): string {
+export function upsertToInsert(sql: string): string {
   const t = sql.trim();
   if (!/^UPSERT\s+INTO/i.test(t)) return t;
   const m = t.match(/^UPSERT\s+INTO\s+"?([\w]+)"?\s*\(([^)]*)\)\s*VALUES\s*\(([^)]*)\)\s*$/i);

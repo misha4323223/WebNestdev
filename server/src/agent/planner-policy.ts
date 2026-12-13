@@ -55,7 +55,7 @@ export const MUTATING_TOOLS = new Set([
   "terminal.exec", "terminal.start", "terminal.stop",
   "npm.install", "pip.install", "net.download",
   "database.env", "database.client", "service.env",
-  "git.pull", "git.add", "git.commit",
+  "git.pull", "git.add", "git.commit", "git.push",
   "preview.start", "preview.stop",
   "project.check", "project.test", "image.generate", "video.generate",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",

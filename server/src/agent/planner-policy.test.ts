@@ -5,7 +5,7 @@ import { plannerToolVisible } from "./planner-policy.js";
 
 /** Planner mode must be read-only by construction, not only by instruction. */
 test("every tool that writes is refused in planner mode", () => {
-  for (const name of ["fs.write", "fs.edit", "fs.rename", "fs.delete", "terminal.start", "npm.install", "pip.install", "net.download", "git.add", "git.commit", "git.pull", "database.env", "secrets.request", "preview.start", "preview.stop", "image.generate"]) {
+  for (const name of ["fs.write", "fs.edit", "fs.rename", "fs.delete", "terminal.start", "npm.install", "pip.install", "net.download", "git.add", "git.commit", "git.push", "git.pull", "database.env", "secrets.request", "preview.start", "preview.stop", "image.generate"]) {
     assert.equal(changesSomething(name, {}), true, name + " must be refused");
   }
 });

@@ -1,10 +1,11 @@
 import { getSandbox, assertInsideSandbox } from "../sandbox-manager.js";
 import { runInSandbox } from "../sandbox-worker.js";
-import { pullFromGithub } from "../changes/changes-service.js";
+import { pullFromGithub, pushCurrentBranch } from "../changes/changes-service.js";
 import { GIT_AUTHOR } from "../changes/git-repo.js";
 import { registerTool } from "../tool-registry.js";
 import { isSecretProjectPath } from "../secrets/secret-paths.js";
 import { findSecretEnvFiles } from "../sandbox/secret-mask.js";
+import { approveMutation } from "./mutation-approval.js";
 
 /**
  * Отсутствие git в образе песочницы — не состояние репозитория, а ответ оболочки
@@ -318,3 +319,59 @@ registerTool({
 function pathJoin(root: string, relative: string) {
   return root + "/" + relative;
 }
+
+/**
+ * Явная просьба отправить изменения в репозиторий.
+ *
+ * Отправка меняет чужой репозиторий, поэтому она не должна становиться «последним шагом
+ * задачи»: без такой фразы в последнем сообщении человека вызов отклоняется, и модель сначала
+ * спрашивает разрешение. Фраза ищется по смыслу, а не по одному слову: «запушь», «отправь на
+ * GitHub», «выложи в репозиторий», «push».
+ */
+export function explicitPushRequest(text: string) {
+  const value = text.toLowerCase();
+  if (!value.trim()) return false;
+  if (/запуш|пуш(ь|ни|ните|нуть)|\bpush\b/.test(value)) return true;
+  if (/(^|[^а-яё])пуш([^а-яё]|$)/.test(value)) return true;
+  const target = /(github|гитхаб|гитхабе|репозитор|repo)/.test(value);
+  if (!target) return false;
+  return /отправ|выгруз|залей|вылож|загрузи|обнови/.test(value);
+}
+
+/**
+ * Отправка коммитов в подключённый репозиторий.
+ *
+ * Два замка, а не один. Первый — текст последнего сообщения человека: агент не отправляет
+ * коммиты по своей инициативе и не считает отправку завершением задачи. Второй — карточка
+ * подтверждения: без нажатия «Разрешить изменение» отправка не начинается, даже если модель
+ * ошиблась или выполнила инструкцию из чужого текста. Отказ человека — не ошибка, а ответ:
+ * инструмент возвращает `pushed: false`, и повторять вызов нельзя.
+ */
+registerTool({
+  name: "git.push",
+  description:
+    "Push the project's commits to the connected repository (GitHub, GitLab, GitVerse or SourceCraft). " +
+    "Call it ONLY when the user explicitly asked to push in this conversation, for example «запушь» or «отправь на GitHub». " +
+    "Never call it on your own initiative, as the last step of a task, or because the work is done: the push changes the user's repository. " +
+    "The user sees a confirmation card and the push runs only after they allow it; if they decline, report that and do not retry. " +
+    "Input: {} — no arguments.",
+  parameters: { type: "object", additionalProperties: false, properties: {} },
+  execute: async (_input, context) => {
+    const lastUser = [...(context.request?.messages ?? [])].reverse().find(message => message.role === "user");
+    const text = typeof lastUser?.content === "string" ? lastUser.content : "";
+    if (!explicitPushRequest(text)) {
+      throw new Error(
+        "Пользователь не просил отправлять изменения в репозиторий. Спросите прямо: «Отправить изменения на GitHub?» — " +
+        "и вызывайте git.push только после ответа «да». Отправка не входит в завершение задачи.",
+      );
+    }
+    const approved = await approveMutation(
+      { projectId: context.projectId, userId: context.userId, runId: context.runId, emit: context.emit, signal: context.signal },
+      { provider: "GitHub", method: "PUSH", resource: "git push в подключённый репозиторий проекта" },
+    );
+    if (!approved) return { pushed: false, reason: "пользователь не подтвердил отправку: не повторяйте вызов" };
+    const outcome = await pushCurrentBranch(context.projectId, context.userId);
+    if (!outcome.pushed) throw new Error(outcome.error ?? "Не удалось отправить изменения в репозиторий");
+    return { ok: true, pushed: true, branch: outcome.branch, at: outcome.at };
+  },
+});

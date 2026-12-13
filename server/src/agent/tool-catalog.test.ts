@@ -8,6 +8,7 @@ test("каталог разработчика всегда оставляет и
   assert.ok(names.includes("fs.read"));
   assert.ok(names.includes("fs.edit"));
   assert.ok(names.includes("agent.scout"));
+  assert.ok(names.includes("git.push"), "отправка в репозиторий доступна, но только по просьбе и с подтверждением");
   assert.ok(names.includes("image.view"), "локальное изображение можно показать главной модели напрямую");
   assert.ok(names.includes("ui.render"), "интерактивный интерфейс доступен обычному запуску");
   assert.ok(names.includes("verification.waive"), "у обычного запуска есть законный выход из проверки");
@@ -81,7 +82,7 @@ test("планировщик не получает схемы изменяющи
   assert.ok(names.includes("plan.update"));
   assert.ok(names.includes("seo.check"), "планировщик может проверить SEO: инструмент только читает");
   assert.ok(!names.includes("plan.milestones"), "milestone-план планировщика выключен по умолчанию");
-  for (const name of ["fs.write", "fs.edit", "git.commit", "preview.start", "project.check", "verification.waive", "image.generate", "database.env", "service.env", "net.download", "cloud.request", "domain.request"]) {
+  for (const name of ["fs.write", "fs.edit", "git.commit", "git.push", "preview.start", "project.check", "verification.waive", "image.generate", "database.env", "service.env", "net.download", "cloud.request", "domain.request"]) {
     assert.ok(!names.includes(name), "планировщик не должен видеть " + name);
   }
   // Задача про деплой добавляет группу, но запись секретов остаётся запрещённой и там.
