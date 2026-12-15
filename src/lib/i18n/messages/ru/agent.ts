@@ -246,6 +246,9 @@ export const agent = {
   "agent.notice.analyseProject": "Сначала разберу проект: стек, запуск и подходящий тариф",
   "agent.notice.imagesShrunk": "Фото уменьшены до {edge} px по длинной стороне",
   "agent.notice.attachmentStayed": "Файл убран из сообщения, но остался в хранилище: {error}",
+  "agent.notice.pasteSaving": "Текст большой — сохраняю его в файл",
+  "agent.notice.pasteInFile": "Остальной текст ({chars} знаков) — в файле {name}. Прочитай файл целиком.",
+  "agent.notice.pasteFailed": "Не удалось сохранить текст в файл: {error}",
 
   // Задачи и откат.
   "agent.notice.copyFailed": "Не удалось скопировать ответ — выделите текст вручную.",

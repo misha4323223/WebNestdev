@@ -6,6 +6,18 @@ import { systemPromptFor } from "./prompt-assembly.js";
 import { ENGINEERING_RULES } from "./engineering-rules.js";
 import { selectToolNames } from "./tool-catalog.js";
 
+test("промт начинается с текущей даты в UTC", () => {
+  const prompt = systemPromptFor(["fs.read"], "", new Date("2026-12-14T08:05:00Z"));
+  assert.match(prompt, /^TODAY IS 2026-12-14 \(Monday\) UTC\./);
+  assert.ok(!/\d{2}:\d{2}/.test(prompt.slice(0, 80)), "в строке даты нет часов: иначе кэш ломается каждую минуту");
+  assert.match(prompt, /Never guess the date from memory\./);
+  assert.equal(
+    systemPromptFor(["fs.read"], "", new Date("2026-12-14T08:05:00Z")),
+    systemPromptFor(["fs.read"], "", new Date("2026-12-14T21:59:00Z")),
+    "в течение суток промпт одинаковый",
+  );
+});
+
 test("без групп промт не требует их инструментов", () => {
   const prompt = systemPromptFor(selectToolNames({ mode: "developer", task: "поправь кнопку" }));
   assert.ok(!prompt.includes("deploy.status"), "без deploy.* нет требования звать deploy.status");

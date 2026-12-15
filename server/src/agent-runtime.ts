@@ -9,9 +9,11 @@ import { agentPlanBrief } from "./agent/plan-brief.js";
 import { buildProjectContext } from "./agent/context-builder.js";
 import { retrieveRelevantFiles } from "./agent/context-retrieval.js";
 import { executeTool } from "./agent/tool-executor.js";
+import { startParallelBatch } from "./agent/parallel-tool-calls.js";
 import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
 import { attachToolScreenshot } from "./agent/tool-screenshots.js";
 import { runBudgetedStep,type StepBudget } from "./agent/step-runner.js";
+import { MAX_OUTPUT_LIMIT_CONTINUES,outputLimitNotice } from "./agent/output-limit.js";
 import { createWorkingMemory,recordWorkingChange,setWorkingCheck,setWorkingPlan,withWorkingState } from "./agent/working-memory.js";
 import { mergeChapters } from "./agent/history-chapters.js";
 import type { ChapterStore } from "./agent/history-chapters.js";
@@ -439,6 +441,9 @@ export class AgentRuntime {
       let milestoneClosed=false;
       let milestoneNoticeShown=false;
       let reviewAttempts=0;
+      // Сколько раз агент уже дописывал ответ, оборванный лимитом вывода. Предел держит запуск
+      // конечным; после него обрезанный ответ отдаётся как есть, без ошибки для пользователя.
+      let outputLimitContinues=0;
       const changedFiles=new Set<string>();
       // A model can get stuck repeating one failing call. The message is not a hard stop: it names
       // the repetition and asks for a different action, so a temporary error is still recoverable.
@@ -672,6 +677,17 @@ export class AgentRuntime {
           return;
         }
 
+        // Модель упёрлась в лимит вывода: ответ оборван на полуслове, вызовов нет, ошибки тоже.
+        // Пользователю про это не сообщаем — он уже видел напечатанное, а работа не закончена.
+        // Агент получает свой же текст и заметку, следующий шаг дописывает остаток.
+        if(!result.calls.length&&result.finishReason==="length"&&outputLimitContinues<MAX_OUTPUT_LIMIT_CONTINUES){
+          outputLimitContinues++;
+          const partial:ChatMessage={role:"assistant",content:result.text,...(result.reasoning?{reasoning:result.reasoning}:{}),...(reasoningBlocks?{reasoningBlocks}:{})};
+          messages.push(partial,{role:"system",content:outputLimitNotice()});
+          if(result.text.trim())await persist([partial]);
+          continue;
+        }
+
         if(!result.calls.length){
           if(verificationPending||scenarioPending){
             // Модель объявила задачу готовой, а работу никто не проверил — вот это неудачная попытка.
@@ -796,6 +812,11 @@ export class AgentRuntime {
         // остальные вызовы этого шага не выполняются. Иначе запуск «спрашивает и делает
         // одновременно», и человек отвечает уже на сделанное.
         const questionCall=result.calls.find(pending=>pending.name==="question.ask");
+        // Чтения этого шага стартуют сразу: модель уже решила, что они нужны все, и ждать их
+        // по одному незачем. Порядок вызовов и порядок результатов не меняется — параллельно
+        // идут только те вызовы, которым одновременный запуск ничего не ломает.
+        const parallelBatch=startParallelBatch(result.calls,call=>executeTool(call,context),{blocked:Boolean(questionCall)});
+        if(parallelBatch.size>1)console.log("[parallel] шаг: вместе запущено чтений — "+parallelBatch.size);
         for(const call of result.calls){
           if(signal?.aborted)throw new Error("Запуск агента отменён");
           emit({type:"tool.started",runId,toolCallId:call.id,name:call.name,input:call.arguments});
@@ -834,7 +855,8 @@ export class AgentRuntime {
           }
           try{
             if(call.name==="browser.scenario")resetScenarioAttempts(call.arguments);
-            const output=await withToolScreenshot(await executeTool(call,context));
+            const startedCall=parallelBatch.get(call);
+            const output=await withToolScreenshot(startedCall?await startedCall:await executeTool(call,context));
             if(signal?.aborted)throw new Error("Запуск агента отменён");
             await finishTool(call,output);
             // Ограниченный вывод: журнал сборки читается один раз, а в истории остаётся до конца запуска.

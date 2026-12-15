@@ -263,3 +263,35 @@ test("прямой DeepSeek не получает незнакомое поле,
     assert.deepEqual((messages[0].content as Array<{cache_control?:unknown}>)[0].cache_control,{type:"ephemeral"});
   }finally{stub.restore()}
 });
+
+// V4.1-Flash просит несколько инструментов за один ход. Два одинаковых чтения — это два чтения
+// (модель могла специально попросить оба), а вот копия того же вызова из сырой разметки DSML —
+// это один вызов, а не второй.
+test("одинаковые вызовы одного хода остаются разными, а копия из DSML убирается",async()=>{
+  let stub=stubFetch(()=>streamResponse([
+    {choices:[{delta:{tool_calls:[
+      {index:0,id:"c1",type:"function",function:{name:"fs_read",arguments:'{"path":"src/a.ts"}'}},
+      {index:1,id:"c2",type:"function",function:{name:"fs_read",arguments:'{"path":"src/a.ts"}'}}
+    ]},finish_reason:"tool_calls"}]}
+  ]));
+  try{
+    const chunks=await collect(new OpenAICompatibleProvider("https://gateway-multi.example/v1"),"deepseek-v4.1-flash");
+    const calls=chunks.filter(chunk=>chunk.type==="tool_call");
+    assert.equal(calls.length,2,"два одинаковых вызова модели не склеиваются");
+  }finally{stub.restore()}
+
+  const bar="\uFF5C";
+  const open=(name:string)=>`<${bar}DSML${bar}${name}>`;
+  const close=(name:string)=>`</${bar}DSML${bar}${name}>`;
+  const param=`<${bar}DSML${bar}parameter name="path" string="true">src/a.ts</${bar}DSML${bar}parameter>`;
+  const raw=open("tool_calls")+`<${bar}DSML${bar}invoke name="fs.read">`+param+close("invoke")+close("tool_calls");
+  stub=stubFetch(()=>streamResponse([
+    {choices:[{delta:{tool_calls:[{index:0,id:"c1",type:"function",function:{name:"fs_read",arguments:'{"path":"src/a.ts"}'}}]}}]},
+    {choices:[{delta:{content:raw},finish_reason:"tool_calls"}]}
+  ]));
+  try{
+    const chunks=await collect(new OpenAICompatibleProvider("https://gateway-dsml-copy.example/v1"),"deepseek-v4.1-flash");
+    const calls=chunks.filter(chunk=>chunk.type==="tool_call");
+    assert.equal(calls.length,1,"копия структурного вызова из разметки не дублируется");
+  }finally{stub.restore()}
+});

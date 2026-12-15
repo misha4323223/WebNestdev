@@ -8,8 +8,9 @@ import { recordCacheUsage, recordProviderRequest } from "./provider-telemetry.js
 import { providerTimeouts,ProviderTimeoutError,withIdleTimeout } from "./provider-timeouts.js";
 import type { Provider,ProviderChunk,ProviderStreamOptions,ProviderToolCall } from "./provider-types.js";
 import { DsmlTextFilter } from "./dsml-tool-calls.js";
-import type { ReasoningEffort } from "../types.js";
+import type { ReasoningEffort,ReasoningLevel } from "../types.js";
 import { reasoningLevelLogLine, wireReasoningEffort } from "./reasoning-levels.js";
+import type { WireReasoningEffort } from "./reasoning-levels.js";
 import {
   cacheUsageFromUsage,
   promptCachePolicy,
@@ -158,6 +159,11 @@ const DEFAULT_REASONING_EFFORT:ReasoningEffort|null=["low","medium","high"].incl
  */
 type ReasoningProbe={accepted:boolean|null;streamed:boolean;checkedAt:number};
 const reasoningProbes=new Map<string,ReasoningProbe>();
+/**
+ * Пары «адрес + модель», где шлюз отказал именно на `max`, но принял `high`. Без этой памяти
+ * каждый шаг платил бы двумя запросами: сначала max, потом повтор на high.
+ */
+const maxRejected=new Set<string>();
 
 /**
  * `confirmed` — рассуждения пришли; `silent` — поле принято, но мыслей в ответе нет;
@@ -192,10 +198,10 @@ export function reasoningSupport(baseUrl:string,model:string):ReasoningSupport{
 }
 
 /** Тестам нужна чистая память: отказ или успех одного прогона не должен влиять на следующий. */
-export function resetReasoningProbes(){reasoningProbes.clear();}
+export function resetReasoningProbes(){reasoningProbes.clear();maxRejected.clear();}
 
 /** Depth chosen for this run, or the server default when the client did not choose one. */
-function reasoningEffort(options?:ProviderStreamOptions):ReasoningEffort|null{
+function reasoningEffort(options?:ProviderStreamOptions):ReasoningLevel|null{
   if(!REASONING_ENABLED)return null;
   return options?.reasoning??DEFAULT_REASONING_EFFORT;
 }
@@ -332,28 +338,42 @@ export class OpenAICompatibleProvider implements Provider{
     // `medium` у DeepSeek и так считается high, поэтому переводим явно и пишем в лог фактический
     // уровень: иначе по журналу кажется, что шаг шёл на средней глубине.
     const requestedEffort=reasoningEffort(options);
-    const effort=requestedEffort?wireReasoningEffort(requestedEffort,model):null;
-    if(requestedEffort&&effort){
-      const levelLine=reasoningLevelLogLine(normBase,model,requestedEffort,effort);
+    const key=probeKey(normBase,model);
+    // `max` уже отказывал этому шлюзу — сразу идём на `high`, без лишнего запроса на шаг.
+    let sentEffort:WireReasoningEffort|null=requestedEffort?wireReasoningEffort(requestedEffort,model):null;
+    if(sentEffort==="max"&&maxRejected.has(key))sentEffort="high";
+    if(requestedEffort&&sentEffort){
+      const levelLine=reasoningLevelLogLine(normBase,model,requestedEffort,sentEffort);
       if(levelLine)console.log(levelLine);
     }
-    const key=probeKey(normBase,model);
     const upstreamFields=upstreamRequestFields(options);
-    const payload=(withReasoning:boolean)=>({model,messages:wire,tools:wireTools,stream:true,...cacheFields,...upstreamFields,...(withReasoning&&effort?{reasoning_effort:effort}:{})});
+    const payload=(withReasoning:boolean,level=sentEffort)=>({model,messages:wire,tools:wireTools,stream:true,...cacheFields,...upstreamFields,...(withReasoning&&level?{reasoning_effort:level}:{})});
     // Мысли нужны пользователю, но не настолько, чтобы сломать запуск: шлюз, отвечающий на просьбу
     // о рассуждении отказом формы (400/422), получает тот же запрос без неё — и запоминается, чтобы
     // следующие шаги запуска не платили за это двумя запросами каждый.
     // Маршрут для метрик: выбранный upstream или auto — то же имя, что в логе и в админке.
     const routeName=options?.upstream?.only?.[0]??"auto";
     const requestStartedAt=Date.now();
-    const askReasoning=Boolean(effort)&&reasoningProbes.get(key)?.accepted!==false;
+    const askReasoning=Boolean(sentEffort)&&reasoningProbes.get(key)?.accepted!==false;
     let withReasoning=askReasoning;
     let response=await sendWithTimeout(payload(withReasoning));
     if(!response.ok&&withReasoning&&(response.status===400||response.status===422)){
       try{await response.body?.cancel()}catch{/* соединение всё равно закрывается после ответа */}
-      recordProbe(key,{accepted:false});
-      withReasoning=false;
-      response=await sendWithTimeout(payload(false));
+      // Шлюз может знать `high`, но ещё не знать `max`. Тогда глубина остаётся, а не выключается
+      // для всей пары «адрес + модель»: повторяем тот же запрос на `high` и запоминаем отказ.
+      if(sentEffort==="max"){
+        maxRejected.add(key);
+        sentEffort="high";
+        const line=requestedEffort?reasoningLevelLogLine(normBase,model,requestedEffort,"high"):null;
+        if(line)console.log(line);
+        response=await sendWithTimeout(payload(true));
+      }
+      if(!response.ok&&(response.status===400||response.status===422)){
+        try{await response.body?.cancel()}catch{/* соединение всё равно закрывается после ответа */}
+        recordProbe(key,{accepted:false});
+        withReasoning=false;
+        response=await sendWithTimeout(payload(false));
+      }
     }
     // Принятое поле — тоже наблюдение: по нему индикатор в настройках отличает «шлюз понимает
     // глубину» от «ещё не проверяли». Отсутствие рассуждений в ответе сохраняет статус `silent`.
@@ -396,11 +416,16 @@ export class OpenAICompatibleProvider implements Provider{
     // Шлюзы делятся надвое: одни стримят размышление чанками, другие присылают его готовым
     // сообщением в последнем чанке. Флаг не даёт показать одно и то же дважды.
     let sawReasoning=false;
+    // Причина остановки модели. Шагу она нужна не для лога: `length` значит, что ответ обрезан
+    // лимитом вывода, и продолжать его должен агент, а не пользователь (agent/output-limit.ts).
+    let finishReason="";
     for await(const line of withIdleTimeout(lines(response.body),timeouts.idleMs,()=>local.abort())){
       if(!line||line==="[DONE]")continue;
       const data=JSON.parse(line) as any;
       const streamError=streamErrorResponse(data);
       if(streamError)throw new ProviderHttpError(streamError.status,streamError.body,parseRetryAfterHeader(response.headers.get("retry-after")));
+      const reason=data.choices?.[0]?.finish_reason;
+      if(typeof reason==="string"&&reason&&reason!=="error")finishReason=reason;
       if(!upstreamLogged&&typeof data.provider==="string"&&data.provider){
         upstreamLogged=true;
         console.log("[provider] "+model+" обслужил "+data.provider);
@@ -460,19 +485,26 @@ export class OpenAICompatibleProvider implements Provider{
     if(tail.text)yield {type:"text",text:tail.text};
     recovered.push(...tail.calls);
     // A structured call wins over a recovered copy of the same call: some gateways send
-    // both the parsed field and the raw DSML tail. Dedupe by name and arguments, not by id,
-    // because the recovered call gets a new local id.
-    const seen=new Set<string>();
-    for(const raw of [...pending.values(),...recovered]){
+    // both the parsed field and the raw DSML tail. Dedupe only the recovered copy against the
+    // structured one, by name and arguments, not by id, because the recovered call gets a new
+    // local id. Two identical calls the model itself asked for stay two calls: V4.1-Flash asks
+    // for several tools in one turn, and a repeated read must not disappear.
+    const structured=new Set<string>();
+    for(const raw of pending.values()){
       delete (raw as any).__raw;
       // Модель вернула имя на проводе (`fs_grep`) — приложение ждёт исходное (`fs.grep`).
       const call={...raw,name:toolNames.decode(raw.name)};
-      const key=call.name+"|"+JSON.stringify(call.arguments??{});
-      if(seen.has(key))continue;
-      seen.add(key);
+      structured.add(call.name+"|"+JSON.stringify(call.arguments??{}));
+      yield {type:"tool_call",call};
+    }
+    for(const raw of recovered){
+      delete (raw as any).__raw;
+      const call={...raw,name:toolNames.decode(raw.name)};
+      if(structured.has(call.name+"|"+JSON.stringify(call.arguments??{})))continue;
       yield {type:"tool_call",call};
     }
     signal?.removeEventListener("abort",forwardAbort);
+    if(finishReason)yield {type:"finish",reason:finishReason};
     yield {type:"done"};
   }
 }

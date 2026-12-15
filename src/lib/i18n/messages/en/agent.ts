@@ -248,6 +248,9 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.notice.analyseProject": "First I will look at the project: stack, run commands and a suitable plan",
   "agent.notice.imagesShrunk": "Photos are resized to {edge} px on the long side",
   "agent.notice.attachmentStayed": "The file is removed from the message but stays in storage: {error}",
+  "agent.notice.pasteSaving": "The text is long — saving it to a file",
+  "agent.notice.pasteInFile": "The rest of the text ({chars} characters) is in the file {name}. Read the whole file.",
+  "agent.notice.pasteFailed": "Could not save the text to a file: {error}",
 
   // Tasks and rollback.
   "agent.notice.copyFailed": "Could not copy the answer — select the text manually.",

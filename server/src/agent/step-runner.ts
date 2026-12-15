@@ -14,7 +14,7 @@ import { agentSafetySwitch } from "./features.js";
 import { forgetReadPaths } from "../tools/read-cache.js";
 
 export type StepUsage={promptTokens:number;completionTokens:number;cachedPromptTokens:number;cacheWritePromptTokens:number;estimated:boolean};
-export type StepResult={text:string;reasoning:string;calls:ProviderToolCall[];usage:StepUsage;/** Идентичность live-блока: по ней история получает тот же узел, а не второй. */reasoningBlock?:{id:string;startedAt:string}};
+export type StepResult={text:string;reasoning:string;calls:ProviderToolCall[];usage:StepUsage;/** Причина остановки модели: `length` — ответ обрезан лимитом вывода (agent/output-limit.ts). */finishReason?:string;/** Идентичность live-блока: по ней история получает тот же узел, а не второй. */reasoningBlock?:{id:string;startedAt:string}};
 
 /** Rough fallback for providers that do not report streaming usage. */
 const estimateTokensOfText=(text:string)=>Math.max(1,Math.ceil(text.length/4));
@@ -57,7 +57,7 @@ export function trimmedReadPaths(before: ChatMessage[], after: ChatMessage[]): s
 }
 
 export async function runAgentStep(provider:Provider,messages:ChatMessage[],model:string,context:AgentContext):Promise<StepResult>{
-  let text="";let reasoning="";const calls:ProviderToolCall[]=[];let reported:StepUsage|null=null;
+  let text="";let reasoning="";const calls:ProviderToolCall[]=[];let reported:StepUsage|null=null;let finishReason="";
   const step=context.step??1;
   // Блок открывается только тогда, когда провайдер действительно прислал мысль. Модель без
   // reasoning не создаёт пустой узел в дереве.
@@ -84,6 +84,7 @@ export async function runAgentStep(provider:Provider,messages:ChatMessage[],mode
         context.emit({type:"reasoning.delta",runId:context.runId,delta:chunk.text,blockId:reasoningBlock.id,step});
       }
       else if(chunk.type==="tool_call")calls.push(chunk.call);
+      else if(chunk.type==="finish")finishReason=chunk.reason;
       else if(chunk.type==="usage")reported={promptTokens:chunk.promptTokens,completionTokens:chunk.completionTokens,cachedPromptTokens:chunk.cachedPromptTokens??0,cacheWritePromptTokens:chunk.cacheWritePromptTokens??0,estimated:false};
     }
   }catch(error){
@@ -113,7 +114,7 @@ export async function runAgentStep(provider:Provider,messages:ChatMessage[],mode
     cacheWritePromptTokens:0,
     estimated:true
   };
-  return {text,reasoning,calls,usage,...(reasoningBlock?{reasoningBlock}:{})};
+  return {text,reasoning,calls,usage,...(finishReason?{finishReason}:{}),...(reasoningBlock?{reasoningBlock}:{})};
 }
 
 /** How much of the model's window this run is allowed to use, how characters map to tokens, and how

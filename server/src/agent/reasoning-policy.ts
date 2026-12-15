@@ -1,4 +1,4 @@
-import type { AgentMode, ReasoningEffort, ReasoningMode } from "../types.js";
+import type { AgentMode, ReasoningLevel, ReasoningMode } from "../types.js";
 import { looksLikeProductBuild } from "./task-scale.js";
 
 /**
@@ -29,14 +29,22 @@ function isComplexTask(task: string) {
 }
 
 /**
- * Конкретная глубина для провайдера. Возвращает только low/medium/high; `auto` сюда не попадает.
+ * Конкретная глубина для провайдера. `auto` сюда не попадает.
+ *
+ * `max` — самый дорогой уровень, и он остаётся только у автоматики: его получает первый шаг
+ * планировщика и первый шаг сложной задачи, где решается весь дальнейший путь. Пользователю этот
+ * уровень не показывается, а модели без такого уровня получают `high` (см. reasoning-levels.ts).
  */
-export function resolveReasoning(input: ReasoningPolicyInput): ReasoningEffort {
+export function resolveReasoning(input: ReasoningPolicyInput): ReasoningLevel {
   if (input.requested !== "auto") return input.requested;
 
   // Ошибка проверки — единственный сигнал, который важнее экономии: следующая попытка должна
-  // разобраться в причине, а не повторять тот же поверхностный шаг.
-  if ((input.verificationFailures ?? 0) > 0) return "high";
+  // разобраться в причине, а не повторять тот же поверхностный шаг. Первый провал даёт `high`,
+  // второй подряд — `max`: повторная ошибка значит, что дело не в невнимательности, а в неверной
+  // догадке о причине. Дальше глубина не растёт, иначе запуск дорожает без пользы.
+  const failures = input.verificationFailures ?? 0;
+  if (failures >= 2) return "max";
+  if (failures > 0) return "high";
 
   const step = Math.max(1, Math.floor(input.step));
   const complex = isComplexTask(input.task);
@@ -44,7 +52,9 @@ export function resolveReasoning(input: ReasoningPolicyInput): ReasoningEffort {
 
   if (step === 1) {
     if (input.resumed) return "high";
-    if (complex) return "high";
+    // План и разбор архитектурной задачи — самая дорогая по цене ошибки точка запуска: неверно
+    // выбранный путь потом не исправить экономией на одном запросе.
+    if (planner || complex) return "max";
     // «Сделай интернет-магазин с корзиной» — короткая реплика про большой продукт: low здесь
     // означал бы самый дешёвый разбор на всю сборку.
     if (!planner && looksLikeProductBuild(input.task)) return "medium";

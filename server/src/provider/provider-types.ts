@@ -1,7 +1,7 @@
-import type { ChatMessage,ReasoningEffort } from "../types.js";
+import type { ChatMessage,ReasoningLevel } from "../types.js";
 
 export type ProviderToolCall={id:string;name:string;arguments:Record<string,unknown>};
-export type ProviderChunk={type:"text";text:string}|{type:"reasoning";text:string}|{type:"tool_call";call:ProviderToolCall}|{type:"usage";promptTokens:number;completionTokens:number;cachedPromptTokens?:number;cacheWritePromptTokens?:number}|{type:"done"};
+export type ProviderChunk={type:"text";text:string}|{type:"reasoning";text:string}|{type:"tool_call";call:ProviderToolCall}|{type:"usage";promptTokens:number;completionTokens:number;cachedPromptTokens?:number;cacheWritePromptTokens?:number}|{type:"finish";reason:string}|{type:"done"};
 /**
  * Явный выбор upstream-провайдера внутри шлюза (Polza.ai, OpenRouter). `only` — белый список,
  * поэтому шлюз не подменит выбранного провайдера дорогим; `allowFallbacks` остаётся false, а
@@ -19,5 +19,5 @@ export type UpstreamProviderRequest={
  * upstream provider (Polza). It never contains raw project or conversation identifiers.
  * `upstream` pins one provider for this request; it is set by RoutedProvider, not by a caller.
  */
-export type ProviderStreamOptions={reasoning?:ReasoningEffort;cacheKey?:string;upstream?:UpstreamProviderRequest};
+export type ProviderStreamOptions={reasoning?:ReasoningLevel;cacheKey?:string;upstream?:UpstreamProviderRequest};
 export interface Provider{stream(messages:ChatMessage[],model:string,tools?:unknown[],signal?:AbortSignal,options?:ProviderStreamOptions):AsyncGenerator<ProviderChunk>}

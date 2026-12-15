@@ -15,6 +15,7 @@ import { interimAnswerIndexes } from "../../lib/interim-answers";
 import { UiBlocks } from "./ui/UiBlocks";
 import { MessageRow,type MessageRowHandlers } from "./MessageRow";
 import { appendDelta,DELTA_FLUSH_MS,type PendingDelta } from "./delta-buffer";
+import { composerKeyAction,isCoarsePointer } from "./composer-keys";
 import { checkpointCardsByMessage,type CheckpointNotice } from "./checkpoint-cards";
 import type { AgentAction,AgentMode,ChatMessage,PlatformModelOption,PlanItem,PlanState,ReasoningBlock,ReasoningMode,ReasoningSupport } from "../../lib/types";
 import { QuestionSheet,type AgentQuestion } from "./QuestionSheet";
@@ -200,6 +201,15 @@ type ModelInfo={model:string;provider:string;source:"project"|"platform"|"none"|
  */
 const MEDIA_UPLOAD_BYTES=300*1024;
 
+/**
+ * Длинная вставка не помещается в промпт: сервер режет сообщение пользователя на 12 000 знаках
+ * (`USER_MESSAGE_CHARS` в `server/src/agent/context-budget.ts`). Поэтому такой текст уходит в бакет
+ * файлом, как большая картинка, и его можно удалить во вкладке «Вложения».
+ */
+const PASTE_FILE_CHARS=12000;
+/** Начало вставки остаётся в самом сообщении: по нему видно, о чём задача. */
+const PASTE_KEEP_CHARS=1500;
+
 function nextId(){return Math.random().toString(36).slice(2)+Date.now().toString(36)}
 
 function formatBytes(bytes:number){
@@ -274,6 +284,7 @@ function withAttachments(text:string,attachments:Attachment[]){
     : item.image?" (изображение в проекте)":" (файл в проекте)")).join("\n");
   let prompt=text+"\n\nЭти файлы уже доступны:\n"+list;
   if(remote.length)prompt+="\n\nВложения с публичной ссылкой — это файлы чата, а не автоматически файлы проекта. Не вставляй их URL в код без явной просьбы. Если изображение нужно в интерфейсе, скачай его в проект через net.download (например, в public/ или src/assets/) и используй локальный путь, чтобы файл попал в сборку и в публикацию проекта. Публичную ссылку оставляй только если пользователь явно хочет внешний URL или файл слишком большой для сборки.";
+  if(attachments.some(item=>item.remote&&!item.image))prompt+="\n\nТекстовый файл по публичной ссылке читай через net.request (GET): это текст в нашем хранилище, он отдаётся целиком (maxChars до 200000). Не скачивай его в проект и не вставляй ссылку в код без просьбы. Если net.request не смог открыть ссылку, сохрани файл через net.download и прочитай его через fs.read.";
   if(remote.length<attachments.length)prompt+="\nДля файлов с локальным путём используй путь в проекте.";
   return prompt;
 }
@@ -1718,10 +1729,45 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     chooseMode("developer");
   }
 
-  function send(){
-    const text=prompt.trim();
-    if(!text||!loaded)return;
-    const item:QueuedMessage={id:nextId(),text,attachments};
+  /**
+   * Длинная вставка становится файлом в том же хранилище, что и картинки: сообщение остаётся
+   * коротким, полный текст агент читает по ссылке, а человек может удалить файл во вкладке
+   * «Вложения». Ошибка загрузки не отправляет текст: иначе он молча обрежется на сервере.
+   */
+  async function uploadPastedText(text:string):Promise<Attachment>{
+    const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,"");
+    const name="vstavka-"+stamp+".txt";
+    try{
+      const file=new File([text],name,{type:"text/plain;charset=utf-8"});
+      const result=await uploadProjectMedia(projectId,file);
+      return {id:result.key,name,path:result.publicUrl,bytes:result.bytes,image:false,remote:true};
+    }catch{
+      // Бакет не настроен или не отвечает: текст всё равно не теряется, он ложится в проект
+      // (`uploads/`), и агент читает его обычным путём через fs.read.
+      const result=await uploadProjectFile(projectId,{name,data:await readAsBase64(new Blob([text]))});
+      return {id:result.path,name:result.name,path:result.path,bytes:result.bytes,image:false};
+    }
+  }
+
+  async function send(){
+    const draft=prompt.trim();
+    if(!draft||!loaded||uploading)return;
+    let text=draft;
+    let pending=attachments;
+    if(text.length>PASTE_FILE_CHARS){
+      const chars=text.length;
+      setUploading(true);
+      setNotice(tr("agent.notice.pasteSaving"));
+      try{
+        const attachment=await uploadPastedText(text);
+        pending=[...attachments,attachment];
+        text=text.slice(0,PASTE_KEEP_CHARS)+"\n\n"+tr("agent.notice.pasteInFile",{name:attachment.name,chars});
+      }catch(error){
+        setNotice(tr("agent.notice.pasteFailed",{error:error instanceof Error?error.message:String(error)}));
+        return;
+      }finally{setUploading(false)}
+    }
+    const item:QueuedMessage={id:nextId(),text,attachments:pending};
     setPrompt("");
     setAttachments([]);
     if(running){
@@ -2276,7 +2322,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         onDragOver={event=>{if(!event.dataTransfer?.types.includes("Files"))return;event.preventDefault();if(loaded&&!uploading)setDragActive(true)}}
         onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragActive(false)}}
         onDrop={dropFiles}>
-        <textarea ref={promptBoxRef} disabled={!loaded} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}}} placeholder={t(loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
+        <textarea ref={promptBoxRef} disabled={!loaded} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(composerKeyAction(e,isCoarsePointer())==="send"){e.preventDefault();send()}}} placeholder={t(loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
 
         {attachments.length>0&&<div className="composer-attachments">
           {attachments.map(attachment=>{

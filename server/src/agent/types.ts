@@ -1,4 +1,4 @@
-import type { AgentEvent,AgentRunRequest,ReasoningEffort,ScoutRunner,WriterRunner } from "../types.js";
+import type { AgentEvent,AgentRunRequest,ReasoningLevel,ScoutRunner,WriterRunner } from "../types.js";
 export type EventSink=(event:AgentEvent)=>void;
 export type AgentContext={
   runId:string;
@@ -17,7 +17,7 @@ export type AgentContext={
   /** Главная модель шага: по ней инструмент зрения решает, видит ли агент картинку сам. */
   model?:string;
   /** Глубина, выбранная для этого шага; `auto` уже разрешён в конкретное значение. */
-  reasoning?:ReasoningEffort;
+  reasoning?:ReasoningLevel;
   /** Read-only субагент для независимого исследования репозитория. */
   scout?:ScoutRunner;
   /** Scoped implementer subagent; absent unless AGENT_MULTI_WRITER is enabled. */

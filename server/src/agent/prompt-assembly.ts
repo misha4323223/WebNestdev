@@ -1,4 +1,5 @@
 import { CHAT_SCREENSHOT_RULES } from "./chat-screenshot-rules.js";
+import { dateContextLine } from "./date-context.js";
 import {
   CORE_PROMPT,
   DEPLOYMENT_RULES,
@@ -49,7 +50,7 @@ export function wantsPublicPages(task: string): boolean {
  * нужен и только размывает правила. `seo.*` есть в базовом наборе инструментов всегда, поэтому
  * решает именно текст задачи. `AGENT_PROMPT_SLIM=0` возвращает прежнее поведение без выкатки.
  */
-export function systemPromptFor(toolNames: readonly string[], task = ""): string {
+export function systemPromptFor(toolNames: readonly string[], task = "", now: Date = new Date()): string {
   let deploy = false;
   let expo = false;
   let browser = false;
@@ -61,7 +62,9 @@ export function systemPromptFor(toolNames: readonly string[], task = ""): string
     else if (BROWSER_CHECK_TOOLS.has(name)) browser = true;
   }
   const seoRules = !agentSafetySwitch("AGENT_PROMPT_SLIM") || deploy || wantsPublicPages(task);
-  return CORE_PROMPT +
+  // Дата идёт первой строкой: модель иначе берёт её из памяти обучения.
+  return dateContextLine(now) +
+    CORE_PROMPT +
     SELF_CHECK_RULES +
     (waive ? VERIFICATION_STOP_RULES : "") +
     ENGINEERING_RULES +

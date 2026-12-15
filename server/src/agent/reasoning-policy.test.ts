@@ -14,9 +14,14 @@ test("короткая механическая правка начинаетс�
   assert.equal(resolveReasoning(base), "low");
 });
 
-test("сложная задача начинается с высокой глубины", () => {
-  assert.equal(resolveReasoning({ ...base, task: "спроектируй архитектуру и миграцию базы" }), "high");
-  assert.equal(resolveReasoning({ ...base, task: "x".repeat(700) }), "high");
+test("первый шаг сложной задачи идёт на максимальной глубине", () => {
+  assert.equal(resolveReasoning({ ...base, task: "спроектируй архитектуру и миграцию базы" }), "max");
+  assert.equal(resolveReasoning({ ...base, task: "x".repeat(700) }), "max");
+});
+
+test("max не появляется на рутинных шагах и после ошибки проверки", () => {
+  assert.equal(resolveReasoning({ ...base, step: 4, verificationFailures: 1 }), "high");
+  assert.equal(resolveReasoning({ ...base, step: 2, task: "сложная архитектурная миграция" }), "medium");
 });
 
 test("короткая просьба о продукте не идёт на самой дешёвой глубине", () => {
@@ -32,9 +37,10 @@ test("большой план держит среднюю глубину на п
   assert.equal(resolveReasoning({ ...base, step: 4, task: "поправь кнопку", planItems: 6, changedFiles: 1 }), "low");
 });
 
-test("после первой ошибки проверки глубина повышается", () => {
+test("после первой ошибки проверки глубина повышается, второй провал подряд даёт max", () => {
   assert.equal(resolveReasoning({ ...base, step: 4, verificationFailures: 1 }), "high");
-  assert.equal(resolveReasoning({ ...base, step: 4, verificationFailures: 2 }), "high");
+  assert.equal(resolveReasoning({ ...base, step: 4, verificationFailures: 2 }), "max");
+  assert.equal(resolveReasoning({ ...base, step: 4, verificationFailures: 5 }), "max");
 });
 
 test("после начала работы рутинные шаги идут дешевле", () => {
@@ -42,8 +48,8 @@ test("после начала работы рутинные шаги идут д
   assert.equal(resolveReasoning({ ...base, step: 4, task: "сложная архитектурная миграция", changedFiles: 1 }), "low");
 });
 
-test("планировщик дольше остаётся на средней глубине", () => {
-  assert.equal(resolveReasoning({ ...base, mode: "planner", task: "составь план" }), "medium");
+test("планировщик начинает с максимальной глубины и дольше держит среднюю", () => {
+  assert.equal(resolveReasoning({ ...base, mode: "planner", task: "составь план" }), "max");
   assert.equal(resolveReasoning({ ...base, mode: "planner", task: "составь план", step: 2 }), "medium");
   assert.equal(resolveReasoning({ ...base, mode: "planner", task: "составь план", step: 3 }), "low");
 });
