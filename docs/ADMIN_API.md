@@ -1626,6 +1626,70 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 - Асинхронные сервисы поддержаны: адрес polza.ai (`…/api/v1`) распознаётся как Media API — задача
   ставится через `POST …/media` и ждётся опросом до трёх минут.
 
+### 7.12.4. Бесплатная модель тарифа «Старт»
+
+Код: `server/src/routes/admin-ai-free.ts`, логика — `server/src/provider/free-model.ts`.
+Тесты: `server/src/routes/admin-ai-free.test.ts`.
+
+Это отдельный экран админки и отдельные переменные `PLATFORM_AI_FREE_*`: он не меняет главную
+модель платформы (`PLATFORM_AI_*`). Резервом служит сама главная модель, поэтому отказ всех
+бесплатных ключей не оставляет пользователя без ответа.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/ai/free'
+```
+
+```json
+{
+  "free": {
+    "configured": true,
+    "baseUrl": "https://apihub.agnes-ai.com/v1",
+    "model": "agnes-3.0-flash",
+    "provider": "Agnes AI",
+    "hasKey": true,
+    "keyCount": 3,
+    "keySource": "panel",
+    "sources": { "baseUrl": "panel", "model": "panel", "provider": "panel" },
+    "missing": [],
+    "fallback": { "configured": true, "provider": "Polza.ai", "model": "deepseek/deepseek-v4.1-flash-1017" }
+  }
+}
+```
+
+`POST /api/admin/ai/free` принимает частичное тело:
+
+```json
+{
+  "baseUrl": "https://apihub.agnes-ai.com/v1",
+  "model": "agnes-3.0-flash",
+  "provider": "Agnes AI",
+  "apiKey": "…",
+  "keys": ["…", "…", "…"],
+  "clearKeys": false
+}
+```
+
+- `baseUrl`, `model`, `provider` — адрес, модель и подпись провайдера. Пустая строка удаляет
+  значение из панели и возвращает чтение из окружения.
+- `apiKey` — заменяет первый ключ. Пустое или отсутствующее поле оставляет сохранённый ключ.
+- `keys` — полный набор ключей 1–3: пустая строка на месте ключа очищает его. Одновременно
+  `apiKey` и `keys` не передаются.
+- `clearKeys: true` удаляет все три ключа и возвращает чтение из окружения. Вместе с новым
+  ключом это `400`.
+
+Ответ на сохранение: `{ saved: true, free: … }` с новым состоянием. Значение ключа не
+возвращается ни в каком виде — только `hasKey`, `keyCount`, `keySource` и `sources`. Действие
+пишет событие `platform.keys.updated` с `free: true` в журнал безопасности.
+
+`POST /api/admin/ai/free/test` проверяет связь и вызов инструментов до сохранения:
+
+```json
+{ "baseUrl": "https://apihub.agnes-ai.com/v1", "model": "agnes-3.0-flash", "apiKey": "…" }
+```
+
+Без полей берутся сохранённые адрес, модель и первый ключ, поэтому форму можно проверить, не
+вставляя секрет заново. Ответ — тот же, что у `/api/admin/ai/test`.
+
 ### 7.13. Дополнительные модели платформы (Max и Mini)
 
 Код: `server/src/routes/admin-ai-models.ts`, хранилище — `server/src/platform/platform-models.ts`.

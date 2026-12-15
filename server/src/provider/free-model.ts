@@ -1,4 +1,4 @@
-import { getPlatformEnv } from "../platform/platform-env.js";
+import { getPlatformEnv, platformEnvSource, type PlatformEnvSource } from "../platform/platform-env.js";
 import { getPlatformProviderConfig,type PlatformProviderConfig } from "./platform-provider.js";
 import { FailoverProvider,type FailoverEndpoint } from "./failover-provider.js";
 import { createProvider } from "./index.js";
@@ -109,6 +109,64 @@ export function createFreeModelRoute(config=getFreeModelConfig()):FreeModelRoute
     model:config.model,
     keyCount:config.keys.length,
     fallback:Boolean(config.fallback),
+  };
+}
+
+/**
+ * Состояние бесплатной модели для внешней админки. Ключи сюда не попадают даже замаскированными:
+ * видно только, задан ли ключ, сколько их и откуда они взяты.
+ */
+export type FreeModelStatus = {
+  configured: boolean;
+  baseUrl: string;
+  model: string;
+  provider: string;
+  hasKey: boolean;
+  keyCount: number;
+  keySource: PlatformEnvSource;
+  sources: {
+    baseUrl: PlatformEnvSource;
+    model: PlatformEnvSource;
+    provider: PlatformEnvSource;
+  };
+  /** Какие переменные ещё не заданы; пустой список означает, что цепочка готова. */
+  missing: string[];
+  /** Резерв — модель платформы: без неё отказ всех бесплатных ключей некуда перевести. */
+  fallback: { configured: boolean; provider: string; model: string };
+};
+
+export function freeModelStatus(): FreeModelStatus {
+  const baseUrl = getPlatformEnv("PLATFORM_AI_FREE_BASE_URL")?.trim() ?? "";
+  const model = getPlatformEnv("PLATFORM_AI_FREE_MODEL")?.trim() ?? "";
+  const provider = getPlatformEnv("PLATFORM_AI_FREE_PROVIDER")?.trim() || "Agnes AI";
+  const keySources = KEY_NAMES.map(name => platformEnvSource(name)).filter(source => source !== "none");
+  const keySource: PlatformEnvSource = keySources.includes("panel")
+    ? "panel"
+    : keySources.includes("environment") ? "environment" : "none";
+  const missing: string[] = [];
+  if (!baseUrl) missing.push("PLATFORM_AI_FREE_BASE_URL");
+  if (!model) missing.push("PLATFORM_AI_FREE_MODEL");
+  if (!keySources.length) missing.push(KEY_NAMES[0]);
+  const platform = getPlatformProviderConfig();
+  return {
+    configured: missing.length === 0,
+    baseUrl,
+    model,
+    provider,
+    hasKey: keySources.length > 0,
+    keyCount: keySources.length,
+    keySource,
+    sources: {
+      baseUrl: platformEnvSource("PLATFORM_AI_FREE_BASE_URL"),
+      model: platformEnvSource("PLATFORM_AI_FREE_MODEL"),
+      provider: platformEnvSource("PLATFORM_AI_FREE_PROVIDER"),
+    },
+    missing,
+    fallback: {
+      configured: Boolean(platform),
+      provider: platform?.provider ?? "",
+      model: platform?.model ?? "",
+    },
   };
 }
 

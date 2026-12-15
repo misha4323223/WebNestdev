@@ -27,6 +27,7 @@ import { describeImage, getDedicatedVisionConfig, visionStatus, type VisionConfi
 import { upstreamRoutingSchema } from "./admin-ai-schema.js";
 import { registerAdminAiCatalogRoutes } from "./admin-ai-catalog.js";
 import { registerAdminAiChainRoutes } from "./admin-ai-chain.js";
+import { registerAdminAiFreeRoutes } from "./admin-ai-free.js";
 
 const baseUrl = z.string().trim().url().max(500).refine(value => /^https?:\/\//i.test(value), "Нужен адрес вида https://…");
 /** Частичные ставки: админ-приложение может прислать только изменённое поле. */
@@ -379,4 +380,6 @@ export async function registerAdminAiRoutes(app: FastifyInstance, overrides: Par
   // читает их отдельно от каталога провайдеров одной модели выше.
   await registerAdminAiCatalogRoutes(app);
   await registerAdminAiChainRoutes(app);
+  // Бесплатная модель тарифа «Старт»: отдельный экран админки, отдельные переменные.
+  await registerAdminAiFreeRoutes(app);
 }
