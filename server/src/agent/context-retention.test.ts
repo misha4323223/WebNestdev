@@ -102,3 +102,25 @@ test("без срезов главы пусты и блок не появляе�
   assert.equal(report.cut, undefined);
   assert.ok(!workingStateText(memory).includes("Ранние шаги"));
 });
+
+test("срез по числу сообщений не выгребает историю и держит начало окна при частых просьбах", () => {
+  const history: ChatMessage[] = [{ role: "system", content: "Правила агента" }];
+  for (let step = 0; step < 30; step++) {
+    history.push({ role: "user", content: "уточнение " + step });
+    history.push(...round(step));
+  }
+  const first = trimMessagesToBudget(history, { budgetTokens: 200_000, maxMessages: 80, keepRecent: 24, replaceCutNotes: true });
+  assert.ok(first.report.overCount, "предел сообщений не сработал — тест ничего не проверил");
+  assert.ok(first.report.messages <= 64, "окно " + first.report.messages + " не оставило запас на шаги");
+  assert.ok(first.report.messages >= 60, "выброшено лишнее: осталось " + first.report.messages);
+  let current = first.messages;
+  for (let step = 0; step < 2; step++) {
+    const next = trimMessagesToBudget(
+      [...current, { role: "user", content: "ещё " + step }, ...round(100 + step)],
+      { budgetTokens: 200_000, maxMessages: 80, keepRecent: 24, replaceCutNotes: true },
+    );
+    assert.equal(next.report.dropped, 0, "шаг " + step + ": окно снова поехало");
+    assert.deepEqual(next.messages.slice(0, current.length), current);
+    current = next.messages;
+  }
+});

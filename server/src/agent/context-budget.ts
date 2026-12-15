@@ -798,13 +798,23 @@ export function trimMessagesToBudget(
   // историю, которая ещё помещается по размеру.
   const countTarget = arrivedOverCount
     ? Math.max(keepRecent + 1, maxMessages - (noteWritten ? 0 : 1) - COUNT_CUT_BATCH)
-    : 0;
+    : Math.max(2, maxMessages - (noteWritten ? 0 : 1));
+  // Остановку считаем по «останется после удаления»: `working` меняется только после цикла, и
+  // проверка по ней не срабатывала ни разу — цикл выгребал всю доступную историю, а не нужный кусок.
+  let plannedChars = totalChars;
+  let plannedCount = working.length;
   for (const group of groups) {
-    if (!overBudget() && working.length <= countTarget) break;
+    const tokensFit = Math.ceil((plannedChars + overheadChars) / charsPerToken) <= budgetTokens;
+    if (tokensFit && plannedCount <= countTarget) break;
     const indexes = group.messages.map((_, offset) => group.index + offset);
     if (indexes.some(index => protectedIndexes.has(index))) continue;
     if (group.messages.some(message => message.role === "user" || message.role === "system")) continue;
-    for (const message of group.messages) remove.add(message);
+    for (const message of group.messages) {
+      if (remove.has(message)) continue;
+      remove.add(message);
+      plannedChars -= messageChars([message]);
+      plannedCount--;
+    }
   }
   if (remove.size) {
     // Collected in the order they arrived, so the digest reads as the story of the run.
@@ -817,12 +827,16 @@ export function trimMessagesToBudget(
   // messages are folded into the same note, each keeping its beginning: the requirement stays readable
   // and the array gets shorter, which is exactly what such a cap refuses.
   if (overCount()) {
+    // Сворачиваем просьбы тоже пакетом до той же цели: иначе при окне, где много сообщений
+    // пользователя, шаг 4 убирал бы по одному, и начало истории снова ехало на каждом шаге.
+    let foldedCount = working.length;
     for (const message of foldableUserMessages(working, keepRecent)) {
-      if (!overCount()) break;
+      if (foldedCount <= countTarget) break;
       collectCut(cut, message);
       dropMessage(message);
       working = working.filter(item => item !== message);
       dropped++;
+      foldedCount--;
     }
   }
 
