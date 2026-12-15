@@ -51,6 +51,13 @@ const imageSchema = z.object({
       path: ["apiKey"],
     });
   }
+  if (data.fallback && data.fallback.clearKeys && data.fallback.apiKey?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Нельзя одновременно передать новый ключ резерва и очистить ключи резерва",
+      path: ["fallback", "apiKey"],
+    });
+  }
 });
 
 export async function registerAdminAiImageRoutes(app: FastifyInstance) {
@@ -103,6 +110,8 @@ export async function registerAdminAiImageRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: result.skipped.map(item => item.name + " — " + item.message).join("; ") });
     }
 
+    const fallbackSaved = result.saved.filter(name => name.startsWith("PLATFORM_IMAGE_FALLBACK_"));
+    const fallbackCleared = result.cleared.filter(name => name.startsWith("PLATFORM_IMAGE_FALLBACK_"));
     await recordAudit({
       action: "platform.image.updated",
       actorType: "admin",
@@ -114,7 +123,10 @@ export async function registerAdminAiImageRoutes(app: FastifyInstance) {
         cleared: result.cleared.join(", "),
         model: parsed.data.model ?? null,
         provider: parsed.data.provider ?? null,
+        fallbackSaved: fallbackSaved.join(", "),
+        fallbackCleared: fallbackCleared.join(", "),
         fallbackModel: parsed.data.fallback?.model ?? (fallback === null ? null : undefined),
+        fallbackProvider: parsed.data.fallback?.provider ?? (fallback === null ? null : undefined),
       },
     });
 

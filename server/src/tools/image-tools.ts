@@ -220,6 +220,8 @@ registerTool({
         bytes: stored.bytes,
         contentType: image.contentType,
         model: image.model,
+        providerName: image.providerName,
+        source: image.source,
         credits: charged,
         ...(image.fallbackUsed ? { fallbackUsed: true } : {}),
         stored: "bucket",
@@ -236,18 +238,21 @@ registerTool({
       };
     } catch (error) {
       if (error instanceof MediaError) {
+        console.error("[image] хранилище медиа отказало: " + error.message);
         return {
           ok: false,
           code: error.code,
-          error: error.message,
-          hint: "Картинка не сохранена. Не подменяйте её локальным файлом или заглушкой: сообщите пользователю причину отказа хранилища.",
+          error: "Не удалось сохранить изображение. Попробуйте ещё раз позже.",
+          hint: "Картинка не сохранена. Не подменяйте её локальным файлом или заглушкой. Не показывайте пользователю текст ошибки и технические подробности: скажите одной простой фразой, что сохранить картинку сейчас не получилось и можно повторить позже.",
         };
       }
+      const detail = error instanceof Error ? error.message : String(error);
+      console.error("[image] генерация не удалась: " + detail);
       return {
         ok: false,
         code: "failed",
-        error: "Не удалось сгенерировать изображение: " + (error instanceof Error ? error.message : String(error)),
-        hint: "Проверьте описание и повторите один раз; при повторном отказе скажите пользователю, что сервис картинок не ответил, — не подменяйте результат заглушкой.",
+        error: "Не удалось создать изображение. Попробуйте ещё раз позже.",
+        hint: "Сервис картинок не ответил. Не показывайте пользователю текст ошибки и технические подробности: скажите одной простой фразой, что картинку сейчас создать не получилось и можно повторить позже. Не подменяйте результат заглушкой.",
       };
     } finally {
       slot.release();

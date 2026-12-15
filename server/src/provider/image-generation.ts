@@ -35,15 +35,23 @@ const FALLBACK_KEY_NAMES = [
   "PLATFORM_IMAGE_FALLBACK_KEY_3",
 ] as const;
 const DEFAULT_PROVIDER = "Cloudflare Workers AI";
+const FALLBACK_DEFAULT_PROVIDER = "резервный сервис изображений";
 
 /** Имена переменных одной точки входа: основная модель и резерв устроены одинаково. */
-type ImageConfigNames = { baseUrl: string; model: string; provider: string; keys: readonly string[] };
+type ImageConfigNames = {
+  baseUrl: string;
+  model: string;
+  provider: string;
+  keys: readonly string[];
+  defaultProvider: string;
+};
 
 const PRIMARY_NAMES: ImageConfigNames = {
   baseUrl: "PLATFORM_IMAGE_BASE_URL",
   model: "PLATFORM_IMAGE_MODEL",
   provider: "PLATFORM_IMAGE_PROVIDER",
   keys: KEY_NAMES,
+  defaultProvider: DEFAULT_PROVIDER,
 };
 
 const FALLBACK_NAMES: ImageConfigNames = {
@@ -51,6 +59,7 @@ const FALLBACK_NAMES: ImageConfigNames = {
   model: "PLATFORM_IMAGE_FALLBACK_MODEL",
   provider: "PLATFORM_IMAGE_FALLBACK_PROVIDER",
   keys: FALLBACK_KEY_NAMES,
+  defaultProvider: FALLBACK_DEFAULT_PROVIDER,
 };
 const REQUEST_TIMEOUT_MS = 90_000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -85,7 +94,7 @@ function readImageConfig(names: ImageConfigNames): ImageGenerationConfig | null 
   const keys = keysOf(names.keys);
   if (!keys.length) return null;
   return {
-    providerName: getPlatformEnv(names.provider)?.trim() || DEFAULT_PROVIDER,
+    providerName: getPlatformEnv(names.provider)?.trim() || names.defaultProvider,
     baseUrl,
     model,
     keys,
@@ -114,13 +123,10 @@ export function getImageGenerationChain(): ImageGenerationChain | null {
   return { primary, fallback: getImageFallbackConfig() };
 }
 
-/** Затронут ли резерв вообще: нужно админке, чтобы не показывать пустую точку входа. */
+/** Затронут ли резерв вообще: админка не показывает пустую точку входа. */
 function fallbackTouched() {
   return Boolean(
-    getPlatformEnv(FALLBACK_NAMES.baseUrl)?.trim() ||
-    getPlatformEnv(FALLBACK_NAMES.model)?.trim() ||
-    getPlatformEnv(FALLBACK_NAMES.provider)?.trim() ||
-    keysOf(FALLBACK_NAMES.keys).length,
+    getPlatformEnv(FALLBACK_NAMES.baseUrl)?.trim() || getPlatformEnv(FALLBACK_NAMES.model)?.trim(),
   );
 }
 
@@ -146,15 +152,25 @@ export type ImageEndpointStatus = {
   missing: string[];
 };
 
+/** Короткий вид резерва для внешней админки: без лишних полей и без секретов. */
+export type ImageFallbackStatus = {
+  baseUrl: string;
+  model: string;
+  provider: string;
+  hasKey: boolean;
+  keyCount: number;
+  keySource: PlatformEnvSource;
+};
+
 export type ImageGenerationStatus = ImageEndpointStatus & {
-  /** Резервная модель; `null` — резервная точка входа не задана ни одной переменной. */
-  fallback: ImageEndpointStatus | null;
+  /** Резервная модель; `null` — не заданы ни адрес, ни модель резерва. */
+  fallback: ImageFallbackStatus | null;
 };
 
 function endpointStatus(names: ImageConfigNames): ImageEndpointStatus {
   const baseUrl = getPlatformEnv(names.baseUrl)?.trim() ?? "";
   const model = getPlatformEnv(names.model)?.trim() ?? "";
-  const provider = getPlatformEnv(names.provider)?.trim() || DEFAULT_PROVIDER;
+  const provider = getPlatformEnv(names.provider)?.trim() || names.defaultProvider;
   const keySources = names.keys.map(name => platformEnvSource(name)).filter(source => source !== "none");
   const keySource: PlatformEnvSource = keySources.includes("panel")
     ? "panel"
@@ -181,10 +197,23 @@ function endpointStatus(names: ImageConfigNames): ImageEndpointStatus {
   };
 }
 
+function fallbackStatus(): ImageFallbackStatus | null {
+  if (!fallbackTouched()) return null;
+  const status = endpointStatus(FALLBACK_NAMES);
+  return {
+    baseUrl: status.baseUrl,
+    model: status.model,
+    provider: status.provider,
+    hasKey: status.hasKey,
+    keyCount: status.keyCount,
+    keySource: status.keySource,
+  };
+}
+
 export function imageGenerationStatus(): ImageGenerationStatus {
   return {
     ...endpointStatus(PRIMARY_NAMES),
-    fallback: fallbackTouched() ? endpointStatus(FALLBACK_NAMES) : null,
+    fallback: fallbackStatus(),
   };
 }
 
@@ -344,7 +373,14 @@ export type ImageGenerationDeps = { send?: ImageSend; resolve?: ResolveName };
 
 export type GenerateImageOptions = { prompt: string; size?: string; negativePrompt?: string; signal?: AbortSignal };
 
-export type GeneratedImageInfo = GeneratedImage & { providerName: string; model: string; keyIndex: number };
+export type ImageSource = "primary" | "fallback";
+
+export type GeneratedImageInfo = GeneratedImage & {
+  providerName: string;
+  model: string;
+  keyIndex: number;
+  source: ImageSource;
+};
 
 async function sendViaTransport(input: { url: string; headers: Record<string, string>; body: string; signal?: AbortSignal; resolve?: ResolveName }): Promise<ImageAttempt> {
   const checked = await assertPublicUrl(input.url, input.resolve);
@@ -400,11 +436,17 @@ export async function generateImage(
     const ok = attempt.status >= 200 && attempt.status < 300;
     console.log("[image] " + config.model + " -> " + attempt.status + " key=#" + (index + 1) + (ok ? " bytes=" + attempt.bytes.length : ""));
     if (ok) {
-      return { ...parseImageResponse(attempt.contentType, attempt.bytes), providerName: config.providerName, model: config.model, keyIndex: index };
+      return {
+        ...parseImageResponse(attempt.contentType, attempt.bytes),
+        providerName: config.providerName,
+        model: config.model,
+        keyIndex: index,
+        source: "primary",
+      };
     }
     const reason = failureText(attempt);
     if (!keySwitchable(attempt.status)) {
-      throw new Error("сервис генерации отказал (" + attempt.status + "): " + reason);
+      throw new ImageServiceError("сервис генерации отказал (" + attempt.status + "): " + reason, attempt.status);
     }
     failures.push("ключ #" + (index + 1) + " → " + attempt.status + ": " + reason);
   }
@@ -412,6 +454,24 @@ export async function generateImage(
 }
 
 export type GenerateImageResult = GeneratedImageInfo & { fallbackUsed: boolean };
+
+/** Ошибка сервиса с кодом ответа: по коду решается, есть ли смысл пробовать резерв. */
+export class ImageServiceError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ImageServiceError";
+    this.status = status;
+  }
+}
+
+/** Ошибка запроса (400/404/422): проблема в адресе или имени модели, резерв её не исправит. */
+const STOP_FALLBACK_STATUSES = new Set([400, 404, 422]);
+
+export function stopsImageFallback(error: unknown): boolean {
+  return error instanceof ImageServiceError && STOP_FALLBACK_STATUSES.has(error.status);
+}
 
 /**
  * Картинка с резервом: сначала основная модель, при её полном отказе — резервная. Ошибка формата
@@ -425,11 +485,18 @@ export async function generateImageWithFallback(
   deps: ImageGenerationDeps = {},
 ): Promise<GenerateImageResult> {
   try {
-    return { ...(await generateImage(chain.primary, options, deps)), fallbackUsed: false };
+    return { ...(await generateImage(chain.primary, options, deps)), source: "primary", fallbackUsed: false };
   } catch (error) {
+    const primaryReason = error instanceof Error ? error.message : String(error);
     if (!chain.fallback) throw error;
-    const reason = error instanceof Error ? error.message : String(error);
-    console.log("[image] основная модель " + chain.primary.model + " отказала (" + reason.slice(0, 200) + "), пробую резерв " + chain.fallback.model);
-    return { ...(await generateImage(chain.fallback, options, deps)), fallbackUsed: true };
+    if (stopsImageFallback(error)) throw error;
+    const summary = primaryReason.replace(/\s+/g, " ").trim().slice(0, 200);
+    console.log("[image] основной сервис недоступен (" + summary + "), пробую резерв " + chain.fallback.providerName);
+    try {
+      return { ...(await generateImage(chain.fallback, options, deps)), source: "fallback", fallbackUsed: true };
+    } catch (fallbackError) {
+      const fallbackReason = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+      throw new Error("основной сервис: " + primaryReason + " ; резерв (" + chain.fallback.providerName + "): " + fallbackReason);
+    }
   }
 }

@@ -34,6 +34,7 @@ for (const name of MANAGED) delete process.env[name];
 const Fastify = (await import("fastify")).default;
 const { registerAdminAiImageRoutes } = await import("./admin-ai-image.js");
 const { createAdmin, createAdminSession } = await import("../admin/admin-store.js");
+const { listAudit } = await import("../security/audit-journal.js");
 
 const app = Fastify();
 await registerAdminAiImageRoutes(app);
@@ -158,12 +159,57 @@ test("резервная модель сохраняется отдельно и
   assert.equal(saved.statusCode, 200);
   const image = saved.json().image;
   assert.equal(image.configured, true, "основная модель не тронута");
-  assert.equal(image.fallback.configured, true);
   assert.equal(image.fallback.baseUrl, "https://paid.example/v1");
   assert.equal(image.fallback.model, "paid-image");
+  assert.equal(image.fallback.provider, "Paid Images");
   assert.equal(image.fallback.hasKey, true);
-  assert.equal(image.fallback.apiStyle, "openai");
+  assert.equal(image.fallback.keyCount, 1);
+  assert.equal(image.fallback.keySource, "panel");
+  assert.deepEqual(Object.keys(image.fallback).sort(), ["baseUrl", "hasKey", "keyCount", "keySource", "model", "provider"]);
   assert.ok(!saved.body.includes("paid-secret"), "ключ резерва не возвращается");
+});
+
+test("резерв не появляется в статусе от одного ключа или подписи провайдера", async () => {
+  await app.inject({ method: "POST", url: "/api/admin/ai/image", headers: auth, payload: { fallback: null } });
+  const saved = await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: { fallback: { provider: "Spare", apiKey: "spare-secret" } },
+  });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.json().image.fallback, null, "без адреса и модели резерв ещё не задан");
+  await app.inject({ method: "POST", url: "/api/admin/ai/image", headers: auth, payload: { fallback: null } });
+});
+
+test("одновременный ключ резерва и его очистка отклоняются", async () => {
+  const conflict = await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: { fallback: { apiKey: "new-spare", clearKeys: true } },
+  });
+  assert.equal(conflict.statusCode, 400);
+});
+
+test("аудит отличает сохранённые и очищенные переменные резерва", async () => {
+  const saved = await app.inject({
+    method: "POST",
+    url: "/api/admin/ai/image",
+    headers: auth,
+    payload: { fallback: { baseUrl: "https://cf2.example/ai/run", model: "@cf/flux", provider: "CF аккаунт 2", apiKey: "cf2-secret" } },
+  });
+  assert.equal(saved.statusCode, 200);
+  const savedAudit = (await listAudit({ action: "platform.image.updated", limit: 1 }))[0];
+  assert.match(String(savedAudit?.details?.fallbackSaved), /PLATFORM_IMAGE_FALLBACK_BASE_URL/);
+  assert.equal(savedAudit?.details?.fallbackModel, "@cf/flux");
+  assert.equal(savedAudit?.details?.fallbackProvider, "CF аккаунт 2");
+
+  const cleared = await app.inject({ method: "POST", url: "/api/admin/ai/image", headers: auth, payload: { fallback: null } });
+  assert.equal(cleared.statusCode, 200);
+  const clearedAudit = (await listAudit({ action: "platform.image.updated", limit: 1 }))[0];
+  assert.match(String(clearedAudit?.details?.fallbackCleared), /PLATFORM_IMAGE_FALLBACK_KEY_1/);
+  assert.equal(clearedAudit?.details?.fallbackModel, undefined, "null не пишется в журнал — поле очищено");
 });
 
 test("fallback: null очищает резерв, а основная модель остаётся", async () => {

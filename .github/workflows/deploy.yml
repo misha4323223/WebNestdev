@@ -298,6 +298,12 @@ jobs:
           PLATFORM_IMAGE_KEY_1: ${{ secrets.PLATFORM_IMAGE_KEY_1 }}
           PLATFORM_IMAGE_KEY_2: ${{ secrets.PLATFORM_IMAGE_KEY_2 }}
           PLATFORM_IMAGE_KEY_3: ${{ secrets.PLATFORM_IMAGE_KEY_3 }}
+          PLATFORM_IMAGE_FALLBACK_BASE_URL: ${{ secrets.PLATFORM_IMAGE_FALLBACK_BASE_URL || vars.PLATFORM_IMAGE_FALLBACK_BASE_URL }}
+          PLATFORM_IMAGE_FALLBACK_MODEL: ${{ secrets.PLATFORM_IMAGE_FALLBACK_MODEL || vars.PLATFORM_IMAGE_FALLBACK_MODEL }}
+          PLATFORM_IMAGE_FALLBACK_PROVIDER: ${{ secrets.PLATFORM_IMAGE_FALLBACK_PROVIDER || vars.PLATFORM_IMAGE_FALLBACK_PROVIDER }}
+          PLATFORM_IMAGE_FALLBACK_KEY_1: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_1 }}
+          PLATFORM_IMAGE_FALLBACK_KEY_2: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_2 }}
+          PLATFORM_IMAGE_FALLBACK_KEY_3: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_3 }}
           # Цены для денежной статистики админки (docs/ADMIN_API.md, раздел 7). Общая ставка
           # остаётся запасным вариантом; таблица по моделям точнее, когда моделей несколько.
           PLATFORM_AI_PRICE_INPUT_PER_MILLION: ${{ secrets.PLATFORM_AI_PRICE_INPUT_PER_MILLION || vars.PLATFORM_AI_PRICE_INPUT_PER_MILLION }}
@@ -511,6 +517,12 @@ jobs:
           add_platform_env PLATFORM_IMAGE_KEY_1 "$PLATFORM_IMAGE_KEY_1"
           add_platform_env PLATFORM_IMAGE_KEY_2 "$PLATFORM_IMAGE_KEY_2"
           add_platform_env PLATFORM_IMAGE_KEY_3 "$PLATFORM_IMAGE_KEY_3"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_BASE_URL "$PLATFORM_IMAGE_FALLBACK_BASE_URL"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_MODEL "$PLATFORM_IMAGE_FALLBACK_MODEL"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_PROVIDER "$PLATFORM_IMAGE_FALLBACK_PROVIDER"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_1 "$PLATFORM_IMAGE_FALLBACK_KEY_1"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_2 "$PLATFORM_IMAGE_FALLBACK_KEY_2"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_3 "$PLATFORM_IMAGE_FALLBACK_KEY_3"
           add_platform_env PLATFORM_AI_PRICE_INPUT_PER_MILLION "$PLATFORM_AI_PRICE_INPUT_PER_MILLION"
           add_platform_env PLATFORM_AI_PRICE_OUTPUT_PER_MILLION "$PLATFORM_AI_PRICE_OUTPUT_PER_MILLION"
           add_platform_env PLATFORM_AI_PRICE_CURRENCY "$PLATFORM_AI_PRICE_CURRENCY"
@@ -625,7 +637,7 @@ jobs:
           echo "[deploy] Рассылка: отправитель=${POSTBOX_SENDER:-—}, ключ=$(has "${POSTBOX_SA_KEY:-}${POSTBOX_IAM_TOKEN:-}${POSTBOX_SECRET:-}${POSTBOX_KEY_ID:-}"), DKIM-селекторы=${POSTBOX_DKIM_SELECTORS:-—}, предел=${POSTBOX_DAILY_LIMIT:-200}/сутки"
           # Генерация изображений: в логе видно, настроен ли инструмент и на какой модели. Значений
           # ключей здесь нет — только «есть/нет», как у остальных строк выше.
-          echo "[deploy] Генерация изображений: адрес=$(has "${PLATFORM_IMAGE_BASE_URL:-}"), модель=${PLATFORM_IMAGE_MODEL:-—}, ключ=$(has "${PLATFORM_IMAGE_KEY_1:-}")"
+          echo "[deploy] Генерация изображений: адрес=$(has "${PLATFORM_IMAGE_BASE_URL:-}"), модель=${PLATFORM_IMAGE_MODEL:-—}, ключ=$(has "${PLATFORM_IMAGE_KEY_1:-}"), резерв=$(has "${PLATFORM_IMAGE_FALLBACK_BASE_URL:-}")"
           if [ -s "$PLATFORM_ENV_LOCAL" ]; then
             PLATFORM_ENV_FILE="/tmp/.webnestdev-platform.env"
             tr -d '\r' < "$PLATFORM_ENV_LOCAL" | ssh -i "$HOME/.ssh/deploy_key" \
@@ -812,6 +824,12 @@ jobs:
           PLATFORM_IMAGE_KEY_1: ${{ secrets.PLATFORM_IMAGE_KEY_1 }}
           PLATFORM_IMAGE_KEY_2: ${{ secrets.PLATFORM_IMAGE_KEY_2 }}
           PLATFORM_IMAGE_KEY_3: ${{ secrets.PLATFORM_IMAGE_KEY_3 }}
+          PLATFORM_IMAGE_FALLBACK_BASE_URL: ${{ secrets.PLATFORM_IMAGE_FALLBACK_BASE_URL || vars.PLATFORM_IMAGE_FALLBACK_BASE_URL }}
+          PLATFORM_IMAGE_FALLBACK_MODEL: ${{ secrets.PLATFORM_IMAGE_FALLBACK_MODEL || vars.PLATFORM_IMAGE_FALLBACK_MODEL }}
+          PLATFORM_IMAGE_FALLBACK_PROVIDER: ${{ secrets.PLATFORM_IMAGE_FALLBACK_PROVIDER || vars.PLATFORM_IMAGE_FALLBACK_PROVIDER }}
+          PLATFORM_IMAGE_FALLBACK_KEY_1: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_1 }}
+          PLATFORM_IMAGE_FALLBACK_KEY_2: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_2 }}
+          PLATFORM_IMAGE_FALLBACK_KEY_3: ${{ secrets.PLATFORM_IMAGE_FALLBACK_KEY_3 }}
           # Цены для денежной статистики админки (docs/ADMIN_API.md, раздел 7).
           PLATFORM_AI_PRICE_INPUT_PER_MILLION: ${{ secrets.PLATFORM_AI_PRICE_INPUT_PER_MILLION || vars.PLATFORM_AI_PRICE_INPUT_PER_MILLION }}
           PLATFORM_AI_PRICE_OUTPUT_PER_MILLION: ${{ secrets.PLATFORM_AI_PRICE_OUTPUT_PER_MILLION || vars.PLATFORM_AI_PRICE_OUTPUT_PER_MILLION }}
@@ -976,6 +994,12 @@ jobs:
           add_platform_env PLATFORM_IMAGE_KEY_1 "$PLATFORM_IMAGE_KEY_1"
           add_platform_env PLATFORM_IMAGE_KEY_2 "$PLATFORM_IMAGE_KEY_2"
           add_platform_env PLATFORM_IMAGE_KEY_3 "$PLATFORM_IMAGE_KEY_3"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_BASE_URL "$PLATFORM_IMAGE_FALLBACK_BASE_URL"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_MODEL "$PLATFORM_IMAGE_FALLBACK_MODEL"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_PROVIDER "$PLATFORM_IMAGE_FALLBACK_PROVIDER"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_1 "$PLATFORM_IMAGE_FALLBACK_KEY_1"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_2 "$PLATFORM_IMAGE_FALLBACK_KEY_2"
+          add_platform_env PLATFORM_IMAGE_FALLBACK_KEY_3 "$PLATFORM_IMAGE_FALLBACK_KEY_3"
           add_platform_env PLATFORM_AI_PRICE_INPUT_PER_MILLION "$PLATFORM_AI_PRICE_INPUT_PER_MILLION"
           add_platform_env PLATFORM_AI_PRICE_OUTPUT_PER_MILLION "$PLATFORM_AI_PRICE_OUTPUT_PER_MILLION"
           add_platform_env PLATFORM_AI_PRICE_CURRENCY "$PLATFORM_AI_PRICE_CURRENCY"

@@ -383,6 +383,12 @@ services:
       PLATFORM_IMAGE_KEY_1: ${PLATFORM_IMAGE_KEY_1:-}
       PLATFORM_IMAGE_KEY_2: ${PLATFORM_IMAGE_KEY_2:-}
       PLATFORM_IMAGE_KEY_3: ${PLATFORM_IMAGE_KEY_3:-}
+      PLATFORM_IMAGE_FALLBACK_BASE_URL: ${PLATFORM_IMAGE_FALLBACK_BASE_URL:-}
+      PLATFORM_IMAGE_FALLBACK_MODEL: ${PLATFORM_IMAGE_FALLBACK_MODEL:-}
+      PLATFORM_IMAGE_FALLBACK_PROVIDER: ${PLATFORM_IMAGE_FALLBACK_PROVIDER:-}
+      PLATFORM_IMAGE_FALLBACK_KEY_1: ${PLATFORM_IMAGE_FALLBACK_KEY_1:-}
+      PLATFORM_IMAGE_FALLBACK_KEY_2: ${PLATFORM_IMAGE_FALLBACK_KEY_2:-}
+      PLATFORM_IMAGE_FALLBACK_KEY_3: ${PLATFORM_IMAGE_FALLBACK_KEY_3:-}
       # Цены для денежной статистики админки (docs/ADMIN_API.md, раздел 7). Compose передаёт в
       # контейнер только перечисленные переменные: без этих строк цены лежали бы в .env, а сервер
       # их не видел. Пустые значения ничего не ломают — статистика просто не считает деньги.

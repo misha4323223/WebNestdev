@@ -6,6 +6,7 @@ import {
   generateImageWithFallback,
   getImageGenerationConfig,
   imageApiStyle,
+  imageGenerationStatus,
   imageEndpoint,
   imageFileExtension,
   imageRequestBody,
@@ -23,6 +24,12 @@ const NAMES = [
   "PLATFORM_IMAGE_KEY_1",
   "PLATFORM_IMAGE_KEY_2",
   "PLATFORM_IMAGE_KEY_3",
+  "PLATFORM_IMAGE_FALLBACK_BASE_URL",
+  "PLATFORM_IMAGE_FALLBACK_MODEL",
+  "PLATFORM_IMAGE_FALLBACK_PROVIDER",
+  "PLATFORM_IMAGE_FALLBACK_KEY_1",
+  "PLATFORM_IMAGE_FALLBACK_KEY_2",
+  "PLATFORM_IMAGE_FALLBACK_KEY_3",
 ];
 
 function clear() {
@@ -194,6 +201,8 @@ test("резерв включается только после полного �
   ]);
   const image = await generateImageWithFallback({ primary, fallback }, { prompt: "кот" }, { send });
   assert.equal(image.fallbackUsed, true);
+  assert.equal(image.source, "fallback");
+  assert.equal(image.providerName, "Paid");
   assert.equal(calls.length, 2);
   assert.equal(calls[0]?.url, "https://free.example/ai/run/free-model");
   assert.equal(calls[1]?.url, "https://paid.example/v1/images/generations");
@@ -208,6 +217,63 @@ test("резерв включается только после полного �
     /down/,
   );
   assert.equal(calls.length, callsWithout + 1, "без резерва второго запроса нет");
+});
+
+test("основная модель отвечает — source основной и резерв не трогается", async () => {
+  const primary = { providerName: "Free", baseUrl: "https://free.example/ai/run", model: "free-model", keys: ["k1"] };
+  const fallback = { providerName: "Paid", baseUrl: "https://paid.example/v1", model: "paid-model", keys: ["k2"] };
+  const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+  const send = answer(calls, [
+    { status: 200, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ result: { image: PNG.toString("base64") } })) },
+  ]);
+  const image = await generateImageWithFallback({ primary, fallback }, { prompt: "кот" }, { send });
+  assert.equal(image.source, "primary");
+  assert.equal(image.fallbackUsed, false);
+  assert.equal(image.providerName, "Free");
+  assert.equal(calls.length, 1);
+});
+
+test("ошибка запроса 400/404/422 не переключает на резерв", async () => {
+  for (const status of [400, 404, 422]) {
+    const primary = { providerName: "Free", baseUrl: "https://free.example/ai/run", model: "free-model", keys: ["k1"] };
+    const fallback = { providerName: "Paid", baseUrl: "https://paid.example/v1", model: "paid-model", keys: ["k2"] };
+    const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+    const send = answer(calls, [
+      { status, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ success: false, errors: [{ message: "bad request" }] })) },
+    ]);
+    await assert.rejects(() => generateImageWithFallback({ primary, fallback }, { prompt: "кот" }, { send }), /bad request/);
+    assert.equal(calls.length, 1, "статус " + status + " останавливает цепочку");
+  }
+});
+
+test("отказ резерва содержит обе причины", async () => {
+  const primary = { providerName: "Free", baseUrl: "https://free.example/ai/run", model: "free-model", keys: ["k1"] };
+  const fallback = { providerName: "Paid", baseUrl: "https://paid.example/v1", model: "paid-model", keys: ["k2"] };
+  const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
+  const send = answer(calls, [
+    { status: 500, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ success: false, errors: [{ message: "primary down" }] })) },
+    { status: 503, contentType: "application/json", bytes: Buffer.from(JSON.stringify({ error: { message: "fallback busy" } })) },
+  ]);
+  await assert.rejects(
+    () => generateImageWithFallback({ primary, fallback }, { prompt: "кот" }, { send }),
+    /основной сервис: .*primary down ; резерв \(Paid\): .*fallback busy/,
+  );
+  assert.equal(calls.length, 2);
+});
+
+test("статус резерва короткий, а без адреса и модели резерв равен null", () => {
+  clear();
+  process.env.PLATFORM_IMAGE_FALLBACK_KEY_1 = "only-key";
+  assert.equal(imageGenerationStatus().fallback, null, "один ключ без адреса и модели не включает резерв");
+  process.env.PLATFORM_IMAGE_FALLBACK_BASE_URL = "https://api.cloudflare.com/client/v4/accounts/acc2/ai/run";
+  const status = imageGenerationStatus().fallback;
+  assert.ok(status);
+  assert.equal(status.provider, "резервный сервис изображений");
+  assert.equal(status.hasKey, true);
+  assert.equal(status.keyCount, 1);
+  assert.equal(status.keySource, "environment");
+  assert.deepEqual(Object.keys(status).sort(), ["baseUrl", "hasKey", "keyCount", "keySource", "model", "provider"]);
+  clear();
 });
 
 test("тип картинки определяется по байтам, расширение — по типу", () => {
