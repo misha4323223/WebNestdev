@@ -11,8 +11,6 @@ import {
   planDiscountFor,
   planFeatureFor,
   planPriceFor,
-  rubLabel,
-  updateAutoRenew,
   type BillingData,
   type PayPeriod,
   type PlanId,
@@ -52,7 +50,6 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
 }) {
   const [billing, setBilling] = useState<BillingData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savingRenew, setSavingRenew] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
   // Период оплаты: карточки и сравнение показывают цену и кредиты выбранного периода.
   const [period, setPeriod] = useState<PayPeriod>("month");
@@ -107,13 +104,6 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
     </main>;
   }
 
-  async function toggleRenew(autoRenew: boolean) {
-    setSavingRenew(true); setError("");
-    try { await updateAutoRenew(autoRenew); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setSavingRenew(false); }
-  }
-
   return <main className="subscription-page">
     <header className="subscription-top">
       <button className="ghost-button" onClick={onBack}><ArrowLeft size={14}/> {t("billing.page.toHome")}</button>
@@ -135,23 +125,7 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
         className="ghost-button subscription-credit-link"
         onClick={() => setTopUpOpen(true)}
       ><Plus size={12}/> {t("billing.page.topUp")}</button>}
-      {paid && subscription && <div className="account-toggle subscription-renew">
-        <span>
-          <strong>{t("billing.page.autoRenew")}</strong>
-          <small>{subscription.autoRenew
-            ? t("billing.page.renewOn", { amount: rubLabel(subscription.amountRub), date: dateLabel(subscription.renewsAt) })
-            : t("billing.page.renewOff", { date: dateLabel(subscription.renewsAt) })}</small>
-        </span>
-        <span className="switch">
-          <input
-            type="checkbox"
-            checked={subscription.autoRenew}
-            disabled={savingRenew || (!subscription.autoRenew && !subscription.recurringAvailable)}
-            onChange={event => void toggleRenew(event.target.checked)}
-          />
-          <span className="switch-track"><span className="switch-thumb"/></span>
-        </span>
-      </div>}
+
       {billing && chosenPending && <p className="account-muted subscription-status-text">{t("billing.page.chosen", { plan: planName(billing, chosenId) }) + (enabled ? t("billing.page.chosenPay") : t("billing.page.chosenLater"))}</p>}
     </section>
 

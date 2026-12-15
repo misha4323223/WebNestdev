@@ -16,13 +16,13 @@ import {
   refreshStorage,
   rubLabel,
   shortDayLabel,
-  updateAutoRenew,
   type BillingData,
   type PlanId,
 } from "../../lib/billing-api";
 import { activePlanId, usePlanChoice } from "../../lib/plan-choice";
 import { contactEmailOf } from "../../lib/account-contact";
 import { updateOnboardingProfile, type OnboardingProfile } from "../../lib/onboarding";
+import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { PlanDetail } from "../billing/PlanDetail";
 import { CreditTopUpDialog } from "../billing/CreditTopUpDialog";
 import { PaymentHistory } from "../billing/PaymentHistory";
@@ -157,7 +157,6 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
   // Контакты и согласие сохраняются отдельно от настроек интерфейса: это профиль, а не тема.
   const [profileDraft, setProfileDraft] = useState({ name: "", email: "" });
   const [savingProfile, setSavingProfile] = useState(false);
-  const [savingRenew, setSavingRenew] = useState(false);
   // Выбор карточки в настройках открывает тот же компактный экран тарифа, что и на главной.
   const [planDetailId, setPlanDetailId] = useState<PlanId | null>(null);
   const [topUpOpen, setTopUpOpen] = useState(false);
@@ -289,16 +288,6 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
       if (result.signedIn === false) window.setTimeout(() => window.location.reload(), 800);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { setSavingPassword(false); }
-  }
-
-  async function toggleRenew(autoRenew: boolean) {
-    setSavingRenew(true); setError(""); setNotice("");
-    try {
-      await updateAutoRenew(autoRenew);
-      setBilling(await getBilling());
-      setNotice(autoRenew ? t("account.renewEnabledNotice") : t("account.renewDisabledNotice"));
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-    finally { setSavingRenew(false); }
   }
 
   const nav = [{ id: "account", label: t("settings.nav.account"), icon: UserRound }, { id: "database", label: t("settings.nav.database"), icon: Database }, { id: "security", label: t("settings.nav.security"), icon: ShieldCheck }, { id: "preferences", label: t("settings.nav.preferences"), icon: Settings2 }, { id: "subscription", label: t("settings.nav.subscription"), icon: CreditCard }] as const;
@@ -446,13 +435,13 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
                 <strong>{subscription?.planName ?? activePlan?.name ?? "Старт"}</strong>
                 <small>{paid ? t("account.planUntil", { date: dateLabel(subscription?.renewsAt ?? null) }) : t("account.planFree")}</small>
               </article>
-              <article className="billing-card">
+              {AUTO_RENEW_UI && <article className="billing-card">
                 <span className="billing-card-top"><Wallet size={12}/> {paid ? t("account.renew") : t("account.balance")}</span>
                 <strong>{paid ? (subscription?.autoRenew ? t("account.renewEnabled") : t("account.renewDisabled")) : balanceLabel(billing?.balance)}</strong>
                 <small>{paid
                   ? subscription?.autoRenew ? t("account.renewCharges", { amount: rubLabel(subscription.amountRub), date: dateLabel(subscription.renewsAt) }) : subscription?.recurringAvailable ? t("account.renewAnyTime") : t("account.renewAfterEnd")
                   : t("account.balanceNoTopUp")}</small>
-              </article>
+              </article>}
               <article className="billing-card">
                 <span className="billing-card-top"><Receipt size={12}/> {creditChart ? t("account.creditsToday") : t("account.runsToday")}</span>
                 <strong>{billing ? (creditChart ? creditsLabel(todayCredits) : billing.usage.agentRuns) : "—"}</strong>
@@ -461,16 +450,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
                   : t("account.runsWeek", { used: billing.usage.agentRunsWeek, limit: billing.limits.agentRunsPerWeek ?? 10 })) : "—"}</small>
               </article>
             </div>
-            {paid && subscription && <div className="account-toggle subscription-renew">
-              <span>
-                <strong>{t("account.renew")}</strong>
-                <small>{subscription.autoRenew ? t("account.renewNext", { date: dateLabel(subscription.renewsAt), amount: rubLabel(subscription.amountRub) }) : t("account.renewEnds", { date: dateLabel(subscription.renewsAt) })}</small>
-              </span>
-              <span className="switch">
-                <input type="checkbox" checked={subscription.autoRenew} disabled={savingRenew || (!subscription.autoRenew && !subscription.recurringAvailable)} onChange={event => void toggleRenew(event.target.checked)}/>
-                <span className="switch-track"><span className="switch-thumb"/></span>
-              </span>
-            </div>}
+
             {chosenPlan && !paymentsEnabled && <div className="plan-choice-note">
               <span>{t("account.chosenPlan")}</span>
               <strong>{chosenPlan.name} · {chosenPlan.priceLabel}</strong>

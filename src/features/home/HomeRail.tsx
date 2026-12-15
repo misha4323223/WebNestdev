@@ -7,6 +7,7 @@ import { type Project } from "../../lib/project-api";
 import { getAccountClientDatabase, type ClientDatabaseStatus } from "../../lib/client-database-api";
 import { balanceLabel, bytesLabel, creditsLabel, getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
 import { getAccountHosts, type AccountHost, type AccountHosts } from "../../lib/hosting-api";
+import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 import { SupportButton } from "../support/SupportDialog";
 import { NotificationsBell } from "../notifications/NotificationsBell";
@@ -257,7 +258,7 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
         <div><span>{creditPlan ? t("home.billing.creditsToday") : t("home.billing.runsToday")}</span><strong>{creditPlan ? creditsLabel(todayCredits) : billing.usage.agentRuns}</strong></div>
       </div>
       {subscription?.renewsAt && <div className="rail-chosen">
-        <span>{paid ? (subscription.autoRenew ? t("home.billing.autoRenew") : t("home.billing.noAutoRenew")) : t("home.billing.plan")}</span>
+        <span>{paid && AUTO_RENEW_UI ? (subscription.autoRenew ? t("home.billing.autoRenew") : t("home.billing.noAutoRenew")) : t("home.billing.plan")}</span>
         <strong>{paid ? t("home.billing.until", { date: formatDate(subscription.renewsAt) }) : t("home.tier.free")}</strong>
       </div>}
       {chosen && !billing.paymentsEnabled && <div className="rail-chosen">

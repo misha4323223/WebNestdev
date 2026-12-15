@@ -15,6 +15,7 @@ import {
   type Plan,
   type PromoPreview,
 } from "../../lib/billing-api";
+import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { writePlanChoice } from "../../lib/plan-choice";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
@@ -44,7 +45,7 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
   const [promoBusy, setPromoBusy] = useState(false);
   const [promoError, setPromoError] = useState("");
   const enabled = Boolean(billing.paymentsEnabled);
-  const recurring = Boolean(billing.subscription?.recurringAvailable);
+  const recurring = AUTO_RENEW_UI && Boolean(billing.subscription?.recurringAvailable);
   const paidPlan = plan.id !== "free";
   const subscription = billing.subscription;
   const activePaid = active && paidPlan;
@@ -130,7 +131,9 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
       {plan.audience && <p className="plan-detail-audience">{plan.audience}</p>}
       {active && subscription?.renewsAt && <div className="plan-detail-subscription">
         <ShieldCheck size={13}/>
-        <span>{subscription.autoRenew ? t("billing.plan.subscriptionAuto") : t("billing.plan.subscriptionManual")}{t("billing.plan.activeUntil", { date: dateLabel(subscription.renewsAt) })}</span>
+        <span>{AUTO_RENEW_UI
+          ? <>{subscription.autoRenew ? t("billing.plan.subscriptionAuto") : t("billing.plan.subscriptionManual")}{t("billing.plan.activeUntil", { date: dateLabel(subscription.renewsAt) })}</>
+          : t("billing.plan.subscriptionActive", { date: dateLabel(subscription.renewsAt) })}</span>
       </div>}
     </header>
 
