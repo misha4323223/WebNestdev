@@ -405,7 +405,7 @@ export function DeploymentWizard({ projectId, onClose, onStarted, onOpenHosting 
                     <span className="deploy-target-icon"><Server size={18}/></span>
                     <span className="deploy-target-badge live">{t("deploy.target.available")}</span>
                   </span>
-                  <span className="deploy-target-kicker">NESTDEV CLOUD</span>
+                  <span className="deploy-target-kicker">NESTDEV PUBLICATION</span>
                   <strong>{t("deploy.target.nestdev")}</strong>
                   <span className="deploy-target-copy">{t("deploy.target.nestdevCopy")}</span>
                   <span className="deploy-target-cta">{t("deploy.target.nestdevOpen")} <ArrowRight size={12}/></span>
@@ -415,7 +415,7 @@ export function DeploymentWizard({ projectId, onClose, onStarted, onOpenHosting 
                     <span className="deploy-target-icon"><Server size={18}/></span>
                     <span className="deploy-target-badge soon"><Sparkles size={9}/> {t("deploy.target.soon")}</span>
                   </span>
-                  <span className="deploy-target-kicker">NESTDEV CLOUD</span>
+                  <span className="deploy-target-kicker">NESTDEV PUBLICATION</span>
                   <strong>{t("deploy.target.nestdev")}</strong>
                   <span className="deploy-target-copy">{t("deploy.target.nestdevSoonCopy")}</span>
                   <span className="deploy-target-soon-note"><span className="deploy-target-soon-dot" aria-hidden="true"/>{t("deploy.target.nestdevSoonNote")}</span>

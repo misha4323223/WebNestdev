@@ -1585,6 +1585,10 @@ button,textarea{font:inherit}button{color:inherit}
 .subscription-credit-link{height:32px;margin-top:10px;gap:6px;border-color:#4b5a4f;color:#cfe0d2;background:#101814}
 .subscription-credit-link:hover{border-color:#6e8874;background:#142019}
 .subscription-plans{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+.plan-period-toggle{grid-column:1/-1;justify-self:center;display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line-warm);border-radius:8px;background:#11161c}
+.plan-period-toggle button{padding:5px 14px;border:0;border-radius:6px;background:transparent;color:#8f98a3;font-size:11px;cursor:pointer}
+.plan-period-toggle button.active{background:#1e252d;color:#e2ddd2}
+.plan-period-toggle-detail{justify-self:start;margin-top:8px}
 .subscription-plan{display:flex;flex-direction:column;gap:14px;width:100%;padding:18px;border:1px solid var(--line-warm);border-radius:12px;background:#0f1216;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .16s ease,background .16s ease,transform .16s ease,box-shadow .16s ease}
 .subscription-plan:hover{border-color:var(--line-warm-strong);background:#12161c;transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.2)}
 .subscription-plan:focus-visible{outline:2px solid #8f7a55;outline-offset:2px}

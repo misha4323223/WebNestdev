@@ -70,7 +70,7 @@ export const deploy = {
   "deploy.target.nestdevCopy": "Публичный HTTPS-адрес для статического сайта. Публикация и история версий — во вкладке «Публикация».",
   "deploy.target.nestdevOpen": "Открыть публикацию",
   "deploy.target.nestdevSoonAria": "Публикация в NestDev — скоро",
-  "deploy.target.nestdevSoonCopy": "Развернуть проект прямо в NestDev: контейнеры, домены и HTTPS — без внешнего облака.",
+  "deploy.target.nestdevSoonCopy": "Опубликовать проект прямо в NestDev: свой домен и HTTPS — без внешнего облака.",
   "deploy.target.nestdevSoonNote": "Готовим запуск. Пока выберите внешнее облако →",
   "deploy.target.brandsLabel": "Yandex Cloud, Cloud.ru, MWS, Timeweb Cloud, REG.RU",
   "deploy.target.clouds": "Внешние облака",

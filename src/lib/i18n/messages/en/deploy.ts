@@ -71,7 +71,7 @@ export const deploy: Partial<Record<MessageKey, string>> = {
   "deploy.target.nestdevCopy": "A public HTTPS address for a static site. Publishing and version history live in the Publishing tab.",
   "deploy.target.nestdevOpen": "Open publishing",
   "deploy.target.nestdevSoonAria": "Publishing on NestDev — coming soon",
-  "deploy.target.nestdevSoonCopy": "Deploy the project right on NestDev: containers, domains and HTTPS, with no external cloud.",
+  "deploy.target.nestdevSoonCopy": "Publish the project right on NestDev: your own domain and HTTPS, with no external cloud.",
   "deploy.target.nestdevSoonNote": "We are preparing the launch. For now choose an external cloud →",
   "deploy.target.brandsLabel": "Yandex Cloud, Cloud.ru, MWS, Timeweb Cloud, REG.RU",
   "deploy.target.clouds": "External clouds",

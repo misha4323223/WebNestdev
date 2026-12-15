@@ -190,7 +190,9 @@ export function MediaPanel({projectId,onChanged}:{projectId:string;onChanged?:()
   }
 
   async function removeSelected(){
-    const targets=objects.filter(object=>selectedKeys.has(object.key)&&isImageObject(object));
+    // Выбор работает для любых файлов, а не только для картинок: текстовую вставку из чата
+    // человек тоже должен уметь убрать пачкой.
+    const targets=objects.filter(object=>selectedKeys.has(object.key));
     if(!targets.length)return;
     const used=targets.filter(object=>(object.usage?.count??0)>0);
     const unknown=targets.filter(object=>object.usage===null);
@@ -302,14 +304,14 @@ export function MediaPanel({projectId,onChanged}:{projectId:string;onChanged?:()
         {visible.map(object=>{
           const image=isImageObject(object);
           return <div className="media-card-row" key={object.key}>
-            {image&&<label className="media-check" title={t("media.selectImageTitle")}>
+            <label className="media-check" title={image?t("media.selectImageTitle"):t("media.selectFileTitle")}>
               <input
                 type="checkbox"
                 checked={selectedKeys.has(object.key)}
                 onChange={()=>toggleSelected(object)}
                 aria-label={t("media.selectNamed",{name:object.name})}
               />
-            </label>}
+            </label>
             <button className={"media-card"+(selected?.key===object.key?" selected":"")} onClick={()=>selectObject(object)} title={object.name}>
               <span className="media-thumb">
                 {image?<img src={object.url} alt="" loading="lazy"/>:<FileText size={18}/>}
