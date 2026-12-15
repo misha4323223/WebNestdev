@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Settings, Trash2, X } from "lucide-react";
+import { ArrowRight, ArrowRightLeft, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Settings, Trash2, X } from "lucide-react";
 import { IntegrationsList } from "../integrations/IntegrationsList";
 import { ProjectRenameForm } from "./ProjectRename";
 import { ProjectIcon } from "../../components/ProjectIcon";
@@ -25,6 +25,7 @@ export type HomeRailProps = {
   onSection: (section: RailSection) => void;
   onOpen: (project: Project) => void;
   onRename: (project: Project, name: string, icon?: string) => Promise<boolean>;
+  onTransfer: (project: Project) => void;
   onDelete: (project: Project) => void;
   onOpenPlans: () => void;
   onOpenSubscriptions: () => void;
@@ -40,7 +41,7 @@ const nav: Array<{ id: RailSection; labelKey: MessageKey; icon: typeof Plug }> =
 ];
 
 export function HomeRail(props: HomeRailProps) {
-  const { projects, activeProjectId, section, onSection, onOpen, onRename, onDelete, onOpenPlans, onOpenSubscriptions, sectionInMain } = props;
+  const { projects, activeProjectId, section, onSection, onOpen, onRename, onTransfer, onDelete, onOpenPlans, onOpenSubscriptions, sectionInMain } = props;
   const { t } = useI18n();
   const [renaming, setRenaming] = useState("");
   const railRef = useRef<HTMLElement>(null);
@@ -153,6 +154,7 @@ export function HomeRail(props: HomeRailProps) {
                   </button>
                   <div className="rail-project-tools">
                     <button className="icon-button" onClick={() => setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed", { name: project.name })}><Pencil size={13}/></button>
+                    <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>
                     <button className="icon-button danger" onClick={() => onDelete(project)} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed", { name: project.name })}><Trash2 size={13}/></button>
                   </div>
                 </>}

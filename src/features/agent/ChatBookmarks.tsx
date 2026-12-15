@@ -27,12 +27,10 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 
 export type ChatBookmark = { index: number; text: string };
 
-/** Десять запросов на одну точку: рельса остаётся читаемой, сколько бы их ни было. */
+/** Десять запросов на одну точку на телефоне: рельса остаётся читаемой, сколько бы их ни было. */
 const GROUP_SIZE = 10;
-/** На десктопе показываем только последние пять групп: старые отсекаются, рельса не тонет в них. */
-const DESKTOP_GROUP_LIMIT = 5;
-/** Шаг между раскрытыми полосками на десктопе: даже в коротком чате они не слипаются. */
-const MEMBER_STEP_PX = 16;
+/** На десктопе рельса показывает только последние 25 запросов: старые отсекаются. */
+const DESKTOP_MARK_LIMIT = 25;
 
 /**
  * В подсказке должен быть текст пользователя, а не markdown: разметку убираем, строки склеиваем.
@@ -51,23 +49,6 @@ function preview(text: string, limit = 240) {
 
 type Mark = { index: number; ratio: number; top: number };
 type RailGroup = { key: string; start: number; members: Mark[]; ratio: number };
-
-/**
- * Раскрытая группа на десктопе: маленькие полоски встают с шагом MEMBER_STEP_PX, а не по
- * настоящим координатам. В долгом чате десять запросов могли занимать десять пикселей и
- * сливаться в одну полосу, по которой нельзя попасть в нужный. Раскрытие центруется на группе
- * и сдвигается внутрь рельсы, если вылезает за её края.
- */
-function spreadRatios(group: RailGroup, railHeightPx: number): number[] {
-  const count = group.members.length;
-  if (count <= 1) return group.members.map(member => member.ratio);
-  const first = group.members[0].ratio;
-  const last = group.members[count - 1].ratio;
-  const minSpan = railHeightPx > 0 ? ((count - 1) * MEMBER_STEP_PX) / railHeightPx : 0;
-  const span = Math.min(1, Math.max(last - first, minSpan));
-  const start = Math.max(0, Math.min(1 - span, group.ratio - span / 2));
-  return group.members.map((_, position) => start + (span * position) / (count - 1));
-}
 
 /**
  * Метки рельсы. Пока запросов немного — один запрос, одна метка, как раньше. Но в долгом чате
@@ -154,11 +135,24 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
   // ref-ов: эффекты не должны переподписываться из-за нового массива на каждый рендер.
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
   const marksRef = useRef(marks);
   marksRef.current = marks;
   const heightRef = useRef(0);
   const pendingRef = useRef<number | null>(null);
   const indices = items.map(item => item.index).join(",");
+
+  /** Бегунок у края: высота — доля видимой части переписки, место — доля прокрутки. */
+  const syncThumb = useCallback((box: HTMLDivElement) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const max = box.scrollHeight - box.clientHeight;
+    const size = box.scrollHeight > 0 ? Math.max(0.08, Math.min(1, box.clientHeight / box.scrollHeight)) : 1;
+    const top = max > 0 ? (box.scrollTop / max) * (1 - size) : 0;
+    rail.style.setProperty("--rail-thumb-top", (top * 100).toFixed(2) + "%");
+    rail.style.setProperty("--rail-thumb-size", (size * 100).toFixed(2) + "%");
+  }, []);
 
   const measure = useCallback(() => {
     const box = containerRef.current;
@@ -172,6 +166,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     }
     // Верх контента в координатах страницы: так позиция строки не зависит от того, кто
     // оказался offsetParent у сообщения.
+    syncThumb(box);
     const contentTop = box.getBoundingClientRect().top - box.scrollTop;
     const next = itemsRef.current.flatMap(item => {
       const row = box.querySelector<HTMLElement>('[data-message-index="' + item.index + '"]');
@@ -181,7 +176,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
       return [{ index: item.index, ratio, top }];
     });
     setMarks(next);
-  }, [containerRef]);
+  }, [containerRef, syncThumb]);
 
   // Стрим переписывает сообщение на каждый токен, а замер — это чтение раскладки. Поэтому
   // пересчёт склеивается: не чаще одного раза за ~140 мс, сколько бы изменений ни пришло.
@@ -214,13 +209,24 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     if (!box) return;
     const onScroll = () => {
       if (box.scrollHeight !== heightRef.current) scheduleMeasure();
+      syncThumb(box);
       // Прокрутка — это уход от группы, раскрытой кликом: дальше раскрытием владеет позиция чтения.
       setExpanded(null);
       setPicked(null);
-      // Метка текущего чтения — последняя, чей запрос уже выше середины видимой части.
+      // На десктопе полоски — последние 25 запросов. Активна полоска запроса, который сейчас
+      // ближе всего к середине видимой части.
       const anchor = box.scrollTop + box.clientHeight * 0.4;
       let current: number | null = null;
-      for (const mark of marksRef.current) if (mark.top <= anchor) current = mark.index;
+      if (!compactRef.current) {
+        const shown = marksRef.current.slice(-DESKTOP_MARK_LIMIT);
+        let best = Infinity;
+        for (const mark of shown) {
+          const distance = Math.abs(mark.top - anchor);
+          if (distance < best) { best = distance; current = mark.index; }
+        }
+      } else {
+        for (const mark of marksRef.current) if (mark.top <= anchor) current = mark.index;
+      }
       setActiveIndex(current);
     };
     const onUserScroll = () => { onScroll(); setScrolled(true); };
@@ -228,7 +234,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     // Первый замер — не прокрутка: он только расставляет активную метку.
     onScroll();
     return () => box.removeEventListener("scroll", onUserScroll);
-  }, [containerRef, scheduleMeasure]);
+  }, [containerRef, scheduleMeasure, syncThumb]);
 
   // Прокрутка полоской: доля от высоты рельсы — та же доля от прокручиваемой длины переписки.
   const scrollToRatio = useCallback((ratio: number) => {
@@ -291,17 +297,14 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     const last = ordinalOf(group.members[group.members.length - 1].index);
     return first + "–" + last + "/" + items.length;
   };
-  const allGroups = buildGroups(marks, compact);
-  // На десктопе группы из десяти — большие полоски; показываем только пять последних.
-  const groups = !compact && marks.length > GROUP_SIZE ? allGroups.slice(-DESKTOP_GROUP_LIMIT) : allGroups;
-  // Группа, в которой сейчас читают, раскрывается сама только на телефоне. На десктопе
-  // большие полоски не раскрываются от прокрутки: иначе последняя группа постоянно висела бы
-  // раскрытой, а «пять последних полосок» превращались бы в четыре. Там группа открывается
-  // только кликом.
+  // Десктоп: ровный ряд последних 25 запросов, как полоски в Freebuff. Старые отсекаются.
+  const desktopMarks = marks.slice(-DESKTOP_MARK_LIMIT);
+  // Телефон: прежние кружки с группами по десять.
+  const groups = compact ? buildGroups(marks, true) : [];
   const activeGroup = compact && scrolled && activeIndex !== null
     ? groups.find(group => group.members.length > 1 && group.members.some(member => member.index === activeIndex)) ?? null
     : null;
-  const clickedGroup = expanded ? groups.find(group => group.key === expanded && group.members.length > 1) ?? null : null;
+  const clickedGroup = compact && expanded ? groups.find(group => group.key === expanded && group.members.length > 1) ?? null : null;
   const openKey = (clickedGroup ?? activeGroup)?.key ?? null;
 
   /** Метки раскрытой группы: та же группа, но каждый запрос — своей меткой. */
@@ -313,9 +316,8 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     const hit = railHeight > 0 && gapRatio > 0
       ? Math.max(6, Math.min(compact ? 18 : 12, gapRatio * railHeight - 1))
       : undefined;
-    const ratios = compact ? [] : spreadRatios(group, railHeight);
     return group.members.map((member, position) => {
-      const ratio = compact ? (group.start + position + 0.5) / marks.length : ratios[position];
+      const ratio = (group.start + position + 0.5) / marks.length;
       const key = "m" + member.index;
       const active = member.index === activeIndex;
       return <button
@@ -356,7 +358,33 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     // наступает прокруткой, поэтому исчезновение пальца здесь ничего не закрывает.
     onPointerLeave={event => { if (event.pointerType !== "touch") setExpanded(null); }}
   >
-    {groups.map(group => {
+    {!compact && desktopMarks.map((mark, position) => {
+      const ratio = (position + 0.5) / desktopMarks.length;
+      const key = "m" + mark.index;
+      const active = mark.index === activeIndex;
+      return <button
+        key={key}
+        type="button"
+        className={"chat-bookmark is-tick" + (active ? " is-active" : "")}
+        style={{ top: (ratio * 100) + "%" }}
+        onClick={() => {
+          if (suppressClickRef.current) return;
+          jumpTo(mark.index);
+        }}
+        onMouseEnter={() => { setHovered(key); measure(); }}
+        onMouseLeave={() => setHovered(current => (current === key ? null : current))}
+        onFocus={() => { setHovered(key); measure(); }}
+        onBlur={() => setHovered(null)}
+        aria-label={t("agent.bookmarks.jump", {text: preview(textOf(mark.index))})}
+      >
+        <i aria-hidden="true"/>
+        {hovered === key && <span className="chat-bookmark-tip" role="tooltip">
+          <strong>{t("agent.bookmarks.tooltip", {position: ordinalOf(mark.index), total: items.length})}</strong>
+          {preview(textOf(mark.index), 0)}
+        </span>}
+      </button>;
+    })}
+    {compact && groups.map(group => {
       if (openKey === group.key) return renderMembers(group);
       // Точка — это один запрос или группа из десяти: группа раскрывается, одиночная ведёт к себе.
       const lead = group.members[0];

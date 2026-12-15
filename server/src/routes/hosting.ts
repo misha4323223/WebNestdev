@@ -93,7 +93,17 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     if (!auth) return;
     const config = hostingConfig();
     const site = await getSiteByProject(params.id);
-    const releases = site ? await listReleases(site.id, config.limits.keepReleases + 10) : [];
+    // В истории показываем только сохранённые релизы: активный и предыдущий для отката.
+    // Служебные строки (failed, deleted, building) не должны удлинять список.
+    const allReleases = site ? await listReleases(site.id, 100) : [];
+    const readyReleases = allReleases.filter(release => release.status === "ready");
+    const activeId = site?.activeReleaseId ?? null;
+    const releases = site
+      ? [
+          ...readyReleases.filter(release => release.id === activeId),
+          ...readyReleases.filter(release => release.id !== activeId).slice(0, Math.max(0, config.limits.keepReleases - 1)),
+        ]
+      : [];
     const domainFeature = customDomainsEnabled();
     const ownDomains = site && site.userId === auth.user.id ? await domainsForSite(site.id) : [];
     const domains = domainFeature ? ownDomains.map(publicCustomDomain) : [];

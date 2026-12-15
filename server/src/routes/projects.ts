@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
+import { findUserByEmail } from "../auth/auth-store.js";
+import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
 import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { isProjectIcon } from "../project-icon.js";
 import type { Conversation } from "../project-store.js";
@@ -84,6 +86,48 @@ export async function registerProjectRoutes(app:FastifyInstance){
     const project=await updateProject(p.id,user.id,body);
     if(!project)return reply.code(404).send({error:"Проект не найден"});
     return project;
+  });
+  /**
+   * Перенос проекта другому аккаунту по почте получателя. Меняется только владелец:
+   * файлы, чаты, секреты и опубликованный сайт остаются в проекте. Получатель должен
+   * существовать и иметь свободное место по своему тарифу; аккаунтные свойства (тариф,
+   * платежи, подключения GitHub) не переносятся. Работающий агент отменяет перенос.
+   */
+  app.post("/api/projects/:id/transfer",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1)}).parse(request.params);
+    const parsed=z.object({
+      email:z.string().trim().email("Проверьте адрес почты").max(200),
+      confirm:z.literal(true),
+    }).strict().safeParse(request.body);
+    if(!parsed.success)return reply.code(400).send({error:parsed.error.issues[0]?.message??"Нужно подтверждение: { email, confirm: true }"});
+    const project=await getProject(p.id);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const target=await findUserByEmail(parsed.data.email);
+    if(!target)return reply.code(404).send({error:"Аккаунт с такой почтой не найден",code:"USER_NOT_FOUND"});
+    if(target.id===user.id)return reply.code(400).send({error:"Проект уже принадлежит этому аккаунту",code:"SAME_USER"});
+    const plan=await accountPlanFor(target.id);
+    const targetProjects=await listProjects(target.id);
+    if(targetProjects.length>=limitsForPlan(plan).projects){
+      return reply.code(409).send({error:"У аккаунта-получателя нет свободного места для проекта",code:"TARGET_PROJECT_LIMIT"});
+    }
+    try{
+      await transferProjects({fromUserId:user.id,toUserId:target.id,projectIds:[project.id]});
+    }catch(error){
+      if(error instanceof ProjectTransferError)return reply.code(error.statusCode).send({error:error.message,code:error.code});
+      throw error;
+    }
+    await recordAudit({
+      action:"project.transferred",
+      actorType:"user",
+      actorId:user.id,
+      actorLabel:user.email,
+      target:project.id,
+      targetLabel:project.name,
+      ip:request.ip,
+      details:{fromUserId:user.id,toUserId:target.id,toEmail:target.email},
+    });
+    return {transferred:true,project:{id:project.id,name:project.name},to:{id:target.id,email:target.email}};
   });
   app.delete("/api/projects/:id",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;

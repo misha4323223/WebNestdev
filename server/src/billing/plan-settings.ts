@@ -12,6 +12,8 @@ import { getPlatformEnv, savePlatformEnv } from "../platform/platform-env.js";
  * счёт и чек всегда говорят одну и ту же сумму, а перечёркнутая цена остаётся честной.
  */
 export const PLAN_SETTINGS_ENV = "PLAN_SETTINGS";
+/** Предел пунктов карточки: каталог содержит 14 пунктов, запас оставлен для ручных правок. */
+export const PLAN_FEATURES_LIMIT = 20;
 
 export type PaidPlanId = Exclude<PlanId, "free">;
 export type PlanSettingsValues = {
@@ -46,7 +48,7 @@ const planFieldSchema = z.object({
   name: z.string().trim().min(1, "Название не может быть пустым").max(48, "Название — до 48 символов"),
   description: z.string().trim().min(1, "Описание не может быть пустым").max(180, "Описание — до 180 символов"),
   features: z.array(z.string().trim().min(1, "Пункт не может быть пустым").max(80, "Пункт — до 80 символов"))
-    .max(10, "Не больше 10 пунктов")
+    .max(PLAN_FEATURES_LIMIT, "Не больше " + PLAN_FEATURES_LIMIT + " пунктов")
     .default([]),
   priceRub: z.coerce.number().int("Цена — целое число рублей").min(1, "Цена должна быть больше нуля").max(10_000_000, "Слишком большая цена"),
   discountPercent: z.coerce.number().int("Скидка — целое число процентов").min(0, "Скидка не может быть отрицательной").max(90, "Скидка — не больше 90%").default(0),
@@ -107,7 +109,7 @@ function optionalFeatures(value: unknown): string[] | undefined {
     .filter((item): item is string => typeof item === "string")
     .map(item => item.trim())
     .filter(Boolean)
-    .slice(0, 10)
+    .slice(0, PLAN_FEATURES_LIMIT)
     .map(item => item.slice(0, 80));
 }
 

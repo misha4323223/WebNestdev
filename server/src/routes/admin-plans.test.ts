@@ -179,13 +179,32 @@ test("точная сумма за год задаётся в админке, п
   assert.equal(back?.annualPriceLabel.replace(/\u00a0/g, " "), "16 200 ₽", "18 000 ₽ минус 10 %");
 });
 
+test("сохранение тарифов с полным списком пунктов каталога проходит", async () => {
+  type PlanRow = { id: string; name: string; description: string; features: string[]; priceRub: number; discountPercent: number };
+  const before = await app.inject({ method: "GET", url: "/api/admin/plans", headers: auth });
+  const plans = (before.json() as { plans: PlanRow[] }).plans;
+  const pro = plans.find(plan => plan.id === "pro");
+  const team = plans.find(plan => plan.id === "team");
+  assert.ok(pro && team);
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: {
+      pro: { name: pro.name, description: pro.description, features: pro.features, priceRub: pro.priceRub, discountPercent: pro.discountPercent },
+      team: { name: team.name, description: team.description, features: team.features, priceRub: team.priceRub, discountPercent: team.discountPercent },
+    },
+  });
+  assert.equal(response.statusCode, 200);
+});
+
 test("слишком длинный список пунктов отклоняется", async () => {
   const response = await app.inject({
     method: "POST",
     url: "/api/admin/plans",
     headers: { ...auth, "content-type": "application/json" },
     payload: {
-      pro: { name: "Профи", description: "Для постоянной работы", features: Array.from({ length: 11 }, (_, index) => "Пункт " + index), priceRub: 1200, discountPercent: 0 },
+      pro: { name: "Профи", description: "Для постоянной работы", features: Array.from({ length: 21 }, (_, index) => "Пункт " + index), priceRub: 1200, discountPercent: 0 },
       team: { name: "Студия", description: "Для нескольких продуктов", features: [], priceRub: 3000, discountPercent: 0 },
     },
   });

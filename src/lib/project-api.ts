@@ -38,6 +38,8 @@ export const getProject=(projectId:string)=>apiJson<Project>("/api/projects/"+pr
 export const createProject=(name=translateFor(getLocale(),"project.defaultName"))=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
 export const renameProject=(projectId:string,name:string,icon?:string)=>apiJson<Project>("/api/projects/"+projectId,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({name,...(icon!==undefined?{icon}:{})})});
 export const deleteProject=(projectId:string)=>apiJson<{deleted:boolean;mediaDeleted?:number;mediaFailed?:number}>("/api/projects/"+projectId,{method:"DELETE"});
+/** Перенос проекта другому аккаунту: владелец меняется, файлы и сайт остаются на месте. */
+export const transferProject=(projectId:string,email:string)=>apiJson<{transferred:boolean;project:{id:string;name:string};to:{id:string;email:string}}>("/api/projects/"+projectId+"/transfer",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,confirm:true})});
 export const createConversation=(projectId:string,title=translateFor(getLocale(),"project.defaultSession"))=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
 /** Deletes one saved chat; the project and its other chats stay. */
 export const deleteConversation=(conversationId:string)=>apiJson<{deleted:boolean}>("/api/conversations/"+conversationId,{method:"DELETE"});

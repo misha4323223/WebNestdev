@@ -5,6 +5,7 @@ import { ensureSiteLayout, hostingManifestsDir, hostingReleaseDir, hostingReleas
 import { getRelease, getSite, listReleases, listSites, markStaleBuilds } from "./site-store.js";
 import { hostingReleaseStoreSafe } from "./release-store.js";
 import { localReleaseIds } from "./cache.js";
+import { pruneOldReleases } from "./publisher.js";
 import { withSiteLock } from "./site-lock.js";
 import { recordReconcileResult } from "./reconcile-health.js";
 
@@ -182,6 +183,9 @@ export async function reconcileHosting(): Promise<ReconcileResult> {
           result.orphanDirectoriesRemoved++;
         }
       });
+      // Уборка шлейфа старых релизов: сверх двух последних строки истории, файлы и
+      // объекты бакета удаляются и здесь, не дожидаясь следующей публикации.
+      await pruneOldReleases(site, active, config.limits.keepReleases, config.sitesDir);
     }).then(ok => {
       if (!ok) result.errors++;
     });

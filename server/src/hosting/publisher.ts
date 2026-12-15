@@ -31,13 +31,13 @@ import { projectSecretValuesForScan, redactSecretText } from "./security.js";
 import {
   activateRelease,
   beginPublish,
+  deleteDeletedReleaseRow,
   failPublish,
   finishPublish,
   getRelease,
   getSite,
   listReleases,
   markReleaseDeleted,
-  staleReleases,
 } from "./site-store.js";
 import {
   ensureSiteLayout,
@@ -671,8 +671,19 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
   }
 }
 
-export async function pruneOldReleases(site: HostingSite, activeReleaseId: string, keep: number, sitesDir = hostingConfig().sitesDir) {
-  const stale = await staleReleases(site.id, activeReleaseId, keep);
+export async function pruneOldReleases(site: HostingSite, activeReleaseId: string | null, keep: number, sitesDir = hostingConfig().sitesDir) {
+  const releases = await listReleases(site.id, 100);
+  // Оставляем активный релиз и самые новые готовые сверх него: ровно два последних
+  // релиза — текущий и тот, на который можно откатиться. Всё остальное (старые готовые,
+  // неудачные сборки и уже помеченные deleted строки) убираем из истории, с диска и из бакета.
+  const keepIds = new Set<string>();
+  if (activeReleaseId) keepIds.add(activeReleaseId);
+  const limit = Math.max(1, keep);
+  for (const release of releases) {
+    if (keepIds.size >= limit) break;
+    if (release.status === "ready") keepIds.add(release.id);
+  }
+  const stale = releases.filter(release => !keepIds.has(release.id) && release.status !== "building");
   const store = hostingReleaseStoreSafe();
   for (const release of stale) {
     if (release.id === activeReleaseId) continue;
@@ -694,6 +705,13 @@ export async function pruneOldReleases(site: HostingSite, activeReleaseId: strin
           });
         });
       }
+      await deleteDeletedReleaseRow(release.id).catch(error => {
+        logLine("warn", "old release row cleanup failed", {
+          site: site.slug,
+          release: release.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
     } catch (error) {
       logLine("warn", "old release cleanup failed", {
         site: site.slug,

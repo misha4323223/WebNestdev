@@ -1165,6 +1165,7 @@ export async function markReleaseDeleted(releaseId: string): Promise<boolean> {
       UPDATE ${sqlTable("site_releases")}
          SET status = 'deleted', deleted_at = ${new Date().toISOString()}
        WHERE id = ${releaseId}
+         AND status <> 'building'
          AND NOT EXISTS (
            SELECT 1 FROM ${sqlTable("sites")} WHERE active_release_id = ${releaseId}
          )
@@ -1176,10 +1177,33 @@ export async function markReleaseDeleted(releaseId: string): Promise<boolean> {
     const release = state.releases.find(item => item.id === releaseId);
     if (!release) return false;
     const tag = state.sites.find(site => site.activeReleaseId === releaseId);
-    if (tag || release.status !== "ready") return false;
-    Object.assign(release, { status: "deleted", deletedAt: new Date().toISOString() });
+    if (tag || release.status === "building") return false;
+    Object.assign(release, { status: "deleted", deletedAt: release.deletedAt ?? new Date().toISOString() });
     await writeJsonState(state);
     return true;
+  });
+}
+
+/** Убирает строку уже помеченного удалённым релиза: история не должна копить шлейф. */
+export async function deleteDeletedReleaseRow(releaseId: string): Promise<void> {
+  if (isYdbEnabled()) {
+    await initializeStorage();
+    await ydbQuery()`
+      DELETE FROM ${sqlTable("site_releases")}
+       WHERE id = ${releaseId} AND status = 'deleted'
+         AND NOT EXISTS (
+           SELECT 1 FROM ${sqlTable("sites")} WHERE active_release_id = ${releaseId}
+         )`;
+    return;
+  }
+  await withJsonLock(async () => {
+    const state = await readJsonState();
+    const active = state.sites.some(site => site.activeReleaseId === releaseId);
+    if (active) return;
+    const index = state.releases.findIndex(item => item.id === releaseId && item.status === "deleted");
+    if (index < 0) return;
+    state.releases.splice(index, 1);
+    await writeJsonState(state);
   });
 }
 

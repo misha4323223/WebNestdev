@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { planAdminList, planPriceRub, publicPlans } from "./robokassa.js";
 import { PLAN_CATALOG } from "../account/plans.js";
+import { PLAN_FEATURES_LIMIT } from "./plan-settings.js";
 
 const MANAGED = ["PLAN_SETTINGS", "ROBOKASSA_PRICE_PRO", "ROBOKASSA_PRICE_TEAM"] as const;
 
@@ -262,7 +263,7 @@ test("features are trimmed, capped and never turn the showcase into an error", (
       pro: {
         name: "Профи",
         description: "Для постоянной работы",
-        features: ["  Свой домен  ", "", "   ", "x".repeat(100), ...Array.from({ length: 12 }, (_, index) => "Пункт " + index)],
+        features: ["  Свой домен  ", "", "   ", "x".repeat(100), ...Array.from({ length: 25 }, (_, index) => "Пункт " + index)],
         priceRub: 1000,
         discountPercent: 0,
       },
@@ -270,7 +271,7 @@ test("features are trimmed, capped and never turn the showcase into an error", (
   }, () => {
     const pro = publicPlans().find(plan => plan.id === "pro");
     assert.ok(pro);
-    assert.equal(pro.features.length, 18);
+    assert.equal(pro.features.length, PLAN_FEATURES_LIMIT + 8, "список обрезан до предела, затем добавлены обязательные пункты");
     assert.equal(pro.features[0], "Свой домен на каждый сайт");
     assert.equal(pro.features[1], "x".repeat(80));
     const free = publicPlans().find(plan => plan.id === "free");

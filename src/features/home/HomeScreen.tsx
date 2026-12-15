@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
 import { TemplatePreview } from "./TemplatePreview";
 import { guideLinks, starterFilters, starterItemsFor, templateKickoff, templateKickoffTitle, templateTier, tierLabel, type Template, type TemplateGroup } from "./starters";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -13,6 +13,7 @@ import { AccountSettingsPanel } from "../settings/AccountSettingsPanel";
 import { NestLoader } from "../../components/NestLoader";
 import { FooterGroup } from "../../components/FooterGroup";
 import { ProjectRenameForm } from "./ProjectRename";
+import { TransferProjectDialog } from "./TransferProjectDialog";
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { PlanPickerModal } from "../billing/PlanPickerModal";
 import { SubscriptionPage } from "../billing/SubscriptionPage";
@@ -46,6 +47,8 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   const [busy,setBusy]=useState(false);
   const [deleting,setDeleting]=useState("");
   const [renaming,setRenaming]=useState("");
+  const [transferring,setTransferring]=useState<Project|null>(null);
+  const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
   const [page,setPage]=useState<"home"|"subscription">("home");
   // Какая карточка открыта на странице тарифов: обзор и описание — один маршрут,
@@ -253,6 +256,19 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
     }
   }
 
+  function transferred(project:Project,email:string){
+    setProjects(current=>current.filter(item=>item.id!==project.id));
+    if(localStorage.getItem(activeProjectKey)===project.id){
+      localStorage.removeItem(activeProjectKey);
+      localStorage.removeItem("webnestdev.conversationId");
+      localStorage.removeItem("webnestdev.projectName");
+      localStorage.removeItem("webnestdev.projectIcon");
+    }
+    setTransferring(null);
+    setError("");
+    setNotice(t("home.projects.transferDone",{name:project.name,email}));
+  }
+
   /** Creates the project and opens it. Failures (for example a reached project
    *  limit) are reported instead of the button appearing to do nothing. Возвращает признак
    *  успеха: по нему отправившая идею форма убирает свой черновик. Если передан `plannerPrompt`,
@@ -455,6 +471,10 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           </div>}
 
           {error&&<div className="home-error">{error}</div>}
+          {notice&&<div className="home-payment success" role="status">
+            <div><strong>{notice}</strong></div>
+            <div className="home-payment-actions"><button className="ghost-button" onClick={()=>setNotice("")}>{t("home.payment.close")}</button></div>
+          </div>}
 
           <section className="home-journal" aria-labelledby="home-journal-title">
             {/* Тонкая полоса-ответвление выходит из левой колонки тем же фоном, поэтому
@@ -499,6 +519,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                     </button>}
                 {renaming!==project.id&&<div className="recent-tools">
                   <button onClick={()=>setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed",{name:project.name})}><Pencil size={12}/></button>
+                  <button onClick={()=>setTransferring(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed",{name:project.name})}><ArrowRightLeft size={12}/></button>
                   <button className="danger" onClick={()=>void remove(project)} disabled={deleting===project.id} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed",{name:project.name})}><Trash2 size={12}/></button>
                 </div>}
               </div>;
@@ -543,6 +564,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           onSection={toggleSection}
           onOpen={open}
           onRename={rename}
+          onTransfer={project=>setTransferring(project)}
           onDelete={project=>void remove(project)}
           onOpenPlans={openPlans}
           onOpenSubscriptions={()=>{setPlanDetail(null);setPage("subscription")}}
@@ -550,5 +572,6 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
       </div>
     </main>
     <PlanPickerModal open={plansOpen} onClose={()=>setPlansOpen(false)} onChoosePlan={openPlanDetails}/>
+    {transferring&&<TransferProjectDialog project={transferring} onClose={()=>setTransferring(null)} onTransferred={transferred}/>}
   </>;
 }
