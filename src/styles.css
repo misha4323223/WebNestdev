@@ -210,7 +210,7 @@ button,textarea{font:inherit}button{color:inherit}
 .agent-mode-switch.active .agent-mode-pill{background:#674f24}
 .agent-mode-switch.active .agent-mode-pill>span{transform:translateX(11px);background:#ded9d0}
 /* Бегунок в переписке спрятан: прокрутка живёт на полоске закладок справа, она и есть ползунок. */
-.messages{flex:1;min-height:0;overflow:auto;padding:22px 7%;scrollbar-width:none}
+.messages{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:22px 7%;scrollbar-width:none}
 .messages::-webkit-scrollbar{display:none}.message-row{margin:0 auto 18px;max-width:760px}
 .message-content{min-width:0;max-width:min(660px,88%);padding:10px 13px;border:1px solid var(--edge);border-radius:14px;background:#0f1319}
 /* Агент слева, пользователь справа: фон у обоих общий, различие — сторона и цвет контура:
@@ -2056,6 +2056,24 @@ button,textarea{font:inherit}button{color:inherit}
   .chat-bookmark.is-member.is-active i{width:6px;height:6px;background:var(--camo);box-shadow:0 0 0 3px var(--camo-glow)}
   .chat-bookmark.is-picked i{background:#e7e0d3;box-shadow:0 0 0 3px rgba(204,195,178,.3)}
 }
+/* Мгновенный возврат к концу переписки: та же камо-кромка, что у остальных элементов чата,
+   и та же вертикаль, что у правой рельсы. Кнопка занимает только своё место и не перекрывает текст. */
+.chat-scroll-bottom{position:absolute;z-index:5;right:4px;bottom:18px;width:26px;height:26px;display:grid;place-items:center;padding:0;border:1px solid var(--camo-line);border-radius:50%;background:linear-gradient(180deg,#171b21,#111519);color:var(--camo);box-shadow:0 10px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04);cursor:pointer;animation:chat-scroll-in .16s ease both;transition:color .15s ease,border-color .15s ease,background .15s ease}
+/* Тонкая ножка вверх: кнопка продолжает рельсу, а не висит отдельным кружком у панели ввода. */
+.chat-scroll-bottom::before{content:"";position:absolute;left:50%;bottom:100%;width:1px;height:11px;transform:translateX(-50%);background:linear-gradient(180deg,transparent,var(--camo-line))}
+.chat-scroll-bottom:hover{color:#f0f3f6;border-color:var(--camo-line-strong);background:linear-gradient(180deg,#1c2129,#14181d)}
+.chat-scroll-bottom:active{transform:translateY(1px)}
+.chat-scroll-bottom.is-live{border-color:var(--camo-line-strong);box-shadow:0 0 0 3px var(--camo-glow),0 10px 22px rgba(0,0,0,.4)}
+.chat-scroll-bottom-dot{position:absolute;top:-2px;right:-1px;width:5px;height:5px;border-radius:50%;background:var(--camo);box-shadow:0 0 0 2px #0b0d10;animation:tabs-scroll-dot 1.7s ease-out infinite}
+@keyframes chat-scroll-in{from{opacity:0;transform:translateY(4px)}}
+@media(max-width:650px){.chat-scroll-bottom{right:1px;bottom:16px}}
+@media(prefers-reduced-motion:reduce){.chat-scroll-bottom,.chat-scroll-bottom-dot{animation:none}}
+/* Группа запросов на десктопе: вместо десятка соседних полосок — одна большая полоска
+   светлого каму. Она шире и толще одиночной метки: видно, что это пачка запросов. */
+.chat-bookmark.is-group{height:18px}
+.chat-bookmark.is-group i{width:20px;height:5px;border-radius:3px;background:var(--camo);box-shadow:0 0 0 2px var(--camo-glow)}
+.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i{width:20px;height:5px;transform:none;background:#dedbd5;box-shadow:0 0 0 3px rgba(204,195,178,.24)}
+.chat-bookmark.is-group.is-active i{width:20px;height:5px;background:#e5e4e1;box-shadow:0 0 0 3px rgba(204,195,178,.28)}
 @keyframes chat-bookmark-open{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.chat-bookmark.is-member{animation:none}}
 
