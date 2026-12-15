@@ -56,6 +56,8 @@ export type MessageRowHandlers = {
   rollbackChanges: () => void;
   cancelRollback: () => void;
   onOpenChanges?: () => void;
+  /** Человек читает размышления выше: переписка не должна сама прыгать вниз. */
+  stopAutoScroll?: () => void;
 };
 
 export type MessageRowProps = {
@@ -140,8 +142,8 @@ export const MessageRow = memo(function MessageRow({
       {/* Размышление — над ответом, в своём контейнере, который можно свернуть и развернуть.
           Несколько шагов одного запуска показываются одним родительским блоком с подшагами. */}
       {trace
-        ? <MessageThinking text="" running={trace.running} steps={trace.steps} />
-        : message.role === "assistant" && (reasoningText || live) && !covered && <MessageThinking text={reasoningText ?? ""} running={live} />}
+        ? <MessageThinking text="" running={trace.running} steps={trace.steps} onReading={() => actions.stopAutoScroll?.()} />
+        : message.role === "assistant" && (reasoningText || live) && !covered && <MessageThinking text={reasoningText ?? ""} running={live} onReading={() => actions.stopAutoScroll?.()} />}
       {message.role === "assistant"
         ? interim
           ? <InterimAnswer

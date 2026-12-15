@@ -20,6 +20,7 @@ import {
   initRepo,
   listBranches,
   listCheckpoints,
+  pendingPushCommits,
   pullBranch,
   pushBranch,
   readPushState,
@@ -405,6 +406,20 @@ export async function switchProjectBranch(projectId: string, userId: string, bra
     const outcome = await switchBranch(repository.sandbox.root, { branch, token, username: repository.username });
     return { ...outcome, overview: await changesOverview(projectId, userId) };
   });
+}
+
+/**
+ * Что уйдёт при отправке: ветка, число коммитов и их заголовки. Нужно карточке подтверждения,
+ * чтобы человек видел, что именно попадёт в репозиторий, до нажатия «Разрешить».
+ */
+export async function pushSummary(projectId: string, userId: string) {
+  const repository = await repositoryFor(projectId, userId);
+  if (!repository.remoteUrl) return null;
+  const root = repository.sandbox.root;
+  if (!await hasRepo(root) || !await hasCommits(root)) return null;
+  const branch = await currentBranch(root, repository.branch);
+  const summary = await pendingPushCommits(root, branch);
+  return { branch, count: summary.count, subjects: summary.subjects };
 }
 
 /** Повторная отправка: сеть или GitHub могли отказать в момент задачи. */

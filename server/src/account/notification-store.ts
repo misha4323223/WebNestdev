@@ -16,7 +16,7 @@ import type { PlanId } from "./plans.js";
  * Значения (сумма, тариф, срок) лежат рядом с готовым текстом, чтобы интерфейс мог показать
  * сообщение как есть и при этом не разбирать его обратно.
  */
-export type UserNotificationKind = "gift" | "plan";
+export type UserNotificationKind = "gift" | "plan" | "message";
 
 export type UserNotification = {
   id: string;
@@ -70,7 +70,7 @@ function fromRow(row: NotificationRow): UserNotification {
   return {
     id: row.id,
     userId: row.user_id,
-    kind: row.kind === "plan" ? "plan" : "gift",
+    kind: row.kind === "plan" ? "plan" : row.kind === "message" ? "message" : "gift",
     message: row.message,
     tokens: row.tokens === null || row.tokens === undefined ? null : Number(row.tokens),
     plan: (row.plan as PlanId | null) ?? null,

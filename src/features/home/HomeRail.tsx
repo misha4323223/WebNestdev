@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Settings, Trash2 } from "lucide-react";
+import { ArrowRight, CreditCard, Database, FolderGit2, Globe2, Pencil, Plug, Settings, Trash2, X } from "lucide-react";
 import { IntegrationsList } from "../integrations/IntegrationsList";
 import { ProjectRenameForm } from "./ProjectRename";
 import { ProjectIcon } from "../../components/ProjectIcon";
@@ -94,6 +94,15 @@ export function HomeRail(props: HomeRailProps) {
     };
   }, [section, onSection, sectionInMain]);
 
+  const flyoutMeta = section === "integrations"
+    ? { icon: Plug, eyebrow: t("home.rail.section.integrations.eyebrow"), title: t("home.rail.section.integrations.title") }
+    : section === "projects"
+      ? { icon: FolderGit2, eyebrow: t("home.rail.section.projects.eyebrow"), title: t("home.rail.section.projects.title", { count: projects.length }) }
+      : section === "billing"
+        ? { icon: CreditCard, eyebrow: t("home.billing.eyebrow"), title: t("home.billing.title") }
+        : null;
+  const FlyoutIcon = flyoutMeta?.icon;
+
   return <aside className="home-rail" ref={railRef}>
     <nav className="rail-nav" aria-label={t("home.rail.aria")}>
       {nav.map(item => {
@@ -109,7 +118,22 @@ export function HomeRail(props: HomeRailProps) {
         него общее уведомление было бы видно только в рабочей области. */}
     <NotificationsBell variant="rail"/>
 
-    {section && <div className="rail-content">
+    {/* «Настройки» открываются в основной области, поэтому отдельное окошко в колонке
+        для них не показываем — иначе оно висит поверх страницы без пользы. */}
+    {section && section !== "account" && <>
+      {/* Затемнение и широкая выезжающая панель — только для ПК: на телефоне раздел
+          остаётся обычной страницей во вкладке. */}
+      <div className="rail-flyout-scrim" aria-hidden="true" onClick={() => onSection(section)}/>
+      <div className="rail-content" role="dialog" aria-label={flyoutMeta?.title}>
+      {flyoutMeta && FlyoutIcon && <div className="rail-flyout-head">
+        <span className="rail-flyout-icon"><FlyoutIcon size={18}/></span>
+        <div className="rail-flyout-titles">
+          <span className="eyebrow">{flyoutMeta.eyebrow}</span>
+          <strong>{flyoutMeta.title}</strong>
+        </div>
+        <button type="button" className="rail-flyout-close" onClick={() => onSection(section)} aria-label={t("home.rail.close")} title={t("home.rail.close")}><X size={16}/></button>
+      </div>}
+      <div className="rail-flyout-body">
       {section === "integrations" && <section className="rail-section">
         <div className="rail-section-head"><span className="eyebrow">{t("home.rail.section.integrations.eyebrow")}</span><strong>{t("home.rail.section.integrations.title")}</strong></div>
         <IntegrationsList surface="home" planId={activePlanId(billing)}/>
@@ -136,13 +160,10 @@ export function HomeRail(props: HomeRailProps) {
           </ul>}
       </section>}
 
-      {section === "account" && <section className="rail-section">
-        <div className="rail-section-head"><span className="eyebrow">{t("home.rail.section.account.eyebrow")}</span><strong>{t("home.rail.section.account.title")}</strong></div>
-        <p className="account-muted">{t("home.rail.section.account.note")}</p>
-      </section>}
-
       {section === "billing" && <RailBilling billing={billing} choice={planChoice} error={billingError} onOpenPlans={onOpenPlans} onOpenSubscriptions={onOpenSubscriptions}/>}
-    </div>}
+      </div>
+      </div>
+    </>}
 
     <div className="rail-foot">
       <button className="rail-upsell" onClick={onOpenPlans} aria-label={t("home.rail.upsell.aria")}>

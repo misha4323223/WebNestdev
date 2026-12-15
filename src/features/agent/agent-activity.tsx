@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type UIEvent } from "react";
 import { stepParts } from "./step-parts";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import {
@@ -837,12 +837,12 @@ function countThinkingSteps(steps: ThinkingStep[]): number {
 }
 
 /** Один шаг внутри раскрытого блока размышлений; дочерние узлы уже готовы к субагентам. */
-function ThinkingStepView({ step }: { step: ThinkingStep }) {
+function ThinkingStepView({ step, onManualToggle }: { step: ThinkingStep; onManualToggle?: () => void }) {
   const [open, setOpen] = useState(Boolean(step.running));
   useEffect(() => { if (step.running) setOpen(true); }, [step.running]);
   const parts = stepParts(step);
   return <div className={"thinking-step" + (open ? " thinking-step-open" : "") + (step.running ? " thinking-step-live" : "")}>
-    <button type="button" className="thinking-step-head" title={tr(open ? "agent.step.collapse" : "agent.step.expand")} onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={step.title}>
+    <button type="button" className="thinking-step-head" title={tr(open ? "agent.step.collapse" : "agent.step.expand")} onClick={() => { onManualToggle?.(); setOpen(value => !value); }} aria-expanded={open} aria-label={step.title}>
       {parts
         ? <><span className="thinking-step-index">{parts.index}</span>
           <span className="thinking-step-title">{parts.label}</span>
@@ -852,18 +852,25 @@ function ThinkingStepView({ step }: { step: ThinkingStep }) {
     </button>
     {open && <div className="thinking-step-body">
       <div className="thinking-step-text">{step.text}{step.running && <span className="thinking-cursor" aria-hidden="true"/>}</div>
-      {step.children?.length ? <div className="thinking-step-children">{step.children.map(child => <ThinkingStepView key={child.id} step={child}/>)}</div> : null}
+      {step.children?.length ? <div className="thinking-step-children">{step.children.map(child => <ThinkingStepView key={child.id} step={child} onManualToggle={onManualToggle}/>)}</div> : null}
     </div>}
   </div>;
 }
 
 /** Несколько сохранённых шагов одного запуска: один родительский блок и вложенные подшаги. */
-function ThinkingTrace({ steps, running }: { steps: ThinkingStep[]; running?: boolean }) {
+function ThinkingTrace({ steps, running, onReading }: { steps: ThinkingStep[]; running?: boolean; onReading?: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(Boolean(running));
   const [chosen, setChosen] = useState(false);
-  const { ref: bodyRef, onScroll } = useStickToBottom<HTMLDivElement>(Boolean(running && open), steps);
+  const { ref: bodyRef, onScroll, onWheel, release } = useStickToBottom<HTMLDivElement>(Boolean(running && open), steps);
   useEffect(() => { if (!chosen) setOpen(Boolean(running)); }, [running, chosen]);
+  // Человек раскрыл старый шаг или отлистал размышления — переписка тоже не должна прыгать вниз.
+  const manualToggle = () => { release(); onReading?.(); };
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    onScroll(event);
+    const box = event.currentTarget;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight > 24) onReading?.();
+  };
   return <div className={"thinking thinking-trace" + (open ? " thinking-open" : "") + (running ? " thinking-live" : "")}>
     <button type="button" className="thinking-head" title={t(open ? "agent.thinking.hide" : "agent.thinking.show")} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
       {running && <NestLoader size={16} label={t("agent.thinking.loading")} />}
@@ -871,26 +878,28 @@ function ThinkingTrace({ steps, running }: { steps: ThinkingStep[]; running?: bo
       <span className="thinking-count">{trp("agent.unit.steps", countThinkingSteps(steps))}</span>
       <span className="thinking-toggle"><ChevronDown size={12}/></span>
     </button>
-    {open && <div className="thinking-body thinking-trace-body" ref={bodyRef} onScroll={onScroll}>
-      {steps.map(step => <ThinkingStepView key={step.id} step={step} />)}
+    {open && <div className="thinking-body thinking-trace-body" ref={bodyRef} onScroll={handleScroll} onWheel={onWheel}>
+      {steps.map(step => <ThinkingStepView key={step.id} step={step} onManualToggle={manualToggle} />)}
     </div>}
   </div>;
 }
 
-export function MessageThinking({ text, running, steps }: {
+export function MessageThinking({ text, running, steps, onReading }: {
   text: string;
   /** The answer this block belongs to is being written right now. */
   running?: boolean;
   /** Несколько шагов одного запуска: тогда родительский блок раскрывает вложенные. */
   steps?: ThinkingStep[];
+  /** Человек сам отлистал или раскрыл старый шаг: переписка перестаёт следовать за запуском. */
+  onReading?: () => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(Boolean(running));
   const [chosen, setChosen] = useState(false);
-  const { ref: bodyRef, onScroll } = useStickToBottom<HTMLDivElement>(Boolean(running && open), text);
+  const { ref: bodyRef, onScroll, onWheel } = useStickToBottom<HTMLDivElement>(Boolean(running && open), text);
   useEffect(() => { if (!chosen) setOpen(Boolean(running)); }, [running, chosen]);
   // Все hooks вызваны выше: переключение на набор шагов не меняет их порядок.
-  if (steps && countThinkingSteps(steps) > 1) return <ThinkingTrace steps={steps} running={running} />;
+  if (steps && countThinkingSteps(steps) > 1) return <ThinkingTrace steps={steps} running={running} onReading={onReading} />;
   const said = Boolean(text.trim());
   // Ни строчки размышления — не повод для пустого окна с обещанием: пока модель молчит, видно только
   // слово, которое само пульсирует, пока идёт работа. Разворачивать нечего, поэтому без стрелки.
@@ -903,7 +912,7 @@ export function MessageThinking({ text, running, steps }: {
       <span className="thinking-title">{t(running ? "agent.thinking.single" : "agent.thinking.plural")}</span>
       <span className="thinking-toggle"><ChevronDown size={12}/></span>
     </button>
-    {open && <div className="thinking-body" ref={bodyRef} onScroll={onScroll}>
+    {open && <div className="thinking-body" ref={bodyRef} onScroll={onScroll} onWheel={onWheel}>
       <div className="thinking-text">{text}{running && <span className="thinking-cursor" aria-hidden="true"/>}</div>
     </div>}
   </div>;

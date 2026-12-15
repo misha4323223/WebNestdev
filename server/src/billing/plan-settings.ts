@@ -28,6 +28,12 @@ export type PlanSettingsValues = {
    * `undefined` — значение не прислали, действует сохранённое (по умолчанию 0, без скидки).
    */
   annualDiscountPercent?: number;
+  /**
+   * Точная цена года в рублях. Если задана, она важнее годовой скидки: админка может поставить
+   * конкретную сумму. `undefined` — поле не прислали (сохраняется прежнее значение), `0` —
+   * сбросить сумму и снова считать год по скидке.
+   */
+  annualPriceRub?: number;
 };
 export type PlanOverrides = Partial<PlanSettingsValues>;
 
@@ -48,6 +54,11 @@ const planFieldSchema = z.object({
   annualDiscountPercent: z.coerce.number().int("Скидка за год — целое число процентов")
     .min(0, "Скидка за год не может быть отрицательной")
     .max(90, "Скидка за год — не больше 90%")
+    .optional(),
+  // Точная сумма за год в рублях: 0 — не задана (год считается по скидке).
+  annualPriceRub: z.coerce.number().int("Годовая цена — целое число рублей")
+    .min(0, "Годовая цена не может быть отрицательной")
+    .max(100_000_000, "Слишком большая годовая цена")
     .optional(),
 });
 
@@ -83,6 +94,12 @@ function optionalAnnualDiscount(value: unknown) {
   return optionalDiscount(value);
 }
 
+/** Точная цена года: только положительное целое число рублей, иначе настройки нет. */
+function optionalAnnualPrice(value: unknown) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 && number <= 100_000_000 ? number : undefined;
+}
+
 /** Испорченный JSON не должен отдавать на витрину не-строки или сотни пунктов. */
 function optionalFeatures(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -105,6 +122,7 @@ function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
   const price = optionalPrice(raw.priceRub);
   const discount = optionalDiscount(raw.discountPercent);
   const annualDiscount = optionalAnnualDiscount(raw.annualDiscountPercent);
+  const annualPrice = optionalAnnualPrice(raw.annualPriceRub);
   // Старая настройка 990/2 990 без скидки — это прежняя цена каталога, а не осознанный отказ
   // от акции. Убираем её, чтобы ниже подставились новые базовая цена и процент скидки.
   const legacyDefault = price === LEGACY_DEFAULT_PRICES[plan] && (discount === undefined || discount === 0);
@@ -115,6 +133,7 @@ function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
     ...(price && !legacyDefault ? { priceRub: price } : {}),
     ...(discount !== undefined && !legacyDefault ? { discountPercent: discount } : {}),
     ...(annualDiscount !== undefined ? { annualDiscountPercent: annualDiscount } : {}),
+    ...(annualPrice !== undefined ? { annualPriceRub: annualPrice } : {}),
   };
 }
 
@@ -308,11 +327,26 @@ export async function savePlanSettings(
   // иначе каждое сохранение месячной цены тихо обнуляло бы скидку за год.
   const keepAnnual = (side: PaidPlanId, values: PlanSettingsValues) =>
     values.annualDiscountPercent ?? planOverride(side).annualDiscountPercent ?? 0;
+  // Точная сумма за год: без поля остаётся сохранённая, 0 сбрасывает её.
+  const keepAnnualPrice = (side: PaidPlanId, values: PlanSettingsValues) => {
+    if (values.annualPriceRub === undefined) return planOverride(side).annualPriceRub;
+    return values.annualPriceRub > 0 ? values.annualPriceRub : undefined;
+  };
   const payload: StoredPlanSettings = {
     version: 1,
     plans: {
-      pro: { ...parsed.pro, annualDiscountPercent: keepAnnual("pro", parsed.pro), features: keepFeatures("pro", parsed.pro) },
-      team: { ...parsed.team, annualDiscountPercent: keepAnnual("team", parsed.team), features: keepFeatures("team", parsed.team) },
+      pro: {
+        ...parsed.pro,
+        annualDiscountPercent: keepAnnual("pro", parsed.pro),
+        annualPriceRub: keepAnnualPrice("pro", parsed.pro),
+        features: keepFeatures("pro", parsed.pro),
+      },
+      team: {
+        ...parsed.team,
+        annualDiscountPercent: keepAnnual("team", parsed.team),
+        annualPriceRub: keepAnnualPrice("team", parsed.team),
+        features: keepFeatures("team", parsed.team),
+      },
     },
   };
   const result = await savePlatformEnv({ [PLAN_SETTINGS_ENV]: JSON.stringify(payload) });

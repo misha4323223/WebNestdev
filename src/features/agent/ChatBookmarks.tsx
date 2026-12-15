@@ -29,6 +29,10 @@ export type ChatBookmark = { index: number; text: string };
 
 /** Десять запросов на одну точку: рельса остаётся читаемой, сколько бы их ни было. */
 const GROUP_SIZE = 10;
+/** На десктопе показываем только последние пять групп: старые отсекаются, рельса не тонет в них. */
+const DESKTOP_GROUP_LIMIT = 5;
+/** Шаг между раскрытыми полосками на десктопе: даже в коротком чате они не слипаются. */
+const MEMBER_STEP_PX = 16;
 
 /**
  * В подсказке должен быть текст пользователя, а не markdown: разметку убираем, строки склеиваем.
@@ -47,6 +51,23 @@ function preview(text: string, limit = 240) {
 
 type Mark = { index: number; ratio: number; top: number };
 type RailGroup = { key: string; start: number; members: Mark[]; ratio: number };
+
+/**
+ * Раскрытая группа на десктопе: маленькие полоски встают с шагом MEMBER_STEP_PX, а не по
+ * настоящим координатам. В долгом чате десять запросов могли занимать десять пикселей и
+ * сливаться в одну полосу, по которой нельзя попасть в нужный. Раскрытие центруется на группе
+ * и сдвигается внутрь рельсы, если вылезает за её края.
+ */
+function spreadRatios(group: RailGroup, railHeightPx: number): number[] {
+  const count = group.members.length;
+  if (count <= 1) return group.members.map(member => member.ratio);
+  const first = group.members[0].ratio;
+  const last = group.members[count - 1].ratio;
+  const minSpan = railHeightPx > 0 ? ((count - 1) * MEMBER_STEP_PX) / railHeightPx : 0;
+  const span = Math.min(1, Math.max(last - first, minSpan));
+  const start = Math.max(0, Math.min(1 - span, group.ratio - span / 2));
+  return group.members.map((_, position) => start + (span * position) / (count - 1));
+}
 
 /**
  * Метки рельсы. Пока запросов немного — один запрос, одна метка, как раньше. Но в долгом чате
@@ -270,12 +291,16 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     const last = ordinalOf(group.members[group.members.length - 1].index);
     return first + "–" + last + "/" + items.length;
   };
-  const groups = buildGroups(marks, compact);
-  // Группа, в которой сейчас читают: она раскрыта и без клика, чтобы на рельсе было видно место
-  // внутри десятка. Клик важнее позиции, пока не случился уход.
-  const activeGroup = !scrolled || activeIndex === null
-    ? null
-    : groups.find(group => group.members.length > 1 && group.members.some(member => member.index === activeIndex)) ?? null;
+  const allGroups = buildGroups(marks, compact);
+  // На десктопе группы из десяти — большие полоски; показываем только пять последних.
+  const groups = !compact && marks.length > GROUP_SIZE ? allGroups.slice(-DESKTOP_GROUP_LIMIT) : allGroups;
+  // Группа, в которой сейчас читают, раскрывается сама только на телефоне. На десктопе
+  // большие полоски не раскрываются от прокрутки: иначе последняя группа постоянно висела бы
+  // раскрытой, а «пять последних полосок» превращались бы в четыре. Там группа открывается
+  // только кликом.
+  const activeGroup = compact && scrolled && activeIndex !== null
+    ? groups.find(group => group.members.length > 1 && group.members.some(member => member.index === activeIndex)) ?? null
+    : null;
   const clickedGroup = expanded ? groups.find(group => group.key === expanded && group.members.length > 1) ?? null : null;
   const openKey = (clickedGroup ?? activeGroup)?.key ?? null;
 
@@ -288,15 +313,16 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     const hit = railHeight > 0 && gapRatio > 0
       ? Math.max(6, Math.min(compact ? 18 : 12, gapRatio * railHeight - 1))
       : undefined;
+    const ratios = compact ? [] : spreadRatios(group, railHeight);
     return group.members.map((member, position) => {
-      const ratio = compact ? (group.start + position + 0.5) / marks.length : member.ratio;
+      const ratio = compact ? (group.start + position + 0.5) / marks.length : ratios[position];
       const key = "m" + member.index;
       const active = member.index === activeIndex;
       return <button
         key={key}
         type="button"
         className={"chat-bookmark is-member" + (active ? " is-active" : "") + (picked === member.index ? " is-picked" : "")}
-        style={{ top: (ratio * 100) + "%", height: hit }}
+        style={{ top: (ratio * 100) + "%", height: compact ? hit : 14 }}
         onClick={() => {
           if (suppressClickRef.current) return;
           // На телефоне первый тап показывает, куда ведёт метка; повторный уже переходит.

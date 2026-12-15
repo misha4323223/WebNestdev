@@ -315,7 +315,8 @@ Yandex Cloud и заводятся по таблице выше (пошагов�
 | `POST /api/admin/users/:id/unblock` | снять блокировку, тело `{confirm: true}` |
 | `POST /api/admin/users/:id/plan` | тариф без оплаты, тело `{confirm: true, plan, months?, days?, notify?}`; ответ содержит `planUntil` |
 | `POST /api/admin/users/:id/tokens` | надбавка к пулу текущего месяца, тело `{confirm: true, tokens, notify?}`; `tokens` в ответе — новый баланс |
-| `GET /api/me/notifications` | уведомления аккаунта о подарках и тарифе; `POST /:id/read` и `/read-all` |
+| `POST /api/admin/users/:id/message` | сообщение администратора на аккаунт, тело `{confirm: true, message}` (до 300 знаков) |
+| `GET /api/me/notifications` | уведомления аккаунта о подарках, тарифе и сообщениях; `POST /:id/read` и `/read-all` |
 | `GET /api/admin/billing?days=&limit=` | платежи, подписки, истекающие, калибровка пула |
 | `GET /api/admin/projects/:id` | карточка проекта: репозиторий, превью, переменные, выкатка |
 | `PATCH /api/support/tickets/:id/status` | статус обращения; `GET /api/admin/support/stats` — очередь и важность |

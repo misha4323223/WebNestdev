@@ -135,6 +135,50 @@ test("годовая скидка меняется в админке и не с�
   assert.equal(kept?.annualDiscountPercent, 20);
 });
 
+test("точная сумма за год задаётся в админке, переживает старый клиент и сбрасывается нулём", async () => {
+  const payload = (price?: number) => ({
+    pro: { name: "Плюс", description: "Для регулярной разработки", priceRub: 1500, discountPercent: 0, annualDiscountPercent: 10, ...(price === undefined ? {} : { annualPriceRub: price }) },
+    team: { name: "Премиум", description: "Для больших проектов", priceRub: 2500, discountPercent: 0 },
+  });
+  const saved = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: payload(12_345),
+  });
+  assert.equal(saved.statusCode, 200);
+  type PlanRow = { id: string; annualPriceRub: number; annualPriceLabel: string; annualBasePriceLabel: string };
+  const pro = (saved.json() as { plans: PlanRow[] }).plans.find(plan => plan.id === "pro");
+  assert.ok(pro);
+  assert.equal(pro.annualPriceRub, 12_345);
+  assert.equal(pro.annualPriceLabel.replace(/\u00a0/g, " "), "12 345 ₽", "сумма важнее скидки 10 %");
+  assert.equal(pro.annualBasePriceLabel.replace(/\u00a0/g, " "), "18 000 ₽");
+
+  // Старая форма без поля не сбрасывает точную сумму.
+  const old = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: payload(),
+  });
+  assert.equal(old.statusCode, 200);
+  const kept = (old.json() as { plans: PlanRow[] }).plans.find(plan => plan.id === "pro");
+  assert.equal(kept?.annualPriceRub, 12_345);
+  assert.equal(kept?.annualPriceLabel.replace(/\u00a0/g, " "), "12 345 ₽");
+
+  // Ноль сбрасывает точную сумму: год снова считается по скидке 10 %.
+  const cleared = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: payload(0),
+  });
+  assert.equal(cleared.statusCode, 200);
+  const back = (cleared.json() as { plans: PlanRow[] }).plans.find(plan => plan.id === "pro");
+  assert.equal(back?.annualPriceRub, 0);
+  assert.equal(back?.annualPriceLabel.replace(/\u00a0/g, " "), "16 200 ₽", "18 000 ₽ минус 10 %");
+});
+
 test("слишком длинный список пунктов отклоняется", async () => {
   const response = await app.inject({
     method: "POST",

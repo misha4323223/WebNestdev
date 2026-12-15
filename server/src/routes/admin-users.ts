@@ -8,7 +8,7 @@ import { blockUser, getRestriction, unblockUser } from "../account/restriction-s
 import { addTokenBonus, tokenBonusFor, tokenMonth } from "../account/token-bonus.js";
 import { accountPlanFor, grantSubscription } from "../billing/store.js";
 import { getCreditBudget, getTokenBudget } from "../account/usage-store.js";
-import { createNotification } from "../account/notification-store.js";
+import { createNotification, publicNotification } from "../account/notification-store.js";
 import type { PlanId } from "../account/plans.js";
 import { planDisplayName } from "../billing/plan-settings.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
@@ -58,6 +58,11 @@ const tokensSchema = z.object({
   /** Надбавка к пулу текущего месяца; складывается с уже начисленным. */
   tokens: z.number().int().min(1_000).max(500_000_000),
   notify: z.boolean().optional(),
+}).strict();
+const messageSchema = z.object({
+  confirm: z.literal(true),
+  /** Текст сообщения на аккаунт: показывается в колокольчике как есть. */
+  message: z.string().trim().min(1).max(300),
 }).strict();
 const transferSchema = z.object({
   confirm: z.literal(true),
@@ -353,6 +358,43 @@ export async function registerAdminUserActionRoutes(app: FastifyInstance) {
       budget,
       notified,
     };
+  });
+
+  /**
+   * Сообщение администратора на аккаунт: показывается человеку в колокольчике. В отличие от
+   * тарифа и токенов, уведомление и есть само действие, поэтому его сбой возвращает 500, а не
+   * `notified: false`: админка должна знать, что сообщение не сохранилось.
+   */
+  app.post("/api/admin/users/:id/message", async (request, reply) => {
+    const auth = await requireAdmin(request, reply);
+    if (!auth) return;
+    applyNoStoreToReply(reply);
+
+    const user = await targetUser(request, reply);
+    if (!user) return;
+    const body = parseBody(messageSchema, request.body);
+    if (!body) {
+      return reply.code(400).send({ error: "Нужно подтверждение: { confirm: true, message: \"<текст до 300 знаков>\" }" });
+    }
+
+    let notification;
+    try {
+      notification = await createNotification({ userId: user.id, kind: "message", message: body.message });
+    } catch (error) {
+      console.error("[admin] не удалось создать уведомление для " + user.id, error);
+      return reply.code(500).send({ error: "Не удалось сохранить сообщение в аккаунте" });
+    }
+
+    await recordAudit({
+      action: "user.message.sent",
+      actorType: "admin",
+      actorId: auth.admin.id,
+      actorLabel: auth.admin.email,
+      target: user.id,
+      ip: request.ip,
+      details: { userId: user.id, message: body.message },
+    });
+    return { ok: true, notified: true, notification: publicNotification(notification) };
   });
 
   /**

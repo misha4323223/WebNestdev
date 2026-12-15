@@ -33,7 +33,8 @@ both the base price and the percentage.
 
 A subscription can be paid for a month or a year (`period: "year"` in `POST /api/billing/checkout`).
 The yearly base is twelve monthly prices after the plan discount, and the yearly discount
-(`annualDiscountPercent`, 0–90) is applied on top. It is 0 by default, so a year costs exactly twelve
+(`annualDiscountPercent`, 0–90) is applied on top. An exact yearly sum (`annualPriceRub`) overrides
+the percentage when it is greater than zero; `0` clears it. The discount is 0 by default, so a year costs exactly twelve
 months. The payment and the subscription store `months` (1 or 12); the paid period and the next
 automatic charge use the same number. Cards show the yearly price and the yearly credits
 (twelve monthly pools) when the yearly period is selected; the credits themselves are still

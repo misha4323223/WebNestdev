@@ -56,6 +56,9 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.question.skipAria": "Skip the question",
   "agent.question.approvalLead": "Check the request. Once allowed, the agent will carry it out without further questions.",
   "agent.question.resource": "Resource",
+  "agent.question.commits": "Commits",
+  "agent.question.commitsCount": "To push: {count} on branch {branch}",
+  "agent.question.commitsNone": "No new commits to push.",
   "agent.question.body": "Body",
   "agent.question.emptyBody": "No body",
   "agent.question.approvalNote": "The request goes to the provider as soon as you confirm.",
@@ -238,7 +241,6 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.notice.accessFailed": "Could not save the access",
   "agent.notice.accessPurpose": "The agent asks for access to continue the deployment.",
   "agent.notice.fieldRequired": "Fill in the “{label}” field",
-  "agent.notice.questionAnswered": "The answer is handed to the agent — it continues working.",
 
   // Attachments and uploads.
   "agent.notice.readFailed": "Could not read the file",

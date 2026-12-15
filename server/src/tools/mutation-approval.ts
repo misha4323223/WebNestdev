@@ -17,11 +17,15 @@ export type MutationApprovalContext = {
   signal?: AbortSignal;
 };
 
+/** Коммиты, которые уйдут при отправке: ветка, число и заголовки. */
+export type PushCommits = { branch: string; count: number; subjects: string[] };
+
 export type MutationRequest = {
   provider: string;
   method: string;
   resource: string;
   body?: unknown;
+  commits?: PushCommits;
 };
 
 export const MUTATION_APPROVAL_OPTIONS = [
@@ -36,6 +40,7 @@ export type MutationApprovalDetails = {
   method: string;
   resource: string;
   body?: string;
+  commits?: PushCommits;
 };
 
 function stringifyBody(body: unknown, pretty: boolean): string {
@@ -69,6 +74,7 @@ export function mutationApprovalDetails(request: MutationRequest): MutationAppro
     method: request.method,
     resource: request.resource,
     ...(body ? { body } : {}),
+    ...(request.commits ? { commits: request.commits } : {}),
   };
 }
 

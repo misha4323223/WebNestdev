@@ -14,6 +14,7 @@ export type MutationApproval={
   method:string;
   resource:string;
   body?:string;
+  commits?:{branch:string;count:number;subjects:string[]};
 };
 
 /**
@@ -205,14 +206,27 @@ export function QuestionSheet({prompt,busy,error,onAnswer,onSkip,embedded=false}
               <span className="approval-label">{t("agent.question.resource")}</span>
               <div className="approval-value"><code>{approval.resource}</code></div>
             </div>
-            <div className="approval-field">
+            {approval.commits&&<div className="approval-field">
+              <span className="approval-label">{t("agent.question.commits")}</span>
+              <div className="approval-value">
+                {approval.commits.count>0
+                  ?<>
+                    <span className="approval-count">{t("agent.question.commitsCount",{count:approval.commits.count,branch:approval.commits.branch})}</span>
+                    {approval.commits.subjects.length>0&&<ul className="approval-commits">
+                      {approval.commits.subjects.map((subject,index)=><li key={index}>{subject}</li>)}
+                    </ul>}
+                  </>
+                  :<span className="approval-empty">{t("agent.question.commitsNone")}</span>}
+              </div>
+            </div>}
+            {!(approval.commits&&!approval.body)&&<div className="approval-field">
               <span className="approval-label">{t("agent.question.body")}</span>
               <div className="approval-value">
                 {approval.body
                   ?<pre className="approval-pre">{approval.body}</pre>
                   :<span className="approval-empty">{t("agent.question.emptyBody")}</span>}
               </div>
-            </div>
+            </div>}
             <p className="approval-note">
               <ShieldCheck size={13} aria-hidden="true"/>
               <span>{t("agent.question.approvalNote")}</span>

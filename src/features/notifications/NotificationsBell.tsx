@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Bell, Check, Gift } from "lucide-react";
+import { BadgeCheck, Bell, Check, Gift, MessageSquare } from "lucide-react";
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -131,7 +131,7 @@ export function NotificationsBell({ variant = "topbar" }: { variant?: "topbar" |
       {notifications.length > 0 && <div className="notifications-list">
         {notifications.map(item => <div key={item.id} className={"notifications-item" + (item.readAt ? "" : " unread")}>
           <span className="notifications-icon" aria-hidden="true">
-            {item.kind === "gift" ? <Gift size={13}/> : <BadgeCheck size={13}/>}
+            {item.kind === "gift" ? <Gift size={13}/> : item.kind === "message" ? <MessageSquare size={13}/> : <BadgeCheck size={13}/>}
           </span>
           <div className="notifications-copy">
             <strong>{item.message}</strong>

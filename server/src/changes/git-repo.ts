@@ -884,6 +884,28 @@ async function pushedCommits(root: string, branch: string) {
   }
 }
 
+/**
+ * Коммиты ветки, которых ещё нет в отправленном: заголовки и число для карточки подтверждения.
+ * Граница — последняя отправленная точка; если её нет, считаются все коммиты ветки.
+ */
+export async function pendingPushCommits(root: string, branch: string, limit = 20): Promise<{ count: number; subjects: string[] }> {
+  const pushed = await pushedCommits(root, branch);
+  let entries: Awaited<ReturnType<typeof git.log>>;
+  try {
+    entries = await git.log({ fs, dir: root, ref: branch, depth: 500 });
+  } catch {
+    return { count: 0, subjects: [] };
+  }
+  let count = 0;
+  const subjects: string[] = [];
+  for (const entry of entries) {
+    if (pushed && entry.oid === pushed) break;
+    count += 1;
+    if (subjects.length < limit) subjects.push(entry.commit.message.split("\n")[0] || "Изменения");
+  }
+  return { count, subjects };
+}
+
 export type ListCheckpointsOptions = { branch: string; depth?: number };
 
 export async function listCheckpoints(root: string, options: ListCheckpointsOptions): Promise<Checkpoint[]> {

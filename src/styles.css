@@ -1399,6 +1399,8 @@ button,textarea{font:inherit}button{color:inherit}
 .rail-nav-item.active{background:#171a20;border-color:var(--line-warm);color:#eef0f3}
 .rail-nav-item.active .rail-nav-chevron{opacity:1;transform:rotate(90deg)}
 .rail-content{flex:1;min-height:0;overflow:auto;padding:14px;border:1px solid var(--line-warm-soft);border-radius:10px;background:#0e1014;scrollbar-width:thin}
+/* Шапка и затемнение — часть выезжающей панели на ПК; на телефоне их нет. */
+.rail-flyout-scrim,.rail-flyout-head{display:none}
 .rail-section{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .rail-section-head strong{display:block;margin-top:4px;font-size:12.5px;color:#e2e6ea}
 .rail-section .account-muted{margin:0}
@@ -1983,6 +1985,10 @@ button,textarea{font:inherit}button{color:inherit}
 .approval-value code{padding:0;border:0;background:none;color:#eae5dc;font:500 12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;word-break:break-word}
 .approval-pre{max-height:160px;margin:0;padding:9px 10px;overflow:auto;border:1px solid #2c2822;border-radius:8px;background:#0a0e12;color:#d7d2c8;font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .approval-empty{color:#756f65;font-size:12px}
+.approval-count{display:block;color:#e6e1d8}
+.approval-commits{display:grid;gap:4px;margin:7px 0 0;padding:0;list-style:none}
+.approval-commits li{position:relative;padding-left:12px;color:#c9c3b8;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.approval-commits li::before{content:"";position:absolute;left:2px;top:7px;width:4px;height:4px;border-radius:50%;background:#b9a17a}
 .approval-note{display:flex;align-items:flex-start;gap:7px;margin:0;padding:10px 14px;border-top:1px solid #2c2822;background:rgba(180,145,85,.045);color:#a79d8d;font-size:10.5px;line-height:1.5}
 .approval-note svg{flex:none;margin-top:1px;color:#b9a17a}
 .approval-modal .modal-foot{justify-content:flex-end;padding:13px 20px 15px}
@@ -1998,14 +2004,14 @@ button,textarea{font:inherit}button{color:inherit}
 /* Низ рельсы освобождён под кнопку «вниз»: она стоит на той же вертикали, ниже последней точки.
    Отступ снизу больше самой кнопки: между рельсой и полем ввода остаётся отдельный тихий
    карман, где кнопка читается как ножка рельсы, а не как элемент панели ввода. */
-.chat-bookmarks{position:absolute;top:10px;bottom:56px;right:9px;width:16px;pointer-events:auto;cursor:grab;touch-action:none}
+.chat-bookmarks{position:absolute;top:10px;bottom:56px;right:4px;width:22px;pointer-events:auto;cursor:grab;touch-action:none}
 .chat-bookmarks:active{cursor:grabbing}
 /* Открыт мини-заголовок: жест больше не принадлежит рельсе, иначе она перехватывала бы прокрутку
    текста внутри окошка. */
 .chat-bookmarks.is-picking{touch-action:auto}
 /* Тонкая рельса: видно, что полоска — не только метки, но и дорожка прокрутки. */
-.chat-bookmarks::before{content:"";position:absolute;top:4px;bottom:4px;right:6px;width:2px;border-radius:1px;background:linear-gradient(180deg,transparent,var(--camo-line) 7%,var(--camo-line) 93%,transparent)}
-.chat-bookmark{position:absolute;right:1px;transform:translateY(-50%);width:14px;height:12px;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:flex-end;outline:none}
+.chat-bookmarks::before{content:"";position:absolute;top:4px;bottom:4px;right:10px;width:2px;border-radius:1px;background:linear-gradient(180deg,transparent,var(--camo-line) 7%,var(--camo-line) 93%,transparent)}
+.chat-bookmark{position:absolute;right:1px;transform:translateY(-50%);width:20px;height:12px;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;display:flex;align-items:center;justify-content:flex-end;outline:none}
 .chat-bookmark i{display:block;width:5px;height:2px;border-radius:1px;background:#6b665d;transition:width .14s ease,background .14s ease,box-shadow .14s ease,transform .14s ease}
 .chat-bookmark:hover i,.chat-bookmark:focus-visible i{width:10px;background:#ded7c9;transform:translateX(-1px)}
 .chat-bookmark.is-active i{width:9px;background:var(--camo);box-shadow:0 0 0 3px var(--camo-glow)}
@@ -2013,7 +2019,7 @@ button,textarea{font:inherit}button{color:inherit}
 .chat-bookmark:focus-visible{outline:1px solid var(--line-warm-strong);outline-offset:1px;border-radius:2px}
 /* Подсказка на десктопе: место запроса («28/53») и сам запрос целиком. Длинный текст не
    обрезается, а прокручивается в подсказке колесом — как окошко на телефоне. */
-.chat-bookmark-tip{position:absolute;right:18px;top:50%;transform:translateY(-50%);width:250px;max-height:min(220px,40vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a443a transparent;padding:8px 10px;border:1px solid var(--line-warm-strong);border-radius:8px;background:#11161c;box-shadow:0 14px 30px rgba(0,0,0,.45);color:#c7d3de;font-size:10.5px;line-height:1.45;text-align:left;white-space:normal;overflow-wrap:anywhere;pointer-events:auto}
+.chat-bookmark-tip{position:absolute;right:24px;top:50%;transform:translateY(-50%);width:250px;max-height:min(220px,40vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a443a transparent;padding:8px 10px;border:1px solid var(--line-warm-strong);border-radius:8px;background:#11161c;box-shadow:0 14px 30px rgba(0,0,0,.45);color:#c7d3de;font-size:10.5px;line-height:1.45;text-align:left;white-space:normal;overflow-wrap:anywhere;pointer-events:auto}
 .chat-bookmark-tip::-webkit-scrollbar{width:3px}
 .chat-bookmark-tip::-webkit-scrollbar-thumb{border-radius:2px;background:#4a443a}
 .chat-bookmark-tip strong{display:block;margin-bottom:3px;color:#7f93a5;font-size:9px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
@@ -2030,6 +2036,7 @@ button,textarea{font:inherit}button{color:inherit}
    близкие сообщения в один пунктир. */
 @media(max-width:650px){
   .chat-bookmarks{display:block;top:14px;bottom:62px;right:5px;width:18px}
+  .chat-bookmarks::before{right:8px}
   .chat-bookmark{right:3px;width:18px;height:18px;justify-content:center}
   .chat-bookmark i{width:6px;height:6px;border-radius:50%;background:#6b665d}
   .chat-bookmark:hover i,.chat-bookmark:focus-visible i{width:6px;height:6px;transform:none;background:#ded7c9}
@@ -2049,22 +2056,25 @@ button,textarea{font:inherit}button{color:inherit}
 @keyframes chat-scroll-in{from{opacity:0;transform:translateY(4px)}}
 @media(max-width:650px){.chat-scroll-bottom{right:1px;bottom:16px}}
 @media(prefers-reduced-motion:reduce){.chat-scroll-bottom,.chat-scroll-bottom-dot{animation:none}}
-/* Группа запросов: вместо десятка соседних полосок — одна круглая точка светлого каму.
-   Она нарочно другого цвета и формы: видно, что это не один запрос, а пачка. */
-.chat-bookmark.is-group{height:16px}
-.chat-bookmark.is-group i{width:9px;height:9px;border-radius:50%;background:var(--camo);box-shadow:0 0 0 3px var(--camo-glow)}
-.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i{width:9px;height:9px;transform:none;background:#dedbd5;box-shadow:0 0 0 4px rgba(204,195,178,.24)}
-.chat-bookmark.is-group.is-active i{width:9px;height:9px;background:#e5e4e1;box-shadow:0 0 0 4px rgba(204,195,178,.28)}
+/* Группа запросов на десктопе: вместо десятка соседних полосок — одна большая полоска
+   светлого каму. Она шире и толще одиночной метки: видно, что это пачка запросов. */
+.chat-bookmark.is-group{height:18px}
+.chat-bookmark.is-group i{width:20px;height:5px;border-radius:3px;background:var(--camo);box-shadow:0 0 0 2px var(--camo-glow)}
+.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i{width:20px;height:5px;transform:none;background:#dedbd5;box-shadow:0 0 0 3px rgba(204,195,178,.24)}
+.chat-bookmark.is-group.is-active i{width:20px;height:5px;background:#e5e4e1;box-shadow:0 0 0 3px rgba(204,195,178,.28)}
 .chat-bookmark.is-group:focus-visible{outline-color:var(--camo-line-strong)}
 .chat-bookmark-tip em{display:block;margin-top:5px;color:#9e9688;font-size:9px;font-style:normal;line-height:1.45}
-@media(max-width:650px){.chat-bookmark.is-group i,.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i,.chat-bookmark.is-group.is-active i{width:9px;height:9px}}
-/* Раскрытая группа: большая точка исчезла, вместо неё — её запросы, каждый на своём месте.
-   Метки чуть теплее обычных: видно, что это содержимое той самой хаки-точки, а не весь чат. */
-.chat-bookmark.is-member{animation:chat-bookmark-open .16s ease-out}
-.chat-bookmark.is-member i{background:#7d715c}
+/* На телефоне группы остаются круглыми точками, как и были. */
+@media(max-width:650px){.chat-bookmark.is-group i,.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i,.chat-bookmark.is-group.is-active i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 3px var(--camo-glow)}}
+/* Раскрытая группа: большая полоска исчезла, вместо неё — её запросы. На десктопе это
+   маленькие полоски с шагом, чтобы они не сливались и в каждую можно было попасть. */
+.chat-bookmark.is-member{z-index:3;animation:chat-bookmark-open .16s ease-out}
+.chat-bookmark.is-member i{width:9px;height:3px;border-radius:1px;background:#b8a98c}
 .chat-bookmark.is-member:hover i,.chat-bookmark.is-member:focus-visible i{background:#ded7c9}
 .chat-bookmark.is-member.is-active i{background:var(--camo);box-shadow:0 0 0 2px var(--camo-glow)}
 .chat-bookmark.is-picked i{background:#e7e0d3;box-shadow:0 0 0 3px rgba(204,195,178,.3)}
+/* Маленькие полоски раскрытой группы на телефоне остаются точками. */
+@media(max-width:650px){.chat-bookmark.is-member i{width:6px;height:6px;border-radius:50%;background:#6b665d}}
 @keyframes chat-bookmark-open{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.chat-bookmark.is-member{animation:none}}
 
@@ -4929,8 +4939,66 @@ button,textarea{font:inherit}button{color:inherit}
 .home-rail .notifications-rail .notifications-panel{left:calc(100% + 9px);right:auto;top:0;width:min(320px,calc(100vw - 140px))}
 /* Раздел раскрывается панелью-выездом справа: 274 px текста читаются, а колонка
    остаётся узкой. */
-.home-rail .rail-content{position:absolute;top:314px;left:calc(100% + 10px);z-index:5;width:300px;max-height:calc(100dvh - 326px);overflow:auto;padding:12px;border:1px solid rgba(216,178,122,.24);border-radius:14px;background:linear-gradient(170deg,#11161a,#0b0e12);box-shadow:0 28px 64px rgba(0,0,0,.66),inset 0 1px 0 rgba(255,255,255,.045);animation:rail-flyout-in .16s ease both}
-@keyframes rail-flyout-in{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+/* Выезжающая панель-стекло: широкая, во всю высоту окна, с шапкой и своим скроллом. */
+.home-rail .rail-flyout-scrim{display:block;position:fixed;inset:0;z-index:4;background:rgba(4,6,9,.6);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:rail-scrim-in .2s ease both}
+.home-rail .rail-content{position:absolute;top:12px;left:calc(100% + 12px);z-index:5;width:min(440px,calc(100vw - 110px));height:calc(100dvh - 24px);max-height:none;display:flex;flex-direction:column;overflow:hidden;padding:0;border:1px solid rgba(216,178,122,.3);border-radius:18px;background:linear-gradient(165deg,rgba(24,28,33,.96),rgba(10,13,16,.97));backdrop-filter:blur(22px) saturate(1.2);-webkit-backdrop-filter:blur(22px) saturate(1.2);box-shadow:0 34px 90px rgba(0,0,0,.72),0 0 0 1px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06);animation:rail-flyout-in .24s cubic-bezier(.22,.8,.24,1) both}
+@keyframes rail-flyout-in{from{opacity:0;transform:translateX(-24px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes rail-scrim-in{from{opacity:0}to{opacity:1}}
+.home-rail .rail-flyout-head{display:flex;align-items:center;gap:12px;flex:none;padding:18px 18px 16px;border-bottom:1px solid rgba(216,178,122,.16)}
+.home-rail .rail-flyout-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border:1px solid rgba(216,178,122,.34);border-radius:12px;background:radial-gradient(120% 120% at 50% 0,rgba(216,178,122,.2),transparent 70%),linear-gradient(160deg,#1a1e22,#101317);color:#e6cf9f;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.home-rail .rail-flyout-titles{flex:1;min-width:0;display:grid;gap:3px}
+.home-rail .rail-flyout-titles .eyebrow{font-size:9.5px;letter-spacing:.1em;color:#a8946f}
+.home-rail .rail-flyout-titles strong{font-size:17px;font-weight:650;letter-spacing:-.015em;color:#f2ede4;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-rail .rail-flyout-close{width:32px;height:32px;flex:none;display:grid;place-items:center;padding:0;border:1px solid rgba(216,178,122,.2);border-radius:9px;background:rgba(255,255,255,.03);color:#9aa2ad;cursor:pointer;transition:background .15s ease,border-color .15s ease,color .15s ease}
+.home-rail .rail-flyout-close:hover{background:rgba(216,178,122,.12);border-color:rgba(216,178,122,.45);color:#f3ecdf}
+.home-rail .rail-flyout-body{flex:1;min-height:0;overflow:auto;padding:18px;scrollbar-width:thin;scrollbar-color:rgba(216,178,122,.28) transparent}
+.home-rail .rail-flyout-body::-webkit-scrollbar{width:8px}
+.home-rail .rail-flyout-body::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:8px;background:rgba(216,178,122,.28);background-clip:padding-box}
+.home-rail .rail-flyout-body .rail-section-head{display:none}
+.home-rail .rail-flyout-body .rail-section{gap:14px}
+.home-rail .rail-flyout-body .account-muted{font-size:12px;line-height:1.5;color:#8f98a3}
+/* Проекты — просторные строки, действия появляются при наведении. */
+.home-rail .rail-flyout-body .rail-projects{gap:4px}
+.home-rail .rail-flyout-body .rail-projects li{min-height:42px;padding:4px 6px 4px 10px;border-radius:10px}
+.home-rail .rail-flyout-body .rail-project-open{gap:9px;padding:6px 0}
+.home-rail .rail-flyout-body .rail-project-open strong{font-size:12.5px}
+.home-rail .rail-flyout-body .rail-project-icon{width:26px;height:26px;border-radius:8px}
+.home-rail .rail-flyout-body .rail-projects .project-rename input{height:32px;font-size:12px}
+/* Биллинг: каждая группа — отдельная карточка, а не сплошная стена текста. */
+.home-rail .rail-flyout-body .rail-plan,
+.home-rail .rail-flyout-body .rail-usage,
+.home-rail .rail-flyout-body .rail-database,
+.home-rail .rail-flyout-body .rail-hosts,
+.home-rail .rail-flyout-body .rail-chosen{padding:13px 14px;border-color:rgba(216,178,122,.18);border-radius:12px;background:linear-gradient(160deg,#151a1f,#0d1115)}
+.home-rail .rail-flyout-body .rail-plan div span{font-size:10.5px}
+.home-rail .rail-flyout-body .rail-plan div strong{margin-top:4px;font-size:18px;letter-spacing:-.015em}
+.home-rail .rail-flyout-body .rail-money{gap:10px}
+.home-rail .rail-flyout-body .rail-money>div{gap:4px;padding:12px 14px;border-color:rgba(216,178,122,.18);border-radius:12px;background:linear-gradient(160deg,#151a1f,#0d1115)}
+.home-rail .rail-flyout-body .rail-money span{font-size:10.5px}
+.home-rail .rail-flyout-body .rail-money strong{font-size:15px;letter-spacing:-.01em}
+.home-rail .rail-flyout-body .rail-usage{gap:9px}
+.home-rail .rail-flyout-body .rail-usage>div:not(.usage-meter-track){font-size:11.5px}
+.home-rail .rail-flyout-body .rail-database,
+.home-rail .rail-flyout-body .rail-hosts{gap:8px}
+.home-rail .rail-flyout-body .rail-database-head,
+.home-rail .rail-flyout-body .rail-hosts-head{font-size:11.5px}
+.home-rail .rail-flyout-body .rail-database-head strong,
+.home-rail .rail-flyout-body .rail-hosts-head strong{font-size:11.5px}
+.home-rail .rail-flyout-body .rail-database-meta{font-size:10.5px}
+.home-rail .rail-flyout-body .rail-database-endpoint{font-size:9.5px}
+.home-rail .rail-flyout-body .rail-database-note,
+.home-rail .rail-flyout-body .rail-hosts-empty{font-size:10.5px}
+.home-rail .rail-flyout-body .rail-host-top a,
+.home-rail .rail-flyout-body .rail-host-top>span{font-size:11.5px}
+.home-rail .rail-flyout-body .rail-host-project{font-size:10px}
+.home-rail .rail-flyout-body .rail-host-domain{font-size:10px}
+.home-rail .rail-flyout-body .rail-host-status,
+.home-rail .rail-flyout-body .rail-host-domain>em{font-size:9px}
+.home-rail .rail-flyout-body .rail-chosen span{font-size:10.5px}
+.home-rail .rail-flyout-body .rail-chosen strong{font-size:13px}
+.home-rail .rail-flyout-body .rail-plan-actions{position:sticky;bottom:-18px;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px -18px -18px;padding:14px 18px;border-top:1px solid rgba(216,178,122,.16);background:linear-gradient(180deg,rgba(11,14,17,.72),rgba(11,14,17,.98) 45%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.home-rail .rail-flyout-body .rail-plan-actions .plan-action,
+.home-rail .rail-flyout-body .rail-plan-actions .ghost-button{min-height:36px;font-size:12px}
 .home-rail .rail-content .connectors,
 .home-rail .rail-content .connector{grid-template-columns:minmax(0,1fr)}
 .home-rail .rail-content .connector-head,

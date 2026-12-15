@@ -1,6 +1,6 @@
 import { getSandbox, assertInsideSandbox } from "../sandbox-manager.js";
 import { runInSandbox } from "../sandbox-worker.js";
-import { pullFromGithub, pushCurrentBranch } from "../changes/changes-service.js";
+import { pullFromGithub, pushCurrentBranch, pushSummary } from "../changes/changes-service.js";
 import { GIT_AUTHOR } from "../changes/git-repo.js";
 import { registerTool } from "../tool-registry.js";
 import { isSecretProjectPath } from "../secrets/secret-paths.js";
@@ -365,9 +365,17 @@ registerTool({
         "и вызывайте git.push только после ответа «да». Отправка не входит в завершение задачи.",
       );
     }
+    // Сводка нужна только для карточки: если её не удалось собрать, подтверждение всё равно
+    // показывается, просто без списка коммитов.
+    const summary = await pushSummary(context.projectId, context.userId).catch(() => null);
     const approved = await approveMutation(
       { projectId: context.projectId, userId: context.userId, runId: context.runId, emit: context.emit, signal: context.signal },
-      { provider: "GitHub", method: "PUSH", resource: "git push в подключённый репозиторий проекта" },
+      {
+        provider: "GitHub",
+        method: "PUSH",
+        resource: "git push в подключённый репозиторий проекта",
+        ...(summary ? { commits: summary } : {}),
+      },
     );
     if (!approved) return { pushed: false, reason: "пользователь не подтвердил отправку: не повторяйте вызов" };
     const outcome = await pushCurrentBranch(context.projectId, context.userId);

@@ -1884,7 +1884,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     try{
       await answerProjectQuestion(projectId,prompt.requestId,answer);
       setQuestionPrompt(null);
-      setNotice(tr("agent.notice.questionAnswered"));
     }catch(error){
       setQuestionError(error instanceof Error?error.message:String(error));
     }finally{setQuestionBusy(false)}
@@ -2115,6 +2114,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     rollbackChanges:()=>void rollbackChanges(),
     cancelRollback:()=>setRollbackTarget(null),
     onOpenChanges,
+    stopAutoScroll:()=>{
+      pinnedToEndRef.current=false;
+      chatEndRef.current?.(false);
+    },
   };
 
   if(planning) return <PlanningRoom

@@ -114,6 +114,26 @@ test("каталог хранит скидку за год как настрой
   });
 });
 
+test("точная сумма за год важнее скидки", () => {
+  withSettings({
+    version: 1,
+    plans: {
+      pro: { priceRub: 1500, discountPercent: 0, annualDiscountPercent: 25, annualPriceRub: 12_345 },
+      team: { priceRub: 2500, discountPercent: 0, annualPriceRub: 20_000 },
+    },
+  }, () => {
+    const pro = publicPlans().find(plan => plan.id === "pro");
+    const team = publicPlans().find(plan => plan.id === "team");
+    assert.ok(pro && team);
+    assert.equal(pro.annualPriceRub, 12_345, "сумма из админки, а не 18 000 минус 25 %");
+    assert.equal(pro.annualPriceLabel.replace(/\u00a0/g, " "), "12 345 ₽");
+    assert.equal(pro.annualBasePriceRub, 18_000, "зачёркнутая база остаётся 12 месячных цен");
+    assert.equal(team.annualPriceRub, 20_000, "без скидки действует точная сумма");
+    assert.equal(planAdminList()[0].annualPriceRub, 12_345, "админка видит заданную сумму");
+    assert.equal(planAdminList()[1].annualDiscountPercent, 0);
+  });
+});
+
 test("legacy default prices are upgraded to the current base price and promo", () => {
   withSettings({
     version: 1,

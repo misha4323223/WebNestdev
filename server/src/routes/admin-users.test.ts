@@ -252,3 +252,57 @@ test("уведомление о тарифе доходит только до э
   const cleared = await app.inject({ method: "GET", url: "/api/me/notifications", headers: { cookie } });
   assert.equal(cleared.json().unread, 0);
 });
+
+test("сообщение администратора приходит только выбранному аккаунту", async () => {
+  const user = await makeUser();
+  const other = await makeUser();
+
+  const anonymous = await app.inject({
+    method: "POST",
+    url: "/api/admin/users/" + user.id + "/message",
+    payload: { confirm: true, message: "Привет" },
+  });
+  assert.equal(anonymous.statusCode, 401);
+
+  const noConfirm = await action(user.id, "message", { message: "Привет" });
+  assert.equal(noConfirm.statusCode, 400);
+  const empty = await action(user.id, "message", { confirm: true, message: "   " });
+  assert.equal(empty.statusCode, 400);
+  const tooLong = await action(user.id, "message", { confirm: true, message: "а".repeat(301) });
+  assert.equal(tooLong.statusCode, 400);
+  const extra = await action(user.id, "message", { confirm: true, message: "Привет", email: true });
+  assert.equal(extra.statusCode, 400);
+  const missing = await action("no-such-user", "message", { confirm: true, message: "Привет" });
+  assert.equal(missing.statusCode, 404);
+
+  const sent = await action(user.id, "message", { confirm: true, message: "  Проверьте баланс аккаунта  " });
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.json().ok, true);
+  assert.equal(sent.json().notified, true);
+  assert.equal(sent.json().notification.kind, "message");
+  assert.equal(sent.json().notification.message, "Проверьте баланс аккаунта");
+  assert.equal(sent.json().notification.tokens, null);
+  assert.equal(sent.json().notification.plan, null);
+
+  const own = await app.inject({
+    method: "GET",
+    url: "/api/me/notifications",
+    headers: { cookie: "webnestdev_session=" + (await createSession(user.id)).id },
+  });
+  assert.equal(own.statusCode, 200);
+  assert.equal(own.json().unread, 1);
+  assert.equal(own.json().notifications[0].kind, "message");
+  assert.equal(own.json().notifications[0].message, "Проверьте баланс аккаунта");
+
+  const stranger = await app.inject({
+    method: "GET",
+    url: "/api/me/notifications",
+    headers: { cookie: "webnestdev_session=" + (await createSession(other.id)).id },
+  });
+  assert.equal(stranger.json().unread, 0);
+
+  const audit = await listAudit({ action: "user.message.sent", limit: 5 });
+  assert.equal(audit[0]?.target, user.id);
+  assert.equal(audit[0]?.actorId, admin.id);
+  assert.equal(audit[0]?.details.message, "Проверьте баланс аккаунта");
+});

@@ -192,6 +192,7 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `POST /api/admin/users/:id/unblock` | `Bearer` | снять блокировку (раздел 7.7) |
 | `POST /api/admin/users/:id/plan` | `Bearer` | выдать тариф без оплаты или снять его (раздел 7.7) |
 | `POST /api/admin/users/:id/tokens` | `Bearer` | надбавка к месячному пулу токенов; 10 000 токенов = 1 кредит (раздел 7.7) |
+| `POST /api/admin/users/:id/message` | `Bearer` | сообщение администратора на аккаунт в колокольчик (раздел 7.7) |
 | `POST /api/admin/users/:id/projects/transfer` | `Bearer` | перенести все или выбранные проекты аккаунта другому пользователю (раздел 7.14) |
 | `GET /api/admin/billing?days=&limit=` | `Bearer` | платежи, подписки, истекающие и калибровка пула (раздел 7.8) |
 | `GET /api/admin/billing/credits` | `Bearer` | цена за 1 000 кредитов, минимум, максимум и примеры сумм (раздел 7.8.1) |
@@ -720,6 +721,7 @@ curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
 | `POST /api/admin/users/:id/unblock` | `{confirm: true}` | блокировка снята, сессии не восстанавливаются |
 | `POST /api/admin/users/:id/plan` | `{confirm: true, plan, months?, days?, notify?}` | подписка без оплаты; `plan: "free"` — снять |
 | `POST /api/admin/users/:id/tokens` | `{confirm: true, tokens, notify?}` | надбавка к пулу текущего месяца |
+| `POST /api/admin/users/:id/message` | `{confirm: true, message}` | сообщение на аккаунт (в колокольчик), до 300 знаков |
 
 Общие правила:
 
@@ -729,7 +731,7 @@ curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
 - свой аккаунт заблокировать нельзя (`400`). Администраторы живут в отдельной таблице
   (`admin_users`), поэтому проверка — страховка, а не единственная защита;
 - каждое действие пишет событие в журнал безопасности (`user.blocked`, `user.unblocked`,
-  `user.sessions.revoked.admin`, `user.plan.granted`, `user.tokens.granted`) вместе с id админа.
+  `user.sessions.revoked.admin`, `user.plan.granted`, `user.tokens.granted`, `user.message.sent`) вместе с id админа.
 
 **Блокировка** действует на всех активных входах (пароль, регистрация, Яндекс ID, VK ID):
 `attachSession` не выдаёт сессию заблокированному, а `getCurrentUser` не пускает по уже выданной
@@ -785,13 +787,20 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 { "ok": true, "tokens": 53800000, "credits": { "month": "2026-10", "used": 120, "limit": 5500, "bonus": 500, "remaining": 5380 }, "message": "Начислено 5 000 000 токенов", "month": "2026-10", "granted": 5000000, "bonus": 5000000, "appliesToPool": true, "budget": { "used": 1200000, "limit": 55000000, "bonus": 5000000, "remaining": 53800000 } }
 ```
 
+**Сообщение администратора на аккаунт** (`POST /api/admin/users/:id/message`) приходит
+человеку в тот же колокольчик, без письма на почту. Тело строгое: `{confirm: true, message}`,
+где `message` — от 1 до 300 знаков. Ответ `{ok: true, notified: true, notification: {id, kind:
+"message", message, tokens: null, plan: null, planUntil: null, createdAt, readAt: null}}`.
+Если сохранить сообщение не удалось, ответ `500`: в отличие от подарка, уведомление и есть само
+действие. Событие пишется в журнал как `user.message.sent` с текстом сообщения.
+
 **Уведомления человека.** Оба маршрута принимают `notify: true`; тогда вместе с действием
 создаётся уведомление только этому аккаунту. Так баланс не меняется молча: в шапке сайта и в
 колонке главной появляется колокольчик со счётчиком. Человек читает их под своей сессией:
 
 | Метод и путь | Что возвращает |
 |---|---|
-| `GET /api/me/notifications` | `{notifications: [{id, kind, message, tokens, plan, planUntil, createdAt, readAt}], unread}`; `kind`: `gift` — токены, `plan` — тариф |
+| `GET /api/me/notifications` | `{notifications: [{id, kind, message, tokens, plan, planUntil, createdAt, readAt}], unread}`; `kind`: `gift` — токены, `plan` — тариф, `message` — сообщение администратора |
 | `POST /api/me/notifications/:id/read` | `{ok: true}`; чужое или неизвестное уведомление — `404` |
 | `POST /api/me/notifications/read-all` | `{ok: true, read: <сколько отмечено>}` |
 
@@ -1176,11 +1185,13 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
     { "id": "pro", "name": "Плюс", "description": "Для регулярной разработки",
       "features": ["6 проектов", "7 000 кредитов на агента в месяц"],
       "priceRub": 1500, "discountPercent": 34, "annualDiscountPercent": 0,
+      "annualPriceRub": 0,
       "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽",
       "annualPriceLabel": "11 880 ₽", "annualBasePriceLabel": "11 880 ₽" },
     { "id": "team", "name": "Премиум", "description": "Для больших проектов",
       "features": ["9 проектов", "12 000 кредитов на агента в месяц"],
       "priceRub": 2500, "discountPercent": 20, "annualDiscountPercent": 0,
+      "annualPriceRub": 0,
       "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽",
       "annualPriceLabel": "24 000 ₽", "annualBasePriceLabel": "24 000 ₽" }
   ]
@@ -1192,10 +1203,13 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 тариф, а пустой список возвращает пункты каталога. Бесплатный тариф всегда показывает каталог.
 Ответ `{ saved: true, plans: [...] }` показывает то, что уже уйдёт в оплату.
 
-Годовая оплата — поле `annualDiscountPercent` (0–90). База года — 12 месячных цен после скидки
-тарифа, поэтому две скидки не складываются. По умолчанию поле не задано и годовой скидки нет:
-год стоит ровно 12 месяцев. Если старый клиент админки не присылает поле, сохранённая скидка за
-год остаётся прежней. Ответ показывает `annualDiscountPercent`, `annualPriceLabel` и
+Годовая оплата — поле `annualDiscountPercent` (0–90) и поле `annualPriceRub` — точная сумма
+года в рублях (целое число, 0–100 000 000). Если `annualPriceRub` больше нуля, она важнее
+процента: год стоит ровно эту сумму. `annualPriceRub: 0` сбрасывает точную сумму, и год снова
+считается по скидке. Если старый клиент админки не присылает поля, сохранённые значения
+остаются прежними. База года — 12 месячных цен после скидки тарифа, поэтому две скидки не
+складываются; по умолчанию годовой скидки нет и год стоит ровно 12 месяцев. Ответ показывает
+`annualDiscountPercent`, `annualPriceRub` (0 — точная сумма не задана), `annualPriceLabel` и
 `annualBasePriceLabel` — те же суммы уходят в счёт при выборе периода `year`.
 Срок хранения — новая миграция `billing-period`: у платежа и подписки есть поле `months`
 (1 или 12), по нему продлевается срок и считается следующее списание.
@@ -2340,6 +2354,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 | `user.sessions.revoked.admin` | Сеансы пользователя завершены администратором |
 | `user.plan.granted` | Тариф выдан без оплаты |
 | `user.tokens.granted` | Начислены токены |
+| `user.message.sent` | Отправлено сообщение на аккаунт |
 | `support.reply` | Отправлен ответ на обращение |
 | `support.reply.failed` | Ответ на обращение не ушёл |
 | `support.status` | Статус обращения изменён |

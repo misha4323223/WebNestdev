@@ -54,6 +54,9 @@ export const agent = {
   "agent.question.skipAria": "Пропустить вопрос",
   "agent.question.approvalLead": "Проверьте параметры запроса. После разрешения агент выполнит его без дополнительных вопросов.",
   "agent.question.resource": "Ресурс",
+  "agent.question.commits": "Коммиты",
+  "agent.question.commitsCount": "К отправке: {count} в ветке {branch}",
+  "agent.question.commitsNone": "Новых коммитов нет — отправлять нечего.",
   "agent.question.body": "Тело",
   "agent.question.emptyBody": "Без тела",
   "agent.question.approvalNote": "Запрос уйдёт провайдеру сразу после подтверждения.",
@@ -236,7 +239,6 @@ export const agent = {
   "agent.notice.accessFailed": "Не удалось сохранить доступ",
   "agent.notice.accessPurpose": "Агент просит доступ, чтобы продолжить развёртывание.",
   "agent.notice.fieldRequired": "Заполните поле «{label}»",
-  "agent.notice.questionAnswered": "Ответ передан агенту — он продолжает работу.",
 
   // Вложения и загрузка файлов.
   "agent.notice.readFailed": "Не удалось прочитать файл",

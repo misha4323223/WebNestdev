@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { defaultReferralSettings, publicReferralSettings, referralSettingsPatchSchema } from "./settings.js";
+import { PLATFORM_ENV_CATALOG } from "../platform/platform-env.js";
 
 /** Окружение теста меняется на один вызов: значения читаются при каждом обращении. */
 function withEnv(vars: Record<string, string | undefined>, action: () => void) {
@@ -18,6 +19,12 @@ function withEnv(vars: Record<string, string | undefined>, action: () => void) {
     }
   }
 }
+
+test("REFERRAL_SETTINGS есть в каталоге хранилища, иначе сохранение из админки падает", () => {
+  const entry = PLATFORM_ENV_CATALOG.find(item => item.name === "REFERRAL_SETTINGS");
+  assert.ok(entry, "REFERRAL_SETTINGS должен быть в PLATFORM_ENV_CATALOG");
+  assert.equal(entry.hidden, true);
+});
 
 test("награда по умолчанию — 500 кредитов каждой стороне", () => {
   withEnv({ REFERRAL_SETTINGS: undefined, REFERRAL_INVITER_CREDITS: undefined, REFERRAL_INVITED_CREDITS: undefined }, () => {

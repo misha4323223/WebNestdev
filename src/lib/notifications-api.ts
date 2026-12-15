@@ -1,9 +1,9 @@
 import { apiJson } from "./api";
 
-/** Уведомление аккаунта: подарок токенов или выданный администратором тариф. */
+/** Уведомление аккаунта: подарок токенов, выданный тариф или сообщение администратора. */
 export type AccountNotification = {
   id: string;
-  kind: "gift" | "plan";
+  kind: "gift" | "plan" | "message";
   message: string;
   tokens: number | null;
   plan: string | null;

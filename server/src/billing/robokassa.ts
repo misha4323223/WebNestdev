@@ -145,8 +145,14 @@ export function planAnnualBasePriceRub(plan: PlanId): number {
   return planPriceRub(plan) * ANNUAL_MONTHS;
 }
 
-/** Итоговая цена за год — именно её платит человек при годовой подписке. */
+/**
+ * Итоговая цена за год — именно её платит человек при годовой подписке. Точная сумма из
+ * админки (`annualPriceRub`) важнее процента: владелец может поставить конкретную цену года.
+ */
 export function planAnnualPriceRub(plan: PlanId): number {
+  if (plan === "free") return 0;
+  const fixed = planOverride(plan).annualPriceRub;
+  if (fixed && fixed > 0) return Math.round(fixed);
   const base = planAnnualBasePriceRub(plan);
   if (!base) return 0;
   const discount = planAnnualDiscountPercent(plan);
@@ -214,6 +220,8 @@ export type PlanAdminView = {
   basePriceLabel: string;
   /** Скидка за год, %: админка показывает и меняет её рядом с месячной. */
   annualDiscountPercent: number;
+  /** Точная сумма за год в рублях для формы: 0 — не задана, год считается по скидке. */
+  annualPriceRub: number;
   annualPriceLabel: string;
   annualBasePriceLabel: string;
 };
@@ -230,6 +238,7 @@ export function planAdminList(): PlanAdminView[] {
     priceLabel: plan.priceLabel,
     basePriceLabel: plan.basePriceLabel,
     annualDiscountPercent: plan.annualDiscountPercent,
+    annualPriceRub: planOverride(plan.id).annualPriceRub ?? 0,
     annualPriceLabel: plan.annualPriceLabel,
     annualBasePriceLabel: plan.annualBasePriceLabel,
   }));

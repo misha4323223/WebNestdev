@@ -41,6 +41,21 @@ test("структурированная карточка форматирует
   }), false);
 });
 
+test("карточка отправки показывает ветку, число коммитов и их заголовки", () => {
+  const details = mutationApprovalDetails({
+    provider: "GitHub",
+    method: "PUSH",
+    resource: "git push в подключённый репозиторий проекта",
+    commits: { branch: "main", count: 2, subjects: ["Fix scroll", "Add tests"] },
+  });
+  assert.deepEqual(details.commits, { branch: "main", count: 2, subjects: ["Fix scroll", "Add tests"] });
+  assert.equal("commits" in mutationApprovalDetails({
+    provider: "GitHub",
+    method: "PUSH",
+    resource: "git push в подключённый репозиторий проекта",
+  }), false);
+});
+
 test("без панели мутация не выполняется (fail closed)", async () => {
   const approved = await approveMutation(baseContext, {
     provider: "Timeweb Cloud",
