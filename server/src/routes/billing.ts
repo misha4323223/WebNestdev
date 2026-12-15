@@ -463,6 +463,8 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     if (crossSiteRefused(request)) return reply.code(403).send({ error: sameOriginRefusal() });
     const body = renewSchema.parse(request.body ?? {});
     const config = robokassaConfig();
+    const record = await getSubscriptionRecord(user.id);
+    const live = Boolean(record && isSubscriptionLive(record));
     if (body.autoRenew) {
       if (!config.recurring) {
         return reply.code(409).send({ error: "Автопродление сейчас недоступно. Продлить подписку можно вручную после окончания оплаченного периода." });
@@ -470,7 +472,16 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       // Тот же порядок, что в счёте: продление включается только там, где человека можно предупредить.
       const refusal = await autoRenewRefusal(user);
       if (refusal) return reply.code(409).send({ error: refusal });
+      if (live) {
+        // Первый платёж без Recurring=true не открыл серию в Робокассе: повторное списание с него
+        // не уйдёт. Включить продление можно только при оплате нового периода с этой галочкой.
+        const parent = await getPayment(record!.parentInvId);
+        if (!parent || parent.status !== "paid" || !parent.autoRenew) {
+          return reply.code(409).send({ error: "Автопродление можно включить только при оплате нового периода: отметьте галочку «Автопродление» в окне оплаты." });
+        }
+      }
     }
+    if (!live) return reply.code(404).send({ error: "Платной подписки нет — сначала оплатите тариф" });
     const updated = await setAutoRenew(user.id, body.autoRenew);
     if (!updated) return reply.code(404).send({ error: "Платной подписки нет — сначала оплатите тариф" });
     return { subscription: updated };
