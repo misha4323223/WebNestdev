@@ -77,3 +77,23 @@ test("скидка попадает в счёт и подпись Робокас
   assert.equal(url.searchParams.get("SignatureValue"), signValue("nestdev:800.00:" + body.invId + ":" + receipt + ":pass1", "md5"));
   assert.equal((await getPayment(body.invId))?.amount, 800);
 });
+
+test("годовая оплата берёт 12 месячных цен и попадает в чек как 12 месяцев", async () => {
+  const user = await createUser("yearly-" + Date.now() + "@example.test", "password-123");
+  const session = await createSession(user.id);
+  const headers = { cookie: SESSION_COOKIE + "=" + session.id };
+
+  const checkout = await app.inject({ method: "POST", url: "/api/billing/checkout", headers, payload: { plan: "pro", period: "year" } });
+  assert.equal(checkout.statusCode, 200);
+  const body = checkout.json() as { invId: number; paymentUrl: string; amount: number; period: string; months: number };
+  assert.equal(body.period, "year");
+  assert.equal(body.months, 12);
+  assert.equal(body.amount, 9_600, "800 ₽ × 12 без годовой скидки");
+  const url = new URL(body.paymentUrl);
+  assert.equal(url.searchParams.get("OutSum"), "9600.00");
+  const receipt = encodeReceipt(buildReceipt({ planName: "Профи", amount: 9_600, months: 12 }));
+  assert.equal(url.searchParams.get("Receipt"), receipt);
+  const stored = await getPayment(body.invId);
+  assert.equal(stored?.amount, 9_600);
+  assert.equal(stored?.months, 12);
+});

@@ -126,3 +126,16 @@ test("a pending renewal is visible to the sweeper so it does not charge twice", 
   assert.equal(await hasPendingPayment(userId, "initial", new Date(now.getTime() - 3_600_000).toISOString()), false, "вид счёта учитывается");
   assert.equal(renewal.kind, "renewal");
 });
+
+test("a yearly payment keeps the plan for twelve months", async () => {
+  const userId = newUser();
+  const now = new Date("2026-06-01T09:00:00.000Z");
+  const payment = await createPayment({ userId, plan: "pro", amount: 11_880, months: 12 });
+  assert.equal(payment.months, 12);
+  await markPaymentPaid(payment.invId, now);
+  const record = await getSubscriptionRecord(userId);
+  assert.equal(record?.months, 12);
+  assert.equal(record?.renewsAt, "2027-06-01T09:00:00.000Z", "год — это двенадцать календарных месяцев");
+  assert.equal(await planForUser(userId, new Date("2027-05-31T00:00:00.000Z")), "pro");
+  assert.equal(await planForUser(userId, new Date("2027-06-02T00:00:00.000Z")), "free");
+});

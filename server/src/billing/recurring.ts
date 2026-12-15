@@ -1,6 +1,6 @@
 import { planDisplayName } from "./plan-settings.js";
 import { renewalNoticeDays } from "./notify.js";
-import { chargeRecurring, planPriceRub, robokassaConfig } from "./robokassa.js";
+import { chargeRecurring, planAnnualPriceRub, planPriceRub, robokassaConfig } from "./robokassa.js";
 import { sendRenewalNotice } from "./notify.js";
 import { createPayment, hasPendingPayment, listDueSubscriptions, listSubscriptionsForNotice, markNoticeSent, markPaymentFailed, postponeRenewal, type SubscriptionRecord } from "./store.js";
 import { reconcilePromoRedemptions } from "./promo-codes.js";
@@ -29,12 +29,15 @@ export async function renewDueSubscriptions(now = new Date(), charge = chargeRec
   for (const record of due) {
     // Списание уже отправлено, но уведомление ещё не пришло: не выставляем второй счёт за тот же месяц.
     if (await hasPendingPayment(record.userId, "renewal", new Date(now.getTime() - 86_400_000).toISOString())) continue;
-    const amount = planPriceRub(record.plan);
+    // Годовая подписка продлевается той же суммой и на тот же срок, что и первый платёж.
+    const months = record.months === 12 ? 12 : 1;
+    const amount = months === 12 ? planAnnualPriceRub(record.plan) : planPriceRub(record.plan);
     if (!(amount > 0)) continue;
     const payment = await createPayment({
       userId: record.userId,
       plan: record.plan,
       amount,
+      months,
       kind: "renewal",
       parentInvId: record.parentInvId,
       // Списываем только у подписки с включённым автопродлением: согласие уже дано человеком.
@@ -46,10 +49,11 @@ export async function renewDueSubscriptions(now = new Date(), charge = chargeRec
         invId: payment.invId,
         parentInvId: record.parentInvId,
         amount,
-        // Тот же тариф и та же сумма, что в счёте: чек при автопродлении не должен
+        // Тот же тариф, срок и сумма, что в счёте: чек при автопродлении не должен
         // расходиться с первым платежом.
         planName: planDisplayName(record.plan),
-        description: "Продление подписки NestDev «" + planDisplayName(record.plan) + "»",
+        months,
+        description: "Продление подписки NestDev «" + planDisplayName(record.plan) + "» на " + months + " мес.",
       });
       if (result.ok) {
         renewed += 1;

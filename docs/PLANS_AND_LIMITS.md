@@ -31,6 +31,14 @@ for «Плюс» (1 500 ₽ → 990 ₽) and 20% for «Премиум» (2 500 �
 discount to the showcase, invoice and receipt; the admin section «Тарифы и скидки» can override
 both the base price and the percentage.
 
+A subscription can be paid for a month or a year (`period: "year"` in `POST /api/billing/checkout`).
+The yearly base is twelve monthly prices after the plan discount, and the yearly discount
+(`annualDiscountPercent`, 0–90) is applied on top. It is 0 by default, so a year costs exactly twelve
+months. The payment and the subscription store `months` (1 or 12); the paid period and the next
+automatic charge use the same number. Cards show the yearly price and the yearly credits
+(twelve monthly pools) when the yearly period is selected; the credits themselves are still
+counted per month.
+
 Storage is one quota per account, shared by every project, not a per-project allowance. The
 per-plan number is the ceiling the whole account can use; `node_modules` and build output count.
 The built-in database is a separate PostgreSQL schema per account. Its quota is the data size of

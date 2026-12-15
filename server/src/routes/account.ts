@@ -16,7 +16,7 @@ import { accountPlanFor, getSubscriptionRecord, isSubscriptionLive, listPayments
 import { publicCreditPacks } from "../billing/credit-packs.js";
 import { publicCreditTopUp } from "../billing/credit-settings.js";
 import { listCreditPurchases } from "../billing/credit-store.js";
-import { planPriceLabel, planPriceRub, publicPlans, robokassaConfig } from "../billing/robokassa.js";
+import { planAnnualPriceLabel, planAnnualPriceRub, planPriceLabel, planPriceRub, publicPlans, robokassaConfig } from "../billing/robokassa.js";
 import { planDisplayName } from "../billing/plan-settings.js";
 
 export { FREE_PLAN, PLAN_CATALOG } from "../account/plans.js";
@@ -173,17 +173,21 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     const plan = await accountPlanFor(user.id);
     const record = await getSubscriptionRecord(user.id);
     const live = isSubscriptionLive(record);
+    // Годовая подписка показывает цену и срок за год, месячная — за месяц.
+    const annual = record?.months === 12;
     const subscription: BillingSubscription = live && record
       ? {
           plan: record.plan,
           planName: planDisplayName(record.plan),
-          priceLabel: planPriceLabel(record.plan),
+          priceLabel: annual ? planAnnualPriceLabel(record.plan) : planPriceLabel(record.plan),
           status: record.autoRenew ? "active" : "canceled",
           startedAt: record.startedAt,
           renewsAt: record.renewsAt,
+          period: annual ? "year" : "month",
+          months: annual ? 12 : 1,
           paymentConnected: config.configured,
           autoRenew: record.autoRenew,
-          amountRub: planPriceRub(record.plan),
+          amountRub: annual ? planAnnualPriceRub(record.plan) : planPriceRub(record.plan),
           recurringAvailable: config.recurring,
         }
       : subscriptionFor(FREE_PLAN, user.createdAt, {
@@ -222,6 +226,7 @@ export async function registerAccountRoutes(app: FastifyInstance) {
         currency: "RUB",
         status: payment.status,
         kind: payment.kind,
+        months: payment.months,
         createdAt: payment.createdAt,
         paidAt: payment.paidAt,
       })),

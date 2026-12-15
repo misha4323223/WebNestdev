@@ -124,6 +124,36 @@ export function planPriceRub(plan: PlanId): number {
   return Math.max(1, Math.round(base * (100 - discount) / 100));
 }
 
+/** Сколько месяцев в годовой подписке: по нему считается срок и сумма. */
+export const ANNUAL_MONTHS = 12;
+
+/**
+ * Скидка на годовую оплату в процентах: 0 — её нет (значение по умолчанию), 90 — максимум.
+ * Живёт в админском разделе «Тарифы и скидки» рядом с месячной ценой и скидкой.
+ */
+export function planAnnualDiscountPercent(plan: PlanId): number {
+  if (plan === "free") return 0;
+  return planOverride(plan).annualDiscountPercent ?? 0;
+}
+
+/**
+ * Базовая цена за год: 12 месячных цен после скидки тарифа. Годовая скидка считается уже от
+ * этой суммы, поэтому две скидки не складываются неожиданным образом.
+ */
+export function planAnnualBasePriceRub(plan: PlanId): number {
+  if (plan === "free") return 0;
+  return planPriceRub(plan) * ANNUAL_MONTHS;
+}
+
+/** Итоговая цена за год — именно её платит человек при годовой подписке. */
+export function planAnnualPriceRub(plan: PlanId): number {
+  const base = planAnnualBasePriceRub(plan);
+  if (!base) return 0;
+  const discount = planAnnualDiscountPercent(plan);
+  if (!discount) return base;
+  return Math.max(1, Math.round(base * (100 - discount) / 100));
+}
+
 function amountLabel(amount: number) {
   return amount.toLocaleString("ru-RU") + " ₽";
 }
@@ -134,6 +164,14 @@ export function planPriceLabel(plan: PlanId) {
 
 export function planBasePriceLabel(plan: PlanId) {
   return amountLabel(planBasePriceRub(plan));
+}
+
+export function planAnnualPriceLabel(plan: PlanId) {
+  return amountLabel(planAnnualPriceRub(plan));
+}
+
+export function planAnnualBasePriceLabel(plan: PlanId) {
+  return amountLabel(planAnnualBasePriceRub(plan));
 }
 
 /** Каталог тарифов в том виде, в каком его видит интерфейс: цена приходит с сервера. */
@@ -151,6 +189,14 @@ export function publicPlans() {
       basePriceRub,
       basePriceLabel: planBasePriceLabel(plan.id),
       discountPercent,
+      // Годовая оплата: строки карточки и счёт читают одну и ту же сумму.
+      annualPriceRub: planAnnualPriceRub(plan.id),
+      annualPriceLabel: planAnnualPriceLabel(plan.id),
+      annualBasePriceRub: planAnnualBasePriceRub(plan.id),
+      annualBasePriceLabel: planAnnualBasePriceLabel(plan.id),
+      annualDiscountPercent: planAnnualDiscountPercent(plan.id),
+      // Кредиты за год: тариф выдаёт кредиты помесячно, поэтому за год их 12 месячных пулов.
+      annualCredits: plan.limits.agentCreditsPerMonth * ANNUAL_MONTHS,
     };
   });
 }
@@ -166,6 +212,10 @@ export type PlanAdminView = {
   discountPercent: number;
   priceLabel: string;
   basePriceLabel: string;
+  /** Скидка за год, %: админка показывает и меняет её рядом с месячной. */
+  annualDiscountPercent: number;
+  annualPriceLabel: string;
+  annualBasePriceLabel: string;
 };
 
 /** Данные для формы админки: только платные тарифы и базовая цена без скидки. */
@@ -179,6 +229,9 @@ export function planAdminList(): PlanAdminView[] {
     discountPercent: plan.discountPercent,
     priceLabel: plan.priceLabel,
     basePriceLabel: plan.basePriceLabel,
+    annualDiscountPercent: plan.annualDiscountPercent,
+    annualPriceLabel: plan.annualPriceLabel,
+    annualBasePriceLabel: plan.annualBasePriceLabel,
   }));
 }
 
@@ -255,6 +308,8 @@ export type PaymentLinkInput = {
   credits?: number;
   /** Отдельное согласие человека на регулярные списания: с ним платёж становится первым в серии. */
   recurring?: boolean;
+  /** Срок подписки для чека: 1 месяц или 12 месяцев при годовой оплате. */
+  months?: number;
 };
 
 /**
@@ -270,6 +325,7 @@ export function buildPaymentUrl(input: PaymentLinkInput) {
   const receipt = config.receipt ? encodeReceipt(buildReceipt({
     planName: input.planName,
     amount: input.amount,
+    ...(input.months ? { months: input.months } : {}),
     ...(input.kind ? { kind: input.kind } : {}),
     ...(input.credits ? { credits: input.credits } : {}),
   })) : undefined;
@@ -317,6 +373,8 @@ export type RecurringChargeInput = {
   description: string;
   /** Название тарифа для позиции чека. Нужно только при включённом Receipt. */
   planName: string;
+  /** Срок очередного списания: 1 месяц или 12 месяцев, как у самой подписки. */
+  months?: number;
 };
 
 /**
@@ -327,7 +385,7 @@ export type RecurringChargeInput = {
 export function buildRecurringBody(input: RecurringChargeInput) {
   const outSum = formatAmount(input.amount);
   const receipt = input.config.receipt
-    ? encodeReceipt(buildReceipt({ planName: input.planName, amount: input.amount }))
+    ? encodeReceipt(buildReceipt({ planName: input.planName, amount: input.amount, months: input.months ?? 1 }))
     : undefined;
   const params = new URLSearchParams({
     MerchantLogin: input.config.login,

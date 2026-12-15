@@ -352,6 +352,10 @@ export type BillingSubscription = {
   status: "active" | "canceled";
   startedAt: string;
   renewsAt: string | null;
+  /** Период оплаты: месяц или год. Интерфейс показывает цену и срок по нему. */
+  period?: "month" | "year";
+  /** Сколько месяцев в одном периоде: 1 или 12. */
+  months?: number;
   paymentConnected: boolean;
   autoRenew: boolean;
   amountRub: number;

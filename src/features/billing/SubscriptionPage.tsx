@@ -6,9 +6,15 @@ import {
   dateLabel,
   getBilling,
   paymentNotice,
+  planBasePriceFor,
+  planCreditsFor,
+  planDiscountFor,
+  planFeatureFor,
+  planPriceFor,
   rubLabel,
   updateAutoRenew,
   type BillingData,
+  type PayPeriod,
   type PlanId,
   type PlanLimits,
 } from "../../lib/billing-api";
@@ -48,6 +54,8 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
   const [loading, setLoading] = useState(true);
   const [savingRenew, setSavingRenew] = useState(false);
   const [topUpOpen, setTopUpOpen] = useState(false);
+  // Период оплаты: карточки и сравнение показывают цену и кредиты выбранного периода.
+  const [period, setPeriod] = useState<PayPeriod>("month");
   const [error, setError] = useState("");
   // The plan the user selected is what they want to move to, so it is named here too.
   const planChoice = usePlanChoice();
@@ -89,7 +97,7 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
       {loading && <div className="modal-state plan-detail-loading"><RefreshCw size={14} className="spin"/> {t("billing.page.loadingPlan")}</div>}
       {error && <div className="settings-error subscription-error">{error}</div>}
       {billing && selectedPlan && <div className="plan-detail-shell">
-        <PlanDetail key={selectedPlan.id} plan={selectedPlan} billing={billing} active={selectedPlan.id === currentPlanId} onTopUp={() => setTopUpOpen(true)}/>
+        <PlanDetail key={selectedPlan.id} plan={selectedPlan} billing={billing} active={selectedPlan.id === currentPlanId} period={period} onPeriodChange={setPeriod} onTopUp={() => setTopUpOpen(true)}/>
       </div>}
       {billing && !selectedPlan && <div className="plan-detail-shell plan-detail-missing">
         <p>{t("billing.page.planGone")}</p>
@@ -152,6 +160,10 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
 
     {billing && <>
       <section className="subscription-plans" id="subscription-plans">
+        <div className="plan-period-toggle" role="group" aria-label={t("billing.period.label")}>
+          <button type="button" className={period === "month" ? "active" : ""} aria-pressed={period === "month"} onClick={() => setPeriod("month")}>{t("billing.period.month")}</button>
+          <button type="button" className={period === "year" ? "active" : ""} aria-pressed={period === "year"} onClick={() => setPeriod("year")}>{t("billing.period.year")}</button>
+        </div>
         {billing.plans.map(plan => {
           const active = plan.id === currentPlanId;
           const chosen = chosenPending && chosenId === plan.id;
@@ -171,11 +183,13 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
               <h2>{plan.name}</h2>
               <span className="plan-tagline">{plan.description}</span>
               <div className="plan-price">
-                {Boolean(plan.discountPercent)&&<s className="plan-price-old">{plan.basePriceLabel}</s>}
-                {plan.priceLabel}<small>{plan.id === "free" ? t("billing.price.forever") : (enabled ? t("billing.price.perMonth") : t("billing.price.soon"))}</small>
+                {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
+                {planPriceFor(plan, period)}<small>{plan.id === "free"
+                  ? t("billing.price.forever")
+                  : enabled ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.soon")}</small>
               </div>
             </div>
-            <ul className="plan-feature-list">{plan.features.slice(0, 3).map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}</ul>
+            <ul className="plan-feature-list">{[...plan.features].map(feature => planFeatureFor(feature, plan, period)).slice(0, 3).map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}</ul>
             <span className="subscription-plan-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={13}/></span>
           </button>;
         })}
@@ -194,16 +208,16 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
                 {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.limits[row.key] ?? t("billing.compare.unlimited")}</td>)}
               </tr>)}
               <tr>
-                <th scope="row">{t("billing.compare.agentCredits")}</th>
+                <th scope="row">{t(period === "year" ? "billing.compare.agentCreditsYear" : "billing.compare.agentCredits")}</th>
                 {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
-                  {plan.limits.agentCreditsPerMonth ? creditsLabel(plan.limits.agentCreditsPerMonth) : t("billing.compare.byDailyLimit")}
+                  {planCreditsFor(plan, period) ? creditsLabel(planCreditsFor(plan, period)) : t("billing.compare.byDailyLimit")}
                 </td>)}
               </tr>
               <tr>
                 <th scope="row">{t("billing.compare.price")}</th>
                 {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
-                  {Boolean(plan.discountPercent) && <s className="plan-price-old">{plan.basePriceLabel}</s>}
-                  {plan.priceLabel}{plan.id === "free" ? "" : t("billing.compare.perMonth")}
+                  {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
+                  {planPriceFor(plan, period)}{plan.id === "free" ? "" : t(period === "year" ? "billing.compare.perYear" : "billing.compare.perMonth")}
                 </td>)}
               </tr>
             </tbody>

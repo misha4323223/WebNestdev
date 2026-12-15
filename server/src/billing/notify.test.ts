@@ -94,6 +94,7 @@ test("предупреждение о списании объясняет, ск�
     status: "active",
     startedAt: "2026-10-01T09:00:00.000Z",
     renewsAt: "2026-11-01T09:00:00.000Z",
+    months: 1,
     autoRenew: true,
     parentInvId: 100001,
     noticeAt: null,

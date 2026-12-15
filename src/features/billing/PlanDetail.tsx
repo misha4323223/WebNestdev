@@ -3,10 +3,15 @@ import { Check, CreditCard, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   dateLabel,
   paymentNotice,
+  planBasePriceFor,
+  planDiscountFor,
+  planFeatureFor,
+  planPriceFor,
   previewPromoCode,
   rubLabel,
   startCheckout,
   type BillingData,
+  type PayPeriod,
   type Plan,
   type PromoPreview,
 } from "../../lib/billing-api";
@@ -19,10 +24,13 @@ import { useI18n } from "../../lib/i18n/use-i18n";
  * описанием: на обзорной сетке их больше нет, поэтому человек не ищет галочки между
  * карточками. Сумма и ссылка на оплату по-прежнему приходят с сервера.
  */
-export function PlanDetail({ plan, billing, active, onTopUp }: {
+export function PlanDetail({ plan, billing, active, period = "month", onPeriodChange, onTopUp }: {
   plan: Plan;
   billing: BillingData;
   active: boolean;
+  /** Выбранный период оплаты: цена, кредиты и счёт считаются по нему. */
+  period?: PayPeriod;
+  onPeriodChange?: (period: PayPeriod) => void;
   /** Активный тариф нельзя купить повторно, но кредиты докупить можно. */
   onTopUp?: () => void;
 }) {
@@ -60,7 +68,7 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
     setPaying(true);
     setError("");
     try {
-      const checkout = await startCheckout(plan.id as "pro" | "team", consent.autoRenew, promo?.token);
+      const checkout = await startCheckout(plan.id as "pro" | "team", consent.autoRenew, promo?.token, period);
       writePlanChoice(plan.id);
       window.location.assign(checkout.paymentUrl);
     } catch (failure) {
@@ -110,11 +118,15 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
           <p className="plan-detail-description">{plan.description}</p>
         </div>
         <div className="plan-detail-price">
-          {Boolean(plan.discountPercent) && <s>{plan.basePriceLabel}</s>}
-          <strong>{plan.priceLabel}</strong>
-          <small>{paidPlan ? t("billing.price.perMonth") : t("billing.price.forever")}</small>
+          {Boolean(planDiscountFor(plan, period)) && <s>{planBasePriceFor(plan, period)}</s>}
+          <strong>{planPriceFor(plan, period)}</strong>
+          <small>{paidPlan ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.forever")}</small>
         </div>
       </div>
+      {paidPlan && onPeriodChange && <div className="plan-period-toggle plan-period-toggle-detail" role="group" aria-label={t("billing.period.label")}>
+        <button type="button" className={period === "month" ? "active" : ""} aria-pressed={period === "month"} onClick={() => onPeriodChange("month")}>{t("billing.period.month")}</button>
+        <button type="button" className={period === "year" ? "active" : ""} aria-pressed={period === "year"} onClick={() => onPeriodChange("year")}>{t("billing.period.year")}</button>
+      </div>}
       {plan.audience && <p className="plan-detail-audience">{plan.audience}</p>}
       {active && subscription?.renewsAt && <div className="plan-detail-subscription">
         <ShieldCheck size={13}/>
@@ -124,7 +136,7 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
 
     <div className="plan-detail-body">
       <ul className="plan-feature-list">
-        {plan.features.map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}
+        {[...plan.features].map(feature => planFeatureFor(feature, plan, period)).map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}
       </ul>
       {plan.details.length > 0 && <details className="plan-detail-more">
         <summary>{t("billing.plan.details")}</summary>
@@ -141,7 +153,9 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
         </div>
         {onTopUp && <button type="button" className="ghost-button" onClick={onTopUp}>{t("billing.plan.topUp")}</button>}
       </div> : paidPlan && enabled ? <>
-        <div className="promo-box">
+        {/* Промокод считается от месячной цены, поэтому при годовой оплате поле скрыто: сумма
+            в нём разошлась бы со счётом. */}
+        {period === "month" && <div className="promo-box">
           {promo ? <div className="promo-applied">
             <div>
               <strong>{t("billing.promo.applied", { code: promo.codeHint, percent: String(promo.discountPercent) })}</strong>
@@ -166,13 +180,13 @@ export function PlanDetail({ plan, billing, active, onTopUp }: {
             </button>
           </div>}
           {promoError && <div className="settings-error promo-error">{promoError}</div>}
-        </div>
+        </div>}
         <CheckoutConsent recurring={recurring} onChange={setConsent}/>
         {error && <div className="settings-error">{error}</div>}
         <button type="button" className="send-button plan-pay-button" onClick={() => void pay()} disabled={paying || !consent.ready} title={consent.ready ? undefined : t("billing.plan.consentTitle")}>
           {paying
             ? <><RefreshCw size={13} className="spin"/> {t("billing.plan.opening")}</>
-            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: promo ? rubLabel(promo.amount) : plan.priceLabel })}</>}
+            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: promo && period === "month" ? rubLabel(promo.amount) : planPriceFor(plan, period) })}</>}
         </button>
         <p className="checkout-consent-note">{t("billing.plan.checkoutNote")}</p>
       </> : paidPlan ? <>

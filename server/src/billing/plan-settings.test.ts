@@ -80,6 +80,40 @@ test("the catalog defaults show current promo prices and the current credit pool
   });
 });
 
+test("годовая оплата по умолчанию идёт без скидки и берёт 12 месячных цен", () => {
+  withSettings(undefined, () => {
+    const pro = publicPlans().find(plan => plan.id === "pro");
+    const team = publicPlans().find(plan => plan.id === "team");
+    assert.ok(pro && team);
+    assert.equal(pro.annualDiscountPercent, 0);
+    assert.equal(pro.annualPriceRub, 990 * 12);
+    assert.equal(pro.annualBasePriceRub, 990 * 12);
+    assert.equal(pro.annualCredits, 7_000 * 12);
+    assert.equal(team.annualDiscountPercent, 0);
+    assert.equal(team.annualPriceRub, 2_000 * 12);
+    assert.equal(team.annualCredits, 12_000 * 12);
+  });
+});
+
+test("каталог хранит скидку за год как настройку, а не как часть цены", () => {
+  withSettings({
+    version: 1,
+    plans: {
+      pro: { priceRub: 1500, discountPercent: 0, annualDiscountPercent: 25 },
+      team: { priceRub: 2500, discountPercent: 0 },
+    },
+  }, () => {
+    const pro = publicPlans().find(plan => plan.id === "pro");
+    const team = publicPlans().find(plan => plan.id === "team");
+    assert.ok(pro && team);
+    assert.equal(pro.priceRub, 1500);
+    assert.equal(pro.annualDiscountPercent, 25);
+    assert.equal(pro.annualPriceRub, 13_500, "18 000 ₽ минус 25 %");
+    assert.equal(team.annualDiscountPercent, 0, "без настройки скидки за год нет");
+    assert.equal(team.annualPriceRub, 30_000);
+  });
+});
+
 test("legacy default prices are upgraded to the current base price and promo", () => {
   withSettings({
     version: 1,

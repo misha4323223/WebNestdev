@@ -29,6 +29,14 @@ export type Plan = {
   basePriceLabel?: string;
   basePriceRub?: number;
   discountPercent?: number;
+  /** Годовая оплата: цена, база до скидки и скидка за год. */
+  annualPriceLabel?: string;
+  annualPriceRub?: number;
+  annualBasePriceLabel?: string;
+  annualBasePriceRub?: number;
+  annualDiscountPercent?: number;
+  /** Сколько кредитов тариф даёт за год: 12 месячных пулов. */
+  annualCredits?: number;
   tagline: string;
   description: string;
   audience: string;
@@ -121,6 +129,9 @@ export type Subscription = {
   status: "active" | "canceled";
   startedAt: string;
   renewsAt: string | null;
+  /** Период оплаты действующей подписки: месяц или год. */
+  period?: PayPeriod;
+  months?: number;
   paymentConnected: boolean;
   autoRenew: boolean;
   amountRub: number;
@@ -136,6 +147,8 @@ export type BillingPayment = {
   currency: string;
   status: PaymentStatus;
   kind: "initial" | "renewal";
+  /** Срок оплаченного периода: 1 или 12 месяцев. */
+  months?: number;
   createdAt: string;
   paidAt: string | null;
 };
@@ -237,11 +250,45 @@ export function bytesLabel(value: number): string {
  * согласие человека на регулярные списания; без него счёт разовый. `promoToken` получен
  * предпросмотром и лишь подтверждает, какой код проверял человек.
  */
-export const startCheckout = (plan: "pro" | "team", autoRenew: boolean, promoToken?: string) => apiJson<Checkout>("/api/billing/checkout", {
+/** Период оплаты: месяц или год. Сумму за год считает сервер. */
+export type PayPeriod = "month" | "year";
+
+export const startCheckout = (plan: "pro" | "team", autoRenew: boolean, promoToken?: string, period: PayPeriod = "month") => apiJson<Checkout>("/api/billing/checkout", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ plan, autoRenew, ...(promoToken ? { promoToken } : {}) }),
+  body: JSON.stringify({ plan, period, autoRenew, ...(promoToken ? { promoToken } : {}) }),
 });
+
+/** Цена карточки по выбранному периоду: интерфейс не считает год сам. */
+export function planPriceFor(plan: Plan, period: PayPeriod): string {
+  if (plan.id === "free") return plan.priceLabel;
+  return period === "year" ? plan.annualPriceLabel ?? plan.priceLabel : plan.priceLabel;
+}
+
+export function planBasePriceFor(plan: Plan, period: PayPeriod): string {
+  return period === "year" ? plan.annualBasePriceLabel ?? plan.basePriceLabel ?? "" : plan.basePriceLabel ?? "";
+}
+
+export function planDiscountFor(plan: Plan, period: PayPeriod): number {
+  if (plan.id === "free") return 0;
+  return period === "year" ? plan.annualDiscountPercent ?? 0 : plan.discountPercent ?? 0;
+}
+
+/** Кредиты тарифа за выбранный период: за год их 12 месячных пулов. */
+export function planCreditsFor(plan: Plan, period: PayPeriod): number {
+  const monthly = plan.limits.agentCreditsPerMonth ?? 0;
+  return period === "year" ? monthly * 12 : monthly;
+}
+
+/**
+ * Пункт карточки с кредитами говорит о периоде явно: при годовой оплате «в месяц» вводило бы
+ * в заблуждение, потому что за год тариф даёт двенадцать таких пулов.
+ */
+export function planFeatureFor(feature: string, plan: Plan, period: PayPeriod): string {
+  if (period !== "year" || !(plan.limits.agentCreditsPerMonth ?? 0)) return feature;
+  if (!/кредитов на агента в месяц/i.test(feature)) return feature;
+  return creditsLabel(planCreditsFor(plan, period)) + " кредитов на агента в год";
+}
 
 /** Предпросмотр промокода: сервер отвечает итоговой суммой и короткоживущим токеном. */
 export const previewPromoCode = (code: string, plan: "pro" | "team") => apiJson<PromoPreview>("/api/billing/promo/preview", {

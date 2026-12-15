@@ -4,7 +4,7 @@ import { getUserProfile } from "../account/profile-store.js";
 import type { PlanId } from "../account/plans.js";
 import { planDisplayName } from "./plan-settings.js";
 import { mailConfigured, sendMail, type MailInput } from "../mail/mailer.js";
-import { planPriceRub } from "./robokassa.js";
+import { planAnnualPriceRub, planPriceRub } from "./robokassa.js";
 import type { SubscriptionRecord } from "./store.js";
 
 /**
@@ -149,7 +149,9 @@ export async function sendRenewalNotice(record: SubscriptionRecord, send: Letter
   if (!user) return false;
   const to = await reachableEmailFor(user);
   if (!to) return false;
-  await send({ to, ...renewalNoticeLetter({ plan: record.plan, amount: planPriceRub(record.plan), renewsAt: record.renewsAt }) });
+  // Сумма в письме — та же, что спишет свипер: у годовой подписки это цена за год.
+  const amount = record.months === 12 ? planAnnualPriceRub(record.plan) : planPriceRub(record.plan);
+  await send({ to, ...renewalNoticeLetter({ plan: record.plan, amount, renewsAt: record.renewsAt }) });
   return true;
 }
 

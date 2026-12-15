@@ -104,6 +104,37 @@ test("старый админ без поля features продолжает со
   assert.deepEqual(body.plans.find(plan => plan.id === "pro")?.features, ["6 проектов", "Свой домен на каждый сайт", "База данных 128 МБ", "20 изображений в день · 10 кредитов за изображение", "Видео: ролик 5 секунд — 130 кредитов", "До 5 функций на сайт", "Импорт репозитория до 600 МБ", "Git-репозитории: подключение и отправка коммитов", "Скачивание проекта одним кликом", "Свой AI-провайдер по OpenAI-совместимому API"], "старый клиент не стирает пункты");
 });
 
+test("годовая скидка меняется в админке и не стирается старым клиентом", async () => {
+  const payload = (annual?: number) => ({
+    pro: { name: "Плюс", description: "Для регулярной разработки", priceRub: 1500, discountPercent: 0, ...(annual === undefined ? {} : { annualDiscountPercent: annual }) },
+    team: { name: "Премиум", description: "Для больших проектов", priceRub: 2500, discountPercent: 0, ...(annual === undefined ? {} : { annualDiscountPercent: annual }) },
+  });
+  const saved = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: payload(20),
+  });
+  assert.equal(saved.statusCode, 200);
+  const body = saved.json() as { plans: Array<{ id: string; annualDiscountPercent: number; annualPriceLabel: string; annualBasePriceLabel: string }> };
+  const pro = body.plans.find(plan => plan.id === "pro");
+  assert.ok(pro);
+  assert.equal(pro.annualDiscountPercent, 20);
+  assert.equal(pro.annualBasePriceLabel.replace(/\u00a0/g, " "), "18 000 ₽", "база года — 12 месячных цен");
+  assert.equal(pro.annualPriceLabel.replace(/\u00a0/g, " "), "14 400 ₽", "скидка за год считается от 12 месяцев");
+
+  // Старая форма админки не знает поля: сохранение без него оставляет прежнюю скидку.
+  const again = await app.inject({
+    method: "POST",
+    url: "/api/admin/plans",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: payload(),
+  });
+  assert.equal(again.statusCode, 200);
+  const kept = (again.json() as { plans: Array<{ id: string; annualDiscountPercent: number }> }).plans.find(plan => plan.id === "pro");
+  assert.equal(kept?.annualDiscountPercent, 20);
+});
+
 test("слишком длинный список пунктов отклоняется", async () => {
   const response = await app.inject({
     method: "POST",

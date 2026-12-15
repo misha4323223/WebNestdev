@@ -1175,12 +1175,14 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
   "plans": [
     { "id": "pro", "name": "Плюс", "description": "Для регулярной разработки",
       "features": ["6 проектов", "7 000 кредитов на агента в месяц"],
-      "priceRub": 1500, "discountPercent": 34,
-      "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽" },
+      "priceRub": 1500, "discountPercent": 34, "annualDiscountPercent": 0,
+      "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽",
+      "annualPriceLabel": "11 880 ₽", "annualBasePriceLabel": "11 880 ₽" },
     { "id": "team", "name": "Премиум", "description": "Для больших проектов",
       "features": ["9 проектов", "12 000 кредитов на агента в месяц"],
-      "priceRub": 2500, "discountPercent": 20,
-      "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽" }
+      "priceRub": 2500, "discountPercent": 20, "annualDiscountPercent": 0,
+      "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽",
+      "annualPriceLabel": "24 000 ₽", "annualBasePriceLabel": "24 000 ₽" }
   ]
 }
 ```
@@ -1189,6 +1191,14 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 число от 0 до 90. `features` — до 10 строк по 80 символов; без поля старый клиент сохраняет
 тариф, а пустой список возвращает пункты каталога. Бесплатный тариф всегда показывает каталог.
 Ответ `{ saved: true, plans: [...] }` показывает то, что уже уйдёт в оплату.
+
+Годовая оплата — поле `annualDiscountPercent` (0–90). База года — 12 месячных цен после скидки
+тарифа, поэтому две скидки не складываются. По умолчанию поле не задано и годовой скидки нет:
+год стоит ровно 12 месяцев. Если старый клиент админки не присылает поле, сохранённая скидка за
+год остаётся прежней. Ответ показывает `annualDiscountPercent`, `annualPriceLabel` и
+`annualBasePriceLabel` — те же суммы уходят в счёт при выборе периода `year`.
+Срок хранения — новая миграция `billing-period`: у платежа и подписки есть поле `months`
+(1 или 12), по нему продлевается срок и считается следующее списание.
 
 ### 7.11. Узлы исполнения и drain
 

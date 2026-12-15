@@ -8,7 +8,11 @@ import { creditPriceRub, creditSettings } from "../billing/credit-settings.js";
 import { createCreditPurchase, getCreditPurchase, markCreditPurchasePaid } from "../billing/credit-store.js";
 import { isSameOriginRequest, sameOriginRefusal } from "../security/same-origin.js";
 import {
+  ANNUAL_MONTHS,
   buildPaymentUrl,
+  planAnnualBasePriceRub,
+  planAnnualDiscountPercent,
+  planAnnualPriceRub,
   planBasePriceRub,
   planDiscountPercent,
   planPriceRub,
@@ -56,6 +60,8 @@ import { rewardReferralForPayment } from "../referrals/reward.js";
 
 const checkoutSchema = z.object({
   plan: z.enum(["pro", "team"]),
+  /** Период оплаты: месяц или год. Год по умолчанию без скидки — скидку задаёт админка. */
+  period: z.enum(["month", "year"]).optional(),
   /** Отдельное согласие на автопродление; без него счёт разовый. */
   autoRenew: z.boolean().optional(),
   /**
@@ -146,8 +152,11 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     if (!config.configured) {
       return reply.code(503).send({ error: "Оплата пока не подключена. Попробуйте позже." });
     }
-    const baseAmount = planBasePriceRub(body.plan);
-    const planAmount = planPriceRub(body.plan);
+    const period: "month" | "year" = body.period === "year" ? "year" : "month";
+    const months = period === "year" ? ANNUAL_MONTHS : 1;
+    // Сумму за год считает сервер: браузер может выбрать только период, а не цену.
+    const baseAmount = period === "year" ? planAnnualBasePriceRub(body.plan) : planBasePriceRub(body.plan);
+    const planAmount = period === "year" ? planAnnualPriceRub(body.plan) : planPriceRub(body.plan);
     if (!(planAmount > 0)) return reply.code(409).send({ error: "Для этого тарифа не задана цена" });
     let amount = planAmount;
     let promo: { codeId: string; discountPercent: number } | null = null;
@@ -186,11 +195,15 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       }
       const refusal = promoRefusal(code, body.plan, await promoUsage(code.id, user.id));
       if (refusal) return reply.code(409).send({ error: promoRefusalMessage(refusal) });
-      amount = promoPrice({
-        baseAmount,
-        planDiscountPercent: planDiscountPercent(body.plan),
-        promoDiscountPercent: code.discountPercent,
-      }).amount;
+      // Скидки не складываются: действует большая из двух. Для года месячная скидка тарифа
+      // уже внутри суммы, поэтому сравнивается годовая скидка с промокодом.
+      amount = period === "year"
+        ? Math.max(1, Math.round(planAmount * (100 - Math.max(planAnnualDiscountPercent(body.plan), code.discountPercent)) / 100))
+        : promoPrice({
+            baseAmount,
+            planDiscountPercent: planDiscountPercent(body.plan),
+            promoDiscountPercent: code.discountPercent,
+          }).amount;
       promo = { codeId: code.id, discountPercent: code.discountPercent };
     }
     const payment = await createPayment({
@@ -201,6 +214,7 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       baseAmount: promo ? baseAmount : null,
       promoCodeId: promo?.codeId ?? null,
       promoDiscount: promo?.discountPercent ?? null,
+      months,
     });
     // Счёт уже создан, поэтому у резерва есть InvId для ResultURL. Если код успели исчерпать
     // между проверкой и вставкой, платёж закрывается как failed и ссылка человеку не уходит.
@@ -236,15 +250,18 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       planName,
       invId: payment.invId,
       amount,
-      description: "Подписка NestDev «" + planName + "», 1 месяц",
+      description: "Подписка NestDev «" + planName + "», " + months + " мес.",
       ...(email ? { email } : {}),
       recurring: autoRenew,
+      months,
     });
     request.log.info({ invId: payment.invId, plan: body.plan, amount, promoCodeId: promo?.codeId, test: config.testMode }, "billing: счёт создан");
     return {
       invId: payment.invId,
       paymentUrl: link.url,
       amount,
+      period,
+      months,
       currency: "RUB",
       test: config.testMode,
       ...(promo ? {

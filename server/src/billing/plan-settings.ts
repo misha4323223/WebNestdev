@@ -23,6 +23,11 @@ export type PlanSettingsValues = {
   priceRub: number;
   /** Скидка в процентах: 0 — без скидки, 90 — максимальная. */
   discountPercent: number;
+  /**
+   * Скидка на годовую оплату в процентах: считается от 12 месячных цен после скидки тарифа.
+   * `undefined` — значение не прислали, действует сохранённое (по умолчанию 0, без скидки).
+   */
+  annualDiscountPercent?: number;
 };
 export type PlanOverrides = Partial<PlanSettingsValues>;
 
@@ -39,6 +44,11 @@ const planFieldSchema = z.object({
     .default([]),
   priceRub: z.coerce.number().int("Цена — целое число рублей").min(1, "Цена должна быть больше нуля").max(10_000_000, "Слишком большая цена"),
   discountPercent: z.coerce.number().int("Скидка — целое число процентов").min(0, "Скидка не может быть отрицательной").max(90, "Скидка — не больше 90%").default(0),
+  // Необязательное поле: старый клиент админки его не присылает, и это не значит «сбросить в 0».
+  annualDiscountPercent: z.coerce.number().int("Скидка за год — целое число процентов")
+    .min(0, "Скидка за год не может быть отрицательной")
+    .max(90, "Скидка за год — не больше 90%")
+    .optional(),
 });
 
 /** Полный набор значений, который приходит из админки: оба платных тарифа сразу. */
@@ -68,6 +78,11 @@ function optionalDiscount(value: unknown) {
   return Number.isInteger(number) && number >= 0 && number <= 90 ? number : undefined;
 }
 
+/** Скидка за год: 0 — без скидки, 90 — максимум, как у месячной. */
+function optionalAnnualDiscount(value: unknown) {
+  return optionalDiscount(value);
+}
+
 /** Испорченный JSON не должен отдавать на витрину не-строки или сотни пунктов. */
 function optionalFeatures(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -89,6 +104,7 @@ function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
   const features = optionalFeatures(raw.features);
   const price = optionalPrice(raw.priceRub);
   const discount = optionalDiscount(raw.discountPercent);
+  const annualDiscount = optionalAnnualDiscount(raw.annualDiscountPercent);
   // Старая настройка 990/2 990 без скидки — это прежняя цена каталога, а не осознанный отказ
   // от акции. Убираем её, чтобы ниже подставились новые базовая цена и процент скидки.
   const legacyDefault = price === LEGACY_DEFAULT_PRICES[plan] && (discount === undefined || discount === 0);
@@ -98,6 +114,7 @@ function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
     ...(features ? { features } : {}),
     ...(price && !legacyDefault ? { priceRub: price } : {}),
     ...(discount !== undefined && !legacyDefault ? { discountPercent: discount } : {}),
+    ...(annualDiscount !== undefined ? { annualDiscountPercent: annualDiscount } : {}),
   };
 }
 
@@ -162,6 +179,7 @@ const LEGACY_FEATURE_REPLACEMENTS: Record<PaidPlanId, Record<string, string>> = 
     "Статические сайты и serverless-функции на своём хосте": "Статические сайты и serverless-функции в публикации NestDev",
     // Промежуточная формулировка уже была сохранена на стендах: её тоже переводим на новую.
     "Статические сайты и serverless-функции на хостинге NestDev": "Статические сайты и serverless-функции в публикации NestDev",
+    "Статические сайты и serverless-функции в NestDev Cloud": "Статические сайты и serverless-функции в публикации NestDev",
     "Встроенная PostgreSQL 128 МБ": "База данных 128 МБ",
     "10 ГБ хранилища": "2 ГБ хранилища",
     "Импорт репозиториев без лимита": "Импорт репозитория до 600 МБ",
@@ -286,11 +304,15 @@ export async function savePlanSettings(
     const existing = planOverride(side).features;
     return existing ? [...existing] : values.features;
   };
+  // Старый клиент админки не знает про годовую скидку: без поля остаётся сохранённое значение,
+  // иначе каждое сохранение месячной цены тихо обнуляло бы скидку за год.
+  const keepAnnual = (side: PaidPlanId, values: PlanSettingsValues) =>
+    values.annualDiscountPercent ?? planOverride(side).annualDiscountPercent ?? 0;
   const payload: StoredPlanSettings = {
     version: 1,
     plans: {
-      pro: { ...parsed.pro, features: keepFeatures("pro", parsed.pro) },
-      team: { ...parsed.team, features: keepFeatures("team", parsed.team) },
+      pro: { ...parsed.pro, annualDiscountPercent: keepAnnual("pro", parsed.pro), features: keepFeatures("pro", parsed.pro) },
+      team: { ...parsed.team, annualDiscountPercent: keepAnnual("team", parsed.team), features: keepFeatures("team", parsed.team) },
     },
   };
   const result = await savePlatformEnv({ [PLAN_SETTINGS_ENV]: JSON.stringify(payload) });
