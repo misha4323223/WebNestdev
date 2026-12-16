@@ -552,7 +552,7 @@ button,textarea{font:inherit}button{color:inherit}
 .github-popover{position:absolute;right:12px;top:43px;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 58px);overflow:auto;background:#111419;border:1px solid var(--line-warm);border-radius:9px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 .github-login{font-size:10px;color:#747c87}.github-repositories{max-height:360px;overflow:auto;padding:8px 0}.github-repository{width:100%;border:1px solid transparent;background:transparent;border-radius:7px;padding:9px;text-align:left;cursor:pointer;display:block}.github-repository:hover,.github-repository.selected{background:#181b21;border-color:var(--line-warm)}.github-repository strong,.github-repository small{display:block}.github-repository strong{font-size:11px;color:#dfe2e6}.github-repository small{margin-top:3px;font-size:9px;color:#737b86}@media(max-width:650px){.file-browser{display:block;overflow:auto}.file-tree{width:100%;max-height:42%;border-right:0;border-bottom:1px solid var(--line-warm-soft)}.file-editor{height:58%}.github-popover{right:6px;width:calc(100vw - 12px)}}
 
-.auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(58% 46% at 50% 0%,rgba(204,195,178,.07),transparent 62%),#0b0d10}.auth-card{width:min(420px,100%);border:1px solid var(--line-warm);background:radial-gradient(120% 100% at 50% 0%,rgba(204,195,178,.045),transparent 58%),#111419;border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.03)}.auth-brand{margin-bottom:30px}.auth-heading h1{margin:5px 0 7px;font-size:21px;font-weight:600}.auth-heading p{margin:0;color:#777f89;font-size:11px;line-height:1.6}
+.auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(58% 46% at 50% 0%,rgba(204,195,178,.07),transparent 62%),#0b0d10}.auth-card{width:min(420px,100%);border:1px solid var(--line-warm);background:radial-gradient(120% 100% at 50% 0%,rgba(204,195,178,.045),transparent 58%),#111419;border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.03)}.auth-brand{margin-bottom:30px}.auth-heading h1{margin:5px 0 7px;font-size:21px;font-weight:600}.auth-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:0;border:0;background:none;color:#8b939c;font-size:11px;cursor:pointer}.auth-back:hover{color:#d8b27a}.auth-heading p{margin:0;color:#777f89;font-size:11px;line-height:1.6}
 /* Переключатель «Войти / Создать аккаунт»: два сегмента в одной рамке, активный — тёплая плитка.
    Он заменяет нижнюю строку «Впервые здесь?», чтобы выбор был виден до ввода почты. */
 .auth-mode-toggle{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-top:20px;padding:3px;border:1px solid var(--line-warm);border-radius:9px;background:#0a0c0f}
@@ -562,7 +562,7 @@ button,textarea{font:inherit}button{color:inherit}
 .auth-mode-toggle button:focus-visible{outline:2px solid var(--line-warm-strong);outline-offset:1px}
 /* Переключатель языка: в строке предпочтений это компактный сегмент, а не форма входа. */
 .locale-switch{grid-template-columns:repeat(2,auto);justify-self:end;margin:0}
-.locale-switch button{height:26px;padding:0 12px;font-size:10px}
+.locale-switch button{height:26px;min-width:34px;padding:0 10px;font-size:10px;font-weight:650;letter-spacing:.08em}
 .auth-legal .locale-switch{margin:2px 0 0}
 .locale-switch button:disabled{opacity:.55;cursor:default}
 .pref-note{color:#6f7884;font-size:9.5px}

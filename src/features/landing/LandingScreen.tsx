@@ -1,0 +1,418 @@
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { AuthModal, type AuthModalRequest } from "./AuthModal";
+import { LocaleSwitch } from "../../components/LocaleSwitch";
+import { useI18n } from "../../lib/i18n/use-i18n";
+import type { MessageKey } from "../../lib/i18n/messages";
+import { applyLanguage } from "../../lib/preferences";
+import "./landing.css";
+
+/**
+ * Публичный лендинг для гостя. Разметка, тексты и стили перенесены из присланного файла
+ * «для фрибаф.html»; стили ограничены обёрткой .landing-page (см. landing.css).
+ *
+ * Кнопки «Регистрация» и «Вход» открывают модальное окно. Ссылки ведут на отдельные
+ * SEO-страницы `/register` и `/login`: обычный клик перехватывается, а прямые ссылки и
+ * открытие в новой вкладке работают без JS.
+ */
+export const LANDING_TITLE = "NestDev – Создавайте большие идеи вместе с Агентом";
+export const LANDING_START_HREF = "/register";
+export const LANDING_LOGIN_HREF = "/login";
+
+// Подсказки в поле ввода меняются по очереди каждые 4 секунды; текст берётся из словаря.
+const PROMPT_HINT_KEYS: MessageKey[] = [
+  "landing.hero.hint.1",
+  "landing.hero.hint.2",
+  "landing.hero.hint.3",
+  "landing.hero.hint.4",
+  "landing.hero.hint.5",
+  "landing.hero.hint.6",
+  "landing.hero.hint.7",
+  "landing.hero.hint.8",
+];
+const PROMPT_HINT_INTERVAL_MS = 4000;
+
+type KindId = "website" | "mobile" | "design" | "slides" | "animation" | "data" | "game" | "document" | "sheet";
+
+const KINDS: { id: KindId; labelKey: MessageKey; promptKey: MessageKey }[] = [
+  { id: "website", labelKey: "landing.kind.website", promptKey: "landing.kindPrompt.website" },
+  { id: "mobile", labelKey: "landing.kind.mobile", promptKey: "landing.kindPrompt.mobile" },
+  { id: "design", labelKey: "landing.kind.design", promptKey: "landing.kindPrompt.design" },
+  { id: "slides", labelKey: "landing.kind.slides", promptKey: "landing.kindPrompt.slides" },
+  { id: "animation", labelKey: "landing.kind.animation", promptKey: "landing.kindPrompt.animation" },
+  { id: "data", labelKey: "landing.kind.data", promptKey: "landing.kindPrompt.data" },
+  { id: "game", labelKey: "landing.kind.game", promptKey: "landing.kindPrompt.game" },
+  { id: "document", labelKey: "landing.kind.document", promptKey: "landing.kindPrompt.document" },
+  { id: "sheet", labelKey: "landing.kind.sheet", promptKey: "landing.kindPrompt.sheet" },
+];
+
+function KindIcon({ id }: { id: KindId }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {id === "website" && <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/><circle className="k-dot k-dot1" cx="6.2" cy="7" r=".8" fill="currentColor" stroke="none"/><circle className="k-dot k-dot2" cx="8.6" cy="7" r=".8" fill="currentColor" stroke="none"/></>}
+    {id === "mobile" && <><rect x="7" y="3" width="10" height="18" rx="2"/><path className="k-home" d="M10.5 18h3"/></>}
+    {id === "design" && <><rect className="k-dash" x="4" y="5" width="14" height="14" rx="2" strokeDasharray="2.5 2.5"/><path className="k-cursor" d="M13 12l6.5 2.3-2.8 1-1 2.8z"/></>}
+    {id === "slides" && <><rect x="4" y="7" width="16" height="12" rx="2"/><path className="k-slide-top" d="M8 4h7"/><path className="k-slide-line k-slide-line1" d="M8.5 11h7"/><path className="k-slide-line k-slide-line2" d="M8.5 14.5h4"/></>}
+    {id === "animation" && <><rect x="3" y="5" width="18" height="14" rx="2"/><path className="k-play" d="M10 9l5 3-5 3z"/><path className="k-film" d="M7 5v14M17 5v14"/></>}
+    {id === "data" && <><path className="k-bar k-bar1" d="M7 19v-8"/><path className="k-bar k-bar2" d="M12 19V5"/><path className="k-bar k-bar3" d="M17 19v-5"/></>}
+    {id === "game" && <><rect x="4" y="15" width="16" height="4" rx="2"/><g className="k-stick"><path d="M12 15V10"/><circle cx="12" cy="7.5" r="2.5"/></g></>}
+    {id === "document" && <><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path className="k-doc-line k-doc-line1" d="M10 12h5"/><path className="k-doc-line k-doc-line2" d="M10 16h5"/></>}
+    {id === "sheet" && <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/><rect className="k-cell" x="10" y="10" width="5" height="5" fill="currentColor" stroke="none"/></>}
+  </svg>;
+}
+
+// Вход и регистрация с лендинга открываются в модальном окне; адрес `?auth=…` тоже открывает его.
+// Возврат от Яндекс ID / VK ID с ошибкой и ссылки из писем приходят параметрами и открывают нужный экран.
+function authRequestFromUrl(): AuthModalRequest | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const auth = params.get("auth");
+  const yandex = params.get("yandex_login");
+  const vk = params.get("vk_login");
+  const verify = params.get("verify_email");
+  const reset = params.get("reset_password");
+  if (!auth && !yandex && !vk && !verify && !reset) return null;
+  return {
+    mode: auth === "register" ? "register" : "login",
+    notice: yandex ? { provider: "yandex", status: yandex } : vk ? { provider: "vk", status: vk } : undefined,
+    verifyToken: verify,
+    resetToken: reset,
+  };
+}
+
+export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const { t, locale } = useI18n();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [hintIndex, setHintIndex] = useState(0);
+  const [selectedKind, setSelectedKind] = useState<KindId | null>(null);
+  const [attachedFile, setAttachedFile] = useState<string | null>(null);
+  const [authRequest, setAuthRequest] = useState<AuthModalRequest | null>(() => authRequestFromUrl());
+  const [canPrevKind, setCanPrevKind] = useState(false);
+  const [canNextKind, setCanNextKind] = useState(true);
+  const kindsTrack = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function updateKindArrows() {
+    const track = kindsTrack.current;
+    if (!track) return;
+    setCanPrevKind(track.scrollLeft > 4);
+    setCanNextKind(track.scrollLeft + track.clientWidth < track.scrollWidth - 4);
+  }
+
+  useEffect(() => {
+    updateKindArrows();
+    window.addEventListener("resize", updateKindArrows);
+    return () => window.removeEventListener("resize", updateKindArrows);
+  }, []);
+
+  function scrollKinds(direction: -1 | 1) {
+    const track = kindsTrack.current;
+    if (!track) return;
+    track.scrollBy({ left: direction * Math.max(152, track.clientWidth * 0.8), behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = t("landing.meta.title");
+    return () => { document.title = previous; };
+  }, [t]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHintIndex(index => (index + 1) % PROMPT_HINT_KEYS.length);
+    }, PROMPT_HINT_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Меню закрывается по Escape, а прокрутка страницы под ним блокируется.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [menuOpen]);
+
+  function go(event: MouseEvent<HTMLAnchorElement>, next: () => void) {
+    // Средний клик и клик с модификатором оставляем браузеру: пусть откроется новая вкладка.
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setMenuOpen(false);
+    next();
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const keys = ["auth", "yandex_login", "vk_login", "verify_email", "reset_password"];
+    if (!keys.some(key => params.has(key))) return;
+    for (const key of keys) params.delete(key);
+    const query = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+  }, []);
+
+  function openRegister(promptReady = false) {
+    setAuthRequest({ mode: "register", promptReady });
+  }
+
+  function openLogin() {
+    setAuthRequest({ mode: "login" });
+  }
+
+  // С заполненным запросом «Начать» открывает окно регистрации с зелёным уведомлением.
+  function submitPrompt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!prompt.trim()) return;
+    setMenuOpen(false);
+    openRegister(true);
+  }
+
+  const closeMenu = () => setMenuOpen(false);
+  const selectedKindMeta = KINDS.find(kind => kind.id === selectedKind);
+
+  return <div className="landing-page" id="top">
+    <header>
+      <div className="wrap" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <a className="brand" href="#top">
+          <img alt="NESTDEV" className="brand-logo" src="/landing/nestdev-logo.webp"/>
+          <span className="tagline">{t("landing.header.tagline")}</span>
+        </a>
+        <nav>
+          <a href="#features">{t("landing.nav.features")}</a>
+          <a href="#workspace">{t("landing.nav.workspace")}</a>
+          <a href="#how-it-works">{t("landing.nav.how")}</a>
+          <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
+          <span className="nav-auth">
+            <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>
+            <a className="cta" href={LANDING_START_HREF} onClick={event => go(event, () => openRegister())}>{t("landing.nav.register")}</a>
+          </span>
+        </nav>
+        <button
+          type="button"
+          aria-label={t("landing.menu.open")}
+          aria-controls="landingMobileMenu"
+          aria-expanded={menuOpen}
+          className="menu"
+          onClick={() => setMenuOpen(true)}>☰</button>
+      </div>
+    </header>
+    <main>
+      <section className="hero">
+        <div className="wrap hero-grid">
+          <div className="hero-copy">
+            <h1>{t("landing.hero.titleLead")}<em>{t("landing.hero.titleEm")}</em></h1>
+            <p className="lead">{t("landing.hero.lead")}</p>
+            <div className="hero-actions">
+              <form className="agent-prompt" onSubmit={submitPrompt}>
+                <textarea
+                  className="agent-input"
+                  name="prompt"
+                  rows={2}
+                  aria-label={t("landing.hero.promptAria")}
+                  placeholder={selectedKindMeta ? t(selectedKindMeta.promptKey) : t(PROMPT_HINT_KEYS[hintIndex])}
+                  autoComplete="off"
+                  value={prompt}
+                  onChange={event => setPrompt(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}/>
+                <div className="agent-prompt-foot">
+                  <div className="agent-prompt-left">
+                    <input
+                      ref={fileInput}
+                      className="agent-file-input"
+                      type="file"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      onChange={event => setAttachedFile(event.target.files?.[0]?.name ?? null)}/>
+                    <button type="button" className="agent-attach" aria-label={t("landing.hero.attach")} title={t("landing.hero.attach")} onClick={() => fileInput.current?.click()}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    </button>
+                    {selectedKind && <span className="agent-chip">
+                      <span className="agent-chip-ico"><KindIcon id={selectedKind}/></span>
+                      <span className="agent-chip-text">{selectedKindMeta ? t(selectedKindMeta.labelKey) : ""}</span>
+                      <button type="button" className="agent-chip-x" aria-label={t("landing.hero.kindRemove")} onClick={() => setSelectedKind(null)}>×</button>
+                    </span>}
+                    {attachedFile && <span className="agent-chip agent-chip-file">
+                      <span className="agent-chip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.4a2 2 0 0 1-2.8-2.8l7.8-7.8"/></svg></span>
+                      <span className="agent-chip-text" title={attachedFile}>{attachedFile}</span>
+                      <button type="button" className="agent-chip-x" aria-label={t("landing.hero.fileRemove")} onClick={() => { setAttachedFile(null); if (fileInput.current) fileInput.current.value = ""; }}>×</button>
+                    </span>}
+                  </div>
+                  <button className={`agent-send${prompt.trim() ? " is-start" : ""}`} type="submit" disabled={!prompt.trim()} aria-label={t("landing.hero.sendAria")}>{prompt.trim() ? t("landing.hero.sendStart") : "→"}</button>
+                </div>
+              </form>
+              <div className="agent-kinds">
+                <button type="button" className="kinds-arrow" aria-label={t("landing.hero.hintsPrev")} disabled={!canPrevKind} onClick={() => scrollKinds(-1)}>‹</button>
+                <div className="kinds-track" ref={kindsTrack} onScroll={updateKindArrows}>
+                  {KINDS.map(kind => <button
+                    key={kind.id}
+                    type="button"
+                    className={`agent-kind${selectedKind === kind.id ? " is-active" : ""}`}
+                    aria-pressed={selectedKind === kind.id}
+                    onClick={() => setSelectedKind(kind.id)}>
+                    <span className="agent-kind-ico">{selectedKind === kind.id
+                      ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                      : <KindIcon id={kind.id}/>}</span>
+                    <span className="agent-kind-label">{t(kind.labelKey)}</span>
+                  </button>)}
+                </div>
+                <button type="button" className="kinds-arrow" aria-label={t("landing.hero.hintsNext")} disabled={!canNextKind} onClick={() => scrollKinds(1)}>›</button>
+              </div>
+            </div>
+          </div>
+          <div className="hero-art">
+            <img alt={t("landing.hero.artAlt")} src="/landing/hero.webp"/>
+            <span className="hero-note"></span>
+          </div>
+        </div>
+      </section>
+      <section className="section" id="features">
+        <div className="wrap">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">{t("landing.features.eyebrow")}</span>
+              <h2>{t("landing.features.title")}</h2>
+            </div>
+            <p>{t("landing.features.lead")}</p>
+          </div>
+          <div className="cards">
+            <article className="feature">
+              <img alt="" src="/landing/card-sites.webp"/>
+              <div className="feature-copy">
+                <h3>{t("landing.feature.sites.title")}</h3>
+                <p>{t("landing.feature.sites.text")}</p>
+              </div>
+            </article>
+            <article className="feature">
+              <img alt="" src="/landing/card-games.webp"/>
+              <div className="feature-copy">
+                <h3>{t("landing.feature.games.title")}</h3>
+                <p>{t("landing.feature.games.text")}</p>
+              </div>
+            </article>
+            <article className="feature">
+              <img alt="" src="/landing/card-3d.webp"/>
+              <div className="feature-copy">
+                <h3>{t("landing.feature.models.title")}</h3>
+                <p>{t("landing.feature.models.text")}</p>
+              </div>
+            </article>
+            <article className="feature wide">
+              <picture>
+                <source media="(min-width:801px)" srcSet="/landing/card-apps-desk.webp"/>
+                <img alt="" src="/landing/card-apps-mob.webp"/>
+              </picture>
+              <div className="feature-copy">
+                <h3>{t("landing.feature.apps.title")}</h3>
+                <p>{t("landing.feature.apps.text")}</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section className="section" id="workspace">
+        <div className="wrap">
+          <div className="workspace">
+            <div>
+              <span className="eyebrow">{t("landing.workspace.eyebrow")}</span>
+              <h2>{t("landing.workspace.title")}</h2>
+              <p>{t("landing.workspace.lead")}</p>
+              <div className="checks">
+                <span>{t("landing.workspace.check1")}</span>
+                <span>{t("landing.workspace.check2")}</span>
+                <span>{t("landing.workspace.check3")}</span>
+              </div>
+            </div>
+            <img alt={t("landing.workspace.artAlt")} src="/landing/workspace.webp"/>
+          </div>
+        </div>
+      </section>
+      <section className="section" id="how-it-works">
+        <div className="wrap story">
+          <div>
+            <span className="eyebrow">{t("landing.how.eyebrow")}</span>
+            <h2>{t("landing.how.title")}</h2>
+            <p>{t("landing.how.lead")}</p>
+          </div>
+          <div className="steps">
+            <article className="step">
+              <span className="num">01</span><div className="ico">✦</div>
+              <h3>{t("landing.step1.title")}</h3>
+              <p>{t("landing.step1.text")}</p>
+            </article>
+            <article className="step">
+              <span className="num">02</span><div className="ico">⌘</div>
+              <h3>{t("landing.step2.title")}</h3>
+              <p>{t("landing.step2.text")}</p>
+            </article>
+            <article className="step">
+              <span className="num">03</span><div className="ico">↗</div>
+              <h3>{t("landing.step3.title")}</h3>
+              <p>{t("landing.step3.text")}</p>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section className="final">
+        <div className="wrap">
+          <div className="final-inner">
+            <div>
+              <span className="eyebrow">{t("landing.final.eyebrow")}</span>
+              <h2>{t("landing.final.title")}</h2>
+              <p>{t("landing.final.lead")}</p>
+            </div>
+            <a className="cta" href={LANDING_START_HREF} onClick={event => go(event, () => openRegister())}>{t("landing.final.cta")} <span>→</span></a>
+          </div>
+        </div>
+      </section>
+      <section className="seo-search" aria-label="Создание сайтов и приложений с ИИ">
+        <h2>Создать сайт за 5 минут с помощью нейросети</h2>
+        <p>NestDev — российская платформа и ИИ-конструктор сайтов, веб-приложений, мобильных приложений и игр без кода. Опишите идею — ИИ-агент создаст сайт, лендинг, интернет-магазин, портал, дашборд или 3D-игру, поможет с дизайном, текстом, вёрсткой и backend. Разработка на ИИ онлайн: предпросмотр, правки в чате, домен и публикация.</p>
+        <p>Сайт с помощью нейросети и ИИ: на платформе можно создать сайт с помощью нейросети бесплатно, создать сайт с помощью ИИ и узнать, как создать сайт с нейросетью. Нейросеть для создания сайтов и ИИ конструктор сайтов заменяют ручную разработку: создание сайта с помощью нейросети занимает минуты. Нейросеть для создания приложений собирает веб-приложение без кода и мобильное приложение с ИИ, помогает создать приложение с помощью нейросети бесплатно и создать игру с ИИ. ИИ-агент для разработки, ИИ агент, вайбкодинг и генерация сайтов нейросетью — всё в одном окне: предпросмотр, правки в чате, домен и публикация.</p>
+        <p>Создать сайт бесплатно, создать сайт за 5 минут, ИИ-конструктор сайтов без кода, создать веб-приложение с ИИ, создать 3D-игру с нейросетью.</p>
+        <p><a href="/register">Создать сайт за 5 минут</a>, <a href="/blog">блог о разработке с ИИ</a>, <a href="/login">вход в аккаунт</a>.</p>
+      </section>
+    </main>
+    <footer>
+      <div className="wrap foot">
+        <a className="brand" href="#top">
+          <img alt="NESTDEV" className="brand-logo footer-logo" src="/landing/nestdev-logo.webp"/>
+        </a>
+        <span>© 2026 NestDev</span>
+      </div>
+    </footer>
+    {authRequest && <AuthModal
+      initialMode={authRequest.mode}
+      promptReady={authRequest.promptReady}
+      notice={authRequest.notice}
+      verifyToken={authRequest.verifyToken}
+      resetToken={authRequest.resetToken}
+      onClose={() => setAuthRequest(null)}
+      onAuthenticated={() => { setAuthRequest(null); onAuthenticated(); }}/>} 
+    <div
+      className={"mobile-menu" + (menuOpen ? " open" : "")}
+      id="landingMobileMenu"
+      aria-hidden={menuOpen ? "false" : "true"}>
+      <div className="menu-head">
+        <img alt="NESTDEV" className="brand-logo menu-logo" src="/landing/nestdev-logo.webp"/>
+        <button type="button" aria-label={t("landing.menu.close")} className="close" onClick={closeMenu}>×</button>
+      </div>
+      <div className="menu-links">
+        <a href="#features" onClick={closeMenu}>{t("landing.nav.features")}</a>
+        <a href="#workspace" onClick={closeMenu}>{t("landing.nav.workspace")}</a>
+        <a href="#how-it-works" onClick={closeMenu}>{t("landing.nav.how")}</a>
+        <div className="menu-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></div>
+        <div className="menu-auth">
+          <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>
+          <a className="cta" href={LANDING_START_HREF} onClick={event => go(event, () => openRegister())}>{t("landing.nav.register")} <span>→</span></a>
+        </div>
+      </div>
+    </div>
+  </div>;
+}

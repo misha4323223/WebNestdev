@@ -1,0 +1,33 @@
+/* Формы и способы входа внутри модального окна на лендинге. */
+.landing-page .auth-modal-yandex-mark{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:#fc3f1d;color:#fff;font-size:11px;font-weight:700;line-height:1}
+.landing-page .auth-modal-vk-mark{flex:none;display:grid;place-items:center;width:20px;height:20px;border:1px solid #0077ff55;border-radius:6px;background:#0d2438}
+.landing-page .auth-modal-vk-mark img{display:block;width:13px;height:13px}
+.landing-page .auth-modal-hint{width:100%;margin:8px 0 0;font-size:11px;line-height:1.55;color:#8f8a82;text-align:center}
+.landing-page .auth-modal-error{width:100%;margin-top:12px;padding:9px 12px;border:1px solid #7a3d3d88;border-radius:11px;background:#2a15154d;color:#e6b3b3;font-size:12px;line-height:1.45;text-align:left}
+.landing-page .auth-modal-info{width:100%;margin-bottom:10px;padding:9px 12px;border:1px solid #6fbf8d55;border-radius:11px;background:#21382b4d;color:#cfe8d8;font-size:12px;line-height:1.45}
+.landing-page .auth-modal-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;padding:4px;border:1px solid #c89b5c40;border-radius:12px;background:#0b0d0f}
+.landing-page .auth-modal-tabs button{height:34px;border:1px solid transparent;border-radius:9px;background:transparent;color:#928c82;font:500 12px/1 Inter,Arial,sans-serif;cursor:pointer;transition:color .2s,background .2s,border-color .2s}
+.landing-page .auth-modal-tabs button:hover{color:#f2e3cb}
+.landing-page .auth-modal-tabs button.active{border-color:#d8aa6d44;background:linear-gradient(180deg,#c89b5c26,#c89b5c0d);color:#f6e7cc}
+.landing-page .auth-modal-form,.landing-page .auth-modal-block{display:grid;gap:12px;width:100%}
+.landing-page .auth-modal-form label{display:grid;gap:6px;color:#a9a399;font-size:11px;line-height:1.2}
+.landing-page .auth-modal-form input{width:100%;height:44px;padding:0 13px;border:1px solid #c89b5c4d;border-radius:12px;background:#0b0d0f;color:#f2ebe0;font:14px Inter,Arial,sans-serif;outline:none;transition:border-color .2s,box-shadow .2s}
+.landing-page .auth-modal-form input::placeholder{color:#6f6a62}
+.landing-page .auth-modal-form input:focus{border-color:#d8aa6d99;box-shadow:0 0 0 3px #d8aa6d1a}
+.landing-page .auth-modal-form .auth-modal-hint{margin:0;text-align:left}
+.landing-page .auth-modal-submit{width:100%;min-height:44px;padding:10px 16px;border:1px solid #d8aa6d;border-radius:12px;background:linear-gradient(110deg,#f6dfb8,#c99455);color:#17120c;font:600 13px/1.2 Inter,Arial,sans-serif;cursor:pointer;transition:transform .2s,box-shadow .2s,filter .2s}
+.landing-page .auth-modal-submit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 24px #c28c4c55;filter:brightness(1.05)}
+.landing-page .auth-modal-submit:active:not(:disabled){transform:translateY(0)}
+.landing-page .auth-modal-submit:disabled{opacity:.55;cursor:default}
+.landing-page .auth-modal-submit:focus-visible{outline:2px solid #f2d5a5;outline-offset:2px}
+.landing-page .auth-modal-back{justify-self:center;padding:4px 2px;border:0;background:transparent;color:#b8ad9a;font:12px/1.4 Inter,Arial,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px;transition:color .2s}
+.landing-page .auth-modal-back:hover{color:#f2d5a5}
+.landing-page .auth-modal-link{justify-self:start;padding:0;border:0;background:transparent;color:#f2d5a5;font:12px/1.4 Inter,Arial,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px;transition:color .2s}
+.landing-page .auth-modal-link:hover{color:#fff2d8}
+.landing-page .auth-modal-text{width:100%;margin:0;font-size:12px;line-height:1.65;color:#b5ada0;text-align:center}
+.landing-page .auth-modal-text strong{color:#f2e3cb;font-weight:600;word-break:break-word}
+.landing-page .auth-modal-form .auth-modal-text{text-align:left}
+.landing-page .auth-modal-block .auth-modal-hint{margin-top:0}
+.landing-page .auth-modal-btn:disabled{opacity:.5;cursor:default;transform:none;box-shadow:none}
+@media(max-width:800px){.landing-page .auth-modal-form input{height:42px}
+.landing-page .auth-modal h2{margin-bottom:16px}}

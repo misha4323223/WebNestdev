@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BrandWordmark } from "./components/BrandWordmark";
 import { BlogScreen } from "./features/blog/BlogScreen";
 import { LegalScreen } from "./features/legal/LegalScreen";
+import { LandingScreen } from "./features/landing/LandingScreen";
+import { AuthScreen } from "./features/auth/AuthScreen";
 import { renderHead, renderNotFoundHead } from "./site/head";
 import { buildPublicPages, type PublicPage } from "./site/routes";
 import { renderSitemap } from "./site/sitemap";
@@ -32,9 +34,18 @@ function applyBody(template: string, markup: string): string {
 
 function renderPageBody(page: PublicPage): string {
   // Обёртка `.app` — та же, что в клиентском App: без неё страница теряет общие отступы и фон.
-  const markup = page.path.startsWith("/blog")
-    ? renderToStaticMarkup(<BlogScreen path={page.path}/>)
-    : renderToStaticMarkup(<LegalScreen path={page.path}/>);
+  let markup: string;
+  if (page.path === "/") {
+    // Главная и экраны входа тоже получают готовый HTML: поисковик видит текст лендинга,
+    // а не пустой <div id="root">, и после загрузки React заменяет его интерактивной версией.
+    markup = renderToStaticMarkup(<LandingScreen onAuthenticated={() => {}}/>);
+  } else if (page.path === "/register" || page.path === "/login") {
+    markup = renderToStaticMarkup(<AuthScreen onAuthenticated={() => {}} initialMode={page.path === "/register" ? "register" : "login"}/>);
+  } else if (page.path.startsWith("/blog")) {
+    markup = renderToStaticMarkup(<BlogScreen path={page.path}/>);
+  } else {
+    markup = renderToStaticMarkup(<LegalScreen path={page.path}/>);
+  }
   return '<div class="app">' + markup + "</div>";
 }
 

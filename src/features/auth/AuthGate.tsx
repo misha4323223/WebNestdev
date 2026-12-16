@@ -3,6 +3,7 @@ import { getAuth } from "../../lib/auth-api";
 import { refreshPreferences } from "../../lib/preferences";
 import { rememberedScreen,rememberScreen } from "../../lib/screen";
 import { AuthScreen } from "./AuthScreen";
+import { LandingScreen } from "../landing/LandingScreen";
 import { NestLoader } from "../../components/NestLoader";
 import { HeartbeatLine } from "../../components/HeartbeatLine";
 import { ideaKickoff } from "../../lib/agent-kickoff";
@@ -48,9 +49,20 @@ function restoreScreen():"workspace"|"home"{
   return "home";
 }
 
+/** Прямые адреса `/register`, `/login` и `/?auth=register|login` открывают отдельную страницу входа —
+ * она остаётся для SEO. Кнопки на лендинге открывают модальное окно и адрес не меняют. */
+function authModeFromUrl():"login"|"register"|null{
+  const pathname=window.location.pathname.replace(/\/+$/,"")||"/";
+  if(pathname==="/register")return "register";
+  if(pathname==="/login")return "login";
+  const value=new URLSearchParams(window.location.search).get("auth");
+  return value==="register"||value==="login"?value:null;
+}
+
 export function AuthGate(){
   const { t } = useI18n();
   const [state,setState]=useState<"loading"|"authenticated"|"guest">("loading");
+  const [authMode,setAuthMode]=useState<"login"|"register"|null>(()=>authModeFromUrl());
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
    * Проект, для которого смонтирована рабочая область, или null, если она ещё не открывалась.
@@ -93,6 +105,28 @@ export function AuthGate(){
   // biome-ignore lint/correctness/useExhaustiveDependencies: session is checked once on mount; refresh is a local loader
   useEffect(()=>{refresh()},[]);
   useEffect(()=>{localStorage.removeItem("webnestdev.openWorkspace")},[]);
+  useEffect(()=>{
+    const onPop=()=>setAuthMode(authModeFromUrl());
+    window.addEventListener("popstate",onPop);
+    return ()=>window.removeEventListener("popstate",onPop);
+  },[]);
+  function closeAuth(){
+    if(window.location.pathname==="/"||window.location.pathname==="/register"||window.location.pathname==="/login")window.history.replaceState(null,"","/");
+    setAuthMode(null);
+  }
+  // После входа параметр `auth` и адрес входа больше не нужны.
+  useEffect(()=>{
+    if(state!=="authenticated")return;
+    if(window.location.pathname==="/register"||window.location.pathname==="/login"){
+      window.history.replaceState(null,"","/");
+      return;
+    }
+    if(!new URLSearchParams(window.location.search).has("auth"))return;
+    const params=new URLSearchParams(window.location.search);
+    params.delete("auth");
+    const query=params.toString();
+    window.history.replaceState(null,"",window.location.pathname+(query?"?"+query:""));
+  },[state]);
   // A successful OAuth sign-in never mounts AuthScreen, so its query parameter is
   // cleaned here; a failed one is left for the sign-in screen to explain and remove.
   useEffect(()=>{
@@ -155,7 +189,10 @@ export function AuthGate(){
     <strong>{t("common.checkingSession")}…</strong>
     <span>{t("common.bootNote")}</span>
   </div>;
-  if(state==="guest") return <AuthScreen onAuthenticated={refresh}/>;
+  if(state==="guest"){
+    if(authMode) return <AuthScreen onAuthenticated={refresh} initialMode={authMode} onBack={closeAuth}/>;
+    return <LandingScreen onAuthenticated={refresh}/>;
+  }
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.
   return <>

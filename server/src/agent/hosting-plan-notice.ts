@@ -9,7 +9,8 @@ import { PLAN_CATALOG, type PlanId } from "../account/plans.js";
  * называет доступную архитектуру заранее и даёт точный контракт функций, чтобы лендинг можно
  * было доращивать оплатой и доставкой без постоянного сервера.
  *
- * Публикация остаётся действием пользователя в панели: у агента нет инструмента публикации.
+ * Публикацию агент выполняет по явной просьбе пользователя через hosting.publish; без просьбы
+ * сайт по-прежнему публикуется кнопкой в панели.
  */
 export function hostingPlanNotice(plan: PlanId | undefined): string {
   if (!plan) return "";
@@ -37,7 +38,7 @@ export function hostingPlanNotice(plan: PlanId | undefined): string {
     functions
       ? "Functions contract: nestdev.functions.json in the project root, version 1, runtime \"node\", and a list of {name, path, methods, handler}. path must start with /api/. handler is \"path/inside/project.ts#exportName\". The handler receives {method, path, query, headers, body: Buffer} and returns a string/Buffer, {status, headers, body}, or a Response. It must not listen on a port, keep state between requests, or write to the project directory. Read secrets from process.env; they are supplied only at invocation."
       : "",
-    "A static landing can grow incrementally: keep its files, add only the functions needed for the new feature, and publish static files and functions together. The user publishes from the hosting panel; when the code is ready, say what should be published.",
+    "A static landing can grow incrementally: keep its files, add only the functions needed for the new feature, and publish static files and functions together. When the user explicitly asks to publish, use hosting.publish (and hosting.domain.add / hosting.domain.check for their own domain); otherwise the user publishes from the hosting panel, and you say what should be published.",
   ];
   return lines.filter(Boolean).join(" ");
 }

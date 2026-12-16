@@ -46,9 +46,15 @@ function noticeKey(provider: "vk" | "yandex", status: string): MessageKey {
   return `auth.notice.${provider}.${safe}` as MessageKey;
 }
 
-export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
+  onAuthenticated: () => void;
+  /** Какую вкладку открыть сразу: лендинг ведёт на регистрацию, ссылка `?auth=login` — на вход. */
+  initialMode?: "login" | "register";
+  /** Возврат на лендинг; без обработчика ссылка не показывается. */
+  onBack?: () => void;
+}) {
   const { t, locale } = useI18n();
-  const [emailMode, setEmailMode] = useState<"login" | "register">("login");
+  const [emailMode, setEmailMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -285,6 +291,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void })
   return <main className="auth-screen">
     <section className="auth-card">
       <div className="auth-card-inner">
+        {onBack&&<button type="button" className="auth-back" onClick={onBack}>← {t("auth.back")}</button>}
         <div className="brand auth-brand"><BrandWordmark size="lg"/></div>
         <div className="auth-heading">
           {headingLabel && <span className="eyebrow">{headingLabel}</span>}

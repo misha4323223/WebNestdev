@@ -18,6 +18,7 @@ const PLANNER_READ_TOOLS = new Set([
   "database.status",
   "service.status", "service.secrets",
   "deploy.status", "deploy.check",
+  "hosting.status",
   "domain.check", "domain.list",
   "cloud.status", "cloud.catalog",
   "yandex.status", "yandex.resources",
@@ -59,6 +60,7 @@ export const MUTATING_TOOLS = new Set([
   "preview.start", "preview.stop",
   "project.check", "project.test", "image.generate", "video.generate",
   "secrets.request", "access.request", "deploy.plan", "cloud.request", "domain.request",
+  "hosting.publish", "hosting.domain.add", "hosting.domain.check",
   "expo.setup", "expo.build", "expo.update", "expo.update.rollback", "service.env",
   // Delegated writers change project files through the runtime, not through a visible fs.* call.
   "agent.delegate",

@@ -74,7 +74,7 @@ const BRAND_LOGOS: Record<BrandId, BrandSpec> = {
   cloudpayments: { src: "/brand/logos/cloudpayments.png" },
   robokassa: { src: "/brand/logos/robokassa.svg", shape: "wordmark" },
   tbank: { src: "/brand/logos/tbank.svg" },
-  gigachat: { src: "/brand/logos/gigachat.png", tone: "dark" },
+  gigachat: { src: "/brand/logos/gigachat.webp", tone: "dark" },
   "2gis": { src: "/brand/logos/2gis.svg", shape: "wordmark" },
   retailcrm: { src: "/brand/logos/retailcrm.svg", shape: "wordmark" },
   bitrix24: { src: "/brand/logos/bitrix24.svg", shape: "wordmark" },

@@ -36,6 +36,7 @@ import "./expo-update-tools.js";
 import "./database-tools.js";
 import "./client-database-tools.js";
 import "./deploy-tools.js";
+import "./hosting-tools.js";
 import "./deploy-check.js";
 import "./access-tools.js";
 import "./secret-tools.js";

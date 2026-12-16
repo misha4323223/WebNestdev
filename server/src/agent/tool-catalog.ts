@@ -51,6 +51,12 @@ const WEB_TOOLS = ["web.search", "web.read"] as const;
 const BROWSER_TOOLS = ["browser.runtime", "browser.scenario", "browser.screenshot", "browser.perf"] as const;
 /** Деплой, облака, домены, базы и сервисы — отдельная группа по смыслу задачи. */
 const DEPLOY_PREFIXES = ["deploy.", "domain.", "cloud.", "yandex.", "service.", "database."] as const;
+/**
+ * Публикация на самой платформе: отдельная небольшая группа, чтобы «опубликуй сайт» не тащило
+ * в запуск весь внешний деплой (облака, базы, интеграции).
+ */
+const HOSTING_PREFIX = "hosting.";
+const HOSTING_TOOLS = ["hosting.status", "hosting.publish", "hosting.domain.add", "hosting.domain.check"] as const;
 const DEPLOY_TOOLS = ["access.request"] as const;
 /**
  * Подключённые облака, домены и Yandex Cloud — состояние аккаунта, а не текст задачи.
@@ -67,6 +73,8 @@ const INTEGRATION_TOOLS = [
 const MOBILE_PREFIX = "expo.";
 
 const DEPLOY_RE = /(депло|deploy|хостинг|hosting|домен|domain|dns|ssl|сервер|vps|облак|cloud|yandex|яндекс|s3|storage|хранилищ|почт|email|smtp|оплат|payment|stripe|юkassa|подключ|интеграц|база данных|database|postgres|mysql|mongo|redis)/i;
+/** Публикация на платформе и подключение своего домена к сайту — тоже повод дать hosting.*. */
+const PUBLISH_RE = /(опублик|публикац|publish|выкат|вылож|залив|в сеть|релиз|rollout)/i;
 const MOBILE_RE = /(expo|react native|мобильн|\bandroid\b|\bios\b)/i;
 
 export type ToolCatalogOptions = {
@@ -112,6 +120,7 @@ function isMobileTool(name: string) {
 export function selectToolNames(options: ToolCatalogOptions): string[] {
   const task = options.task ?? "";
   const deploy = DEPLOY_RE.test(task);
+  const hosting = deploy || PUBLISH_RE.test(task) || options.deployPlanActive === true;
   // Слова в задаче — не единственный признак: проект может быть Expo-приложением, а реплика
   // короткой («собери приложение»). Тогда инструменты сборки нужны так же.
   const mobile = MOBILE_RE.test(task) || options.mobileProject === true;
@@ -135,6 +144,7 @@ export function selectToolNames(options: ToolCatalogOptions): string[] {
   // Остальные инструменты групп находятся по префиксу в полном реестре: так новая команда
   // внутри уже выбранной группы не потеряется из-за забытого списка.
   const fromRegistry = (name: string) => {
+    if (name.startsWith(HOSTING_PREFIX)) return hosting;
     if (isDeployTool(name)) return deploy;
     if (isMobileTool(name)) return mobile;
     return false;
@@ -142,6 +152,7 @@ export function selectToolNames(options: ToolCatalogOptions): string[] {
   // `getToolDefinitionsFor` сам отфильтрует имена, которых нет в реестре; здесь важно только
   // сохранить стабильный порядок и не включать чужие группы.
   for (const name of [
+    ...HOSTING_TOOLS,
     "deploy.plan", "deploy.status", "deploy.check",
     "access.request",
     "expo.status", "expo.setup", "expo.build", "expo.build_status",

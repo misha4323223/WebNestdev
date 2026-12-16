@@ -1,4 +1,3 @@
-import { SITE } from "../lib/legal";
 import type { PublicPage } from "./routes";
 
 /**
@@ -13,10 +12,7 @@ function escapeXml(value: string): string {
 }
 
 export function renderSitemap(pages: PublicPage[]): string {
-  const urls = [
-    { loc: SITE.url + "/", lastmod: undefined as string | undefined },
-    ...pages.map(page => ({ loc: page.canonical, lastmod: page.lastmod })),
-  ];
+  const urls = pages.map(page => ({ loc: page.canonical, lastmod: page.lastmod }));
   const entries = urls.map(({ loc, lastmod }) =>
     "  <url><loc>" + escapeXml(loc) + "</loc>" + (lastmod ? "<lastmod>" + lastmod + "</lastmod>" : "") + "</url>",
   );

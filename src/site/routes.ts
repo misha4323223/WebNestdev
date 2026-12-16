@@ -9,8 +9,8 @@ import { ruDateToIso } from "./ru-date";
  * Данные не дублируются списком: статьи берутся из `BLOG_POSTS`, документы — из `LEGAL_DOCS`,
  * и новая статья попадает в sitemap и в готовый HTML без правки второго места.
  *
- * Главная (`/`) здесь отсутствует намеренно: пока это экран входа внутри панели, её шапка
- * живёт в `index.html`. Когда появится лендинг, он станет первой записью этой карты.
+ * Главная (`/`) и страницы входа (`/register`, `/login`) тоже входят в карту: они получают
+ * заголовок, описание, canonical, Open Graph, JSON-LD и готовый HTML при пререндере.
  */
 export type PublicPage = {
   path: string;
@@ -27,6 +27,36 @@ export type PublicPage = {
   article?: { published?: string; section?: string };
 };
 
+const HOME_PAGE: PublicPage = {
+  path: "/",
+  title: "NestDev — создать сайт с помощью нейросети или ИИ за 5 минут",
+  description: "Создайте сайт с помощью нейросети или ИИ-агента NestDev за 5 минут: веб-приложение, мобильное приложение или игру. Опишите задачу, получите готовый проект, предпросмотр, домен и публикацию.",
+  canonical: SITE.url + "/",
+  type: "website",
+  lastmod: "2026-12-16",
+  image: SITE.url + "/landing/hero.webp",
+};
+
+const REGISTER_PAGE: PublicPage = {
+  path: "/register",
+  title: "Создать аккаунт NestDev — создать сайт за 5 минут с ИИ",
+  description: "Создайте аккаунт NestDev бесплатно: опишите идею, а ИИ-агент соберёт сайт, веб-приложение или игру. Конструктор без кода, предпросмотр и публикация.",
+  canonical: SITE.url + "/register",
+  type: "website",
+  lastmod: "2026-12-16",
+  breadcrumb: [{ name: "Главная", path: "/" }, { name: "Регистрация", path: "/register" }],
+};
+
+const LOGIN_PAGE: PublicPage = {
+  path: "/login",
+  title: "Вход в NestDev — продолжить создание сайта с ИИ",
+  description: "Войдите в аккаунт NestDev через Яндекс ID, VK ID или почту, чтобы продолжить работу над сайтом, приложением или игрой с ИИ-агентом.",
+  canonical: SITE.url + "/login",
+  type: "website",
+  lastmod: "2026-12-16",
+  breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
+};
+
 const BLOG_DESCRIPTION = "Материалы о платформе NestDev: что на ней собирается, как выходит публикация, какие лимиты у тарифов и что агент проверяет перед сдачей.";
 const LEGAL_DESCRIPTION = "Правила и документы NestDev: договор, правила использования, обработка данных, оплата и возврат. Документы открываются без входа и доступны по прямой ссылке.";
 
@@ -36,6 +66,7 @@ const BLOG_HUB: PublicPage = {
   description: BLOG_DESCRIPTION,
   canonical: SITE.url + "/blog",
   type: "website",
+  lastmod: "2026-11-29",
 };
 
 const LEGAL_HUB: PublicPage = {
@@ -44,6 +75,7 @@ const LEGAL_HUB: PublicPage = {
   description: LEGAL_DESCRIPTION,
   canonical: SITE.url + "/legal",
   type: "website",
+  lastmod: "2026-11-22",
 };
 
 let cached: PublicPage[] | null = null;
@@ -51,6 +83,9 @@ let cached: PublicPage[] | null = null;
 export function buildPublicPages(): PublicPage[] {
   if (cached) return cached;
   cached = [
+    HOME_PAGE,
+    REGISTER_PAGE,
+    LOGIN_PAGE,
     BLOG_HUB,
     ...BLOG_POSTS.map((post): PublicPage => {
       const path = blogPath(post.slug);
