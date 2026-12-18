@@ -27,7 +27,7 @@ import { ChatBookmarks } from "./ChatBookmarks";
 import { SupportButton } from "../support/SupportDialog";
 import { takeAgentStart } from "../../lib/agent-start";
 import { AGENT_COMPOSE_EVENT,AGENT_DRAFT_EVENT } from "../../lib/agent-compose";
-import { looksLikeProjectUpload,PROJECT_ANALYSIS_TAIL,publicUserMessage } from "../../lib/agent-kickoff";
+import { looksLikeProjectUpload,PROJECT_ANALYSIS_TAIL,publicUserMessage,transcriptMessages } from "../../lib/agent-kickoff";
 import { copyText } from "../../lib/clipboard";
 import { parseTaskList } from "../../lib/task-parse";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -1449,7 +1449,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           if(shown.shownInChat===true&&url){
             // Номер в переписке считается без tool-сообщений: в загруженном чате они лежат в истории,
             // но в списке видны только реплики.
-            const index=messagesRef.current.reduce((count,message)=>count+(message.role==="tool"?0:1),0)-1;
+            const index=transcriptMessages(messagesRef.current).length-1;
             const last=messagesRef.current.at(-1);
             const input=actionsRef.current.find(action=>action.id===id)?.input as {prompt?:unknown}|undefined;
             if(last?.role==="assistant")setLiveImages(current=>current.some(item=>item.image.url===url)
@@ -1466,7 +1466,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           const url=typeof shot.bucketUrl==="string"?shot.bucketUrl:typeof shot.url==="string"?shot.url:"";
           const pageUrl=typeof shown.pageUrl==="string"?shown.pageUrl:"";
           if(shown.shownInChat===true&&url){
-            const index=messagesRef.current.reduce((count,message)=>count+(message.role==="tool"?0:1),0);
+            const index=transcriptMessages(messagesRef.current).length;
             setLiveImages(current=>current.some(item=>item.image.url===url)
               ?current
               :[...current,{messageIndex:index,image:{url,path:typeof shot.path==="string"?shot.path:"",prompt:tr("agent.image.screenshot",{viewport:typeof shown.viewport==="string"?shown.viewport:"desktop"}),...(pageUrl.startsWith("/api/projects/")||/^https?:\/\//i.test(pageUrl)?{pageUrl}:{}),kind:"screenshot"}}]);
@@ -2080,7 +2080,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
 
   // Tool results are part of the stored history but not of the transcript; the action
   // list is built from them instead.
-  const visibleMessages=useMemo(()=>messages.filter(message=>message.role!=="tool"),[messages]);
+  const visibleMessages=useMemo(()=>transcriptMessages(messages),[messages]);
   // Группировка уже сохранённых шагов одного запуска. Это только представление: история,
   // порядок сообщений и стоимость запросов не меняются.
   const liveIndex=running?visibleMessages.length-1:-1;

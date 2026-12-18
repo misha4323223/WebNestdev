@@ -1,3 +1,5 @@
+import type { ChatMessage } from "./types";
+
 /**
  * Первое сообщение агенту для нового проекта.
  *
@@ -34,6 +36,9 @@ export type PublicMessage = {
 };
 
 const plannerTail = /\s*Сначала работай в режиме планировщика[\s\S]*$/;
+// Инструкции планировщику в первом сообщении нового проекта — тоже служебная часть: человек
+// написал идею, а не правила для модели.
+const newProjectTail = /\s*Это первый запрос по новому проекту\.\s*Сейчас нужен только план:[\s\S]*$/;
 // Задачу «собрать тему» запускает кнопка панели «Тема», а не пользователь: в переписке ей хватает
 // одной строки, хотя модели уходит весь текст с шагами (см. lib/agent-compose.ts).
 const themeSetup = /^Собери тему проекта/;
@@ -97,6 +102,34 @@ export function approvedPlanSteps(raw: string): ApprovedPlanStep[] | null {
   return steps;
 }
 
+/**
+ * Сырой ход планирования перед утверждением плана.
+ *
+ * Пока открыто окно планирования, человек видит только вопросы и резюме, а текст модели и
+ * вызовы инструментов остаются в истории для контекста. После утверждения рабочий чат
+ * показывает переписку, и тот же план появлялся дважды: карточкой и длинным текстом
+ * ассистента. В переписке ход планировщика перед карточкой скрывается; сама история и то,
+ * что получает модель, не меняются.
+ */
+export function hiddenPlanningIndexes(messages: ChatMessage[]): Set<number> {
+  const hidden = new Set<number>();
+  messages.forEach((message, index) => {
+    if (message.role !== "user" || !approvedPlanSteps(message.content)) return;
+    for (let previous = index - 1; previous >= 0; previous--) {
+      const candidate = messages[previous];
+      if (!candidate || candidate.role === "user") break;
+      if (candidate.role === "assistant") hidden.add(previous);
+    }
+  });
+  return hidden;
+}
+
+/** Реплики для показа в чате: без результатов инструментов и сырого плана перед карточкой. */
+export function transcriptMessages(messages: ChatMessage[]): ChatMessage[] {
+  const hidden = hiddenPlanningIndexes(messages);
+  return messages.filter((message, index) => message.role !== "tool" && !hidden.has(index));
+}
+
 export function publicUserMessage(raw: string): PublicMessage {
   const text = raw.trim();
   if (/^Разверни проект по квизу\./.test(text)) return { text: "Развернуть проект по выбранным параметрам", internal: false, attachments: [] };
@@ -113,6 +146,7 @@ export function publicUserMessage(raw: string): PublicMessage {
   const attachments = attachmentMatch ? parseAttachments(attachmentMatch[1] ?? "") : [];
   const visible = text
     .replace(plannerTail, "")
+    .replace(newProjectTail, "")
     .replace(onboardingContext, "")
     .replace(attachmentTail, "")
     .replace(PROJECT_ANALYSIS_TAIL, "")
