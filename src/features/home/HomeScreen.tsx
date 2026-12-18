@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRightLeft, ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
 import { TemplatePreview } from "./TemplatePreview";
-import { guideLinks, starterFilters, starterItemsFor, templateKickoff, templateKickoffTitle, templateTier, tierLabel, type Template, type TemplateGroup } from "./starters";
+import { starterFilters, starterItemsFor, templateKickoff, templateKickoffTitle, templateTier, tierLabel, type Template, type TemplateGroup } from "./starters";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { deleteProject, listProjects, renameProject, type Project } from "../../lib/project-api";
@@ -23,6 +23,8 @@ import { ideaKickoff } from "../../lib/agent-kickoff";
 import { startProjectWithAgent } from "../../lib/start-project";
 import { NotificationsBell } from "../notifications/NotificationsBell";
 import { DevNotice } from "../notice/DevNotice";
+import { demoProjects } from "./demo-projects";
+import { useWallTail } from "./use-wall-tail";
 
 
 const activeProjectKey = "webnestdev.projectId";
@@ -41,7 +43,7 @@ const homeTabs: Array<{ id: HomeTab; labelKey: MessageKey; icon: typeof Home }> 
 ];
 
 export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(projectId:string)=>void;activeRun:{projectId:string;projectName:string}|null}){
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   const [idea,setIdea]=useState(()=>{try{return localStorage.getItem(ideaDraftKey)??""}catch{return ""}});
   const [projects,setProjects]=useState<Project[]>([]);
   const [busy,setBusy]=useState(false);
@@ -73,6 +75,9 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   // Каждая смена фильтра открывает полку с начала: иначе после прокрутки вправо новая
   // категория выглядит пустой, потому что её карточки остались левее видимой части.
   const galleryRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLDivElement | null>(null);
+  const deckRef = useRef<HTMLDivElement | null>(null);
+  useWallTail(mainRef, deckRef);
 
   // Стрелки у полки показываются только пока есть что листать: в начале ряда гаснет
   // левая, в конце — правая. Границы пересчитываются при прокрутке и смене фильтра.
@@ -188,7 +193,10 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
     window.history.replaceState({},"",window.location.pathname+(query?"?"+query:""));
   },[]);
 
-  const reload=useCallback(async()=>{try{setProjects((await listProjects()).projects)}catch{}},[]);
+  const reload=useCallback(async()=>{
+    try{setProjects((await listProjects()).projects)}
+    catch{if(import.meta.env.DEV)setProjects(demoProjects)}
+  },[]);
   useEffect(()=>{void reload()},[reload]);
 
   // Тарифные подсказки у шаблонов должны совпадать с тем, что сервер реально разрешает.
@@ -334,6 +342,11 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   const activeProjectId=localStorage.getItem(activeProjectKey);
   const activeProject=projects.find(project=>project.id===activeProjectId)??null;
   const starterItems=starterItemsFor(starterFilter);
+  // Свежие проекты справа: берём шесть последних изменённых и ставим самый новый крайним справа.
+  const recentProjects=[...projects]
+    .sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))
+    .slice(0,6)
+    .reverse();
 
   return <>
     <main className="home-screen">
@@ -354,7 +367,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           <NotificationsBell variant="tab"/>
         </nav>
 
-        <div className={"home-main" + (activeRun ? " has-run" : "")}>
+        <div className={"home-main" + (activeRun ? " has-run" : "")} ref={mainRef}>
           {/* Уведомление о состоянии сервиса: полоса в потоке страницы, ничего не перекрывает. */}
           <DevNotice/>
           {/* Аккаунт — не краткая справка в узкой колонке, а тот же полный раздел
@@ -384,7 +397,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           {/* Тело панели — одна плита под шапкой: шаблоны, рукав и поле идеи. Карточки
               стоят внутри неё, поэтому панель читается как пульт, а не как рамка
               вокруг пустоты; рукав тянется на их высоту. */}
-          <div className="home-deck">
+          <div className="home-deck" ref={deckRef}>
           <section className="home-starters" aria-labelledby="home-starters-title">
             <div className="starter-dock">
             <div className="starter-dock-head">
@@ -438,8 +451,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
             </div>
           </section>
 
-          {/* Тонкий рукав у правого края экрана — единственное, что соединяет шапку с
-              полем ввода: он занимает всю высоту карточек, поэтому стык остаётся литым. */}
+          {/* Тонкий рукав у правого края экрана — декоративная стенка плиты. */}
           <div className="home-bridge" aria-hidden="true"/>
 
           <div className="home-composer-wrap">
@@ -453,6 +465,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 <span>{busy?t("home.composer.busy"):t("home.composer.create")}</span><ArrowUpRight size={16}/>
               </button>
             </form>
+            <a className="home-blog-link" href="/blog">{t("home.blogLink")} <ArrowUpRight size={12} aria-hidden="true"/></a>
           </div>
           </div>
           </div>
@@ -476,45 +489,18 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
             <div className="home-payment-actions"><button className="ghost-button" onClick={()=>setNotice("")}>{t("home.payment.close")}</button></div>
           </div>}
 
-          <section className="home-journal" aria-labelledby="home-journal-title">
-            {/* Тонкая полоса-ответвление выходит из левой колонки тем же фоном, поэтому
-                стыка не видно; в ней только название раздела, а темы стоят по центру
-                над своими карточками. */}
-            <div className="home-journal-branch">
-              <h2 id="home-journal-title">{t("home.journal.title")}</h2>
-              <a className="home-journal-all" href="/blog">{t("home.journal.all")} <ArrowUpRight size={12} aria-hidden="true"/></a>
-            </div>
-            <div className="home-journal-grid">
-              {guideLinks.map((item, index) => <div className="home-journal-col" key={item.href}>
-                <span className="home-journal-topic">{t(item.tagKey)}</span>
-                <a className="home-journal-card" href={item.href}>
-                  <span className="home-journal-shot">
-                    <img src={item.cover} alt="" loading="lazy" decoding="async"/>
-                    <span className="home-journal-tag">{t(item.tagKey)}</span>
-                    <ArrowUpRight className="home-journal-go" size={14} aria-hidden="true"/>
-                  </span>
-                  <span className="home-journal-body">
-                    <span className="home-journal-meta">
-                      <span className="home-journal-index">{String(index + 1).padStart(2, "0")}</span>
-                      <span className="home-journal-time">{t("home.journal.readTime",{time:t("home.guide.minutes")})}</span>
-                    </span>
-                    <strong>{t(item.titleKey)}</strong>
-                    <small>{t(item.noteKey)}</small>
-                  </span>
-                </a>
-              </div>)}
-            </div>
-          </section>
-
           {projects.length>0&&<section className="home-section">
             <div className="home-section-head"><h2>{t("home.projects.title")}</h2></div>
-            <div className="recent-grid">{projects.slice(0,6).map((project,index)=>{
+            <div className="recent-grid">{recentProjects.map(project=>{
               return <div key={project.id} className="recent-card">
                 {renaming===project.id
                   ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name,icon)=>void rename(project,name,icon)} onCancel={()=>setRenaming("")}/>
                   : <button className="recent-open" onClick={()=>open(project)} title={t("home.projects.open",{name:project.name})}>
                       <span className="recent-thumb" aria-hidden="true"><ProjectIcon icon={project.icon} size={15}/></span>
-                      <span className="recent-copy"><span className="recent-index">{t("home.projects.index",{number:String(index+1).padStart(2,"0")})}</span><strong>{project.name}</strong></span>
+                      <span className="recent-copy">
+                        <strong>{project.name}</strong>
+                        <span className="recent-date" title={t("home.rail.project.updated")+": "+formatDate(project.updatedAt,{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}>{formatDate(project.updatedAt,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span>
+                      </span>
                       <ArrowUpRight size={13} className="recent-go" aria-hidden="true"/>
                     </button>}
                 {renaming!==project.id&&<div className="recent-tools">

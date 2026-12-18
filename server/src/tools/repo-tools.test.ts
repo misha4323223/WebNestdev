@@ -68,12 +68,53 @@ test("контекст с repoMap берёт файлы из индекса, а 
   assert.ok(lexical.length > 0);
 });
 
+test("расширение запроса помогает найти файл по русской описательной просьбе", async () => {
+  const task = "Где загрузка заказов покупателей?";
+  let received = "";
+  const expanded = await retrieveRelevantFiles(project.id, "u1", task, {
+    repoMap: true,
+    expandQuery: async value => {
+      received = value;
+      return "loadorders orders";
+    },
+  });
+  assert.equal(received, task);
+  assert.match(expanded, /^FILE: src\/service\.ts/);
+
+  // Без перевода и при его ошибке подбор файлов продолжается старым путём.
+  const without = await retrieveRelevantFiles(project.id, "u1", task, { repoMap: true });
+  assert.ok(without.length > 0);
+  assert.doesNotMatch(without, /^FILE: src\/service\.ts/);
+  const failed = await retrieveRelevantFiles(project.id, "u1", task, {
+    repoMap: true,
+    expandQuery: async () => { throw new Error("mini недоступна"); },
+  });
+  assert.ok(failed.length > 0);
+});
+
+test("при латинском идентификаторе перевод не вызывается", async () => {
+  let calls = 0;
+  const found = await retrieveRelevantFiles(project.id, "u1", "Поправь loadOrders", {
+    repoMap: true,
+    expandQuery: async () => {
+      calls++;
+      return "orders";
+    },
+  });
+  assert.equal(calls, 0);
+  assert.match(found, /src\/service\.ts/);
+});
+
 test("buildProjectContext добавляет карту только при repoMap", async () => {
   const withMap = await buildProjectContext(project, "u1", { repoMap: true });
   assert.match(withMap, /REPOSITORY MAP/);
   assert.match(withMap, /src\/service\.ts/);
+  // Директивное правило первых шагов есть только там, где инструменты карты реально выданы.
+  assert.match(withMap, /before the first fs\.read or fs\.grep.*call repo\.find/);
+  assert.match(withMap, /Skip this only when the task names an exact file path/);
   const withoutMap = await buildProjectContext(project, "u1");
   assert.equal(withoutMap.includes("REPOSITORY MAP"), false);
+  assert.equal(withoutMap.includes("call repo.find"), false);
 });
 
 test("архитектурная память включается только флагом и не тащит секреты", async () => {

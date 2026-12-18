@@ -7,7 +7,7 @@ import { isLocalWorkspace, ownerRoutingEnabled, workspaceMode } from "./sandbox/
 import { chooseProjectNode, NoSandboxNodeError } from "./nodes/placement.js";
 import { nodeId } from "./nodes/identity.js";
 import type { ChatMessage, PlanState, ReasoningBlock } from "./types.js";
-import { initializeStorage, isYdbEnabled, ydbQuery, getTable } from "./storage/ydb.js";
+import { initializeStorage, isPostgresEnabled, ydbQuery, getTable } from "./storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./storage/secret-crypto.js";
 import type { YdbQueryTag } from "./storage/pg.js";
 
@@ -50,7 +50,7 @@ const root=process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
 export async function ensureDataDir(){await mkdir(root,{recursive:true})}
 
 export async function getProject(projectId:string):Promise<Project|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     // The `node` column is added by initializeStorage's migration. Waiting here is what keeps a
     // request that arrives immediately after deploy from selecting a column that does not exist yet.
     await initializeStorage();
@@ -79,7 +79,7 @@ export async function getProject(projectId:string):Promise<Project|null>{
 }
 
 export async function listProjects(userId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await initializeStorage();
     const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;icon:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
       SELECT id,name,icon,created_at,updated_at,github_json,user_id,node,
@@ -137,7 +137,7 @@ export type ProjectOwner = {
 };
 
 export async function listProjectOwners():Promise<ProjectOwner[]>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await initializeStorage();
     const [rows]=await ydbQuery()<Array<{id:string;name:string;user_id:string;updated_at:string;node:string;workspace_mode:string;workspace_epoch:number|string}>>`
       SELECT id,name,user_id,updated_at,node,workspace_mode,workspace_epoch
@@ -177,7 +177,7 @@ function newProject(name:string,github:GitHubRepositoryRef|undefined,userId:stri
   };
 }
 async function persistProject(project:Project){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("projects"))}
         (id,name,created_at,updated_at,github_json,user_id,node,workspace_mode,workspace_epoch,workspace_bytes,icon)
@@ -266,7 +266,7 @@ export async function createProjectWithinLimit(
   const node=await chooseProjectNode({...placementRequest(),...(options.node?{requiredNode:options.node}:{})});
   assertNodeWorkspace(node);
   const project=newProject(name,github,userId,node.id);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const sql=ydbQuery();
     const projectCountersTable=sql.identifier(getTable("project_counters"));
     const projectsTable=sql.identifier(getTable("projects"));
@@ -321,7 +321,7 @@ export async function transferProjectOwners(
   tx?:YdbQueryTag,
 ):Promise<number>{
   if(!projectIds.length)return 0;
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const sql=tx??ydbQuery();
     const [rows]=await sql<Array<{id:string}>>`
       UPDATE ${sql.identifier(getTable("projects"))}
@@ -355,7 +355,7 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
       "Удалять проект нужно на ноде-владельце " + (project.node||nodeId()) + ": запрос не был маршрутизирован.",
     );
   }
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const sql=ydbQuery();
     await sql.transaction({idempotent:true},async tx=>{
       await tx`DELETE FROM ${sql.identifier(getTable("conversation_messages"))} WHERE project_id=${projectId}`;
@@ -434,7 +434,7 @@ export async function reassignProjectNodesAtomic(projectIds:string[],userId:stri
   const ids=[...new Set(projectIds)];
   if(!ids.length)return 0;
   const now=new Date().toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const sql=ydbQuery();
     let moved=0;
     await sql.transaction({idempotent:true},async tx=>{
@@ -470,7 +470,7 @@ export async function linkProjectGithub(projectId:string,userId:string,github:Gi
   const project=await getProject(projectId);
   if(!project||project.userId!==userId)return null;
   const updated:Project={...project,github,updatedAt:new Date().toISOString()};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("projects"))}
       SET github_json=${JSON.stringify(github)},updated_at=${updated.updatedAt}
@@ -497,7 +497,7 @@ export async function reassignProjectNode(projectId:string,userId:string,node:st
     );
   }
   const updated:Project={...project,node,updatedAt:new Date().toISOString()};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("projects"))}
       SET node=${node},updated_at=${updated.updatedAt}
@@ -528,7 +528,7 @@ export async function updateProject(
     if(patch.icon)updated.icon=patch.icon;
     else delete updated.icon;
   }
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("projects"))}
       SET name=${updated.name},icon=${updated.icon??""},updated_at=${updated.updatedAt}
@@ -554,7 +554,7 @@ async function writeSecretJsonAtomic(file:string,value:unknown){
 }
 
 export async function getProjectProvider(projectId:string):Promise<ProjectProviderConfig|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{project_id:string;provider:string;base_url:string;model:string;token:string}>>`
       SELECT project_id,provider,base_url,model,token
       FROM ${ydbQuery().identifier(getTable("providers"))}
@@ -595,7 +595,7 @@ export async function getProjectProvider(projectId:string):Promise<ProjectProvid
 export async function saveProjectProvider(projectId:string,config:ProjectProviderConfig){
   if(!await getProject(projectId))throw new Error("Проект не найден");
   const token=config.token ? encryptSecret(config.token) : "";
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("providers"))}
         (project_id,provider,base_url,model,token)
@@ -610,7 +610,7 @@ export async function saveProjectProvider(projectId:string,config:ProjectProvide
 
 export async function removeProjectProvider(projectId:string){
   if(!await getProject(projectId))throw new Error("Проект не найден");
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       DELETE FROM ${ydbQuery().identifier(getTable("providers"))}
       WHERE project_id=${projectId}
@@ -733,7 +733,7 @@ export async function createConversation(projectId:string,title="Новая се
   if(!await getProject(projectId))throw new Error("Проект не найден");
   const now=new Date().toISOString();
   const c:Conversation={id:randomUUID(),projectId,title:title.trim()||"Новая сессия",messages:[],createdAt:now,updatedAt:now};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("conversations"))}
         (id,project_id,title,messages_json,plan_json,created_at,updated_at)
@@ -746,7 +746,7 @@ export async function createConversation(projectId:string,title="Новая се
 }
 
 export async function getConversation(id:string):Promise<Conversation|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;project_id:string;title:string;messages_json:string;plan_json:string;memory_json:string;created_at:string;updated_at:string}>>`
       SELECT id,project_id,title,messages_json,plan_json,memory_json,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -769,7 +769,7 @@ export async function getConversation(id:string):Promise<Conversation|null>{
 }
 
 export async function listConversations(projectId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;project_id:string;title:string;messages_json:string;created_at:string;updated_at:string}>>`
       SELECT id,project_id,title,messages_json,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -807,7 +807,7 @@ export async function listConversations(projectId:string){
  * 404 instead of claiming a deletion that did not happen.
  */
 export async function deleteConversation(id:string):Promise<boolean>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string}>>`
       SELECT id
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -837,7 +837,7 @@ export async function deleteConversation(id:string):Promise<boolean>{
  * rewrite it anyway, so there the cheap read only saves the parse of what is about to be written.
  */
 export async function conversationMeta(id:string):Promise<{id:string;projectId:string}|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;project_id:string}>>`
       SELECT id,project_id
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -857,7 +857,7 @@ export async function conversationMeta(id:string):Promise<{id:string;projectId:s
  * основную часть объёма.
  */
 export async function loadConversationUserMessages(id:string):Promise<ChatMessage[]>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
       SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
@@ -877,7 +877,7 @@ export async function appendConversationMessages(id:string,messages:ChatMessage[
   // Bounding happens here, once, so both backends store the same readable copy.
   const bounded=messages.map(boundMessage);
   const updatedAt=new Date().toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const meta=await conversationMeta(id);
     if(!meta)throw new Error("Сессия не найдена");
     const now=Date.now();
@@ -915,7 +915,7 @@ export async function appendConversationMessages(id:string,messages:ChatMessage[
  * so there the whole file is read anyway.
  */
 export async function getConversationPlan(id:string):Promise<PlanState|undefined>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{plan_json:string}>>`
       SELECT plan_json
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -934,7 +934,7 @@ export async function getConversationPlan(id:string):Promise<PlanState|undefined
  */
 export async function saveConversationPlan(id:string,plan:PlanState){
   const updatedAt=new Date().toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("conversations"))}
       SET plan_json=${JSON.stringify(plan)},updated_at=${updatedAt}
@@ -956,7 +956,7 @@ export async function saveConversationPlan(id:string,plan:PlanState){
  * `agent/conversation-memory.ts`, здесь только хранение.
  */
 export async function getConversationMemory(id:string):Promise<string>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{memory_json:string}>>`
       SELECT memory_json
       FROM ${ydbQuery().identifier(getTable("conversations"))}
@@ -971,7 +971,7 @@ export async function getConversationMemory(id:string):Promise<string>{
 /** Память переживает перезагрузку и новый запуск: она лежит рядом с планом разговора. */
 export async function saveConversationMemory(id:string,memoryJson:string){
   const updatedAt=new Date().toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("conversations"))}
       SET memory_json=${memoryJson},updated_at=${updatedAt}
@@ -996,7 +996,7 @@ export async function saveConversationMemory(id:string,memoryJson:string){
  */
 export async function loadConversationTail(id:string,limit:number):Promise<{messages:ChatMessage[];total:number}>{
   const size=Math.max(1,Math.min(5_000,Math.floor(limit)));
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [countRows]=await ydbQuery()<Array<{total:number|string}>>`
       SELECT COUNT(*) AS total
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}

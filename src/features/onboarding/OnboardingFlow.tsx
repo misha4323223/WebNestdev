@@ -17,8 +17,8 @@ import { ideaHintKeys, labelKeyForValue, questions, type AnswerKey } from "./que
  * Дальше ответы сразу уходят агенту вместе с идеей, а источник знакомства сохраняется в профиле
  * для аналитики — агенту он не нужен.
  *
- * Форма знакомства: один вопрос на экран, крупные варианты, шаг назад. Пропустить можно только
- * после того, как контакты сохранены: иначе аккаунт остался бы без данных для обратной связи.
+ * Форма знакомства: один вопрос на экран, крупные варианты, шаг назад. Пропустить знакомство
+ * нельзя: контакты, ответы и идея проекта обязательны, иначе агент не получит контекст.
  */
 
 /** Проверка та же, что на сервере: без домена адрес не годится для ответа. */
@@ -26,12 +26,10 @@ function validEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
 }
 
-export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
+export function OnboardingFlow({ accountEmail, onStart }: {
   accountEmail: string;
   /** Создаёт проект с ответами знакомства и открывает рабочую область. */
   onStart: (answers: ProjectKickoff) => Promise<void>;
-  /** Закрывает знакомство: контакты к этому моменту уже сохранены. */
-  onSkip: () => void;
 }) {
   const { t } = useI18n();
   const [step, setStep] = useState(0);
@@ -40,7 +38,6 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
   const [email, setEmail] = useState(() => realAccountEmail(accountEmail));
   const [newsletter, setNewsletter] = useState(true);
   const [productUpdates, setProductUpdates] = useState(false);
-  const [profileSaved, setProfileSaved] = useState(false);
   const [answers, setAnswers] = useState<Partial<Record<AnswerKey, string>>>({});
   const [projectName, setProjectName] = useState(() => t("onboarding.field.projectPlaceholder"));
   const [idea, setIdea] = useState("");
@@ -80,7 +77,6 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
         // Без почты рекламное согласие не имеет смысла: некуда отправлять.
         productUpdates: productUpdates && canSubscribe,
       });
-      setProfileSaved(true);
       setStep(1);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("onboarding.contactsFailed"));
@@ -91,7 +87,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
 
   async function createProject(event?: FormEvent) {
     event?.preventDefault();
-    if (busy || !idea.trim()) return;
+    if (busy || !idea.trim() || !projectName.trim()) return;
     setBusy(true);
     setError("");
     try {
@@ -106,7 +102,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
         goal: answers.goal,
         source: answers.source ?? "Другое",
         idea: idea.trim(),
-        projectName: projectName.trim() || t("onboarding.field.projectPlaceholder"),
+        projectName: projectName.trim(),
       }).catch(() => undefined);
       await onStart({
         role: answers.role ?? "Другое",
@@ -114,7 +110,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
         build: answers.build ?? "Пока не решил",
         goal: answers.goal ?? "Личный проект",
         idea: idea.trim(),
-        projectName: projectName.trim() || t("onboarding.field.projectPlaceholder"),
+        projectName: projectName.trim(),
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : t("onboarding.createFailed"));
@@ -135,10 +131,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
         <div className="onboarding-brand">
           <BrandWordmark size="sm"/>
         </div>
-        {/* Пропуск появляется только после сохранения контактов: имя и почта не должны теряться. */}
-        {profileSaved
-          ? <button type="button" className="ghost-button onboarding-skip" onClick={onSkip} disabled={busy}>{t("onboarding.skip")}</button>
-          : <span className="onboarding-head-note">{t("onboarding.timeNote")}</span>}
+        <span className="onboarding-head-note">{t("onboarding.timeNote")}</span>
       </header>
 
       <div className="onboarding-progress" aria-hidden="true">
@@ -240,7 +233,7 @@ export function OnboardingFlow({ accountEmail, onStart, onSkip }: {
               {busy ? t("onboarding.saving") : t("onboarding.continue")} <ArrowRight size={14}/>
             </button>
           : onFinal
-            ? <button type="submit" className="send-button onboarding-next" disabled={busy || !idea.trim()}>
+            ? <button type="submit" className="send-button onboarding-next" disabled={busy || !idea.trim() || !projectName.trim()}>
                 {busy ? t("onboarding.creating") : t("onboarding.create")} <ArrowRight size={14}/>
               </button>
             : <button type="button" className="send-button onboarding-next"

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import type { PlanId } from "./plans.js";
 
 /**
@@ -111,7 +111,7 @@ export async function createNotification(input: {
     readAt: null,
   };
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("user_notifications"))}
         (id, user_id, kind, message, tokens, plan, plan_until, created_at, read_at)
@@ -132,7 +132,7 @@ export async function createNotification(input: {
 /** Последние уведомления аккаунта, новые сверху. */
 export async function listNotifications(userId: string, limit = 50): Promise<UserNotification[]> {
   const take = Math.max(1, Math.min(PER_USER_LIMIT, Math.trunc(limit)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<NotificationRow[]>`
       SELECT id, user_id, kind, message, tokens, plan, plan_until, created_at, read_at
       FROM ${ydbQuery().identifier(getTable("user_notifications"))}
@@ -152,7 +152,7 @@ export async function listNotifications(userId: string, limit = 50): Promise<Use
  */
 export async function markNotificationRead(userId: string, id: string, now = new Date()): Promise<boolean> {
   const readAt = now.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("user_notifications"))}
       SET read_at = COALESCE(read_at, ${readAt})
@@ -172,7 +172,7 @@ export async function markNotificationRead(userId: string, id: string, now = new
 /** Отмечает прочитанными все непрочитанные; возвращает, сколько записей изменилось. */
 export async function markAllNotificationsRead(userId: string, now = new Date()): Promise<number> {
   const readAt = now.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("user_notifications"))}
       SET read_at = ${readAt}

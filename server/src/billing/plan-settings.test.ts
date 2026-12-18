@@ -67,14 +67,14 @@ test("the catalog defaults show current promo prices and the current credit pool
     assert.equal(pro.priceRub, 990);
     assert.equal(pro.priceLabel.replace(/\u00a0/g, " "), "990 ₽");
     assert.equal(pro.basePriceLabel.replace(/\u00a0/g, " "), "1 500 ₽");
-    assert.ok(pro.features.includes("7 000 кредитов на агента в месяц"));
+    assert.ok(pro.features.includes("8 000 кредитов на агента в месяц"));
     assert.equal(team.basePriceRub, 2_500);
     assert.equal(team.discountPercent, 20);
     assert.equal(team.priceRub, 2_000);
     assert.equal(team.priceLabel.replace(/\u00a0/g, " "), "2 000 ₽");
     assert.equal(team.basePriceLabel.replace(/\u00a0/g, " "), "2 500 ₽");
-    assert.ok(team.features.includes("12 000 кредитов на агента в месяц"));
-    assert.equal(team.limits.agentCreditsPerMonth, 12_000);
+    assert.ok(team.features.includes("16 000 кредитов на агента в месяц"));
+    assert.equal(team.limits.agentCreditsPerMonth, 16_000);
     assert.ok(!PLAN_CATALOG.free.features.some(feature => /AI-провайдер/i.test(feature)), "на «Старте» нет своего AI-провайдера");
     assert.ok(pro.features.includes("База данных 128 МБ"));
     assert.ok(team.features.includes("База данных 1 ГБ"));
@@ -89,10 +89,10 @@ test("годовая оплата по умолчанию идёт без ски
     assert.equal(pro.annualDiscountPercent, 0);
     assert.equal(pro.annualPriceRub, 990 * 12);
     assert.equal(pro.annualBasePriceRub, 990 * 12);
-    assert.equal(pro.annualCredits, 7_000 * 12);
+    assert.equal(pro.annualCredits, 8_000 * 12);
     assert.equal(team.annualDiscountPercent, 0);
     assert.equal(team.annualPriceRub, 2_000 * 12);
-    assert.equal(team.annualCredits, 12_000 * 12);
+    assert.equal(team.annualCredits, 16_000 * 12);
   });
 });
 
@@ -196,7 +196,7 @@ test("legacy token and daily-run features are modernized on read", () => {
     // Сохранённый override заменяет каталог: новые пункты каталога сами в него не добавляются.
     assert.deepEqual(pro.features, [
       "6 проектов",
-      "7 000 кредитов на агента в месяц",
+      "8 000 кредитов на агента в месяц",
       "2 ГБ хранилища",
       "Импорт репозитория до 600 МБ",
       "Без ограничения числа подключений: облака, домены, сервисы, базы, S3 и Git",
@@ -215,13 +215,13 @@ test("legacy token and daily-run features are modernized on read", () => {
       "каталог рекламирует отправку коммитов на платном тарифе",
     );
     assert.ok(pro.features.includes("6 проектов"));
-    assert.ok(pro.features.includes("7 000 кредитов на агента в месяц"));
+    assert.ok(pro.features.includes("8 000 кредитов на агента в месяц"));
     assert.ok(!pro.features.some(feature => /без дневного лимита|браузерн|поддержк/i.test(feature)));
     assert.ok(!pro.features.some(feature => feature.includes("100 запусков")));
     assert.ok(team.features.includes("9 проектов"));
     assert.deepEqual(planAdminList()[0].features, [
       "6 проектов",
-      "7 000 кредитов на агента в месяц",
+      "8 000 кредитов на агента в месяц",
       "2 ГБ хранилища",
       "Импорт репозитория до 600 МБ",
       "Без ограничения числа подключений: облака, домены, сервисы, базы, S3 и Git",

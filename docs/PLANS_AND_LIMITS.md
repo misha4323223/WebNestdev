@@ -11,7 +11,7 @@ publishing or team roles, because those features do not exist.
 | | Старт (free) | Плюс (pro, 1 500 ₽/mo, сейчас 990 ₽) | Премиум (team, 2 500 ₽/mo, сейчас 2 000 ₽) |
 |---|---|---|---|
 | Projects | 3 | 6 | 9 |
-| Agent credits per agent/month | — (weekly run limit) | 5 000 | 10 000 |
+| Agent credits per agent/month | — (weekly run limit) | 8 000 | 16 000 |
 | Agent runs/week | 10 | no limit | no limit |
 | Web searches/day | 25 | 200 | 500 |
 | Generated images/day | 5 | 20 (10 credits each) | 20 (10 credits each) |
@@ -112,7 +112,7 @@ reason).
 
 Rates live in `server/src/account/credits.ts`. The base model starts at 100 credits per 1M input and
 1 020 per 1M output, with a minimum of 1 credit per run: at a 90/10 mix this is about 5 200 tokens
-per credit and 7 000 credits ≈ 36M tokens (≈ 57M tokens, about 350 ₽ of provider spend, at the real
+per credit and 8 000 credits ≈ 41M tokens (≈ 65M tokens, about 400 ₽ of provider spend, at the real
 97.5/2.5 mix). Max starts at 500 / 5 100 with a 2-credit minimum, Mini at 50 / 510 with a 1-credit
 minimum. The main model can be tuned with
 `PLATFORM_AI_CREDITS_INPUT_PER_MILLION`, `PLATFORM_AI_CREDITS_OUTPUT_PER_MILLION` and
@@ -131,7 +131,7 @@ credits = max(credits, minimum_per_run)
   returns `{ month, used, planLimit, limit, bonus, purchased, remaining }`. Rows written before
   credit accounting are estimated at 10 000 tokens = 1 credit; rows of the free `free-model` are not
   converted.
-- Plan budgets are `limits.agentCreditsPerMonth`: 7 000 on Pro, 12 000 on Team. `limit: 0` means
+- Plan budgets are `limits.agentCreditsPerMonth`: 8 000 on Pro, 16 000 on Team. `limit: 0` means
   “this plan has no credit pool”: the free plan counts weekly runs instead, and the UI draws no credit
   bar for it.
 - `consumeAgentRun` checks the credit pool for a paid plan before counting the run and throws
@@ -168,7 +168,7 @@ payment notification.
 | 15 000 | 3 300 ₽ |
 
 The top-up rate stays above the plan rate, where one credit costs about 141 ₽ per 1 000 on
-«Плюс» (990 ₽ for 7 000) and about 167 ₽ per 1 000 on «Премиум» (2 000 ₽ for 12 000). A buyer
+«Плюс» (990 ₽ for 8 000) and about 125 ₽ per 1 000 on «Премиум» (2 000 ₽ for 16 000). A buyer
 must not get credits cheaper by skipping the subscription.
 
 Amounts are whole rubles, rounded up: `ceil(credits × pricePer1000 / 1000)`. Legacy `packId`

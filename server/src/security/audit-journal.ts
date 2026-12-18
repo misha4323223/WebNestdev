@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { hashAuditIp } from "../secrets/secret-audit.js";
 
 /**
@@ -258,7 +258,7 @@ function fromRow(row: AuditRow): AuditEntry {
 export async function recordAudit(input: AuditInput): Promise<{ ok: boolean; error?: string }> {
   const entry = entryFrom(input);
   try {
-    if (isYdbEnabled()) {
+    if (isPostgresEnabled()) {
       await ydbQuery()`
         INSERT INTO ${ydbQuery().identifier(getTable("security_audit"))}
           (id, at, action, actor_type, actor_id, actor_label, target, target_label, ip_hash, details_json)
@@ -286,7 +286,7 @@ export async function listAudit(query: AuditQuery = {}): Promise<AuditEntry[]> {
   const days = Number.isFinite(query.days) && (query.days ?? 0) > 0 ? Math.min(365, Math.floor(query.days as number)) : 0;
   const since = days ? new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() : null;
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     // Фильтры передаются параметрами, поэтому имена таблиц и колонок остаются статическими.
     // `$1::text IS NULL` — «фильтра нет»; так один запрос покрывает все комбинации.
     const [rows] = await ydbQuery()<Array<AuditRow>>`

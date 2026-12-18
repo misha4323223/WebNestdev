@@ -6,6 +6,7 @@ export const common: Partial<Record<MessageKey, string>> = {
   "common.loadingLegal": "Loading documents",
   "common.loadingHome": "Loading your home",
   "common.loadingWorkspace": "Loading the workspace",
+  "common.startingProject": "Starting development",
   "common.loadingOnboarding": "Loading setup",
   "common.checkingSession": "Checking your session",
   "common.bootNote": "Preparing your workspace. After an app update this takes a few seconds.",

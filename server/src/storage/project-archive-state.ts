@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery, type YdbQueryTag } from "./pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery, type YdbQueryTag } from "./pg.js";
 
 /**
  * Отметка «рабочая папка проекта лежит в бакете».
@@ -101,7 +101,7 @@ async function readFileRecords(): Promise<ProjectArchiveRecord[]> {
 }
 
 export async function readArchiveRecord(projectId: string): Promise<ProjectArchiveRecord | null> {
-  if (!isYdbEnabled()) return readFileRecord(projectId);
+  if (!isPostgresEnabled()) return readFileRecord(projectId);
   await initializeStorage();
   const table = ydbQuery().identifier(getTable("project_archives"));
   const [rows] = await ydbQuery()<ArchiveRow[]>`
@@ -112,7 +112,7 @@ export async function readArchiveRecord(projectId: string): Promise<ProjectArchi
 }
 
 export async function writeArchiveRecord(record: ProjectArchiveRecord) {
-  if (!isYdbEnabled()) return writeFileRecord(record);
+  if (!isPostgresEnabled()) return writeFileRecord(record);
   await initializeStorage();
   const table = ydbQuery().identifier(getTable("project_archives"));
   await ydbQuery()`
@@ -145,7 +145,7 @@ async function insertArchiveRecordIfMissing(record: ProjectArchiveRecord): Promi
  * по ним видно, какие проекты уже лежат в бакете и когда они туда уехали.
  */
 export async function listArchiveRecords(): Promise<ProjectArchiveRecord[]> {
-  if (!isYdbEnabled()) return readFileRecords();
+  if (!isPostgresEnabled()) return readFileRecords();
   await initializeStorage();
   const table = ydbQuery().identifier(getTable("project_archives"));
   const [rows] = await ydbQuery()<ArchiveRow[]>`
@@ -169,7 +169,7 @@ export async function transferArchiveOwners(
   tx?: YdbQueryTag,
 ): Promise<number> {
   if (!projectIds.length) return 0;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = tx ?? ydbQuery();
     const table = sql.identifier(getTable("project_archives"));
     const [rows] = await sql<Array<{ project_id: string }>>`
@@ -190,7 +190,7 @@ export async function transferArchiveOwners(
 }
 
 export async function clearArchiveRecord(projectId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = ydbQuery().identifier(getTable("project_archives"));
     await ydbQuery()`DELETE FROM ${table} WHERE project_id = ${projectId}`;
@@ -202,7 +202,7 @@ export async function clearArchiveRecord(projectId: string) {
 
 /** Для `/api/health` и лога: сколько проектов сейчас лежит в бакете. */
 export async function archivedProjectCount(): Promise<number> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const names = await readdir(archiveStateDir()).catch(() => [] as string[]);
     return names.filter(name => name.endsWith(".json")).length;
   }
@@ -280,7 +280,7 @@ export async function importArchiveRecords(
 
 /** Импорт при старте: только в PostgreSQL-режиме, после готовности схемы. */
 export async function importArchiveRecordsFromDisk(): Promise<ArchiveImportResult> {
-  if (!isYdbEnabled()) return { imported: 0, skipped: 0, failed: 0 };
+  if (!isPostgresEnabled()) return { imported: 0, skipped: 0, failed: 0 };
   await initializeStorage();
   const result = await importArchiveRecords(archiveStateDir(), insertArchiveRecordIfMissing, {
     log: message => console.warn(message),

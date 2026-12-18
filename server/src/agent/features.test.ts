@@ -5,6 +5,7 @@ import { AGENT_FEATURE_ENV, agentFeatureEnabled, agentFeatureSnapshot, describeA
 test("все экспериментальные возможности выключены, если переменные не заданы", () => {
   assert.deepEqual(agentFeatureSnapshot({}), {
     repoMap: false,
+    queryExpansion: false,
     testRunner: false,
     archMemory: false,
     milestones: false,

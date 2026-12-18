@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { nodeId } from "../nodes/identity.js";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 import { runtimeCapacityRefusal, type RuntimeLimits, type RuntimePreviewMode } from "./preview-capacity.js";
 import type { PreviewMode } from "./types.js";
 
@@ -145,7 +145,7 @@ function integer(value: number | string | null | undefined): number {
 }
 
 const postgresBackend: PreviewReservationBackend = {
-  enabled: () => isYdbEnabled(),
+  enabled: () => isPostgresEnabled(),
   async reserve(input) {
     await initializeStorage();
     const previews = ydbQuery().identifier(getTable("previews"));

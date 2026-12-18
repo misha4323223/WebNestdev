@@ -1,6 +1,6 @@
 import { QueueAbortedError, QueueFullError, QueueTimeoutError, createLimiter, positiveInt, type LimiterStats, type Slot } from "../concurrency.js";
 import { acquireRunLease, type RunLease } from "./run-lease.js";
-import { isYdbEnabled } from "../storage/pg.js";
+import { isPostgresEnabled } from "../storage/pg.js";
 
 /**
  * How many conversations this server runs at the same time.
@@ -305,6 +305,6 @@ export function describeRunLimiter() {
   const accountWait = accountWaitMs();
   return "параллельных запусков агента: " + stats.limit + ", очередь: " + stats.queueLimit +
     ", ожидание до " + Math.round(positiveInt(process.env.AGENT_QUEUE_TIMEOUT_MS, 300_000) / 1000) + " с" +
-    ", на аккаунт: 1 одновременно" + (isYdbEnabled() ? " (общая аренда в PostgreSQL)" : "") +
+    ", на аккаунт: 1 одновременно" + (isPostgresEnabled() ? " (общая аренда в PostgreSQL)" : "") +
     (accountWait > 0 ? ", ожидание места аккаунта до " + Math.round(accountWait / 1000) + " с" : ", место аккаунта не ждём");
 }

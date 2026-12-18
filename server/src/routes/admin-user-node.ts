@@ -7,6 +7,8 @@ import { getUser } from "../auth/auth-store.js";
 import { getNode } from "../nodes/node-store.js";
 import { isNodeFresh } from "../nodes/placement.js";
 import { getProject, listProjects, reassignProjectNodesAtomic } from "../project-store.js";
+import { migrateProjectToNode } from "../storage/workspace-migration.js";
+import { isLocalWorkspace } from "../sandbox/workspace-mode.js";
 import { hydratePreview } from "../preview/preview-store.js";
 import { listSandboxJobs } from "../sandbox/jobs.js";
 import { recordAudit } from "../security/audit-journal.js";
@@ -18,10 +20,13 @@ import { recordAudit } from "../security/audit-journal.js";
  * N отдельных вызовов дают N записей в журнале и N промежуточных состояний, в которых половина
  * проектов уже на новом узле, а половина ещё на старом.
  *
- * Файлы не переносятся: все узлы видят общий workspace, поэтому меняется только закрепление.
- * Проект с живым предпросмотром, идущим прогоном или командой песочницы попадает в `failed` с
- * причиной — останавливать чужую работу ради переноса маршрут не имеет права. Остальные
- * переезжают одной транзакцией: либо все, либо ни один.
+ * В shared-режиме файлы не переносятся: все узлы видят общий workspace, поэтому меняется только
+ * закрепление. Проект с живым предпросмотром, идущим прогоном или командой песочницы попадает в
+ * `failed` с причиной — останавливать чужую работу ради переноса маршрут не имеет права.
+ * Остальные shared-проекты переезжают одной транзакцией: либо все, либо ни один.
+ * В local-режиме каждый проект переносится отдельно через snapshot/restore на целевой ноде
+ * (владелец снимает snapshot и меняет pin); ошибка одного проекта попадает в `failed` и не
+ * останавливает остальные.
  */
 
 const paramsSchema = z.object({ id: z.string().min(1).max(100) });
@@ -96,17 +101,10 @@ export async function registerAdminUserNodeRoutes(app: FastifyInstance) {
 
     const failed: FailedMove[] = [];
     const movable = [];
+    const toMigrate = [];
     for (const id of ids) {
       const project = owned.get(id)!;
       if (project.node === target.id) continue;
-      if (project.workspaceMode === "local") {
-        failed.push({
-          id: project.id,
-          name: project.name,
-          error: "Проект в локальном режиме: перенос требует миграции файлов через snapshot",
-        });
-        continue;
-      }
       const preview = await hydratePreview(project.id).catch(() => undefined);
       const jobs = listSandboxJobs(project.id).length;
       const running = await isRunActiveAnywhere(project.id).catch(() => false);
@@ -122,7 +120,8 @@ export async function registerAdminUserNodeRoutes(app: FastifyInstance) {
         });
         continue;
       }
-      movable.push(project);
+      if (project.workspaceMode === "local" || isLocalWorkspace(project.id)) toMigrate.push(project);
+      else movable.push(project);
     }
 
     let moved: Array<{ id: string; name: string }> = [];
@@ -137,6 +136,18 @@ export async function registerAdminUserNodeRoutes(app: FastifyInstance) {
         });
       }
       moved = movable.map(project => ({ id: project.id, name: project.name }));
+    }
+    for (const project of toMigrate) {
+      try {
+        await migrateProjectToNode(project.id, user.id, target.id);
+        moved.push({ id: project.id, name: project.name });
+      } catch (error) {
+        failed.push({
+          id: project.id,
+          name: project.name,
+          error: (error instanceof Error ? error.message : String(error)).slice(0, 300),
+        });
+      }
     }
 
     if (moved.length || failed.length) {

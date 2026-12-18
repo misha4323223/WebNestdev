@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { FREE_PLAN, type PlanId } from "../account/plans.js";
 import { planDisplayName } from "./plan-settings.js";
 
@@ -104,7 +104,7 @@ const countersFile = () => path.join(root, "billing", "counters.json");
 /** Номер счёта Робокассы — целое число. Счётчик общий, чтобы номера не повторялись между аккаунтами. */
 async function nextInvId(): Promise<number> {
   const start = 100_000;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const table = ydbQuery().identifier(getTable("billing_counters"));
     const [rows] = await ydbQuery()<Array<{ value: number | string | bigint }>>`
       INSERT INTO ${table} (id, value) VALUES ('invoice', ${start})
@@ -162,7 +162,7 @@ export async function createPayment(input: {
     promoCodeId: input.promoCodeId ?? null,
     promoDiscount: input.promoDiscount ?? null,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("billing_payments"))}
         (inv_id, user_id, plan, amount, months, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount)
@@ -217,7 +217,7 @@ function paymentFromRow(row: PaymentRow): BillingPayment {
 }
 
 export async function getPayment(invId: number): Promise<BillingPayment | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
       SELECT inv_id, user_id, plan, amount, months, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
@@ -231,7 +231,7 @@ export async function getPayment(invId: number): Promise<BillingPayment | null> 
 }
 
 export async function listPayments(userId: string, limit = 20): Promise<BillingPayment[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
       SELECT inv_id, user_id, plan, amount, months, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
@@ -255,7 +255,7 @@ export async function listPayments(userId: string, limit = 20): Promise<BillingP
  */
 export async function listAllPayments(options: { sinceIso: string; limit?: number }): Promise<BillingPayment[]> {
   const limit = Math.max(1, Math.min(1000, Math.trunc(options.limit ?? 200)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PaymentRow[]>`
       SELECT inv_id, user_id, plan, amount, months, status, kind, parent_inv_id, created_at, paid_at, attempts, auto_renew, base_amount, promo_code_id, promo_discount
       FROM ${ydbQuery().identifier(getTable("billing_payments"))}
@@ -274,7 +274,7 @@ export async function listAllPayments(options: { sinceIso: string; limit?: numbe
 
 /** Есть ли по аккаунту счёт этого вида, созданный после указанного времени (ждём уведомление). */
 export async function hasPendingPayment(userId: string, kind: "initial" | "renewal", sinceIso: string): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ inv_id: number | string | bigint }>>`
       SELECT inv_id FROM ${ydbQuery().identifier(getTable("billing_payments"))}
       WHERE user_id = ${userId} AND kind = ${kind} AND status = 'pending' AND created_at > ${sinceIso}
@@ -317,7 +317,7 @@ function subscriptionFromRow(row: SubscriptionRow): SubscriptionRecord {
 }
 
 export async function getSubscriptionRecord(userId: string): Promise<SubscriptionRecord | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SubscriptionRow[]>`
       SELECT user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at
       FROM ${ydbQuery().identifier(getTable("billing_subscriptions"))}
@@ -331,7 +331,7 @@ export async function getSubscriptionRecord(userId: string): Promise<Subscriptio
 }
 
 async function saveSubscription(record: SubscriptionRecord) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("billing_subscriptions"))}
         (user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at)
@@ -427,7 +427,7 @@ type PaymentPaidResult =
  */
 export async function markPaymentPaid(invId: number, now = new Date()): Promise<PaymentPaidResult | null> {
   const paidAt = now.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     let outcome: PaymentPaidResult | null = null;
     await ydbQuery().transaction({}, async tx => {
       const [claimed] = await tx<PaymentRow[]>`
@@ -502,7 +502,7 @@ export async function markPaymentPaid(invId: number, now = new Date()): Promise<
 }
 
 export async function markPaymentFailed(invId: number) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("billing_payments"))}
       SET status = 'failed', attempts = attempts + 1
@@ -595,7 +595,7 @@ export async function grantSubscription(input: {
  */
 export async function listSubscriptions(limit = 5000): Promise<SubscriptionRecord[]> {
   const take = Math.max(1, Math.min(20_000, Math.trunc(limit)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SubscriptionRow[]>`
       SELECT user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at
       FROM ${ydbQuery().identifier(getTable("billing_subscriptions"))}
@@ -617,7 +617,7 @@ export async function listSubscriptions(limit = 5000): Promise<SubscriptionRecor
  */
 export async function listDueSubscriptions(now = new Date()): Promise<SubscriptionRecord[]> {
   const iso = now.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SubscriptionRow[]>`
       SELECT user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at
       FROM ${ydbQuery().identifier(getTable("billing_subscriptions"))}
@@ -639,7 +639,7 @@ export async function listDueSubscriptions(now = new Date()): Promise<Subscripti
 export async function listSubscriptionsForNotice(now: Date, withinDays: number): Promise<SubscriptionRecord[]> {
   const iso = now.toISOString();
   const limit = new Date(now.getTime() + withinDays * 86_400_000).toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SubscriptionRow[]>`
       SELECT user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at
       FROM ${ydbQuery().identifier(getTable("billing_subscriptions"))}

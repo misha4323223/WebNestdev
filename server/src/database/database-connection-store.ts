@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 /**
@@ -57,7 +57,7 @@ function sealed(connection: DatabaseConnection) {
 
 export async function saveDatabaseConnection(connection: DatabaseConnection) {
   const stored = sealed(connection);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("database_connections"))}
         (user_id,id,provider,scheme,host,port,database_name,username,password,url,ssl,created_at,updated_at)
@@ -76,7 +76,7 @@ export async function getDatabaseConnection(userId: string): Promise<DatabaseCon
     url: decryptSecret(connection.url),
   });
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ user_id: string; id: string; provider: string; scheme: string; host: string; port: number; database_name: string; username: string; password: string; url: string; ssl: boolean; created_at: string; updated_at: string }>>`
       SELECT user_id,id,provider,scheme,host,port,database_name,username,password,url,ssl,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("database_connections"))}
@@ -120,7 +120,7 @@ export async function getDatabaseConnection(userId: string): Promise<DatabaseCon
 }
 
 export async function deleteDatabaseConnection(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("database_connections"))} WHERE user_id = ${userId}`;
     return;
   }

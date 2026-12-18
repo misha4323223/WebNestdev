@@ -1,5 +1,5 @@
 import { createRemoteSandboxHost } from "../sandbox/remote-host.js";
-import { getNode, listNodes, updateNodeMetrics, upsertNode } from "./node-store.js";
+import { getNode, listNodes, updateNodeIdentity, updateNodeMetrics, upsertNode } from "./node-store.js";
 import { nodeId } from "./identity.js";
 
 /**
@@ -99,6 +99,13 @@ async function pollOnce() {
         lastSeenAt: now,
         updatedAt: now,
       });
+      // Режим хранения ноды виден только по её статусу: без этого строка реестра навсегда
+      // осталась бы "shared" с первой регистрации, и перенос локального проекта на неё был бы
+      // запрещён проверкой workspaceMode у цели.
+      const reportedMode = status.workspace?.mode;
+      if (reportedMode && reportedMode !== node.workspaceMode) {
+        await updateNodeIdentity(node.id, { apiAddress: node.apiAddress, workspaceMode: reportedMode });
+      }
       if (status.workspace && !status.workspace.shared && process.env.WEBNESTDEV_SHARED_SANDBOX === "1") {
         const key = "workspace:" + status.workspace.root;
         if (failures.get(node.id) !== key) {

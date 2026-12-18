@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 import { deleteDomainGroupsForSite, transferDomainOwners } from "./domain-store.js";
 import { isHostingSlug } from "./slug.js";
@@ -363,7 +363,7 @@ export async function updateSeoSettings(input: {
   effectiveRoutingMode: HostingResolvedMode;
 }): Promise<HostingSite | null> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = await ydbQuery()<SiteRow[]>`
@@ -393,7 +393,7 @@ export async function saveSeoAudit(input: {
   auditJson: string;
 }): Promise<HostingSite | null> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = await ydbQuery()<SiteRow[]>`
@@ -417,22 +417,22 @@ export async function saveSeoAudit(input: {
 }
 
 export async function getSite(id: string): Promise<HostingSite | null> {
-  if (isYdbEnabled()) return pgSiteById(id);
+  if (isPostgresEnabled()) return pgSiteById(id);
   return withJsonLock(async () => (await readJsonState()).sites.find(site => site.id === id) ?? null);
 }
 
 export async function getSiteByProject(projectId: string): Promise<HostingSite | null> {
-  if (isYdbEnabled()) return pgSiteByProject(projectId);
+  if (isPostgresEnabled()) return pgSiteByProject(projectId);
   return withJsonLock(async () => (await readJsonState()).sites.find(site => site.projectId === projectId) ?? null);
 }
 
 export async function getSiteBySlug(slug: string): Promise<HostingSite | null> {
-  if (isYdbEnabled()) return pgSiteBySlug(slug);
+  if (isPostgresEnabled()) return pgSiteBySlug(slug);
   return withJsonLock(async () => (await readJsonState()).sites.find(site => site.slug === slug) ?? null);
 }
 
 export async function getRelease(id: string): Promise<HostingRelease | null> {
-  if (isYdbEnabled()) return pgRelease(id);
+  if (isPostgresEnabled()) return pgRelease(id);
   return withJsonLock(async () => (await readJsonState()).releases.find(release => release.id === id) ?? null);
 }
 
@@ -441,7 +441,7 @@ export async function getRelease(id: string): Promise<HostingRelease | null> {
  * обычный `listSites` — панельный и не должен молча терять маршруты после тысячи сайтов.
  */
 export async function listSitesForRouting(): Promise<HostingSite[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = await ydbQuery()<SiteRow[]>`
@@ -458,7 +458,7 @@ export async function listSitesForRouting(): Promise<HostingSite[]> {
 }
 
 export async function listReleases(siteId: string, limit = 20): Promise<HostingRelease[]> {
-  if (isYdbEnabled()) return pgReleases(siteId, limit);
+  if (isPostgresEnabled()) return pgReleases(siteId, limit);
   return withJsonLock(async () => (await readJsonState()).releases
     .filter(release => release.siteId === siteId)
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -467,7 +467,7 @@ export async function listReleases(siteId: string, limit = 20): Promise<HostingR
 
 export async function listSites(filters: SiteFilters = {}): Promise<HostingSite[]> {
   const limit = normalizeLimit(filters.limit, 100, 1_000);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = filters.status
@@ -509,7 +509,7 @@ export async function listSites(filters: SiteFilters = {}): Promise<HostingSite[
  * аудита и не должен занимать место на тарифе.
  */
 export async function countSitesForUser(userId: string): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = await ydbQuery()<Array<{ count: number | string | bigint }>>`
@@ -536,7 +536,7 @@ export async function transferSiteOwners(
   tx?: YdbQueryTag,
 ): Promise<{ sites: number; releases: number; domains: number }> {
   if (!projectIds.length) return { sites: 0, releases: 0, domains: 0 };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = tx ?? ydbQuery();
     const sites = sql.identifier(getTable("sites"));
     const releases = sql.identifier(getTable("site_releases"));
@@ -591,7 +591,7 @@ export async function createSite(input: CreateSiteInput): Promise<HostingSite> {
   if (input.slug !== undefined && !isHostingSlug(input.slug)) {
     throw new HostingError("INVALID_SLUG", "Некорректный адрес сайта", 400);
   }
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const existing = await pgSiteByProject(input.projectId);
@@ -725,7 +725,7 @@ export async function renameSiteSlug(input: {
 }): Promise<HostingSite> {
   if (!isHostingSlug(input.slug)) throw new HostingError("INVALID_SLUG", "Некорректный адрес сайта", 400);
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     let output: HostingSite | null = null;
     const sites = sqlTable("sites");
@@ -790,7 +790,7 @@ export async function renameSiteSlug(input: {
 
 export async function beginPublish(input: BeginPublishInput): Promise<{ site: HostingSite; release: HostingRelease }> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     let output: { site: HostingSite; release: HostingRelease } | null = null;
     const sites = sqlTable("sites");
@@ -867,7 +867,7 @@ export async function beginPublish(input: BeginPublishInput): Promise<{ site: Ho
 
 export async function finishPublish(input: FinishPublishInput): Promise<{ site: HostingSite; release: HostingRelease }> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     let output: { site: HostingSite; release: HostingRelease } | null = null;
     const sites = sqlTable("sites");
@@ -963,7 +963,7 @@ export async function finishPublish(input: FinishPublishInput): Promise<{ site: 
  */
 export async function activateRelease(input: ActivateReleaseInput): Promise<{ site: HostingSite; release: HostingRelease }> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     let output: { site: HostingSite; release: HostingRelease } | null = null;
     const sites = sqlTable("sites");
@@ -1028,7 +1028,7 @@ export async function activateRelease(input: ActivateReleaseInput): Promise<{ si
 
 export async function failPublish(input: FailPublishInput): Promise<void> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const sites = sqlTable("sites");
     const releases = sqlTable("site_releases");
@@ -1086,7 +1086,7 @@ async function changeSiteStatus(
   status: SiteStatus,
   extra: Partial<Pick<HostingSite, "updatedAt" | "publishedAt" | "unpublishedAt" | "suspendedAt" | "suspendReason" | "publishingReleaseId">>,
 ): Promise<HostingSite | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = sqlTable("sites");
     const [rows] = await ydbQuery()<SiteRow[]>`
@@ -1117,7 +1117,7 @@ async function changeSiteStatus(
  * reconcile не пытался восстановить current; строки релизов получают `deleted`.
  */
 export async function markSiteDeleted(siteId: string, now = new Date().toISOString()): Promise<HostingSite | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     let output: HostingSite | null = null;
     const sites = sqlTable("sites");
@@ -1159,7 +1159,7 @@ export async function staleReleases(siteId: string, activeReleaseId: string | nu
 }
 
 export async function markReleaseDeleted(releaseId: string): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${sqlTable("site_releases")}
@@ -1186,7 +1186,7 @@ export async function markReleaseDeleted(releaseId: string): Promise<boolean> {
 
 /** Убирает строку уже помеченного удалённым релиза: история не должна копить шлейф. */
 export async function deleteDeletedReleaseRow(releaseId: string): Promise<void> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     await ydbQuery()`
       DELETE FROM ${sqlTable("site_releases")}
@@ -1211,7 +1211,7 @@ export async function deleteDeletedReleaseRow(releaseId: string): Promise<void> 
 export async function markStaleBuilds(maxAgeMs = 30 * 60_000): Promise<number> {
   const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const releases = sqlTable("site_releases");
     const sites = sqlTable("sites");
@@ -1258,7 +1258,7 @@ export async function markStaleBuilds(maxAgeMs = 30 * 60_000): Promise<number> {
  */
 export async function hostingHealth(): Promise<HostingHealth> {
   const cutoff = new Date(Date.now() - 86_400_000).toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const sites = sqlTable("sites");
     const releases = sqlTable("site_releases");

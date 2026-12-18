@@ -38,9 +38,18 @@ const TASKS: Task[] = [
  * Описательная по-русски задача без идентификатора — известное ограничение (§9): русские слова
  * не совпадают с английскими путями ни в лексике, ни в карте. Считается отдельно и гейт не решает.
  */
-const PROSE_TASKS: Task[] = [
-  { task: "Где включается резервная цепочка моделей, если провайдер отказал?", expect: ["server/src/provider/model-chain.ts"] },
-  { task: "Починить скачивание объекта из bucket-хранилища", expect: ["server/src/storage/object-store.ts"] },
+type ProseTask = Task & { expansion: string };
+const PROSE_TASKS: ProseTask[] = [
+  {
+    task: "Где включается резервная цепочка моделей, если провайдер отказал?",
+    expansion: "model chain fallback provider router",
+    expect: ["server/src/provider/model-chain.ts"],
+  },
+  {
+    task: "Починить скачивание объекта из bucket-хранилища",
+    expansion: "object store storage download bucket",
+    expect: ["server/src/storage/object-store.ts"],
+  },
 ];
 
 const args = process.argv.slice(2);
@@ -121,6 +130,22 @@ console.log("  paths shown: lexical=" + lexicalChars + " символов map=" 
 
 const prose = measure(PROSE_TASKS);
 console.log("  prose (известное ограничение): lexical recall@" + top + "=" + prose.lexicalRecall.toFixed(2) + " map recall@" + top + "=" + prose.mapRecall.toFixed(2));
+// Расширение запроса замеряется без модели: заранее заданные английские ключевые слова — то,
+// что в рантайме вернула бы mini. Исходные слова остаются после них, как в context-retrieval.
+let expandedHits = 0;
+let expandedReciprocal = 0;
+for (const item of PROSE_TASKS) {
+  const mapped = findRelevantFiles(index, item.expansion + "\n" + item.task, { limit: top }).map(match => match.path);
+  const rank = rankOf(mapped, item.expect);
+  if (rank) expandedHits++;
+  if (rank) expandedReciprocal += 1 / rank;
+  console.log(
+    "  " + (rank ? "+" : "-") + " expanded=" + (rank || "miss") + " · " + item.task,
+  );
+}
+const expandedRecall = expandedHits / PROSE_TASKS.length;
+const expandedMrr = expandedReciprocal / PROSE_TASKS.length;
+console.log("  prose + expansion: recall@" + top + "=" + expandedRecall.toFixed(2) + " mrr=" + expandedMrr.toFixed(2));
 // Canary проходит, если карта не хуже лексики и выигрывает хотя бы на части задач: иначе
 // включённый флаг ничего не улучшает, и этап закрывать нечем.
 const canary = gate.mapRecall >= gate.lexicalRecall && gate.mapMrr >= gate.lexicalMrr;

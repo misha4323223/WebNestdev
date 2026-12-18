@@ -1,4 +1,4 @@
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { accountPlanFor } from "../billing/store.js";
 import { PLAN_CATALOG, type PlanId } from "../account/plans.js";
 import { getUserProfile } from "../account/profile-store.js";
@@ -49,7 +49,7 @@ const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
  * по одной и той же росписи, поэтому числа между экранами не расходятся.
  */
 export async function mailRoster(): Promise<MailRosterMember[]> {
-  const rows = isYdbEnabled()
+  const rows = isPostgresEnabled()
     ? await rosterFromSql()
     : await rosterFromFiles();
   // Тариф — единственная часть, которая не читается одним запросом: он вычисляется из подписки.

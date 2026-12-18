@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
 
 /**
@@ -31,7 +31,7 @@ async function writeIdentities(identities: VkIdentity[]) {
 }
 
 export async function findUserIdByVkId(vkId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ user_id: string }>>`
       SELECT user_id FROM ${ydbQuery().identifier(getTable("vk_accounts"))}
       WHERE vk_id = ${vkId}
@@ -44,7 +44,7 @@ export async function findUserIdByVkId(vkId: string) {
 
 /** The VK profile linked to a local account, or null when it signed in another way. */
 export async function findVkIdentityByUserId(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ vk_id: string; user_id: string; name: string; email: string; created_at: string }>>`
       SELECT vk_id,user_id,name,email,created_at
       FROM ${ydbQuery().identifier(getTable("vk_accounts"))}
@@ -59,7 +59,7 @@ export async function findVkIdentityByUserId(userId: string) {
 }
 
 export async function linkVkIdentity(identity: VkIdentity) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("vk_accounts"))}
         (vk_id,user_id,name,email,created_at)

@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
-import { isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { listProjectOwners, type ProjectOwner } from "../project-store.js";
 import { countProjectsByNode, listNodes, type SandboxNode } from "../nodes/node-store.js";
 import { isNodeFresh } from "../nodes/placement.js";
@@ -706,7 +706,7 @@ async function collectBuckets(): Promise<{ buckets: InfraBucket[]; issues: Infra
 }
 
 async function collectDatabase(): Promise<{ database?: InfraDatabase; issues: InfraUnavailable[] }> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return { issues: [{ section: "database", reason: "хранилище JSON — отдельной базы данных нет" }] };
   }
   try {
@@ -899,7 +899,7 @@ export async function buildInfraSnapshot(
   const memoryPercent = host.memory.totalBytes > 0 && host.memory.availableBytes !== null
     ? Math.round(((host.memory.totalBytes - host.memory.availableBytes) / host.memory.totalBytes) * 1000) / 10
     : null;
-  const backupApplicable = isYdbEnabled();
+  const backupApplicable = isPostgresEnabled();
   const backupCreatedAt = databaseProbe.database?.lastBackupAt ?? null;
   const backupAgeHours = backupCreatedAt && Number.isFinite(Date.parse(backupCreatedAt))
     ? Math.max(0, (Date.now() - Date.parse(backupCreatedAt)) / 3_600_000)
@@ -948,7 +948,7 @@ export async function buildInfraSnapshot(
     alert("warn", "Swap занят на " + host.swap.usedPercent + "% — хост уходит в диск");
   }
   if (bucketProbe.failed) alert("warn", "Бакет проектов не отвечает: холодный ярус недоступен");
-  if (isYdbEnabled() && databaseProbe.issues.some(issue => issue.section === "database")) {
+  if (isPostgresEnabled() && databaseProbe.issues.some(issue => issue.section === "database")) {
     alert("warn", "База данных не отвечает: часть цифр недоступна");
   }
   if (archiveErrors > 0) alert("warn", "Архивация проектов: " + archiveErrors + " ошибок за последний час");

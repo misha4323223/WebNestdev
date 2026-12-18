@@ -138,7 +138,7 @@ function repoMapText(index: Awaited<ReturnType<typeof getRepoIndex>>) {
     "Entry points: " + (map.entryPoints.slice(0, 12).join(", ") || "none"),
     "Top directories: " + (map.topDirectories.slice(0, 10).map(item => item.path + " (" + item.files + ")").join(", ") || "none"),
     "Start with: " + (map.anchors.slice(0, 12).join(", ") || "none"),
-    "Use repo.map/repo.find for task-specific orientation; this is a map, not source.",
+    "This is a map, not source. IMPORTANT — before the first fs.read or fs.grep in this project: call repo.find with keywords from the task, or repo.map for a broad request. Do not read files blindly. Skip this only when the task names an exact file path, the needed file is already in the context, or the project is empty.",
   ].join("\n");
 }
 

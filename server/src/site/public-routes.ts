@@ -69,6 +69,6 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   const canonical = canonicalPath(site, trimmed);
   if (canonical && canonical !== pathname) return { kind: "redirect", location: canonical + query };
   if (canonical) return { kind: "page", file: canonical.slice(1) + "/index.html" };
-  if (pathname === "/") return { kind: "shell" };
+  if (pathname === "/" || pathname === "/home") return { kind: "shell" };
   return { kind: "notFound" };
 }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { normalizeEmail } from "./address.js";
 import type { MailCampaign, MailCampaignStatus, MailRecipient, MailRecipientStatus, MailSuppression, MailSuppressionReason } from "./types.js";
 
@@ -134,7 +134,7 @@ export async function createCampaign(input: NewCampaign): Promise<MailCampaign> 
     startedAt: null,
     finishedAt: null,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("mail_campaigns"))}
         (id,subject,body,segment_id,segment_label,recipients,sent,failed,skipped,status,stop_requested,error,created_by,created_at,started_at,finished_at)
@@ -162,7 +162,7 @@ export async function createCampaign(input: NewCampaign): Promise<MailCampaign> 
 }
 
 export async function getCampaign(id: string): Promise<MailCampaign | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<CampaignRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_campaigns"))} WHERE id = ${id} LIMIT 1
     `;
@@ -176,7 +176,7 @@ export async function getCampaign(id: string): Promise<MailCampaign | null> {
 /** Последние кампании: админке нужны свежие, а не все за год. */
 export async function listCampaigns(limit = 10): Promise<MailCampaign[]> {
   const size = Math.max(1, Math.min(100, limit));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<CampaignRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_campaigns"))} ORDER BY created_at DESC LIMIT ${size}
     `;
@@ -187,7 +187,7 @@ export async function listCampaigns(limit = 10): Promise<MailCampaign[]> {
 }
 
 async function saveCampaign(campaign: MailCampaign) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("mail_campaigns"))}
       SET recipients = ${campaign.recipients}, sent = ${campaign.sent}, failed = ${campaign.failed}, skipped = ${campaign.skipped},
@@ -225,7 +225,7 @@ export async function requestCampaignStop(id: string): Promise<MailCampaign | nu
  * недоставленный адрес не задерживал остальных.
  */
 export async function nextQueuedRecipient(campaignId: string): Promise<MailRecipient | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<RecipientRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_recipients"))}
       WHERE campaign_id = ${campaignId} AND status = ${'queued'}
@@ -246,7 +246,7 @@ export type RecipientPatch = { status: MailRecipientStatus; messageId?: string; 
 /** Отметка письма. Попытка считается здесь же: очередь не должна помнить это отдельно. */
 export async function markRecipient(campaignId: string, email: string, patch: RecipientPatch): Promise<void> {
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("mail_recipients"))}
       SET status = ${patch.status},
@@ -273,7 +273,7 @@ export async function markRecipient(campaignId: string, email: string, patch: Re
 }
 
 export async function countRecipients(campaignId: string, status?: MailRecipientStatus): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     if (status) {
       const [rows] = await ydbQuery()<Array<{ total: number | string }>>`
         SELECT COUNT(*) AS total FROM ${ydbQuery().identifier(getTable("mail_recipients"))}
@@ -305,7 +305,7 @@ export async function campaignCounters(campaignId: string) {
 /** Сколько писем ушло за последние сутки — по своей таблице, как и требует предел Postbox. */
 export async function sentSince(since: Date): Promise<number> {
   const iso = since.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ total: number | string }>>`
       SELECT COUNT(*) AS total FROM ${ydbQuery().identifier(getTable("mail_recipients"))}
       WHERE status = ${'sent'} AND updated_at >= ${iso}
@@ -323,7 +323,7 @@ export async function sentThisMonth(now = new Date()): Promise<number> {
 }
 
 export async function lastSentAt(): Promise<string | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ updated_at: string | null }>>`
       SELECT MAX(updated_at) AS updated_at FROM ${ydbQuery().identifier(getTable("mail_recipients"))} WHERE status = ${'sent'}
     `;
@@ -341,7 +341,7 @@ export async function lastSentAt(): Promise<string | null> {
  */
 export async function requeueStuck(): Promise<number> {
   const iso = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [stuck] = await ydbQuery()<Array<{ total: number | string }>>`
       SELECT COUNT(*) AS total FROM ${ydbQuery().identifier(getTable("mail_recipients"))} WHERE status = ${'sending'}
     `;
@@ -365,7 +365,7 @@ export async function requeueStuck(): Promise<number> {
 
 /** Кампании, которые шли в момент остановки сервера: их очередь продолжается после старта. */
 export async function campaignsInProgress(): Promise<MailCampaign[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<CampaignRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_campaigns"))} WHERE status IN (${'queued'},${'sending'}) ORDER BY created_at ASC
     `;
@@ -377,7 +377,7 @@ export async function campaignsInProgress(): Promise<MailCampaign[]> {
 
 export async function addSuppression(email: string, reason: MailSuppressionReason, note = ""): Promise<MailSuppression> {
   const record: MailSuppression = { email: normalizeEmail(email), reason, note, createdAt: new Date().toISOString() };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("mail_suppressions"))} (email,reason,note,created_at)
       VALUES (${record.email},${record.reason},${record.note},${record.createdAt})
@@ -394,7 +394,7 @@ export async function addSuppression(email: string, reason: MailSuppressionReaso
 
 export async function findSuppression(email: string): Promise<MailSuppression | null> {
   const normalized = normalizeEmail(email);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SuppressionRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_suppressions"))} WHERE email = ${normalized} LIMIT 1
     `;
@@ -407,7 +407,7 @@ export async function findSuppression(email: string): Promise<MailSuppression | 
 
 export async function listSuppressions(limit = 1000): Promise<MailSuppression[]> {
   const size = Math.max(1, Math.min(10_000, limit));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<SuppressionRow[]>`
       SELECT * FROM ${ydbQuery().identifier(getTable("mail_suppressions"))} ORDER BY created_at DESC LIMIT ${size}
     `;

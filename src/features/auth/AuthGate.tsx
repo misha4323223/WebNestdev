@@ -1,4 +1,4 @@
-import { lazy,Suspense,useCallback,useEffect,useState } from "react";
+import { lazy,Suspense,useCallback,useEffect,useRef,useState } from "react";
 import { getAuth } from "../../lib/auth-api";
 import { refreshPreferences } from "../../lib/preferences";
 import { rememberedScreen,rememberScreen } from "../../lib/screen";
@@ -9,6 +9,7 @@ import { HeartbeatLine } from "../../components/HeartbeatLine";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { onboardingBrief, type OnboardingAnswers } from "../../lib/onboarding";
 import { startProjectWithAgent } from "../../lib/start-project";
+import { clearLandingKickoff,readLandingKickoff,type LandingKickoff } from "../../lib/landing-kickoff";
 import { useI18n } from "../../lib/i18n/use-i18n";
 
 // Гость на входе не должен загружать интерфейс проекта. Главная и рабочая область получают
@@ -49,6 +50,8 @@ function restoreScreen():"workspace"|"home"{
   return "home";
 }
 
+function isHomePath(pathname:string){return (pathname.replace(/\/+$/,"")||"/")==="/home"}
+
 /** Прямые адреса `/register`, `/login` и `/?auth=register|login` открывают отдельную страницу входа —
  * она остаётся для SEO. Кнопки на лендинге открывают модальное окно и адрес не меняют. */
 function authModeFromUrl():"login"|"register"|null{
@@ -62,6 +65,7 @@ function authModeFromUrl():"login"|"register"|null{
 export function AuthGate(){
   const { t } = useI18n();
   const [state,setState]=useState<"loading"|"authenticated"|"guest">("loading");
+  const [route,setRoute]=useState<"landing"|"home">(()=>isHomePath(window.location.pathname)?"home":"landing");
   const [authMode,setAuthMode]=useState<"login"|"register"|null>(()=>authModeFromUrl());
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
@@ -78,54 +82,100 @@ export function AuthGate(){
    * проект, тоже должен увидеть первый экран. Внутри главной он был бы скрыт вместе с её панелью.
    */
   const [onboardingOpen,setOnboardingOpen]=useState(false);
+  const [onboardingDone,setOnboardingDone]=useState(false);
   const [onboardingEmail,setOnboardingEmail]=useState("");
   // Главная пересоздаётся после знакомства: проект, созданный им, должен попасть в список сразу.
   const [homeVersion,setHomeVersion]=useState(0);
+  // Запрос с главной, с которым человек вошёл: пока проект создаётся, вместо главной идёт загрузка.
+  const [kickoffStarting,setKickoffStarting]=useState(false);
+  const [kickoffError,setKickoffError]=useState("");
+  const kickoffTried=useRef(false);
   const reportAgentState=useCallback((next:{running:boolean;projectName:string}|null)=>setAgentRun(next),[]);
   const openWorkspace=useCallback((projectId:string)=>{
     setWorkspaceProject(projectId);setHome(false);rememberScreen("workspace");
   },[]);
   /** Уход на главную запоминается так же, как вход в проект: F5 не должен менять место. */
-  const goHome=useCallback(()=>{setHome(true);rememberScreen("home")},[]);
+  const goHome=useCallback(()=>{
+    setHome(true);rememberScreen("home");setRoute("home");
+    if(!isHomePath(window.location.pathname))window.history.pushState(null,"","/home");
+    // Если знакомство ещё не пройдено, после выхода из рабочей комнаты оно откроется на главной.
+    if(!onboardingDone)setOnboardingOpen(true);
+  },[onboardingDone]);
   // Account preferences are fetched only after the session is confirmed: the caller is a guest
   // on this screen often enough that asking first would answer 401 in the browser console.
+  /** Запускает проект с запросом, который гость написал на главной до входа. */
+  async function startFromLandingKickoff(kickoff:LandingKickoff){
+    try{
+      const context=kickoff.kind?`Формат проекта: ${kickoff.kind}`:undefined;
+      const project=await startProjectWithAgent({
+        name:kickoff.prompt.slice(0,80),
+        plannerPrompt:ideaKickoff(kickoff.prompt,context),
+        title:kickoff.prompt.slice(0,60),
+      });
+      clearLandingKickoff();
+      try{localStorage.removeItem("webnestdev.ideaDraft")}catch{}
+      setKickoffStarting(false);
+      setHomeVersion(version=>version+1);
+      openWorkspace(project.id);
+    }catch(e){
+      setKickoffStarting(false);
+      setKickoffError(e instanceof Error?e.message:t("home.projects.createFailed"));
+    }
+  }
   const refresh=()=>{
     setState("loading");
     void getAuth().then(result=>{
-      setState(result.authenticated?"authenticated":"guest");
-      if(!result.authenticated){setOnboardingOpen(false);return;}
+      if(!result.authenticated){setState("guest");setOnboardingOpen(false);return;}
       // Контакты приходят вместе с сессией, поэтому первый экран не мигает главной: он либо
       // нужен аккаунту, либо нет. Проверка серверная — так его увидят и те, кто вошёл до
       // появления знакомства, и на любом устройстве, а не только в одном браузере.
       setOnboardingEmail(result.user?.email??"");
-      setOnboardingOpen(!result.onboarding?.profile);
+      const hasProfile=Boolean(result.onboarding?.profile);
+      setOnboardingDone(hasProfile);
       void refreshPreferences();
+      const kickoff=readLandingKickoff();
+      if(kickoff&&!kickoffTried.current){
+        // Запрос с главной важнее знакомства: человек уже описал задачу и ждёт начала работы.
+        kickoffTried.current=true;
+        setOnboardingOpen(false);
+        setState("authenticated");
+        setKickoffStarting(true);
+        void startFromLandingKickoff(kickoff);
+        return;
+      }
+      setState("authenticated");
+      setOnboardingOpen(!hasProfile);
     }).catch(()=>{setState("guest");setOnboardingOpen(false);});
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: session is checked once on mount; refresh is a local loader
   useEffect(()=>{refresh()},[]);
   useEffect(()=>{localStorage.removeItem("webnestdev.openWorkspace")},[]);
   useEffect(()=>{
-    const onPop=()=>setAuthMode(authModeFromUrl());
+    const onPop=()=>{
+      setAuthMode(authModeFromUrl());
+      setRoute(isHomePath(window.location.pathname)?"home":"landing");
+    };
     window.addEventListener("popstate",onPop);
     return ()=>window.removeEventListener("popstate",onPop);
   },[]);
   function closeAuth(){
-    if(window.location.pathname==="/"||window.location.pathname==="/register"||window.location.pathname==="/login")window.history.replaceState(null,"","/");
+    const path=window.location.pathname.replace(/\/+$/,"")||"/";
+    if(path==="/home")window.history.replaceState(null,"","/home");
+    else if(path==="/"||path==="/register"||path==="/login")window.history.replaceState(null,"","/");
     setAuthMode(null);
   }
-  // После входа параметр `auth` и адрес входа больше не нужны.
+  // После входа домашняя живёт на `/home`: лендинг остаётся на `/`, а параметр `auth` больше не нужен.
   useEffect(()=>{
     if(state!=="authenticated")return;
-    if(window.location.pathname==="/register"||window.location.pathname==="/login"){
-      window.history.replaceState(null,"","/");
-      return;
-    }
-    if(!new URLSearchParams(window.location.search).has("auth"))return;
+    setRoute("home");
+    const path=window.location.pathname.replace(/\/+$/,"")||"/";
     const params=new URLSearchParams(window.location.search);
+    const hadAuth=params.has("auth");
     params.delete("auth");
     const query=params.toString();
-    window.history.replaceState(null,"",window.location.pathname+(query?"?"+query:""));
+    if(path!=="/home"||hadAuth){
+      window.history.replaceState(null,"","/home"+(query?"?"+query:"")+window.location.hash);
+    }
   },[state]);
   // A successful OAuth sign-in never mounts AuthScreen, so its query parameter is
   // cleaned here; a failed one is left for the sign-in screen to explain and remove.
@@ -178,24 +228,32 @@ export function AuthGate(){
       title:t("project.defaultName"),
     });
     setOnboardingOpen(false);
+    setOnboardingDone(true);
     setHomeVersion(version=>version+1);
     openWorkspace(project.id);
   }
 
   // Экран после выкатки: вкладка перезагружается на новую сборку, и это первое, что видит человек.
   // По центру экрана стоит кардиограмма, подпись объясняет, что происходит и сколько ждать.
-  if(state==="loading") return <div className="app-loading app-loading--boot">
+  if(state==="loading"||kickoffStarting) return <div className="app-loading app-loading--boot">
     <HeartbeatLine width={640} stretch className="app-loading__heartbeat"/>
-    <strong>{t("common.checkingSession")}…</strong>
+    <strong>{kickoffStarting?t("common.startingProject"):t("common.checkingSession")}…</strong>
     <span>{t("common.bootNote")}</span>
   </div>;
   if(state==="guest"){
     if(authMode) return <AuthScreen onAuthenticated={refresh} initialMode={authMode} onBack={closeAuth}/>;
+    if(route==="home") return <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
+      <HomeScreen activeRun={null} onOpenWorkspace={()=>{}}/>
+    </Suspense>;
     return <LandingScreen onAuthenticated={refresh}/>;
   }
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.
   return <>
+    {kickoffError&&<div className="landing-kickoff-error" role="alert">
+      <span>{kickoffError}</span>
+      <button type="button" aria-label={t("common.cancel")} onClick={()=>setKickoffError("")}>×</button>
+    </div>}
     <div className="app-pane" hidden={!home}>
       <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
         <HomeScreen key={homeVersion} onOpenWorkspace={openWorkspace} activeRun={agentRun?.running?{projectId:workspaceProject??"",projectName:agentRun.projectName}:null}/>
@@ -207,7 +265,7 @@ export function AuthGate(){
       </Suspense>
     </div>}
     {onboardingOpen&&<Suspense fallback={<OnboardingFallback/>}>
-      <OnboardingFlow accountEmail={onboardingEmail} onStart={startFromOnboarding} onSkip={()=>setOnboardingOpen(false)}/>
+      <OnboardingFlow accountEmail={onboardingEmail} onStart={startFromOnboarding}/>
     </Suspense>}
   </>;
 }

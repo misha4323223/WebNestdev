@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 /**
@@ -60,7 +60,7 @@ export async function saveRepoConnection(input: {
     baseUrl: input.baseUrl,
     createdAt: new Date().toISOString(),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     await sql`
       UPSERT INTO ${sql.identifier(storeName())}
@@ -73,7 +73,7 @@ export async function saveRepoConnection(input: {
 }
 
 export async function getRepoConnection(userId: string, provider: RepoProviderId): Promise<RepoConnection | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const [rows] = await sql<Array<{ user_id: string; provider: string; id: string; access_token: string; refresh_token: string; expires_at: string; login: string; base_url: string; created_at: string }>>`
       SELECT user_id,provider,id,access_token,refresh_token,expires_at,login,base_url,created_at
@@ -112,7 +112,7 @@ export async function getRepoConnection(userId: string, provider: RepoProviderId
 }
 
 export async function deleteRepoConnection(userId: string, provider: RepoProviderId) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     await sql`DELETE FROM ${sql.identifier(storeName())} WHERE user_id = ${userId} AND provider = ${provider}`;
     return;

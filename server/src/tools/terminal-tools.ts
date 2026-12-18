@@ -190,7 +190,7 @@ registerTool({
     "Use it for a build, a test suite or a dev task that may take many minutes, instead of blocking a step with terminal.exec. " +
     "The command runs in the same isolated container (no network, no Docker, secret env files masked) and does not survive a server restart. " +
     "There is no outbound network in a background job either: it is for builds and tests that need no downloads, while packages must be installed first with npm.install. " +
-    "Read its output with terminal.tail {jobId}; stop it with terminal.stop. At most one job per account and two per host run at once, and the sandbox has limited memory. " +
+    "Read its output with terminal.tail {jobId}; stop it with terminal.stop. A job lives at most 5 minutes; if it writes no output and uses no CPU for about 75 seconds, it is stopped as stuck. At most one job per account and a few per host run at once, and the sandbox has limited memory. " +
     "If a job is refused because the account already has one or there is no free memory, keep doing the rest of the task (terminal.jobs, terminal.tail show what is running) and start it again later; do not launch a parallel replacement and do not retry in a loop. " +
     "Premium-only: on «Плюс» and «Старт» this tool is refused and the refusal names the replacement, so run the command with terminal.exec there instead of trying again.",
   parameters: { type: "object", additionalProperties: false, required: ["command"], properties: {
@@ -203,7 +203,7 @@ registerTool({
     if (!command) throw new Error("не указана команда");
     const refusal = containerCommandRefusal(command);
     if (refusal) return refusal;
-    // Задание живёт отдельным контейнером до 30 минут и держит память хоста: это возможность
+    // Задание живёт отдельным контейнером до 5 минут и держит память хоста: это возможность
     // «Премиума». Отказ читает агент (а не пользователь) и получает замену — terminal.exec.
     assertPlanFeature(await accountPlanFor(context.userId).catch(() => "free" as const), "backgroundTerminal");
     const sandbox = await getSandbox(context.projectId, context.userId);

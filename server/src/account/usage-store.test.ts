@@ -124,7 +124,7 @@ test("the monthly token budget reads real model usage, and the free plan has no 
   assert.equal(paid.month, empty.month);
 
   const credits = await getCreditBudget(userId, "pro");
-  assert.equal(credits.limit, 7_000);
+  assert.equal(credits.limit, 8_000);
   assert.equal(credits.used, 1, "старая строка без credits оценивается как 10 000 токенов = 1 кредит");
   assert.equal((await getCreditBudget(userId, "free")).limit, 0);
 });
@@ -144,8 +144,8 @@ test("кредиты читаются из model_usage, а новые запус
   const budget = await getCreditBudget(userId, "team");
   assert.equal(budget.month, new Date().toISOString().slice(0, 7));
   assert.equal(budget.used, 7);
-  assert.equal(budget.limit, 12_000);
-  assert.equal(budget.remaining, 11_993);
+  assert.equal(budget.limit, 16_000);
+  assert.equal(budget.remaining, 15_993);
 });
 
 test("purchased credits cover the overage above the monthly plan and do not reset next month", async () => {
@@ -166,14 +166,14 @@ test("purchased credits cover the overage above the monthly plan and do not rese
     modelId: "max",
     promptTokens: 1_000,
     completionTokens: 100,
-    credits: 7_001,
+    credits: 8_001,
     estimated: false,
   });
   const budget = await getCreditBudget(userId, "pro");
-  assert.equal(budget.used, 7_001);
-  assert.equal(budget.planLimit, 7_000);
+  assert.equal(budget.used, 8_001);
+  assert.equal(budget.planLimit, 8_000);
   assert.equal(budget.purchased, 999, "сверх тарифа списан ровно один кредит из докупки");
-  assert.equal(budget.limit, 7_999);
+  assert.equal(budget.limit, 8_999);
   assert.equal(budget.remaining, 998);
   assert.equal(await creditBalance(userId), 999);
 
@@ -183,7 +183,7 @@ test("purchased credits cover the overage above the monthly plan and do not rese
   const resetBudget = await getCreditBudget(userId, "pro", nextMonth);
   assert.equal(resetBudget.used, 0);
   assert.equal(resetBudget.purchased, 999);
-  assert.equal(resetBudget.limit, 7_999);
+  assert.equal(resetBudget.limit, 8_999);
 
   // Следующий запуск снова уходит за месячный лимит: докупка расходуется до нуля, не в минус.
   await recordRunUsage(userId, {

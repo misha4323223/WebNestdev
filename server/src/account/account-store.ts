@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 
 /**
  * Account settings. Plans are not stored here: there is no paid plan to hand out yet,
@@ -31,7 +31,7 @@ async function writeJsonAtomic(file: string, value: unknown) {
   catch (error) { await discardTempFile(temp); throw error; }
 }
 export async function getUserPreferences(userId: string): Promise<UserPreferences> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{user_id:string;language:string;compact_mode:boolean;email_notifications:boolean;product_updates:boolean}>>`
       SELECT user_id,language,compact_mode,email_notifications,product_updates
       FROM ${ydbQuery().identifier(getTable("user_settings"))} WHERE user_id = ${userId} LIMIT 1
@@ -43,7 +43,7 @@ export async function getUserPreferences(userId: string): Promise<UserPreference
   return { ...defaults, ...(all[userId] ?? {}) };
 }
 export async function saveUserPreferences(userId: string, preferences: UserPreferences) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("user_settings"))}
         (user_id,language,compact_mode,email_notifications,product_updates)

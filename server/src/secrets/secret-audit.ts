@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 
 /**
  * Аудит операций с секретами.
@@ -99,7 +99,7 @@ export async function recordSecretAudit(input: SecretAuditInput): Promise<{ ok: 
   if (!cleaned.names.length) return { ok: true };
   const entry: SecretAuditEntry = { ...cleaned, id: randomUUID(), createdAt: new Date().toISOString() };
   try {
-    if (isYdbEnabled()) {
+    if (isPostgresEnabled()) {
       await ydbQuery()`
         INSERT INTO ${ydbQuery().identifier(getTable("secret_audit"))}
           (id, project_id, user_id, action, names_json, file, ip_hash, created_at)
@@ -118,7 +118,7 @@ export async function recordSecretAudit(input: SecretAuditInput): Promise<{ ok: 
 /** Последние события проекта, новые сверху. Значений секретов в строках нет по построению. */
 export async function listSecretAudit(projectId: string, limit = 50): Promise<SecretAuditEntry[]> {
   const bounded = Math.max(1, Math.min(500, Math.floor(limit)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       id: string;
       project_id: string;

@@ -4,7 +4,7 @@ import { listProjects, transferProjectOwners } from "../project-store.js";
 import { transferSiteOwners } from "../hosting/site-store.js";
 import { transferProjectStorage } from "./storage-quota.js";
 import { transferArchiveOwners } from "../storage/project-archive-state.js";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { PLATFORM_OWNER_ID, platformOwnerEmail } from "./platform-owner.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 
@@ -145,7 +145,7 @@ export async function transferProjects(input: ProjectTransferInput): Promise<Pro
   const ids = selected.map(project => project.id);
   const moved = { projects: 0, sites: 0, releases: 0, domains: 0, sizes: 0, archives: 0 };
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     await ydbQuery().transaction({ idempotent: true }, async tx => {
       moved.projects = await transferProjectOwners(ids, fromUserId, toUserId, tx);

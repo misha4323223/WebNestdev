@@ -1,5 +1,5 @@
 import { Client } from "pg";
-import { isYdbEnabled } from "./pg.js";
+import { isPostgresEnabled } from "./pg.js";
 
 /**
  * Слушатель LISTEN/NOTIFY для межпроцессной инвалидации.
@@ -65,7 +65,7 @@ export function assertNotificationChannel(channel: string) {
 export async function listenPostgresNotifications(
   options: PostgresNotificationOptions,
 ): Promise<PostgresNotificationHandle | null> {
-  if (!isYdbEnabled()) return null;
+  if (!isPostgresEnabled()) return null;
   const connectionString = options.connectionString ?? process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is required for PostgreSQL notifications");
   const channel = assertNotificationChannel(options.channel);

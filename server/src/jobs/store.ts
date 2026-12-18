@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 
 /**
  * Очередь долгих заданий: архивация и восстановление проекта.
@@ -197,7 +197,7 @@ export async function enqueueJob(input: EnqueueInput): Promise<JobRecord> {
   const now = input.now ?? new Date();
   const iso = now.toISOString();
   const subject = input.subject ?? input.projectId;
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       const existing = jobs.find(job => job.kind === input.kind && job.subject === subject && isActive(job));
@@ -265,7 +265,7 @@ export async function enqueueJob(input: EnqueueInput): Promise<JobRecord> {
  */
 async function reclaimExpired(now: Date): Promise<void> {
   const iso = now.toISOString();
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       let changed = false;
@@ -323,7 +323,7 @@ export async function claimJob(input: ClaimInput): Promise<JobRecord | null> {
   const leaseUntil = new Date(now.getTime() + (input.leaseMs ?? DEFAULT_LEASE_MS)).toISOString();
   await reclaimExpired(now);
 
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       const next = jobs
@@ -369,7 +369,7 @@ export async function updateJobProgress(
   progress: { done: number; total?: number },
   now = new Date(),
 ): Promise<void> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       const job = jobs.find(item => item.id === id);
@@ -403,7 +403,7 @@ export async function finishJob(
   const state = result.state;
   const error = result.state === "failed" ? (result.error ?? "неизвестная ошибка").slice(0, 2000) : "";
   const resultJson = (result.resultJson ?? "").slice(0, 8000);
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       const job = jobs.find(item => item.id === id);
@@ -447,7 +447,7 @@ export async function retryJob(
     await finishJob(id, { state: "failed", error: input.error, now });
     return jobById(id);
   }
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const jobs = await readFileJobs();
       const job = jobs.find(item => item.id === id);
@@ -474,7 +474,7 @@ export async function retryJob(
 }
 
 export async function jobById(id: string): Promise<JobRecord | null> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const jobs = await readFileJobs();
     return jobs.find(job => job.id === id) ?? null;
   }
@@ -504,7 +504,7 @@ export type ListJobsInput = {
  */
 export async function listJobs(input: ListJobsInput = {}): Promise<JobRecord[]> {
   const limit = Math.min(Math.max(1, input.limit ?? 50), 200);
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const jobs = await readFileJobs();
     return jobs
       .filter(job => (!input.state || job.state === input.state)
@@ -531,7 +531,7 @@ export async function listJobs(input: ListJobsInput = {}): Promise<JobRecord[]> 
 /** Счётчики для `/api/health` и админки: сколько заданий в каждом состоянии. */
 export async function jobCounters(): Promise<Record<JobState, number>> {
   const counters: Record<JobState, number> = { queued: 0, running: 0, done: 0, failed: 0 };
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     for (const job of await readFileJobs()) counters[job.state]++;
     return counters;
   }

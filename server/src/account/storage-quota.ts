@@ -3,7 +3,7 @@ import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { sandboxRootPath } from "../sandbox/config.js";
-import { isYdbEnabled, ydbQuery, getTable, withAdvisoryLock } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable, withAdvisoryLock } from "../storage/ydb.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 import { limitsForPlan, type PlanId } from "./plans.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -193,7 +193,7 @@ const sizeCacheTtlMs = 15_000;
  */
 export async function readProjectSizes(userId?: string): Promise<Map<string, StoredProjectSize>> {
   const sizes = new Map<string, StoredProjectSize>();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const table = sql.identifier(getTable("project_sizes"));
     const [rows] = userId
@@ -225,7 +225,7 @@ export async function readProjectSizes(userId?: string): Promise<Map<string, Sto
 }
 
 async function readProjectSize(projectId: string): Promise<StoredProjectSize | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const [rows] = await sql<Array<{ user_id: string; size_bytes: number | string | bigint; updated_at: string; last_write_at: string | null }>>`
       SELECT user_id, size_bytes, updated_at, last_write_at
@@ -244,7 +244,7 @@ async function readProjectSize(projectId: string): Promise<StoredProjectSize | n
 }
 
 async function readUserStorage(userId: string): Promise<{ usedBytes: number; updatedAt: string } | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const [rows] = await sql<Array<{ used_bytes: number | string | bigint; updated_at: string }>>`
       SELECT used_bytes, updated_at
@@ -272,7 +272,7 @@ async function writeProjectSize(
   recomputeUser = true,
   lastWriteAt: string = updatedAt,
 ) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     await sql`
       UPSERT INTO ${sql.identifier(getTable("project_sizes"))} (project_id, user_id, size_bytes, updated_at, last_write_at)
@@ -299,7 +299,7 @@ function sumUserProjectSizes(data: StorageSize, userId: string) {
 
 /** Сумма аккаунта пересчитывается из проектов, а не инкрементом: так она не «уплывает» от гонок. */
 async function recomputeUserStorage(userId: string, updatedAt: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const projectSizes = sql.identifier(getTable("project_sizes"));
     const userStorage = sql.identifier(getTable("user_storage"));
@@ -323,7 +323,7 @@ async function recomputeUserStorage(userId: string, updatedAt: string) {
 
 /** Сумма всех аккаунтов пересчитывается после сверки: удалённые проекты не должны тянуть её вверх. */
 async function recomputeAllUserStorage(updatedAt: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const projectSizes = sql.identifier(getTable("project_sizes"));
     const userStorage = sql.identifier(getTable("user_storage"));
@@ -354,7 +354,7 @@ async function recomputeAllUserStorage(updatedAt: string) {
 
 async function deleteProjectSizes(projectIds: string[]) {
   if (!projectIds.length) return;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     await sql`DELETE FROM ${sql.identifier(getTable("project_sizes"))} WHERE project_id = ANY(${projectIds})`;
     return;
@@ -517,7 +517,7 @@ export async function transferProjectStorage(
 ): Promise<number> {
   if (!projectIds.length) return 0;
   const now = new Date().toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = tx ?? ydbQuery();
     const sizes = sql.identifier(getTable("project_sizes"));
     const storage = sql.identifier(getTable("user_storage"));
@@ -610,7 +610,7 @@ function lockedResult(reason: string, startedAt: number): ReconcileResult {
 export async function reconcileStorage(options: { reason?: string; staleMs?: number } = {}): Promise<ReconcileResult> {
   const startedAt = Date.now();
   const reason = options.reason ?? "manual";
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const result = await withAdvisoryLock(RECONCILE_LOCK, () => runReconcile(reason, options.staleMs ?? 0, startedAt));
     return result ?? lockedResult("locked", startedAt);
   }

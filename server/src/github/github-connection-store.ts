@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 export type GitHubConnection = { id:string; userId:string; accessToken:string; githubLogin?:string; createdAt:string };
@@ -17,7 +17,7 @@ async function writeConnection(file:string,connection:GitHubConnection){
 
 export async function saveGitHubConnection(userId:string,accessToken:string,githubLogin?:string){
   const connection:GitHubConnection={id:randomUUID(),userId,accessToken:encryptSecret(accessToken),githubLogin,createdAt:new Date().toISOString()};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("github_connections"))}
         (user_id,id,access_token,github_login,created_at)
@@ -30,7 +30,7 @@ export async function saveGitHubConnection(userId:string,accessToken:string,gith
 }
 
 export async function getGitHubConnection(userId:string):Promise<GitHubConnection|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const sql=ydbQuery();
     const [rows]=await sql<Array<{user_id:string;id:string;access_token:string;github_login:string;created_at:string}>>`
       SELECT user_id,id,access_token,github_login,created_at
@@ -69,7 +69,7 @@ export async function getGitHubConnection(userId:string):Promise<GitHubConnectio
 }
 
 export async function deleteGitHubConnection(userId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("github_connections"))} WHERE user_id = ${userId}`;
     return;
   }

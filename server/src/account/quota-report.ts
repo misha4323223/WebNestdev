@@ -1,7 +1,7 @@
 import { planDisplayName } from "../billing/plan-settings.js";
 import { readFunctionManifest } from "../functions/manifest.js";
 import { sandboxRootPath } from "../sandbox/config.js";
-import { getTable, isYdbEnabled, longQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, longQuery } from "../storage/ydb.js";
 import { limitsForPlan, type PlanId } from "./plans.js";
 
 /**
@@ -77,7 +77,7 @@ const T = (name: string) => longQuery().identifier(getTable(name));
  * иначе на сотне пользователей админка делала бы сотни запросов.
  */
 export async function quotaReport(now = new Date()): Promise<QuotaReport> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     throw new Error("Отчёт по квотам доступен только при хранении в PostgreSQL");
   }
   const month = now.toISOString().slice(0, 7);

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
 
 /**
@@ -31,7 +31,7 @@ async function writeIdentities(identities: YandexIdentity[]) {
 }
 
 export async function findUserIdByYandexId(yandexId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ user_id: string }>>`
       SELECT user_id FROM ${ydbQuery().identifier(getTable("yandex_accounts"))}
       WHERE yandex_id = ${yandexId}
@@ -44,7 +44,7 @@ export async function findUserIdByYandexId(yandexId: string) {
 
 /** The Yandex login linked to a local account, or null when it signed in another way. */
 export async function findYandexIdentityByUserId(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ yandex_id: string; user_id: string; login: string; email: string; created_at: string }>>`
       SELECT yandex_id,user_id,login,email,created_at
       FROM ${ydbQuery().identifier(getTable("yandex_accounts"))}
@@ -59,7 +59,7 @@ export async function findYandexIdentityByUserId(userId: string) {
 }
 
 export async function linkYandexIdentity(identity: YandexIdentity) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("yandex_accounts"))}
         (yandex_id,user_id,login,email,created_at)

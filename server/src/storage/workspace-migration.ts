@@ -7,7 +7,7 @@ import { isLocalWorkspace } from "../sandbox/workspace-mode.js";
 import { hydratePreview } from "../preview/preview-store.js";
 import { listSandboxJobs } from "../sandbox/jobs.js";
 import { isRunActiveAnywhere } from "../agent/run-activity.js";
-import { isYdbEnabled, withAdvisoryLock } from "./ydb.js";
+import { isPostgresEnabled, withAdvisoryLock } from "./ydb.js";
 import { getProjectWorkspaceMeta, moveProjectWorkspace, type ProjectWorkspaceMeta } from "./project-workspace-store.js";
 import { snapshotProject } from "./workspace-snapshot.js";
 
@@ -41,17 +41,21 @@ async function withLocalLock<T>(key: string, action: () => Promise<T>): Promise<
 
 async function withMigrationLock<T>(projectId: string, action: () => Promise<T>): Promise<T> {
   const key = "workspace-migrate:" + projectId;
-  if (!isYdbEnabled()) return withLocalLock(key, action);
+  if (!isPostgresEnabled()) return withLocalLock(key, action);
   const result = await withAdvisoryLock(key, action);
   if (result === null) throw new WorkspaceMigrationRequiredError("Миграция этого проекта уже выполняется");
   return result;
 }
 
-function targetUrl(apiAddress: string): string | null {
+function ownerInternalUrl(apiAddress: string, path: string): string | null {
   const target = ownerTarget(apiAddress);
   if (!target) return null;
   const host = target.hostname.includes(":") ? "[" + target.hostname + "]" : target.hostname;
-  return target.protocol + "//" + host + ":" + target.port + "/api/internal/workspace/restore";
+  return target.protocol + "//" + host + ":" + target.port + path;
+}
+
+function targetUrl(apiAddress: string): string | null {
+  return ownerInternalUrl(apiAddress, "/api/internal/workspace/restore");
 }
 
 export type MigrationResult = {
@@ -211,6 +215,63 @@ export async function migrateProjectWorkspace(
       workspaceEpoch: moved.workspaceEpoch,
     };
   });
+}
+
+/**
+ * Перенос локального проекта по запросу, который пришёл не обязательно на ноду-владельца.
+ *
+ * `migrateProjectWorkspace` обязан работать на владельце (он снимает snapshot с его диска), а
+ * админский запрос может попасть на любую ноду за NLB. Если владелец — эта нода, миграция идёт
+ * здесь же; иначе владельцу отправляется внутренний запрос по общему токену, и уже он снимает
+ * snapshot, восстанавливает проект на цели и меняет pin. Ответ владельца возвращается как есть.
+ */
+export async function migrateProjectToNode(
+  projectId: string,
+  userId: string,
+  targetNode: string,
+): Promise<MigrationResult> {
+  const project = await getProject(projectId);
+  if (!project || project.userId !== userId) throw new Error("Проект не найден");
+  const owner = project.node?.trim() || nodeId();
+  if (owner === nodeId()) return migrateProjectWorkspace(projectId, userId, targetNode);
+
+  const ownerNode = await getNode(owner);
+  if (!ownerNode || ownerNode.status === "offline") {
+    throw new WorkspaceMigrationRequiredError("Нода-владелец " + owner + " недоступна: перенос невозможен");
+  }
+  if (!ownerNode.apiAddress.trim()) {
+    throw new WorkspaceMigrationRequiredError("У ноды-владельца " + owner + " не задан внутренний API-адрес");
+  }
+  const url = ownerInternalUrl(ownerNode.apiAddress, "/api/internal/workspace/migrate");
+  if (!url) throw new WorkspaceMigrationRequiredError("Некорректный внутренний API-адрес ноды-владельца");
+  const token = internalToken();
+  if (token.length < 32) throw new WorkspaceMigrationRequiredError("WEBNESTDEV_INTERNAL_TOKEN не задан: миграция невозможна");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-webnestdev-internal": "1",
+      "x-webnestdev-internal-token": token,
+    },
+    body: JSON.stringify({ projectId, userId, targetNode }),
+    signal: AbortSignal.timeout(15 * 60_000),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    let message = "Нода-владелец " + owner + " не перенесла проект: HTTP " + response.status + " " + text.slice(0, 300);
+    try {
+      const parsed = JSON.parse(text) as { error?: unknown };
+      if (typeof parsed.error === "string" && parsed.error) message = parsed.error;
+    } catch {
+      // Ответ не JSON — оставляем текст с кодом HTTP.
+    }
+    throw new WorkspaceMigrationRequiredError(message);
+  }
+  const body = await response.json().catch(() => null) as Partial<MigrationResult> | null;
+  if (!body || typeof body.projectId !== "string" || typeof body.to !== "string") {
+    throw new WorkspaceMigrationRequiredError("Нода-владелец вернула некорректный ответ миграции");
+  }
+  return body as MigrationResult;
 }
 
 /** Метаданные для админского ответа без раскрытия путей и токенов. */

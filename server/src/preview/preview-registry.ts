@@ -1,4 +1,4 @@
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 import type { PreviewState } from "./types.js";
 
 /**
@@ -101,7 +101,7 @@ export function previewFromRow(row: PreviewRow, now = Date.now()): PreviewState 
 }
 
 const postgresBackend: SharedPreviewBackend = {
-  enabled: () => isYdbEnabled(),
+  enabled: () => isPostgresEnabled(),
   async save(state) {
     await initializeStorage();
     const table = ydbQuery().identifier(getTable("previews"));

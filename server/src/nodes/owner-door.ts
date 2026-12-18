@@ -15,7 +15,7 @@ import { internalApiPort, internalApiTokenConfigured, ownerRoutingEnabled } from
  */
 
 const PROJECT_PATH = /^\/api\/projects\/[^/?#]+(?:\/|$)/;
-const INTERNAL_RESTORE_PATH = /^\/api\/internal\/workspace\/restore$/;
+const INTERNAL_WORKSPACE_PATH = /^\/api\/internal\/workspace\/(?:restore|migrate)$/;
 
 export type OwnerDoorOptions = {
   port?: number;
@@ -41,7 +41,7 @@ function tokenMatches(received: string, expected: string): boolean {
 function allowedPath(url: string | undefined): boolean {
   const path = (url ?? "").split("?")[0] ?? "";
   if (PROJECT_PATH.test(path)) return true;
-  if (INTERNAL_RESTORE_PATH.test(path)) return true;
+  if (INTERNAL_WORKSPACE_PATH.test(path)) return true;
   // WebSocket агента: projectId обязателен в query, иначе владельца выбрать нельзя.
   if (path === "/ws") {
     const query = new URLSearchParams((url ?? "").split("?")[1] ?? "");

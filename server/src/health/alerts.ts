@@ -21,7 +21,7 @@ import { archiveErrorsLastHour } from "../storage/archive-health.js";
 import { reconcileHealthStats } from "../hosting/reconcile-health.js";
 import { objectStoreConfigFromEnv, s3ObjectStore } from "../storage/object-store.js";
 import { readManifest } from "../storage/postgres-backup.js";
-import { isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { sandboxRootDir } from "../sandbox/config.js";
 import { getPlatformEnv } from "../platform/platform-env.js";
 import { sendMail } from "../mail/mailer.js";
@@ -154,7 +154,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 }
 
 async function currentDatabaseName(): Promise<string | null> {
-  if (!isYdbEnabled()) return null;
+  if (!isPostgresEnabled()) return null;
   const [rows] = await withTimeout(
     ydbQuery()<Array<{ name: string }>>`SELECT current_database() AS name`,
     5_000,
@@ -169,7 +169,7 @@ async function currentDatabaseName(): Promise<string | null> {
  * лишнего письма. Для JSON-хранилища проверка не применима.
  */
 async function backupAgeHours(now: number): Promise<{ applicable: boolean; ageHours: number | null; detail?: string }> {
-  if (!isYdbEnabled()) return { applicable: false, ageHours: null };
+  if (!isPostgresEnabled()) return { applicable: false, ageHours: null };
   let database: string | null;
   try {
     database = await currentDatabaseName();

@@ -81,6 +81,8 @@ export type RunnerStatus = {
     root: string;
     hostRoot: string;
     shared: boolean;
+    /** Режим хранения самой ноды: по нему API понимает, нужна ли миграция через snapshot. */
+    mode?: "shared" | "local";
   };
   previewNetwork: string;
   previewAttachNetworks: string[];

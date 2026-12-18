@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { creditPoolFor, limitsForPlan, type PlanId, type UsageKind, type UsageSnapshot } from "./plans.js";
 import { utcDay, utcWeekStart, weekDays } from "./usage-week.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -92,7 +92,7 @@ async function ydbWeeklyAgentRuns(userId: string, weekStart: string, date: strin
 export async function getUsageSnapshot(userId: string, now = new Date()): Promise<UsageSnapshot> {
   const date = utcDay(now);
   const weekStart = utcWeekStart(now);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{kind:string;used:number|string|bigint}>>`
       SELECT kind, used FROM ${ydbQuery().identifier(getTable("usage_counters"))}
       WHERE user_id = ${userId} AND usage_date = ${date}
@@ -132,9 +132,9 @@ async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date
   const event: UsageEvent = { id: randomUUID(), userId, date, kind: "agentRuns", createdAt: now.toISOString() };
   // Недельный ключ сериализует запуски разных дней одной недели: дневной замок здесь не подходит.
   // В JSON-режиме он всё равно остаётся на пользователя, а не на всю платформу.
-  const lockKey = isYdbEnabled() ? userId + ":week:" + weekStart : "json:" + userId + ":week:" + weekStart;
+  const lockKey = isPostgresEnabled() ? userId + ":week:" + weekStart : "json:" + userId + ":week:" + weekStart;
   return withLock(lockKey, async () => {
-    if (isYdbEnabled()) {
+    if (isPostgresEnabled()) {
       const sql = ydbQuery();
       const usageCountersTable = sql.identifier(getTable("usage_counters"));
       const usageEventsTable = sql.identifier(getTable("usage_events"));
@@ -198,11 +198,11 @@ export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId
   if (kind === "agentRuns") return consumeAgentRunUsage(userId, plan, now);
   const date = utcDay(now);
   // JSON mode shares a daily file, so serialize all writers. YDB mode serializes per account in this process.
-  const lockKey = isYdbEnabled() ? userId + ":" + date : "json:" + date;
+  const lockKey = isPostgresEnabled() ? userId + ":" + date : "json:" + date;
   return withLock(lockKey, async () => {
     const limit = limitsForPlan(plan)[DAILY_LIMIT_KEY[kind]];
     const event: UsageEvent = { id: randomUUID(), userId, date, kind, createdAt: now.toISOString() };
-    if (isYdbEnabled()) {
+    if (isPostgresEnabled()) {
       // Serializable read-write transaction: competing reservations conflict on the same counter key.
       // The SDK retries retryable conflicts, so every replica observes the committed counter value.
       const sql = ydbQuery();
@@ -271,7 +271,7 @@ function monthWindow(now = new Date()) {
  */
 async function monthlyTokensUsed(userId: string, now = new Date()): Promise<{ month: string; used: number }> {
   const { month, first, today, days } = monthWindow(now);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ prompt_tokens: number | string | bigint; completion_tokens: number | string | bigint }>>`
       SELECT prompt_tokens, completion_tokens FROM ${ydbQuery().identifier(getTable("model_usage"))}
       WHERE user_id = ${userId} AND usage_date >= ${first} AND usage_date <= ${today}
@@ -319,7 +319,7 @@ export async function getTokenBudget(userId: string, plan: PlanId, now = new Dat
  */
 async function monthlyCreditsUsed(userId: string, now = new Date()): Promise<{ month: string; used: number }> {
   const { month, first, today, days } = monthWindow(now);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       prompt_tokens: number | string | bigint;
       completion_tokens: number | string | bigint;
@@ -578,7 +578,7 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
     usageByDay.set(date, { runs: 0, promptTokens: 0, completionTokens: 0, cachedPromptTokens: 0, credits: 0, imageCredits: 0, videoCredits: 0, costEstimate: 0 });
   }
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [counterRows] = await ydbQuery()<Array<{usage_date: string; kind: string; used: number | string | bigint}>>`
       SELECT usage_date, kind, used FROM ${ydbQuery().identifier(getTable("usage_counters"))}
       WHERE user_id = ${userId} AND usage_date >= ${from} AND usage_date <= ${to}
@@ -753,7 +753,7 @@ export async function recordRunUsage(userId: string, input: RunUsageInput, now =
     estimated: input.estimated,
     createdAt: now.toISOString(),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("model_usage"))}
         (user_id, usage_date, run_id, project_id, conversation_id, model, model_id, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, estimated, created_at)
@@ -791,7 +791,7 @@ export type RunUsageRecord = {
 
 export async function getRunUsage(userId: string, runId: string, now = new Date()): Promise<RunUsageRecord | null> {
   const date = utcDay(now);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       prompt_tokens: number | string | bigint;
       completion_tokens: number | string | bigint;
@@ -833,7 +833,7 @@ export async function getRunUsage(userId: string, runId: string, now = new Date(
 export async function getCostSnapshot(userId: string, now = new Date()): Promise<CostSnapshot> {
   const date = utcDay(now);
   let records: UsageCostRecord[];
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{run_id:string;project_id:string;conversation_id:string;model:string;model_id:string|null;prompt_tokens:number|string|bigint;completion_tokens:number|string|bigint;cached_prompt_tokens:number|string|bigint;credits:number|string|bigint|null;estimated:boolean;created_at:string}>>`
       SELECT run_id, project_id, conversation_id, model, model_id, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, estimated, created_at
       FROM ${ydbQuery().identifier(getTable("model_usage"))}

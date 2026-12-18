@@ -45,6 +45,7 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.payment.close": "Close",
   "home.payment.refresh": "Refresh",
 
+  "home.blogLink": "Learn more about the platform and features",
   "home.journal.title": "Getting started and details",
   "home.journal.all": "All articles",
   "home.journal.readTime": "{time} read",
@@ -165,7 +166,7 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.template.ai.prompt": "Create an AI assistant: a chat with a model, conversation history and a knowledge base built from documents",
   "home.template.ai.why": "it needs backend features and an AI provider key",
 
-  "home.kickoff": "Quick start: {group} → “{template}”.\n\nTask: {task}.\n\nThis is the first request for a new project. Right now only a plan is needed: do not study files, do not mention that the project is empty, and do not write intermediate reasoning. Ask two short questions one at a time through question.ask — who the product is for and which data matters; if the product needs data, offer in the same question a choice of the built-in NestDev database, your own database or no database. Then ask about style and tone. After the answers, assemble the project summary through plan.update: goal and audience, pages and screens, data and the chosen database, integrations, visual style, verification. Leave every item pending and do not start development.",
+  "home.kickoff": "Quick start: {group} → “{template}”.\n\nTask: {task}.\n\nThis is the first request for a new project. Right now only a plan is needed: do not study files, do not mention that the project is empty, and do not write intermediate reasoning. Ask two short questions one at a time through question.ask — who the product is for and which data matters; if the product needs data, offer in the same question a choice of the built-in NestDev database, your own database or no database. Then ask about style and tone. After the answers, assemble the project summary through plan.update: goal and audience, pages and screens, data and the chosen database, integrations, visual style, verification. Leave every item pending and do not start development. If the project is a web app with a server part, plan a split build: the frontend builds into a static directory, the server starts as a separate npm script on its own port and serves /api (and /ws when needed); name those scripts and paths in the summary. Such a project must open in the light preview. Do not split a single process (Next.js, Nuxt, Remix), a bot or a project without pages — name the normal start for them.",
 
   "home.rail.aria": "Account sections",
   "home.rail.nav.integrations": "Integrations",
@@ -179,6 +180,14 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.rail.section.projects.eyebrow": "PROJECTS",
   "home.rail.section.projects.title": "All projects · {count}",
   "home.rail.section.projects.empty": "No projects yet. Describe an idea on the home page — the project will appear here.",
+  "home.rail.project.type": "Type",
+  "home.rail.project.typeFallback": "Project",
+  "home.rail.project.updated": "Updated",
+  "home.rail.project.publication": "Publication",
+  "home.rail.project.address": "Site address",
+  "home.rail.project.notPublished": "not published",
+  "home.rail.project.checking": "checking…",
+  "home.rail.project.unknown": "no data",
   "home.rail.upsell.aria": "Subscription and plan",
   "home.rail.upsell.label": "Subscription",
   "home.rail.settings.aria": "Settings — open the account settings",

@@ -602,6 +602,9 @@ services:
       WEBNESTDEV_REMOTE_NODES: ${WEBNESTDEV_REMOTE_NODES:-}
       WEBNESTDEV_RUNNER_HEARTBEAT_MS: ${WEBNESTDEV_RUNNER_HEARTBEAT_MS:-30000}
       WEBNESTDEV_AUTO_MOVE_PROJECTS: ${WEBNESTDEV_AUTO_MOVE_PROJECTS:-0}
+      # Автоматическая ребалансировка проектов между живыми нодами. В local-режиме перенос идёт
+      # через snapshot/restore и выполняется только на ноде-владельце. По умолчанию выключена.
+      WEBNESTDEV_REBALANCE_PROJECTS: ${WEBNESTDEV_REBALANCE_PROJECTS:-0}
       SANDBOX_MODE: docker
       # В production — только runsc (gVisor) для команд, заданий, превью и проб. docker
       # остаётся явным режимом разработки и в production запрещён конфигурацией сервера.
@@ -725,6 +728,7 @@ services:
       # переменные: без этой строки AGENT_REPO_MAP=1 в .env на ВМ до сервера не доходил бы.
       # Пусто или 0 — прежний путь: обход проекта и лексический подбор файлов, без индекса.
       AGENT_REPO_MAP: ${AGENT_REPO_MAP:-}
+      AGENT_QUERY_EXPANSION: ${AGENT_QUERY_EXPANSION:-}
       # Контекст и шаги. Compose передаёт в контейнер только перечисленные переменные, поэтому
       # лимиты из .env на ВМ без этих строк до сервера не доходят. Пусто — значение по умолчанию
       # в context-budget.ts (250k/80 платно, 120k/80 бесплатно, 20×2 шагов).

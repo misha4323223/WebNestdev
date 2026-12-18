@@ -77,6 +77,10 @@ test("the local dependency cache is accepted only at /workspace/node_modules and
 test("the remaining preview and job operations stay available", async () => {
   await assert.doesNotReject(assertDockerArgsAllowed(["rm", "-f", "wnd-job-1"]));
   await assert.doesNotReject(assertDockerArgsAllowed(["logs", "--tail", "120", "wnd-preview-1"]));
+  await assert.doesNotReject(assertDockerArgsAllowed(["logs", "--tail", "1", "--timestamps", "wnd-job-1"]));
+  await assert.rejects(assertDockerArgsAllowed(["logs", "--timestamps", "wnd-job-1"]), /logs/);
+  await assert.doesNotReject(assertDockerArgsAllowed(["stats", "--no-stream", "--no-trunc", "--format", "{{.CPUPerc}}", "wnd-job-1"]));
+  await assert.rejects(assertDockerArgsAllowed(["stats", "--no-stream", "--format", "{{.MemUsage}}", "wnd-job-1"]), /stats/);
   await assert.doesNotReject(assertDockerArgsAllowed(["inspect", "-f", "{{.State.Running}}", "abc123"]));
   await assert.doesNotReject(assertDockerArgsAllowed(["ps", "-aq", "--filter", "label=webnestdev.preview"]));
   await assert.doesNotReject(assertDockerArgsAllowed(["ps", "-aq", "--no-trunc", "--filter", "label=webnestdev.preview"]));

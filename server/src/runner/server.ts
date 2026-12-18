@@ -123,7 +123,9 @@ function relativeCwd(root: string, cwd: string) {
  */
 function dockerTargets(args: string[]): { ids: string[]; allowMissing: boolean } {
   if (args[0] === "rm") return { ids: args.slice(2), allowMissing: true };
-  if (args[0] === "logs" || args[0] === "inspect") return { ids: [args[3]], allowMissing: true };
+  // У `logs` и `stats` контейнер — последний аргумент (у логов может быть `--timestamps`).
+  if (args[0] === "logs" || args[0] === "stats") return { ids: [args[args.length - 1] ?? ""], allowMissing: true };
+  if (args[0] === "inspect") return { ids: [args[3]], allowMissing: true };
   if (args[0] === "exec") {
     return { ids: [args[1] === "-d" ? args[2] : args[1]], allowMissing: false };
   }

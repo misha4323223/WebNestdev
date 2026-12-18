@@ -6,6 +6,7 @@ import { isSecretProjectPath } from "../secrets/secret-paths.js";
 import { isIgnoredProjectDir } from "../project-ignore.js";
 import { getRepoIndex } from "./repo-index/build.js";
 import { findRelevantFiles } from "./repo-index/query.js";
+import { needsQueryExpansion } from "./repo-index/query-expansion.js";
 import { rankCandidateFiles, type RankedFile } from "./context-retrieval-rank.js";
 
 // Контекст — это аванс, а не склад. Восемь файлов и короткий фрагмент каждого дают модели
@@ -69,6 +70,8 @@ export type RetrievalOptions = {
   repoMap?: boolean;
   /** Planner mode is read-only; it must not leave a cache file in the project. */
   useDiskCache?: boolean;
+  /** Optional English keyword expansion for a Russian descriptive query; failures are ignored. */
+  expandQuery?: (task: string) => Promise<string | null>;
 };
 
 export async function retrieveRelevantFiles(
@@ -87,7 +90,16 @@ export async function retrieveRelevantFiles(
         verify: true,
         ...(options.useDiskCache === false ? { useDiskCache: false } : {}),
       });
-      const matches = findRelevantFiles(index, task, { limit: MAX_FILES });
+      // Русский описательный запрос не находит английский путь: переводим суть в ключевые слова
+      // и добавляем их к исходному запросу. Исходные слова остаются, перевод только дополняет.
+      let searchText = task;
+      if (options.expandQuery && needsQueryExpansion(task)) {
+        try {
+          const expanded = await options.expandQuery(task);
+          if (expanded) searchText = expanded + "\n" + task;
+        } catch { /* расширение — подсказка, его сбой не должен ломать подбор файлов */ }
+      }
+      const matches = findRelevantFiles(index, searchText, { limit: MAX_FILES });
       if (matches.length) {
         const rendered = await renderExcerpts(
           sandbox.root,

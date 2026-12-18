@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "./pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "./pg.js";
 
 /**
  * Счётчики частоты с общим состоянием.
@@ -80,7 +80,7 @@ export async function consumeRateLimit(
   now = Date.now(),
 ): Promise<RateLimitVerdict> {
   const resetAt = now + windowMs;
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const buckets = await readBuckets();
       const current = buckets[key];
@@ -124,7 +124,7 @@ function prune(buckets: Record<string, StoredBucket>, now: number): Record<strin
 
 /** Сброс всех окон: нужен тестам и ручной разблокировке при разборе инцидента. */
 export async function clearRateLimits(): Promise<void> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     await withFileLock(async () => {
       await rm(file(), { force: true }).catch(() => undefined);
     });
@@ -137,7 +137,7 @@ export async function clearRateLimits(): Promise<void> {
 
 /** Сколько сейчас активно окон — для админки и `/api/health`. */
 export async function activeRateLimitWindows(now = Date.now()): Promise<number> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const buckets = await readBuckets();
     return Object.values(buckets).filter(bucket => bucket.resetAt > now).length;
   }

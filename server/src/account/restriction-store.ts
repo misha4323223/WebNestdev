@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 
 /**
  * Блокировка аккаунта администратором.
@@ -80,7 +80,7 @@ function fromRow(row: RestrictionRow): UserRestriction {
 }
 
 export async function getRestriction(userId: string): Promise<UserRestriction | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<RestrictionRow[]>`
       SELECT user_id, blocked_at, blocked_by, blocked_by_label, reason
       FROM ${ydbQuery().identifier(getTable("user_restrictions"))}
@@ -112,7 +112,7 @@ export async function blockUser(input: {
     blockedByLabel: input.adminLabel,
     reason: input.reason,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("user_restrictions"))}
         (user_id, blocked_at, blocked_by, blocked_by_label, reason)
@@ -128,7 +128,7 @@ export async function blockUser(input: {
 
 /** Снимает блокировку; `false` — блокировки не было (сессии при этом всё равно уже отозваны). */
 export async function unblockUser(userId: string): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const existing = await getRestriction(userId);
     if (!existing) return false;
     await ydbQuery()`

@@ -217,7 +217,8 @@ preview's own dependency install (the panel shows the same reason). Deleting and
 `terminal.exec` stay available on purpose: with a full disk the user must still be able to remove
 `node_modules`, old builds or a project, and the brake lifts by itself once occupancy drops below
 the threshold. The limit is a percentage, not gigabytes, because nodes have different disks that
-grow (48 GB and 19 GB today) and one percentage is the same rule on every machine. An unreadable
+grow (48 GB on node-1 and 100 GB on node-2 today) and one percentage is the same rule on every
+machine. An unreadable
 `statfs` does not block work — health reports the disk as "not measured" instead. Known bypass:
 a command run through `terminal.exec` can still install packages.
 

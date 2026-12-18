@@ -29,7 +29,7 @@ test("«Плюс» получает кредиты, функции и домен
   assert.match(brief, /Current plan: «Плюс» \(pro\)/);
   assert.match(brief, /6 projects/);
   assert.match(brief, /2 GB of account storage/);
-  assert.match(brief, /7 000 agent credits per month/);
+  assert.match(brief, /8 000 agent credits per month/);
   assert.match(brief, /5 serverless functions per site/);
   assert.match(brief, /a client database of 128 MB/);
   assert.match(brief, /CLIENT DATABASE: this plan includes a managed PostgreSQL database/);
@@ -49,7 +49,7 @@ test("«Премиум» получает всё, что продаёт ката
   assert.match(brief, /Current plan: «Премиум» \(team\)/);
   assert.match(brief, /9 projects/);
   assert.match(brief, /10 GB of account storage/);
-  assert.match(brief, /12 000 agent credits per month/);
+  assert.match(brief, /16 000 agent credits per month/);
   assert.match(brief, /25 serverless functions per site/);
   assert.match(brief, /a client database of 1024 MB/);
   assert.match(brief, /repository import up to 1024 MB/);

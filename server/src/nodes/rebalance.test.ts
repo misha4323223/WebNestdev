@@ -62,6 +62,21 @@ test("draining and stale nodes take no part in a move", () => {
   assert.equal(plan, null);
 });
 
+test("в локальном режиме узлы с режимом shared не участвуют в переносе", () => {
+  const nodes = [
+    node({ id: "node-1", workspaceMode: "local", memoryUsedMb: 3600 }),
+    node({ id: "node-2", workspaceMode: "local", memoryUsedMb: 200 }),
+    node({ id: "node-3", workspaceMode: "shared", memoryUsedMb: 0 }),
+  ];
+  const plan = planRebalance(nodes, new Map([["node-1", 4]]), {
+    requiredMemoryMb: 1024,
+    marginMb: 512,
+    now: NOW,
+    workspaceMode: "local",
+  });
+  assert.deepEqual(plan, { from: "node-1", to: "node-2", fromFreeMb: -528, toFreeMb: 2872 });
+});
+
 test("the node that already has every project is not a source", () => {
   const nodes = [
     node({ id: "local", memoryUsedMb: 3600 }),

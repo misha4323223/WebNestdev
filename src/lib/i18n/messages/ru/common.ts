@@ -4,6 +4,7 @@ export const common = {
   "common.loadingLegal": "Загружаем документы",
   "common.loadingHome": "Загружаем главную",
   "common.loadingWorkspace": "Загружаем рабочую область",
+  "common.startingProject": "Запускаем разработку",
   "common.loadingOnboarding": "Загружаем знакомство",
   "common.checkingSession": "Проверяем сессию",
   "common.bootNote": "Подготавливаем рабочее пространство. После обновления приложения это занимает несколько секунд.",

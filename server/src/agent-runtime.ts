@@ -8,6 +8,7 @@ import { notesNotice,notesUpdateNotice,readNoteLines } from "./agent/notes.js";
 import { agentPlanBrief } from "./agent/plan-brief.js";
 import { buildProjectContext } from "./agent/context-builder.js";
 import { retrieveRelevantFiles } from "./agent/context-retrieval.js";
+import { createPlatformQueryExpansion } from "./agent/query-expansion-runtime.js";
 import { executeTool } from "./agent/tool-executor.js";
 import { startParallelBatch } from "./agent/parallel-tool-calls.js";
 import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
@@ -171,6 +172,13 @@ export class AgentRuntime {
       const milestones=agentFeatureEnabled("milestones");
       const reviewerEnabled=agentFeatureEnabled("reviewer");
       const multiWriter=agentFeatureEnabled("multiWriter");
+      // Расширение русского описательного запроса: только при включённом флаге, включённой карте
+      // репозитория, платном тарифе и без своего провайдера. Нет `mini` — работает старый путь.
+      let expandQuery:((task:string)=>Promise<string|null>)|undefined;
+      const expansionPlan=request.plan==="pro"||request.plan==="team"?request.plan:undefined;
+      if(repoMap&&mode==="developer"&&agentFeatureEnabled("queryExpansion")&&!config&&expansionPlan){
+        expandQuery=await createPlatformQueryExpansion(expansionPlan,defaultPlatformConfig,signal);
+      }
       const projectContext=await buildProjectContext(project,request.userId,{
         repoMap,
         archMemory,
@@ -237,6 +245,7 @@ export class AgentRuntime {
       // он только добавляет пустой контекст и задерживает первый вопрос.
       const relevantFiles=planning?"":await retrieveRelevantFiles(request.projectId,request.userId,task,{
         repoMap,
+        ...(expandQuery?{expandQuery}:{}),
         // Планировщик обещал не менять проект: даже служебный кэш карты ему не пишем.
         useDiskCache:mode!=="planner",
       });

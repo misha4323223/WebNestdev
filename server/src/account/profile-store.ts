@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 
 /**
  * Контактные данные аккаунта: имя, почта для связи и согласия на письма.
@@ -51,7 +51,7 @@ async function writeJsonAtomic(file: string, value: unknown) {
 }
 
 export async function getUserProfile(userId: string): Promise<OnboardingProfile | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       name: string; email: string; newsletter: boolean; product_updates: boolean;
       source: string; completed_at: string; updated_at: string;
@@ -92,7 +92,7 @@ export async function saveUserProfile(userId: string, input: OnboardingInput): P
     completedAt: existing?.completedAt ?? now,
     updatedAt: now,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("user_profiles"))}
         (user_id,name,email,newsletter,product_updates,source,completed_at,updated_at)
@@ -111,7 +111,7 @@ export async function saveUserProfile(userId: string, input: OnboardingInput): P
  * поэтому они уходят и в режиме `account`, когда проекты остаются платформе.
  */
 export async function deleteUserProfile(userId: string): Promise<void> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("user_profiles"))} WHERE user_id = ${userId}`;
     return;
   }

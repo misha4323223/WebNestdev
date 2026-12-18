@@ -266,9 +266,23 @@ export async function assertDockerArgsAllowed(args: string[]): Promise<void> {
     return;
   }
   if (head === "logs") {
-    if (args.length !== 4 || args[1] !== "--tail") reject("Разрешено только docker logs --tail <n> <container>");
+    // `--timestamps` нужен наблюдению за заданием: по времени последней строки видно, пишет ли
+    // ещё процесс вывод. Остальные флаги логов по-прежнему закрыты.
+    const withTimestamps = args.length === 5 && args[3] === "--timestamps";
+    if ((args.length !== 4 && !withTimestamps) || args[1] !== "--tail") {
+      reject("Разрешено только docker logs --tail <n> [--timestamps] <container>");
+    }
     if (!/^[1-9][0-9]{0,4}$/.test(args[2])) reject("Недопустимый хвост логов");
-    assertContainer(args[3]);
+    assertContainer(withTimestamps ? args[4] : args[3]);
+    return;
+  }
+  if (head === "stats") {
+    // Одиночный замер CPU для наблюдения за заданием; потоковая статистика запрещена и здесь.
+    const valid = args.length === 6 &&
+      args[1] === "--no-stream" && args[2] === "--no-trunc" &&
+      args[3] === "--format" && args[4] === "{{.CPUPerc}}";
+    if (!valid) reject("Разрешено только docker stats --no-stream --no-trunc --format {{.CPUPerc}} <container>");
+    assertContainer(args[5]);
     return;
   }
   if (head === "inspect") {

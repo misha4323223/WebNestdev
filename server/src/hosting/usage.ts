@@ -1,4 +1,4 @@
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { listReleases, listSites } from "./site-store.js";
 
 /**
@@ -7,7 +7,7 @@ import { listReleases, listSites } from "./site-store.js";
  * Иначе получился бы цикл, из-за которого квота в одном из путей считалась бы без сайтов.
  */
 export async function hostingBytesForUser(userId: string): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ bytes: string | number | bigint }>>`
       SELECT COALESCE(SUM(bytes), 0)::bigint AS bytes
         FROM ${ydbQuery().identifier(getTable("site_releases"))}
@@ -24,7 +24,7 @@ export async function hostingBytesForUser(userId: string): Promise<number> {
 }
 
 export async function hostingBytesGlobal(): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ bytes: string | number | bigint }>>`
       SELECT COALESCE(SUM(bytes), 0)::bigint AS bytes
         FROM ${ydbQuery().identifier(getTable("site_releases"))}

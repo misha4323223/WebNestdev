@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 /**
@@ -55,7 +55,7 @@ function decode(record: Omit<ServiceConnection, "userId" | "service">) {
 
 export async function saveServiceConnection(connection: ServiceConnection) {
   const stored = { ...connection, secret: encryptSecret(connection.secret) };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("service_connections"))}
         (user_id,service,secret,account,created_at,updated_at)
@@ -69,7 +69,7 @@ export async function saveServiceConnection(connection: ServiceConnection) {
 }
 
 export async function listServiceConnections(userId: string): Promise<ServiceConnection[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ service: string; secret: string; account: string; created_at: string; updated_at: string }>>`
       SELECT service,secret,account,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("service_connections"))}
@@ -101,7 +101,7 @@ export async function getServiceConnection(userId: string, service: string) {
 }
 
 export async function deleteServiceConnection(userId: string, service: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("service_connections"))} WHERE user_id = ${userId} AND service = ${service}`;
     return;
   }

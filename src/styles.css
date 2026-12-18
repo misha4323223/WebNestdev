@@ -537,7 +537,10 @@ button,textarea{font:inherit}button{color:inherit}
 .app-loading--boot .heartbeat-line{max-width:min(640px,100%)}
 .app-loading--boot strong{font-size:clamp(23px,3vw,32px);font-weight:600;letter-spacing:-.01em;color:#e7e2d8}
 .app-loading--boot span{font-size:clamp(13px,1.35vw,16px);max-width:520px;line-height:1.65;color:#939aa5}
-@media(max-width:560px){.app-loading--boot{gap:16px}.app-loading--boot .heartbeat-line{height:clamp(88px,28vw,120px)}.app-loading--boot strong{font-size:21px}}.workspace-overlay-panel{flex:1;min-width:0;min-height:0;overflow:auto}.settings-panel{max-width:720px;margin:20px auto;border:1px solid var(--line-warm);background:#111419;border-radius:9px;overflow:hidden}.settings-body{padding:18px;display:grid;gap:14px;color:#969da7;font-size:11px}.settings-body label{display:grid;gap:6px;color:#777f89}.settings-body label span{color:#d0d4da}.settings-body select,.settings-body input{height:32px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#dce0e5;padding:0 9px;outline:none}.settings-save{width:max-content;padding:0 12px}.preview-frame{flex:1;width:100%;border:0;background:#fff}.preview-actions{display:flex;gap:3px}.preview-error{margin:10px 12px;padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px}
+@media(max-width:560px){.app-loading--boot{gap:16px}.app-loading--boot .heartbeat-line{height:clamp(88px,28vw,120px)}.app-loading--boot strong{font-size:21px}}
+.landing-kickoff-error{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:120;max-width:min(520px,calc(100vw - 32px));display:flex;align-items:center;gap:12px;padding:10px 10px 10px 14px;border:1px solid #6a3c36;border-radius:9px;background:#1b1212;color:#e3b0a6;font-size:12px;line-height:1.45;box-shadow:0 16px 40px rgba(0,0,0,.45)}
+.landing-kickoff-error button{flex:none;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:transparent;color:#c98f85;font-size:16px;line-height:1;cursor:pointer}
+.landing-kickoff-error button:hover{background:#2a1b1b;color:#f0c5bc}.workspace-overlay-panel{flex:1;min-width:0;min-height:0;overflow:auto}.settings-panel{max-width:720px;margin:20px auto;border:1px solid var(--line-warm);background:#111419;border-radius:9px;overflow:hidden}.settings-body{padding:18px;display:grid;gap:14px;color:#969da7;font-size:11px}.settings-body label{display:grid;gap:6px;color:#777f89}.settings-body label span{color:#d0d4da}.settings-body select,.settings-body input{height:32px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#dce0e5;padding:0 9px;outline:none}.settings-save{width:max-content;padding:0 12px}.preview-frame{flex:1;width:100%;border:0;background:#fff}.preview-actions{display:flex;gap:3px}.preview-error{margin:10px 12px;padding:9px;border:1px solid #4a3030;border-radius:6px;background:#1b1212;color:#d99b9b;font-size:10px}
 .preview-hint{margin:10px 12px;padding:9px;border:1px solid #3a3427;border-radius:6px;background:#171408;color:#cdb171;font-size:10px}
 .preview-spin{animation:agent-spin 1s linear infinite}
 .preview-starting{margin:auto;width:min(280px,100%);padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:17px}
@@ -4426,7 +4429,7 @@ button,textarea{font:inherit}button{color:inherit}
 .home-screen .recent-open{display:flex;align-items:flex-start;gap:9px;width:100%;min-height:84px;padding:9px 9px 27px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
 .home-screen .recent-thumb{width:32px;height:32px;flex:none;border-radius:11px 4px 11px 4px;border-color:rgba(216,178,122,.22);background:radial-gradient(circle at 30% 0,rgba(216,178,122,.2),#171b1d);color:#e1c9a3}
 .home-screen .recent-copy{flex:1;min-width:0;display:grid;gap:4px;padding:1px 14px 0 0}
-.home-screen .recent-index{color:#6e756e;font:7.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.13em;text-transform:uppercase}
+.home-screen .recent-date{color:#858c84;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .home-screen .recent-open strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.3;color:#dfe2dc;white-space:normal}
 .home-screen .recent-go{position:absolute;top:11px;right:10px;color:#5c645e;transition:color .15s ease,transform .15s ease}
 .home-screen .recent-card:hover .recent-go{color:#d8b27a;transform:translate(1px,-1px)}
@@ -4480,7 +4483,7 @@ button,textarea{font:inherit}button{color:inherit}
   .home-screen .recent-open{min-height:76px;padding:8px 7px 24px;gap:7px}
   .home-screen .recent-thumb{width:27px;height:27px;border-radius:9px 3px 9px 3px}
   .home-screen .recent-copy{padding-right:8px;gap:2px}
-  .home-screen .recent-index{font-size:6.5px;letter-spacing:.1em}
+  .home-screen .recent-date{font-size:8.5px}
   .home-screen .recent-open strong{font-size:10.5px}
   .home-screen .recent-go{display:none}
   .home-screen .recent-tools{right:5px;bottom:4px;opacity:.9;gap:3px}
@@ -4837,6 +4840,9 @@ button,textarea{font:inherit}button{color:inherit}
 .home-bridge{position:relative;z-index:1;width:min(var(--branch),100%);height:248px;margin:0 0 0 auto;border:0;border-right:1px solid rgba(216,178,122,.3);background:linear-gradient(180deg,#0e1114 0,#101519 38%,#12181c 68%,#141a1e 100%);box-shadow:inset -1px 0 0 rgba(216,178,122,.06)}
 .home-bridge::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;pointer-events:none;background:linear-gradient(180deg,rgba(216,178,122,.22),rgba(216,178,122,.06) 58%,rgba(216,178,122,.2));box-shadow:0 0 18px rgba(216,178,122,.14)}
 .home-composer-wrap{position:relative;z-index:1;width:min(580px,100%);margin:0 0 0 auto;padding:0}
+.home-blog-link{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:10px;color:#ad9a7c;font-size:10.5px;line-height:1.4;text-decoration:none;transition:color .15s ease}
+.home-blog-link:hover{color:#e8d2ad}
+@media(max-width:900px){.home-blog-link{justify-content:flex-start}}
 .home-composer{position:relative;border-radius:16px 0 16px 16px;border-top:0;border-color:rgba(216,178,122,.28);background:#141a1e;box-shadow:0 14px 34px rgba(0,0,0,.26)}
 /* Верхняя кромка чата рисуется только на свободном участке: под рукавом линии нет,
    иначе на стыке появилась бы полоса поперёк соединения. */
@@ -4935,7 +4941,7 @@ button,textarea{font:inherit}button{color:inherit}
 .home-rail .rail-nav-item:hover > span:not(.notifications-badge),.home-rail .rail-nav-item:focus-visible > span:not(.notifications-badge){opacity:1;transform:translate(0,-50%)}
 .home-rail .notifications-rail .notifications-badge{position:absolute;top:3px;right:3px;margin:0;border-color:#0d1014}
 /* Панель уведомлений шире иконки — раскрывается вправо, а не за край экрана. */
-.home-rail .notifications-rail .notifications-panel{left:calc(100% + 9px);right:auto;top:0;width:min(320px,calc(100vw - 140px))}
+.home-rail .notifications-rail .notifications-panel{left:calc(100% + 9px);right:auto;top:auto;bottom:0;width:min(320px,calc(100vw - 140px))}
 /* Раздел раскрывается панелью-выездом справа: 274 px текста читаются, а колонка
    остаётся узкой. */
 /* Выезжающая панель-стекло: широкая, во всю высоту окна, с шапкой и своим скроллом. */
@@ -5324,3 +5330,62 @@ button,textarea{font:inherit}button{color:inherit}
 .transfer-field{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#a29c91}
 .transfer-field input{width:100%;padding:10px 12px;border:1px solid var(--line-warm);border-radius:8px;background:#14171c;color:#e8eaed;font-size:12px}
 .transfer-field input:focus{outline:none;border-color:var(--line-warm-strong)}
+
+/* Главный элемент домашней — поле идеи: под шаблонами, крупнее и по центру. */
+@media(min-width:901px){
+  .home-screen .home-deck{grid-template-columns:minmax(0,1fr) var(--branch)}
+  .home-screen .home-composer-wrap{grid-column:1;grid-row:2;justify-self:stretch;width:auto;margin:0;padding:18px 34px 34px calc(34px + var(--branch));display:flex;flex-direction:column;align-items:center}
+  .home-screen .home-composer{width:100%;max-width:860px;margin:0 auto;padding:20px 20px 18px;border:1px solid rgba(216,178,122,.44);border-radius:18px;background:radial-gradient(90% 140% at 100% 0,rgba(216,178,122,.16),transparent 58%),linear-gradient(165deg,#181d21,#0f1317 74%);box-shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 1px rgba(216,178,122,.08),inset 0 1px 0 rgba(255,255,255,.06)}
+  .home-screen .home-composer::before{display:none}
+  .home-screen .home-composer:focus-within{border-color:rgba(216,178,122,.7);box-shadow:0 24px 64px rgba(0,0,0,.48),0 0 0 3px rgba(216,178,122,.09)}
+  .home-screen .home-composer .home-composer-label{color:#e2c99f;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+  .home-screen .home-composer textarea{min-height:76px;height:76px;font-size:16px;line-height:1.5}
+  .home-screen .home-composer .home-submit{height:46px;padding:0 18px;border-radius:13px;font-size:12px}
+  .home-screen .home-blog-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:auto;max-width:100%;margin:12px auto 0;padding:7px 14px;border:1px solid rgba(216,178,122,.36);border-radius:999px;background:linear-gradient(180deg,rgba(216,178,122,.15),rgba(216,178,122,.05));color:#eed7b0;font-size:12px;font-weight:600;line-height:1.3;letter-spacing:.005em;text-decoration:none;box-shadow:0 10px 24px -16px rgba(216,178,122,.6),inset 0 1px 0 rgba(255,255,255,.08);transition:border-color .16s ease,background .16s ease,color .16s ease}
+  .home-screen .home-blog-link:hover{border-color:rgba(246,216,166,.7);background:linear-gradient(180deg,rgba(216,178,122,.24),rgba(216,178,122,.1));color:#fff4dd}
+  .home-screen .home-blog-link svg{flex:none}
+  .home-screen .home-starters{grid-column:1;grid-row:1;align-self:start;width:100%;margin:0;padding:24px 34px 18px}
+  /* Рукав вместе с фоном и обеими линиями продолжается до низа страницы. */
+  .home-screen .home-bridge{grid-column:2;grid-row:1/3;align-self:start;height:calc(100% + var(--home-wall-tail,0px))}
+  /* Левый рукав: фон до низа страницы и внешняя линия той же толщины, что справа. */
+  .home-screen .home-layout::before{width:2px}
+  .home-screen .home-layout::after{content:"";position:absolute;z-index:0;left:0;top:0;bottom:0;width:var(--branch);pointer-events:none;background:#0d1114}
+  /* Нижняя кромка плиты останавливается перед правым рукавом, как слева — у стены. */
+  .home-screen .home-launch::after{right:var(--branch)}
+}
+/* На узком десктопе контент не заходит под залитый фоном правый рукав. */
+@media(min-width:901px) and (max-width:1240px){
+  .home-screen .home-section{padding-right:calc(var(--branch) + 18px)}
+  .home-screen .home-footer{width:min(980px,calc(100% - var(--branch)));margin-left:0;margin-right:var(--branch)}
+}
+@media(max-width:900px){
+  .home-screen .home-composer-wrap{padding:14px 12px 6px;display:flex;flex-direction:column;align-items:stretch}
+  .home-screen .home-composer{width:100%;max-width:none;padding:16px 14px 14px;border-radius:15px}
+  .home-screen .home-composer textarea{min-height:64px;height:64px;font-size:15px}
+  .home-screen .home-starters{padding:8px 12px 16px}
+  .home-screen .home-blog-link{align-self:flex-start;margin:10px 0 0;padding:7px 12px;font-size:11.5px}
+}
+
+/* Проект в выезжающей панели слева: тип, дата изменения, публикация и адрес сайта. */
+.rail-projects li{display:grid;gap:7px;align-items:stretch;padding:10px 10px}
+.rail-project-head{display:flex;align-items:center;gap:6px;min-width:0}
+.rail-project-open strong{font-size:12.5px}
+.rail-project-info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;margin:0;padding:9px 0 2px 28px;border-top:1px solid rgba(204,195,178,.08);font-size:12px;line-height:1.45}
+.rail-project-info dt{color:#858d98;font-size:11.5px;white-space:nowrap}
+.rail-project-info dd{margin:0;min-width:0;color:#d2d6dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail-project-info dd a{color:#d8c29f;text-decoration:none;border-bottom:1px solid rgba(216,178,122,.3)}
+.rail-project-info dd a:hover{color:#f3e2c4;border-color:#d8b27a}
+.rail-project-info dd.is-live{color:#a8c9ad}
+.rail-project-info dd.is-draft{color:#9aa69e}
+.rail-project-info dd.is-unpublished,.rail-project-info dd.is-suspended{color:#e3a79c}
+.rail-project-muted{color:#737c87}
+
+/* Кнопки сохранения в настройках: компактные, в золотой палитре вместо белой полосы. */
+.account-settings .send-button.account-save,
+.settings-body .send-button.settings-save{width:auto;min-width:0;height:32px;padding:0 14px;border:1px solid rgba(216,178,122,.5);border-radius:8px;background:linear-gradient(180deg,#e3c08b,#c9a26a);color:#1a140d;font-size:11px;font-weight:650;line-height:1;letter-spacing:.005em;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 16px -10px rgba(216,178,122,.55);transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease}
+.account-settings .send-button.account-save:hover:not(:disabled),
+.settings-body .send-button.settings-save:hover:not(:disabled){background:linear-gradient(180deg,#edd0a2,#d4ae78);border-color:rgba(246,216,166,.78);color:#1a140d;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 20px -10px rgba(216,178,122,.7)}
+.account-settings .send-button.account-save:focus-visible,
+.settings-body .send-button.settings-save:focus-visible{outline:2px solid rgba(216,178,122,.55);outline-offset:2px}
+.account-settings .send-button.account-save:disabled,
+.settings-body .send-button.settings-save:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}

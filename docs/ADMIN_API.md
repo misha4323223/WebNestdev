@@ -784,7 +784,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 по этим полям админка показывает, что баланс действительно вырос.
 
 ```json
-{ "ok": true, "tokens": 53800000, "credits": { "month": "2026-10", "used": 120, "limit": 5500, "bonus": 500, "remaining": 5380 }, "message": "Начислено 5 000 000 токенов", "month": "2026-10", "granted": 5000000, "bonus": 5000000, "appliesToPool": true, "budget": { "used": 1200000, "limit": 55000000, "bonus": 5000000, "remaining": 53800000 } }
+{ "ok": true, "tokens": 53800000, "credits": { "month": "2026-10", "used": 120, "limit": 8500, "bonus": 500, "remaining": 8380 }, "message": "Начислено 5 000 000 токенов", "month": "2026-10", "granted": 5000000, "bonus": 5000000, "appliesToPool": true, "budget": { "used": 1200000, "limit": 55000000, "bonus": 5000000, "remaining": 53800000 } }
 ```
 
 **Сообщение администратора на аккаунт** (`POST /api/admin/users/:id/message`) приходит
@@ -1183,13 +1183,13 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 {
   "plans": [
     { "id": "pro", "name": "Плюс", "description": "Для регулярной разработки",
-      "features": ["6 проектов", "7 000 кредитов на агента в месяц"],
+      "features": ["6 проектов", "8 000 кредитов на агента в месяц"],
       "priceRub": 1500, "discountPercent": 34, "annualDiscountPercent": 0,
       "annualPriceRub": 0,
       "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽",
       "annualPriceLabel": "11 880 ₽", "annualBasePriceLabel": "11 880 ₽" },
     { "id": "team", "name": "Премиум", "description": "Для больших проектов",
-      "features": ["9 проектов", "12 000 кредитов на агента в месяц"],
+      "features": ["9 проектов", "16 000 кредитов на агента в месяц"],
       "priceRub": 2500, "discountPercent": 20, "annualDiscountPercent": 0,
       "annualPriceRub": 0,
       "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽",

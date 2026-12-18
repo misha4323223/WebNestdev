@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { nodeId } from "../nodes/identity.js";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 
 /**
  * Межрепликантная аренда запуска агента.
@@ -62,7 +62,7 @@ export function runLeaseHeartbeatMs(ttl = runLeaseTtlMs()): number {
 }
 
 const postgresBackend: RunLeaseBackend = {
-  enabled: () => isYdbEnabled(),
+  enabled: () => isPostgresEnabled(),
   async tryAcquire(input) {
     await initializeStorage();
     const table = ydbQuery().identifier(getTable("run_leases"));

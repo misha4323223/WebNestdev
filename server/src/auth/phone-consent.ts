@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { hashKey } from "../security/hash-key.js";
 
 const root = process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
@@ -46,7 +46,7 @@ export async function recordPhoneConsent(phone: string, ip: string, purpose: Pho
     consentedAt: new Date().toISOString(),
     ipHash: createHmac("sha256", consentKey()).update(ip).digest("hex"),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("phone_consents"))}
         (consent_id,phone,consent_version,purpose,consented_at,ip_hash)

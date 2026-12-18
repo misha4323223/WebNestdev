@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sandboxHost } from "../sandbox/host.js";
-import { isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { runQueueStats } from "../agent/run-limiter.js";
 import { sandboxQueueStats } from "../sandbox/sandbox-limiter.js";
 import { browserQueueStats } from "../tools/browser-limiter.js";
@@ -60,9 +60,9 @@ function buildId() {
 
 async function dependencyStatus(){
   const sandbox=await sandboxHost().status();
-  const mode: "json"|"ydb"|"postgres" = isYdbEnabled() ? "postgres" : "json";
+  const mode: "json"|"ydb"|"postgres" = isPostgresEnabled() ? "postgres" : "json";
   let storage:{mode:string;ok:boolean}={mode,ok:true};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     try{await ydbQuery()`SELECT 1 AS ok`;}catch{storage={mode,ok:false};}
   }
   return {

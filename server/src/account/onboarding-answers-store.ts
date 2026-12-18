@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { getUserProfile } from "./profile-store.js";
 
 /**
@@ -99,7 +99,7 @@ function normalize(row: {
 }
 
 export async function getOnboardingAnswers(userId: string): Promise<OnboardingAnswers | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       user_id: string; role: string; level: string; build: string; goal: string;
       idea: string; project_name: string; source: string; created_at: string; updated_at: string;
@@ -132,7 +132,7 @@ export async function saveOnboardingAnswers(userId: string, input: OnboardingAns
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("onboarding_answers"))}
         (user_id,role,level,build,goal,idea,project_name,source,created_at,updated_at)
@@ -161,7 +161,7 @@ export type OnboardingAnswersQuery = {
  */
 export async function listOnboardingAnswers(query: OnboardingAnswersQuery): Promise<{ total: number; rows: OnboardingAnswerRow[] }> {
   const source = (query.source ?? "").trim();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const table = ydbQuery().identifier(getTable("onboarding_answers"));
     const profiles = ydbQuery().identifier(getTable("user_profiles"));
     const [rows] = await ydbQuery()<Array<{
@@ -211,7 +211,7 @@ export async function listOnboardingAnswers(query: OnboardingAnswersQuery): Prom
 export async function onboardingAnswerBreakdown(since: string): Promise<OnboardingAnswerBreakdown> {
   const dimensions = Object.keys(COLUMNS) as OnboardingAnswerDimension[];
   const out = {} as OnboardingAnswerBreakdown;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const table = ydbQuery().identifier(getTable("onboarding_answers"));
     for (const dimension of dimensions) {
       const column = ydbQuery().identifier(COLUMNS[dimension]);

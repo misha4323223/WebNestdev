@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
 import { phoneAuthEnabled } from "./phone-auth-config.js";
 
@@ -76,7 +76,7 @@ async function writeAccounts(accounts: PhoneAccount[]) {
 }
 
 export async function findUserIdByPhone(phone: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ user_id: string }>>`
       SELECT user_id FROM ${ydbQuery().identifier(getTable("phone_accounts"))}
       WHERE phone = ${phone}
@@ -90,7 +90,7 @@ export async function findUserIdByPhone(phone: string) {
 
 /** The number an account signed in with, oldest link first. Null when it has none. */
 export async function findPhoneByUserId(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ phone: string }>>`
       SELECT phone FROM ${ydbQuery().identifier(getTable("phone_accounts"))}
       WHERE user_id = ${userId}
@@ -104,7 +104,7 @@ export async function findPhoneByUserId(userId: string) {
 }
 
 export async function linkPhone(phone: string, userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("phone_accounts"))} (phone,user_id,created_at)
       VALUES (${phone},${userId},${new Date().toISOString()})

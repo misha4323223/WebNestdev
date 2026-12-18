@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 
 const scrypt = promisify(scryptCallback);
 const root = process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
@@ -93,7 +93,7 @@ function userFromRow(row:UserRow):User{
 
 export async function findUserByEmail(email:string){
   const normalized=email.toLowerCase();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<UserRow[]>`
       SELECT id,email,password_hash,created_at,email_verified
       FROM ${ydbQuery().identifier(getTable("users"))}
@@ -109,7 +109,7 @@ export async function findUserByEmail(email:string){
 }
 
 export async function getUser(userId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<UserRow[]>`
       SELECT id,email,password_hash,created_at,email_verified
       FROM ${ydbQuery().identifier(getTable("users"))}
@@ -129,7 +129,7 @@ export async function getUser(userId:string){
  * инфраструктуры: в списке песочниц email стоит рядом с проектом, а не ищется запросом на строку.
  */
 export async function listUserIdentities():Promise<Array<{id:string;email:string}>>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;email:string}>>`
       SELECT id,email
       FROM ${ydbQuery().identifier(getTable("users"))}
@@ -151,7 +151,7 @@ export async function createUser(email:string, password:string, options:{emailVe
   const derived = await scrypt(password, salt, 64) as Buffer;
   const emailVerified = options.emailVerified !== false;
   const user:User = {id:randomUUID(), email:normalized, passwordHash:salt + ":" + derived.toString("hex"), createdAt:new Date().toISOString(), emailVerified};
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     try {
       await ydbQuery()`
         INSERT INTO ${ydbQuery().identifier(getTable("users"))}
@@ -183,7 +183,7 @@ export function hashEmailVerificationToken(token:string){
 
 /** Один актуальный токен на аккаунт: повторная отправка заменяет предыдущее письмо. */
 export async function saveEmailVerification(record:EmailVerification){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("email_verifications"))}
         (user_id,token_hash,expires_at,sent_at)
@@ -198,7 +198,7 @@ export async function saveEmailVerification(record:EmailVerification){
 }
 
 export async function getEmailVerification(userId:string):Promise<EmailVerification|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{user_id:string;token_hash:string;expires_at:string;sent_at:string}>>`
       SELECT user_id,token_hash,expires_at,sent_at
       FROM ${ydbQuery().identifier(getTable("email_verifications"))}
@@ -214,7 +214,7 @@ export async function getEmailVerification(userId:string):Promise<EmailVerificat
 
 /** Поиск до погашения: пароль проверяется раньше, чтобы неверная попытка не сжигала ссылку. */
 export async function findEmailVerificationByTokenHash(tokenHash:string):Promise<EmailVerification|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{user_id:string;token_hash:string;expires_at:string;sent_at:string}>>`
       SELECT user_id,token_hash,expires_at,sent_at
       FROM ${ydbQuery().identifier(getTable("email_verifications"))}
@@ -229,7 +229,7 @@ export async function findEmailVerificationByTokenHash(tokenHash:string):Promise
 }
 
 export async function deleteEmailVerification(userId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("email_verifications"))} WHERE user_id = ${userId}`;
     return;
   }
@@ -244,7 +244,7 @@ export async function deleteEmailVerification(userId:string){
  */
 export async function consumeEmailVerification(tokenHash:string, now=Date.now()):Promise<EmailVerificationResult>{
   const stamp = new Date(now).toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [consumed]=await ydbQuery()<Array<{user_id:string}>>`
       DELETE FROM ${ydbQuery().identifier(getTable("email_verifications"))}
       WHERE token_hash = ${tokenHash} AND expires_at > ${stamp}
@@ -309,7 +309,7 @@ export function hashPasswordResetToken(token:string){
 
 /** Один актуальный токен на аккаунт: новый запрос заменяет предыдущее письмо. */
 export async function savePasswordReset(record:PasswordReset){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("password_resets"))}
         (user_id,token_hash,expires_at,sent_at)
@@ -324,7 +324,7 @@ export async function savePasswordReset(record:PasswordReset){
 }
 
 export async function getPasswordReset(userId:string):Promise<PasswordReset|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{user_id:string;token_hash:string;expires_at:string;sent_at:string}>>`
       SELECT user_id,token_hash,expires_at,sent_at
       FROM ${ydbQuery().identifier(getTable("password_resets"))}
@@ -339,7 +339,7 @@ export async function getPasswordReset(userId:string):Promise<PasswordReset|null
 }
 
 export async function deletePasswordReset(userId:string){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("password_resets"))} WHERE user_id = ${userId}`;
     return;
   }
@@ -355,7 +355,7 @@ export async function deletePasswordReset(userId:string){
  */
 export async function takePasswordReset(tokenHash:string, now=Date.now()):Promise<PasswordResetTake>{
   const stamp = new Date(now).toISOString();
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [consumed]=await ydbQuery()<Array<{user_id:string}>>`
       DELETE FROM ${ydbQuery().identifier(getTable("password_resets"))}
       WHERE token_hash = ${tokenHash} AND expires_at > ${stamp}
@@ -387,7 +387,7 @@ export async function setUserPassword(userId:string, password:string):Promise<bo
   const salt = randomBytes(16).toString("hex");
   const derived = await scrypt(password, salt, 64) as Buffer;
   const passwordHash = salt + ":" + derived.toString("hex");
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string}>>`
       UPDATE ${ydbQuery().identifier(getTable("users"))}
       SET password_hash = ${passwordHash}
@@ -409,7 +409,7 @@ export async function setUserPassword(userId:string, password:string):Promise<bo
  * неподтверждённость: иначе человек сменил бы пароль и всё равно не смог войти.
  */
 export async function markEmailVerified(userId:string):Promise<void>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("users"))}
       SET email_verified = TRUE
@@ -479,7 +479,7 @@ export async function createSession(userId:string, now=Date.now()){
     lastSeenAt:new Date(now).toISOString(),
   };
   const storedId = sessionTokenHash(session.id);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("sessions"))}
         (id,user_id,expires_at,last_seen_at)
@@ -522,7 +522,7 @@ async function checkSession(session:Session, now:number):Promise<Session|null>{
 
 export async function getSession(sessionId:string, now=Date.now()){
   const hashedId = sessionTokenHash(sessionId);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string;user_id:string;expires_at:string;last_seen_at?:string}>>`
       SELECT id,user_id,expires_at,last_seen_at
       FROM ${ydbQuery().identifier(getTable("sessions"))}
@@ -571,7 +571,7 @@ export async function getSession(sessionId:string, now=Date.now()){
 async function touchSession(sessionId:string, now=Date.now()){
   const stamp = new Date(now).toISOString();
   const hashedId = sessionTokenHash(sessionId);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("sessions"))}
       SET last_seen_at = ${stamp}
@@ -592,7 +592,7 @@ async function touchSession(sessionId:string, now=Date.now()){
  * пропускаются — они ничего не говорят о времени.
  */
 export async function getUserLastSeenAt(userId:string):Promise<string|null>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{last_seen:string|null}>>`
       SELECT MAX(last_seen_at) AS last_seen
       FROM ${ydbQuery().identifier(getTable("sessions"))}
@@ -616,7 +616,7 @@ export async function getUserLastSeenAt(userId:string):Promise<string|null>{
 export async function deleteSession(sessionId:string){
   const hashedId = sessionTokenHash(sessionId);
   const legacy = isLegacySessionToken(sessionId);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     if(legacy){
       await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("sessions"))} WHERE id = ${hashedId} OR id = ${sessionId}`;
     }else{
@@ -634,7 +634,7 @@ export async function deleteSession(sessionId:string){
  * следующего входа. Повторный запуск и параллельный старт второй ноды безопасны.
  */
 export async function migrateLegacySessions(){
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string}>>`
       SELECT id FROM ${ydbQuery().identifier(getTable("sessions"))}
       WHERE id ~ '^[a-f0-9]{48,64}$'
@@ -670,7 +670,7 @@ export async function migrateLegacySessions(){
  * закроется, до подтверждения действия.
  */
 export async function countUserSessions(userId:string):Promise<number>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{n:number|string|bigint}>>`
       SELECT COUNT(*) AS n
       FROM ${ydbQuery().identifier(getTable("sessions"))}
@@ -690,7 +690,7 @@ export async function deleteAccountCredentials(userId:string):Promise<void>{
   await deleteUserSessions(userId);
   await deleteEmailVerification(userId);
   await deletePasswordReset(userId);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("users"))} WHERE id = ${userId}`;
     return;
   }
@@ -703,7 +703,7 @@ export async function deleteAccountCredentials(userId:string):Promise<void>{
  * Возвращает число отозванных, чтобы ответ говорил, что именно произошло.
  */
 export async function deleteUserSessions(userId:string):Promise<number>{
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{id:string}>>`
       DELETE FROM ${ydbQuery().identifier(getTable("sessions"))}
       WHERE user_id = ${userId}

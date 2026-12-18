@@ -11,6 +11,14 @@ import { createMemoryProbe, type MemoryProbe } from "./memory-measure.js";
 import { positiveInt, QueueTimeoutError } from "../concurrency.js";
 import { secretEnvMaskMounts } from "./secret-mask.js";
 import type { SandboxConfig } from "./sandbox-types.js";
+import {
+  createJobStallTracker,
+  readJobActivity,
+  sandboxJobMaxMs,
+  sandboxJobStallMs,
+} from "./job-stall.js";
+
+export { sandboxJobMaxMs } from "./job-stall.js";
 
 /**
  * Долгие команды песочницы.
@@ -21,16 +29,21 @@ import type { SandboxConfig } from "./sandbox-types.js";
  * читается хвостом через `terminal.tail`. Песочница при этом остаётся без сети, без Docker внутри
  * и с теми же масками секретных файлов, что и обычная команда.
  *
- * Контейнер живёт не вечно: у задания есть предельный срок (`SANDBOX_JOB_MAX_MS`, 30 минут) и
+ * Контейнер живёт не вечно: у задания есть предельный срок (`SANDBOX_JOB_MAX_MS`, 5 минут) и
  * лимит одновременных заданий (`SANDBOX_MAX_JOBS` на хост, по умолчанию 4; одно на аккаунт). Иначе «долгая
- * команда» стала бы способом оставить память занятой навсегда. Состояние живёт в памяти сервера:
- * после перезапуска задание не продолжается, а контейнеры прошлого запуска убираются на старте.
+ * команда» стала бы способом оставить память занятой навсегда. Если процесс перестал писать
+ * вывод и не тратит CPU дольше `SANDBOX_JOB_STALL_MS` (75 секунд), задание считается зависшим
+ * и снимается раньше срока. Состояние живёт в памяти сервера: после перезапуска задание не
+ * продолжается, а контейнеры прошлого запуска убираются на старте.
  */
 
 const JOB_PREFIX = "wnd-job-";
 const MAX_LOG_CHARS = 10_000;
 const DOCKER_TIMEOUT_MS = 20_000;
 const MAX_TAIL_LINES = 400;
+const JOB_WATCH_MS = 15_000;
+const FINISHED_NOTE_TTL_MS = 30 * 60_000;
+const FINISHED_NOTE_LIMIT = 200;
 
 type JobRecord = {
   name: string;
@@ -40,6 +53,8 @@ type JobRecord = {
   cwd: string;
   startedAt: number;
   timer: NodeJS.Timeout;
+  /** Таймер наблюдения за зависанием; снимается вместе с заданием. */
+  watch?: NodeJS.Timeout;
   /** Учёт времени и освобождение памяти выполняются ровно один раз. */
   forgotten?: boolean;
   host: SandboxHost;
@@ -56,6 +71,52 @@ type JobRecord = {
 };
 
 const jobs = new Map<string, JobRecord>();
+
+/**
+ * Что увидит `terminal.tail`, если задание сняли по сроку или из-за зависания: контейнера
+ * уже нет, но последний вывод и причина должны остаться у агента.
+ */
+type FinishedJobNote = {
+  projectId: string;
+  userId: string;
+  status: "timeout" | "stalled";
+  note: string;
+  logs: string;
+  at: number;
+};
+
+const finishedNotes = new Map<string, FinishedJobNote>();
+
+function rememberFinished(record: JobRecord, status: FinishedJobNote["status"], note: string, logs: string) {
+  const now = Date.now();
+  for (const [name, entry] of finishedNotes) {
+    if (now - entry.at > FINISHED_NOTE_TTL_MS) finishedNotes.delete(name);
+  }
+  while (finishedNotes.size >= FINISHED_NOTE_LIMIT) {
+    const oldest = finishedNotes.keys().next().value;
+    if (oldest === undefined) break;
+    finishedNotes.delete(oldest);
+  }
+  finishedNotes.set(record.name, {
+    projectId: record.projectId,
+    userId: record.userId,
+    status,
+    note,
+    logs,
+    at: now,
+  });
+}
+
+function finishedNoteFor(projectId: string, userId: string, jobId: string) {
+  const entry = finishedNotes.get(jobId);
+  if (!entry) return null;
+  if (Date.now() - entry.at > FINISHED_NOTE_TTL_MS) {
+    finishedNotes.delete(jobId);
+    return null;
+  }
+  if (entry.projectId !== projectId || entry.userId !== userId) return null;
+  return entry;
+}
 
 function jobLimit() {
   const raw = Number(process.env.SANDBOX_MAX_JOBS);
@@ -80,12 +141,6 @@ function perAccountLimit() {
 const TEMPORARY_LIMIT_NOTE =
   "Это временное ограничение, а не ошибка проекта: продолжите другую часть задачи и повторите terminal.start позже.";
 
-/** Предельный срок задания: после него контейнер снимается, даже если команда ещё работает. */
-export function sandboxJobMaxMs() {
-  const raw = Number(process.env.SANDBOX_JOB_MAX_MS);
-  return Number.isFinite(raw) && raw >= 60_000 ? Math.min(raw, 2 * 60 * 60_000) : 30 * 60_000;
-}
-
 /** Имя контейнера — одновременно идентификатор задания: по нему читаются логи и состояние. */
 export function sandboxJobName(projectId: string) {
   const project = projectId.replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, 60);
@@ -104,6 +159,7 @@ function forgetJob(record: JobRecord) {
   if (record.forgotten) return;
   record.forgotten = true;
   clearTimeout(record.timer);
+  if (record.watch) clearInterval(record.watch);
   jobs.delete(record.name);
   // Сначала останавливаем замер, потом уточняем бюджет: иначе таймер мог бы добавить выборку
   // уже после освобождения и записать её в чужую (следующую) резервацию.
@@ -125,6 +181,23 @@ async function stopInternal(record: JobRecord) {
     // Команда уже выполнена: сбой учёта не должен превращаться в ошибку терминала.
     console.warn("[jobs] не удалось выполнить действие после задания", error);
   }
+}
+
+/**
+ * Снять задание по сроку или из-за зависания и запомнить последний вывод с причиной:
+ * иначе `terminal.tail` ответит «задание не найдено» и агент не поймёт, что случилось.
+ */
+async function stopWithNote(record: JobRecord, status: FinishedJobNote["status"], note: string) {
+  if (record.forgotten) return;
+  const logsResult = await record.host
+    .docker(["logs", "--tail", String(MAX_TAIL_LINES), record.name], DOCKER_TIMEOUT_MS)
+    .catch(() => null);
+  if (record.forgotten) return;
+  const logs = logsResult && logsResult.code === 0
+    ? [logsResult.stdout, logsResult.stderr].filter(Boolean).join("\n")
+    : "";
+  rememberFinished(record, status, note, logs);
+  await stopInternal(record);
 }
 
 /**
@@ -251,7 +324,14 @@ export async function startSandboxJob(
     command,
     cwd,
     startedAt: Date.now(),
-    timer: setTimeout(() => { void stopInternal(record); }, sandboxJobMaxMs()),
+    timer: setTimeout(() => {
+      const minutes = Math.max(1, Math.round(sandboxJobMaxMs() / 60_000));
+      void stopWithNote(
+        record,
+        "timeout",
+        "Задание остановлено по предельному сроку (" + minutes + " мин). Если результат ещё нужен, запустите команду снова через terminal.start.",
+      );
+    }, sandboxJobMaxMs()),
     host,
     memory,
     probe,
@@ -259,6 +339,32 @@ export async function startSandboxJob(
   };
   record.timer.unref?.();
   jobs.set(name, record);
+
+  // Наблюдение за зависанием: нет вывода и CPU больше порога `SANDBOX_JOB_STALL_MS` (75 с) —
+  // снимаем контейнер, не дожидаясь общего срока. Ошибка замера задание не убивает.
+  const tracker = createJobStallTracker(record.startedAt);
+  let checking = false;
+  const checkStall = async () => {
+    if (checking || record.forgotten) return;
+    checking = true;
+    try {
+      const activity = await readJobActivity(record.host, record.name);
+      if (!record.forgotten && tracker.observe(Date.now(), activity)) {
+        const seconds = Math.round(sandboxJobStallMs() / 1000);
+        await stopWithNote(
+          record,
+          "stalled",
+          "Задание остановлено: " + seconds + " с нет вывода в лог и процесс не использует CPU — похоже, оно зависло в ожидании ответа. Запустите команду снова через terminal.start, если результат ещё нужен.",
+        );
+      }
+    } catch {
+      // Наблюдение не должно ломать задание: следующий замер повторит проверку.
+    } finally {
+      checking = false;
+    }
+  };
+  record.watch = setInterval(() => { void checkStall(); }, JOB_WATCH_MS);
+  record.watch.unref?.();
 
   return {
     ok: true,
@@ -308,6 +414,27 @@ export async function tailSandboxJob(
 ): Promise<SandboxJobTail> {
   const record = readOwner(projectId, userId, jobId);
   if (!record) {
+    const finished = finishedNoteFor(projectId, userId, jobId);
+    if (finished) {
+      const tail = tailLogLines(finished.logs, requestedLines, grep);
+      let logs = tail.lines.join("\n");
+      const truncated = logs.length > MAX_LOG_CHARS;
+      if (truncated) logs = logs.slice(-MAX_LOG_CHARS);
+      return {
+        ok: true,
+        jobId,
+        running: false,
+        done: true,
+        status: finished.status,
+        exitCode: null,
+        logs,
+        lines: tail.lines.length,
+        totalLines: tail.total,
+        matchedLines: tail.matched,
+        truncated,
+        note: finished.note,
+      };
+    }
     return {
       ok: false,
       jobId,

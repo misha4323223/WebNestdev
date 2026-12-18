@@ -104,6 +104,9 @@ function statusResult(value: unknown, id: string): SandboxHostStatus {
             root: workspace.root,
             hostRoot: typeof workspace.hostRoot === "string" ? workspace.hostRoot : workspace.root,
             shared: workspace.shared === true,
+            ...(workspace.mode === "local" || workspace.mode === "shared"
+              ? { mode: workspace.mode as "shared" | "local" }
+              : {}),
           },
         }
       : {}),

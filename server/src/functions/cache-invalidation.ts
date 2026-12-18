@@ -1,4 +1,4 @@
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { listenPostgresNotifications, type PostgresNotificationLogger } from "../storage/pg-notifications.js";
 import { functionResponseCache } from "./response-cache.js";
 
@@ -43,7 +43,7 @@ export async function invalidateFunctionCache(
 ): Promise<FunctionCacheInvalidationResult> {
   (deps.clearSite ?? (id => functionResponseCache.clearSite(id)))(siteId);
 
-  if (!isYdbEnabled() && !deps.notify) {
+  if (!isPostgresEnabled() && !deps.notify) {
     return { local: true, notified: false, error: "storage-json" };
   }
   const notify = deps.notify ?? notifyOtherNodes;
@@ -69,7 +69,7 @@ export async function startFunctionCacheInvalidation(
   log: PostgresNotificationLogger = () => undefined,
 ): Promise<boolean> {
   if (listener) return true;
-  if (!isYdbEnabled() || !functionResponseCache.enabled) return false;
+  if (!isPostgresEnabled() || !functionResponseCache.enabled) return false;
   listener = await listenPostgresNotifications({
     channel: functionCacheInvalidationChannel(),
     onPayload: siteId => functionResponseCache.clearSite(siteId),

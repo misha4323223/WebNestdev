@@ -7,6 +7,7 @@ import { type Project } from "../../lib/project-api";
 import { getAccountClientDatabase, type ClientDatabaseStatus } from "../../lib/client-database-api";
 import { balanceLabel, bytesLabel, creditsLabel, getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
 import { getAccountHosts, type AccountHost, type AccountHosts } from "../../lib/hosting-api";
+import { demoHosts } from "./demo-projects";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 import { SupportButton } from "../support/SupportDialog";
@@ -42,13 +43,17 @@ const nav: Array<{ id: RailSection; labelKey: MessageKey; icon: typeof Plug }> =
 
 export function HomeRail(props: HomeRailProps) {
   const { projects, activeProjectId, section, onSection, onOpen, onRename, onTransfer, onDelete, onOpenPlans, onOpenSubscriptions, sectionInMain } = props;
-  const { t } = useI18n();
+  const { t, formatDate } = useI18n();
   const [renaming, setRenaming] = useState("");
   const railRef = useRef<HTMLElement>(null);
   // One billing request for the rail: the billing section and the footer call to action
   // both show the plan the user actually has (or would get next).
   const [billing, setBilling] = useState<BillingData | null>(null);
   const [billingError, setBillingError] = useState("");
+  // Публикации аккаунта для раздела «Проекты»: статус и адрес сайта каждого проекта.
+  const [projectHosts, setProjectHosts] = useState<AccountHosts | null>(null);
+  const [projectHostsLoading, setProjectHostsLoading] = useState(false);
+  const [projectHostsError, setProjectHostsError] = useState(false);
   // The chosen plan is shared state, so the footer button and the billing section
   // name the same plan the user selected on the pricing screen.
   const planChoice = usePlanChoice();
@@ -60,6 +65,22 @@ export function HomeRail(props: HomeRailProps) {
       .catch(e => { if (active) setBillingError(e instanceof Error ? e.message : String(e)); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (section !== "projects") return;
+    let active = true;
+    setProjectHostsLoading(true);
+    setProjectHostsError(false);
+    void getAccountHosts()
+      .then(value => { if (!active) return; setProjectHosts(value); setProjectHostsLoading(false); })
+      .catch(() => {
+        if (!active) return;
+        setProjectHostsLoading(false);
+        if (import.meta.env.DEV) setProjectHosts(demoHosts);
+        else setProjectHostsError(true);
+      });
+    return () => { active = false; };
+  }, [section]);
 
   // A blocked-popup OAuth return asks for the integrations rail from the address bar.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the OAuth return flag is consumed once on mount
@@ -115,10 +136,6 @@ export function HomeRail(props: HomeRailProps) {
       })}
     </nav>
 
-    {/* Колокольчик стоит между оглавлением и содержимым: на главной нет шапки, поэтому без
-        него общее уведомление было бы видно только в рабочей области. */}
-    <NotificationsBell variant="rail"/>
-
     {/* «Настройки» открываются в основной области, поэтому отдельное окошко в колонке
         для них не показываем — иначе оно висит поверх страницы без пользы. */}
     {section && section !== "account" && <>
@@ -144,21 +161,52 @@ export function HomeRail(props: HomeRailProps) {
         <div className="rail-section-head"><span className="eyebrow">{t("home.rail.section.projects.eyebrow")}</span><strong>{t("home.rail.section.projects.title", { count: projects.length })}</strong></div>
         {projects.length === 0
           ? <p className="account-muted">{t("home.rail.section.projects.empty")}</p>
-          : <ul className="rail-projects">{projects.map(project => <li key={project.id} className={project.id === activeProjectId ? "active" : ""}>
-              {renaming === project.id
-                ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name, icon) => { void onRename(project, name, icon).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
-                : <>
-                  <button className="rail-project-open" onClick={() => onOpen(project)} title={t("home.projects.open", { name: project.name })}>
-                    <span className="rail-project-icon"><ProjectIcon icon={project.icon} size={12}/></span>
-                    <strong>{project.name}</strong>
-                  </button>
-                  <div className="rail-project-tools">
-                    <button className="icon-button" onClick={() => setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed", { name: project.name })}><Pencil size={13}/></button>
-                    <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>
-                    <button className="icon-button danger" onClick={() => onDelete(project)} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed", { name: project.name })}><Trash2 size={13}/></button>
-                  </div>
-                </>}
-            </li>)}
+          : <ul className="rail-projects">{projects.map(project => {
+              const host = projectHosts?.hosts.find(item => item.projectId === project.id);
+              const address = hostAddress(host, projectHosts?.domain ?? "");
+              const publication = projectHostsLoading && !projectHosts
+                ? t("home.rail.project.checking")
+                : projectHostsError
+                  ? t("home.rail.project.unknown")
+                  : host ? t(hostStatusKey[host.status]) : t("home.rail.project.notPublished");
+              const addressState = address.url ? "" : projectHostsLoading && !projectHosts
+                ? t("home.rail.project.checking")
+                : projectHostsError
+                  ? t("home.rail.project.unknown")
+                  : t("home.rail.project.notPublished");
+              const typeLabel = project.icon && projectTypeKeys[project.icon]
+                ? t(projectTypeKeys[project.icon])
+                : t("home.rail.project.typeFallback");
+              return <li key={project.id} className={project.id === activeProjectId ? "active" : ""}>
+                <div className="rail-project-head">
+                  {renaming === project.id
+                    ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name, icon) => { void onRename(project, name, icon).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
+                    : <>
+                      <button className="rail-project-open" onClick={() => onOpen(project)} title={t("home.projects.open", { name: project.name })}>
+                        <span className="rail-project-icon"><ProjectIcon icon={project.icon} size={12}/></span>
+                        <strong>{project.name}</strong>
+                      </button>
+                      <div className="rail-project-tools">
+                        <button className="icon-button" onClick={() => setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed", { name: project.name })}><Pencil size={13}/></button>
+                        <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>
+                        <button className="icon-button danger" onClick={() => onDelete(project)} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed", { name: project.name })}><Trash2 size={13}/></button>
+                      </div>
+                    </>}
+                </div>
+                {renaming !== project.id && <dl className="rail-project-info">
+                  <dt>{t("home.rail.project.type")}</dt>
+                  <dd title={typeLabel}>{typeLabel}</dd>
+                  <dt>{t("home.rail.project.updated")}</dt>
+                  <dd>{formatDate(project.updatedAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</dd>
+                  <dt>{t("home.rail.project.publication")}</dt>
+                  <dd className={host ? "is-" + host.status : undefined}>{publication}</dd>
+                  <dt>{t("home.rail.project.address")}</dt>
+                  <dd>{address.url
+                    ? <a href={address.url} target="_blank" rel="noopener noreferrer" title={address.url}>{address.label}</a>
+                    : <span className="rail-project-muted">{addressState}</span>}</dd>
+                </dl>}
+              </li>;
+            })}
           </ul>}
       </section>}
 
@@ -193,6 +241,8 @@ export function HomeRail(props: HomeRailProps) {
       >
         <Settings size={18}/> <span>{t("home.rail.settings.label")}</span>
       </button>
+      {/* Колокольчик — последний пункт панели: уведомления не разрывают список разделов. */}
+      <NotificationsBell variant="rail"/>
     </div>
   </aside>;
 }
@@ -340,6 +390,29 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
       </div>
     </>}
   </section>;
+}
+
+const projectTypeKeys: Record<string, MessageKey> = {
+  globe: "projectIcon.globe",
+  "shopping-bag": "projectIcon.shop",
+  briefcase: "projectIcon.briefcase",
+  "layout-dashboard": "projectIcon.saas",
+  smartphone: "projectIcon.mobile",
+  "gamepad-2": "projectIcon.game",
+  bot: "projectIcon.ai",
+};
+
+/** Основной адрес сайта проекта: свой домен важнее платформенного адреса. */
+function hostAddress(host: AccountHost | undefined, domain: string) {
+  if (!host || host.status === "draft") return { url: null, label: "" };
+  const canonical = host.customDomains.find(item => item.isCanonical && item.status === "active")?.hostname;
+  if (canonical) return { url: "https://" + canonical, label: canonical };
+  if (host.url) return { url: host.url, label: host.url.replace(/^https?:\/\//, "") };
+  if (host.slug && domain) {
+    const address = host.slug + "." + domain;
+    return { url: "https://" + address, label: address };
+  }
+  return { url: null, label: "" };
 }
 
 const hostStatusKey: Record<AccountHost["status"], MessageKey> = {

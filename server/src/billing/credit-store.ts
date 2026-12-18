@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { allocateInvoiceId } from "./store.js";
 
 /**
@@ -113,7 +113,7 @@ export async function createCreditPurchase(input: {
     createdAt: new Date().toISOString(),
     paidAt: null,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("credit_purchases"))}
         (inv_id, user_id, pack_id, credits, amount, status, created_at, paid_at)
@@ -130,7 +130,7 @@ export async function createCreditPurchase(input: {
 }
 
 export async function getCreditPurchase(invId: number): Promise<CreditPurchase | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PurchaseRow[]>`
       SELECT inv_id, user_id, pack_id, credits, amount, status, created_at, paid_at
       FROM ${ydbQuery().identifier(getTable("credit_purchases"))}
@@ -144,7 +144,7 @@ export async function getCreditPurchase(invId: number): Promise<CreditPurchase |
 }
 
 export async function listCreditPurchases(userId: string, limit = 20): Promise<CreditPurchase[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PurchaseRow[]>`
       SELECT inv_id, user_id, pack_id, credits, amount, status, created_at, paid_at
       FROM ${ydbQuery().identifier(getTable("credit_purchases"))}
@@ -162,7 +162,7 @@ export async function listCreditPurchases(userId: string, limit = 20): Promise<C
 }
 
 async function ledgerEntryExists(id: string): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       SELECT id FROM ${ydbQuery().identifier(getTable("credit_ledger"))}
       WHERE id = ${id}
@@ -175,7 +175,7 @@ async function ledgerEntryExists(id: string): Promise<boolean> {
 }
 
 async function writeLedgerEntry(entry: CreditLedgerEntry): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       INSERT INTO ${ydbQuery().identifier(getTable("credit_ledger"))}
         (id, user_id, kind, credits, inv_id, run_id, created_at)
@@ -194,13 +194,13 @@ async function writeLedgerEntry(entry: CreditLedgerEntry): Promise<boolean> {
 
 async function addLedgerEntry(entry: CreditLedgerEntry): Promise<boolean> {
   // Один журнал на аккаунт: записи о покупках и расходах не должны перезаписывать друг друга.
-  if (!isYdbEnabled()) return withLock("credit-ledger", () => writeLedgerEntry(entry));
+  if (!isPostgresEnabled()) return withLock("credit-ledger", () => writeLedgerEntry(entry));
   return writeLedgerEntry(entry);
 }
 
 /** Остаток докупленных кредитов. Отрицательный баланс не показываем: это долг платформы, не клиента. */
 export async function creditBalance(userId: string): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ balance: number | string | bigint | null }>>`
       SELECT COALESCE(SUM(credits), 0) AS balance
       FROM ${ydbQuery().identifier(getTable("credit_ledger"))}
@@ -246,7 +246,7 @@ export async function markCreditPurchasePaid(invId: number, now = new Date()) {
    * после падения процесса между старым журналом и старым статусом. Неудачная попытка не делает
    * покупку неоплачиваемой навсегда: успешное уведомление после неё может её закрыть.
    */
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     let outcome: { purchase: CreditPurchase; alreadyPaid: true } | { purchase: CreditPurchase; alreadyPaid: false } | null = null;
     await ydbQuery().transaction({}, async tx => {
       const [claimed] = await tx<PurchaseRow[]>`

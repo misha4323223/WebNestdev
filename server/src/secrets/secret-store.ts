@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { decryptSecret, encryptSecret } from "../storage/secret-crypto.js";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 
 /**
  * Каноническое хранилище секретов проекта.
@@ -126,11 +126,11 @@ async function savePostgres(projectId: string, values: SecretFiles) {
 
 /** `null` — проекта ещё нет в хранилище; пустой объект — секретов нет. */
 export async function loadStoredSecretValues(projectId: string): Promise<SecretFiles | null> {
-  return isYdbEnabled() ? loadPostgres(projectId) : loadJson(projectId);
+  return isPostgresEnabled() ? loadPostgres(projectId) : loadJson(projectId);
 }
 
 /** Пустой объект удаляет запись: отсутствие секретов не должно оставлять пустой шифротекст. */
 export async function saveStoredSecretValues(projectId: string, values: SecretFiles) {
-  if (isYdbEnabled()) await savePostgres(projectId, values);
+  if (isPostgresEnabled()) await savePostgres(projectId, values);
   else await saveJson(projectId, values);
 }

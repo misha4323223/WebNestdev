@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 
 /**
  * Журнал холодных стартов предпросмотра за 24 часа.
@@ -171,7 +171,7 @@ export function notePreviewStart(input: {
   if (!event) return;
   memory.push(event);
   pruneMemory(now);
-  if (!isYdbEnabled()) return;
+  if (!isPostgresEnabled()) return;
 
   void persist(event).catch(error => {
     if (persistenceWarned) return;
@@ -185,7 +185,7 @@ export function notePreviewStart(input: {
 }
 
 async function readPostgres(now: number): Promise<PreviewStartEvent[]> {
-  if (!isYdbEnabled()) return [];
+  if (!isPostgresEnabled()) return [];
   await initializeStorage();
   const table = ydbQuery().identifier(getTable("preview_starts"));
   const cutoff = now - WINDOW_MS;
@@ -205,7 +205,7 @@ async function readPostgres(now: number): Promise<PreviewStartEvent[]> {
  */
 export async function previewStartJournal(now = Date.now()): Promise<PreviewStartJournalSummary> {
   pruneMemory(now);
-  if (!isYdbEnabled()) return summarizePreviewStarts(memory, now, "memory");
+  if (!isPostgresEnabled()) return summarizePreviewStarts(memory, now, "memory");
   try {
     const events = await readPostgres(now);
     const known = new Set(events.map(event => event.id));

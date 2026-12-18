@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSa
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret } from "../storage/secret-crypto.js";
 import { matchRecoveryCode } from "./totp.js";
 
@@ -207,7 +207,7 @@ export async function createAdmin(
     createdAt: now,
     updatedAt: now,
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     try {
       await ydbQuery()`
         INSERT INTO ${ydbQuery().identifier(getTable("admin_users"))}
@@ -238,7 +238,7 @@ export async function getAdmin(id: string): Promise<AdminUser | null> {
 }
 
 async function getAdminBy(field: "id" | "email", value: string): Promise<AdminUser | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<AdminRow>>`
       SELECT id,email,password_hash,totp_secret,totp_enabled_at,recovery_hashes,last_totp_step,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("admin_users"))}
@@ -268,7 +268,7 @@ async function updateAdmin(id: string, patch: Partial<AdminUser>): Promise<void>
   const admin = await getAdmin(id);
   if (!admin) return;
   const next: AdminUser = { ...admin, ...patch, updatedAt: new Date().toISOString() };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("admin_users"))}
       SET password_hash = ${next.passwordHash},
@@ -353,7 +353,7 @@ export async function resetAdminTotp(id: string): Promise<void> {
 }
 
 export async function listAdmins(): Promise<AdminUser[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<AdminRow>>`
       SELECT id,email,password_hash,totp_secret,totp_enabled_at,recovery_hashes,last_totp_step,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("admin_users"))}
@@ -382,7 +382,7 @@ export async function createAdminSession(adminId: string, now = Date.now()): Pro
     expiresAt: iso(now + adminSessionTtlMs()),
     lastSeenAt: iso(now),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("admin_sessions"))}
         (id,admin_id,created_at,expires_at,last_seen_at)
@@ -398,7 +398,7 @@ export async function createAdminSession(adminId: string, now = Date.now()): Pro
 
 async function touchAdminSession(id: string, now: number) {
   const stamp = new Date(now).toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("admin_sessions"))}
       SET last_seen_at = ${stamp}
@@ -422,7 +422,7 @@ export async function getAdminSession(token: string, now = Date.now()): Promise<
   if (!value || value.length > 200) return null;
   const id = hashToken(value);
   let session: AdminSession | null = null;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ admin_id: string; expires_at: string; last_seen_at: string }>>`
       SELECT admin_id,expires_at,last_seen_at
       FROM ${ydbQuery().identifier(getTable("admin_sessions"))}
@@ -461,7 +461,7 @@ export async function deleteAdminSession(token: string): Promise<void> {
 }
 
 async function deleteAdminSessionById(id: string): Promise<void> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("admin_sessions"))} WHERE id = ${id}`;
     return;
   }
@@ -471,7 +471,7 @@ async function deleteAdminSessionById(id: string): Promise<void> {
 
 /** «Выйти везде» и сброс фактора: все прочие входы закрываются. Возвращает число отозванных. */
 export async function deleteAdminSessions(adminId: string): Promise<number> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       DELETE FROM ${ydbQuery().identifier(getTable("admin_sessions"))}
       WHERE admin_id = ${adminId}

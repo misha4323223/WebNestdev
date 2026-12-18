@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 
 /**
  * Начисленные администратором токены: доплата к месячному пулу тарифа.
@@ -45,7 +45,7 @@ async function writeJsonAtomic(file: string, value: unknown) {
 }
 
 async function readBonus(userId: string, month: string): Promise<TokenBonus | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ tokens: number | string | bigint; updated_at: string }>>`
       SELECT tokens, updated_at FROM ${ydbQuery().identifier(getTable("token_bonuses"))}
       WHERE user_id = ${userId} AND month = ${month}
@@ -73,7 +73,7 @@ export async function addTokenBonus(userId: string, tokens: number, now = new Da
   const updatedAt = now.toISOString();
   const current = await tokenBonusFor(userId, month);
   const total = Math.max(0, Math.floor(current + tokens));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       INSERT INTO ${ydbQuery().identifier(getTable("token_bonuses"))}
         (user_id, month, tokens, updated_at)

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 export type GitLabConnection = {
@@ -38,7 +38,7 @@ export async function saveGitLabConnection(userId: string, accessToken: string, 
     baseUrl,
     createdAt: new Date().toISOString(),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("gitlab_connections"))}
         (user_id,id,access_token,gitlab_login,base_url,created_at)
@@ -51,7 +51,7 @@ export async function saveGitLabConnection(userId: string, accessToken: string, 
 }
 
 export async function getGitLabConnection(userId: string): Promise<GitLabConnection | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const sql = ydbQuery();
     const [rows] = await sql<Array<{ user_id: string; id: string; access_token: string; gitlab_login: string; base_url: string; created_at: string }>>`
       SELECT user_id,id,access_token,gitlab_login,base_url,created_at
@@ -90,7 +90,7 @@ export async function getGitLabConnection(userId: string): Promise<GitLabConnect
 }
 
 export async function deleteGitLabConnection(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("gitlab_connections"))} WHERE user_id = ${userId}`;
     return;
   }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 
 /**
@@ -35,7 +35,7 @@ async function writeConnection(file: string, connection: YandexConnection) {
 
 export async function saveYandexConnection(connection: Omit<YandexConnection, "secret"> & { secret: string }) {
   const stored: YandexConnection = { ...connection, secret: encryptSecret(connection.secret) };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("yandex_connections"))}
         (user_id,id,kind,secret,folder_id,cloud_id,account,allow_writes,created_at,updated_at)
@@ -48,7 +48,7 @@ export async function saveYandexConnection(connection: Omit<YandexConnection, "s
 }
 
 export async function getYandexConnection(userId: string): Promise<YandexConnection | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{user_id:string;id:string;kind:string;secret:string;folder_id:string;cloud_id:string;account:string;allow_writes:boolean;created_at:string;updated_at:string}>>`
       SELECT user_id,id,kind,secret,folder_id,cloud_id,account,allow_writes,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("yandex_connections"))}
@@ -92,7 +92,7 @@ export async function getYandexConnection(userId: string): Promise<YandexConnect
 }
 
 export async function deleteYandexConnection(userId: string) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("yandex_connections"))} WHERE user_id = ${userId}`;
     return;
   }

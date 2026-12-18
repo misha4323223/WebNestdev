@@ -171,6 +171,14 @@ test("агент знает про hybrid и оставляет чистый Doc
   assert.match(PREVIEW_RUNTIME_RULES, /never say hybrid, container, listener or runner/i);
 });
 
+test("планировщик закладывает раздельную сборку под hybrid для новых full-stack проектов", () => {
+  assert.match(PROJECT_PLANNING_PROMPT, /light preview part of the plan/i);
+  assert.match(PROJECT_PLANNING_PROMPT, /separate npm script/);
+  assert.match(PROJECT_PLANNING_PROMPT, /package\.json\.preview/);
+  assert.match(PROJECT_PLANNING_PROMPT, /Next\.js, Nuxt, Remix/);
+  assert.match(PROJECT_PLANNING_PROMPT, /Telegram bot/);
+});
+
 // Агент проверяет проект сам через seo.check, но аудит живого релиза остаётся у панели:
 // иначе модель либо пропускает шаг, либо отчитывается числами, которых не видела.
 test("решение до продолжения идёт через question.ask, а не через ui.render", () => {

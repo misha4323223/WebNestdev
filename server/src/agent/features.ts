@@ -9,6 +9,9 @@
  */
 export const AGENT_FEATURE_ENV = {
   repoMap: "AGENT_REPO_MAP",
+  // Перевод русского описательного запроса в английские ключевые слова для поиска по индексу.
+  // Работает только вместе с AGENT_REPO_MAP и при настроенной платной модели `mini`.
+  queryExpansion: "AGENT_QUERY_EXPANSION",
   testRunner: "AGENT_TEST_RUNNER",
   archMemory: "AGENT_ARCH_MEMORY",
   milestones: "AGENT_MILESTONES",

@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 import type { DomainRegistrarId } from "./providers.js";
 
@@ -62,7 +62,7 @@ function decode(secret: string) {
 
 export async function saveDomainConnection(connection: DomainConnection) {
   const stored = { ...connection, secret: encryptSecret(connection.secret) };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPSERT INTO ${ydbQuery().identifier(getTable("domain_connections"))}
         (user_id,provider,secret,account,allow_writes,created_at,updated_at)
@@ -76,7 +76,7 @@ export async function saveDomainConnection(connection: DomainConnection) {
 }
 
 export async function listDomainConnections(userId: string): Promise<DomainConnection[]> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ provider: string; secret: string; account: string; allow_writes: boolean; created_at: string; updated_at: string }>>`
       SELECT provider,secret,account,allow_writes,created_at,updated_at
       FROM ${ydbQuery().identifier(getTable("domain_connections"))}
@@ -112,7 +112,7 @@ export async function getDomainConnection(userId: string, provider: DomainRegist
 }
 
 export async function deleteDomainConnection(userId: string, provider: DomainRegistrarId) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`DELETE FROM ${ydbQuery().identifier(getTable("domain_connections"))} WHERE user_id = ${userId} AND provider = ${provider}`;
     return;
   }

@@ -14,7 +14,7 @@ import { createLongPool } from "./long-pool.js";
  *   const [rows] = await ydbQuery()<T>`SELECT ...`   — generic call, T = тип результата (обычно Array<Row>)
  *   ydbQuery().identifier(tableName)
  *   ydbQuery().transaction(opts, async tx => { await tx`INSERT ...` })
- *   isYdbEnabled() / initializeStorage() / closeStorage()
+ *   isPostgresEnabled() / initializeStorage() / closeStorage()
  */
 
 const mode = process.env.WEBNESTDEV_STORAGE ?? (process.env.NODE_ENV === "production" ? "postgres" : "json");
@@ -31,8 +31,8 @@ export function getTable(name: string): string {
   return `${prefix}_${name}`;
 }
 
-/** Совместимость: isYdbEnabled() → postgres mode */
-export function isYdbEnabled(): boolean {
+/** Совместимость: isPostgresEnabled() → postgres mode */
+export function isPostgresEnabled(): boolean {
   return mode === "postgres";
 }
 
@@ -288,7 +288,7 @@ export async function withAdvisoryLock<T>(name: string, action: () => Promise<T>
 // ─── Инициализация ────────────────────────────────────────────────────────────
 
 export async function initializeStorage(): Promise<void> {
-  if (!isYdbEnabled()) return;
+  if (!isPostgresEnabled()) return;
   if (initialization) return initialization;
   initialization = (async () => {
     if (!connectionString) {
@@ -389,7 +389,7 @@ type SchemaProbe = {
 };
 
 export async function verifyStorageSchema(db: SchemaProbe | null = pool): Promise<void> {
-  if (!isYdbEnabled()) return;
+  if (!isPostgresEnabled()) return;
   if (!db) throw new Error("PostgreSQL не инициализирован: проверка схемы невозможна");
 
   const problems: string[] = [];

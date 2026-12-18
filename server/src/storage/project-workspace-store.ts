@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "./pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "./pg.js";
 import { getProject, type Project } from "../project-store.js";
 
 /**
@@ -64,7 +64,7 @@ export async function saveProjectSnapshotMeta(
   projectId: string,
   snapshot: { key: string; at: string; bytes: number },
 ): Promise<void> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const project = await getProject(projectId);
     if (!project) throw new Error("Проект не найден");
     await writeProjectFile({ ...project, snapshotKey: snapshot.key, snapshotAt: snapshot.at, workspaceBytes: snapshot.bytes });
@@ -82,7 +82,7 @@ export async function saveProjectSnapshotMeta(
 }
 
 export async function clearProjectSnapshotMeta(projectId: string): Promise<void> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const project = await getProject(projectId);
     if (!project) return;
     await writeProjectFile({ ...project, snapshotKey: "", snapshotAt: undefined });
@@ -107,7 +107,7 @@ export async function moveProjectWorkspace(
   expectedEpoch?: number,
 ): Promise<ProjectWorkspaceMeta> {
   const now = new Date().toISOString();
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const project = await getProject(projectId);
     if (!project) throw new Error("Проект не найден");
     const current = Math.max(0, Math.trunc(project.workspaceEpoch ?? 0));

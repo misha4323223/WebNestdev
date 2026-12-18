@@ -1,4 +1,4 @@
-import { isYdbEnabled } from "../storage/ydb.js";
+import { isPostgresEnabled } from "../storage/ydb.js";
 import type { YdbQueryTag } from "../storage/pg.js";
 import {
   countJsonDomainGroups,
@@ -43,37 +43,37 @@ export type CustomDomainPatch = Partial<Pick<
 >>;
 
 export async function listAllDomains(): Promise<CustomDomain[]> {
-  return isYdbEnabled() ? listPgDomains() : listJsonDomains();
+  return isPostgresEnabled() ? listPgDomains() : listJsonDomains();
 }
 
 export async function listDomainsBySite(siteId: string): Promise<CustomDomain[]> {
-  return isYdbEnabled() ? listPgDomainsBySite(siteId) : listJsonDomainsBySite(siteId);
+  return isPostgresEnabled() ? listPgDomainsBySite(siteId) : listJsonDomainsBySite(siteId);
 }
 
 export async function listDomainsByGroup(groupId: string): Promise<CustomDomain[]> {
-  return isYdbEnabled() ? listPgDomainsByGroup(groupId) : listJsonDomainsByGroup(groupId);
+  return isPostgresEnabled() ? listPgDomainsByGroup(groupId) : listJsonDomainsByGroup(groupId);
 }
 
 export async function getDomain(id: string): Promise<CustomDomain | null> {
-  return isYdbEnabled() ? getPgDomain(id) : getJsonDomain(id);
+  return isPostgresEnabled() ? getPgDomain(id) : getJsonDomain(id);
 }
 
 export async function getDomainByHostname(hostname: string): Promise<CustomDomain | null> {
-  return isYdbEnabled() ? getPgDomainByHostname(hostname) : getJsonDomainByHostname(hostname);
+  return isPostgresEnabled() ? getPgDomainByHostname(hostname) : getJsonDomainByHostname(hostname);
 }
 
 export async function countDomainGroups(siteId: string): Promise<number> {
-  return isYdbEnabled() ? countPgDomainGroups(siteId) : countJsonDomainGroups(siteId);
+  return isPostgresEnabled() ? countPgDomainGroups(siteId) : countJsonDomainGroups(siteId);
 }
 
 export async function createDomainGroup(input: CreateCustomDomainInput): Promise<CustomDomain[]> {
-  const created = isYdbEnabled() ? await createPgDomainGroup(input) : await createJsonDomainGroup(input);
+  const created = isPostgresEnabled() ? await createPgDomainGroup(input) : await createJsonDomainGroup(input);
   clearCustomDomainTlsCache();
   return created;
 }
 
 export async function updateDomain(id: string, patch: CustomDomainPatch): Promise<CustomDomain | null> {
-  const updated = isYdbEnabled() ? await updatePgDomain(id, patch) : await updateJsonDomain(id, patch);
+  const updated = isPostgresEnabled() ? await updatePgDomain(id, patch) : await updateJsonDomain(id, patch);
   // `/api/tls-ask` кеширует ответ на несколько секунд; смена статуса должна быть видна
   // сразу, иначе после успешной проверки Caddy ещё получит старый отрицательный ответ.
   if (updated) clearCustomDomainTlsCache();
@@ -81,19 +81,19 @@ export async function updateDomain(id: string, patch: CustomDomainPatch): Promis
 }
 
 export async function setCanonical(siteId: string, domainId: string): Promise<CustomDomain[]> {
-  const updated = isYdbEnabled() ? await setPgCanonical(siteId, domainId) : await setJsonCanonical(siteId, domainId);
+  const updated = isPostgresEnabled() ? await setPgCanonical(siteId, domainId) : await setJsonCanonical(siteId, domainId);
   clearCustomDomainTlsCache();
   return updated;
 }
 
 export async function deleteDomainGroup(siteId: string, domainId: string): Promise<boolean> {
-  const deleted = isYdbEnabled() ? await deletePgDomainGroup(siteId, domainId) : await deleteJsonDomainGroup(siteId, domainId);
+  const deleted = isPostgresEnabled() ? await deletePgDomainGroup(siteId, domainId) : await deleteJsonDomainGroup(siteId, domainId);
   if (deleted) clearCustomDomainTlsCache();
   return deleted;
 }
 
 export async function deleteDomainGroupsForSite(siteId: string, tx?: YdbQueryTag): Promise<number> {
-  return isYdbEnabled()
+  return isPostgresEnabled()
     ? deletePgDomainGroupsForSite(siteId, tx)
     : deleteJsonDomainGroupsForSite(siteId);
 }
@@ -104,11 +104,11 @@ export async function transferDomainOwners(
   toUserId: string,
   tx?: YdbQueryTag,
 ): Promise<number> {
-  return isYdbEnabled()
+  return isPostgresEnabled()
     ? transferPgDomainOwners(siteIds, fromUserId, toUserId, tx)
     : transferJsonDomainOwners(siteIds, fromUserId, toUserId);
 }
 
 export async function resetDomainStore(): Promise<void> {
-  if (!isYdbEnabled()) await resetJsonDomainStore();
+  if (!isPostgresEnabled()) await resetJsonDomainStore();
 }

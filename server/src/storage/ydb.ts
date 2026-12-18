@@ -3,7 +3,7 @@
  * Старые импорты (../storage/ydb.js) продолжают работать без изменений.
  */
 export {
-  isYdbEnabled,
+  isPostgresEnabled,
   ydbQuery,
   longQuery,
   getTable,

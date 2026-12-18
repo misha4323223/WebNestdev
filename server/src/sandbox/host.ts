@@ -53,6 +53,7 @@ export type SandboxHostStatus = {
     root: string;
     hostRoot: string;
     shared: boolean;
+    mode?: "shared" | "local";
   };
   previewNetwork?: string;
   previewAttachNetworks?: string[];

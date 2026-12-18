@@ -12,7 +12,9 @@ import {
   type SandboxNodeStatus,
 } from "../nodes/node-store.js";
 import { isNodeFresh } from "../nodes/placement.js";
-import { getProject, reassignProjectNode } from "../project-store.js";
+import { getProject, reassignProjectNode, WorkspaceMigrationRequiredError } from "../project-store.js";
+import { migrateProjectToNode } from "../storage/workspace-migration.js";
+import { isLocalWorkspace } from "../sandbox/workspace-mode.js";
 import { hydratePreview, listPreviewsAcrossReplicas } from "../preview/preview-store.js";
 import { listSandboxJobs } from "../sandbox/jobs.js";
 import { sandboxMemoryMb } from "../sandbox/config.js";
@@ -310,7 +312,22 @@ export async function registerAdminNodeRoutes(app: FastifyInstance) {
         code: "PROJECT_BUSY",
       });
     }
-    const moved = await reassignProjectNode(project.id, project.userId, target.id);
+    // В local-режиме pin-only перенос оставил бы файлы на старой ноде: проект переезжает
+    // через snapshot и restore на цели, и только затем меняется pin.
+    let moved;
+    if (project.workspaceMode === "local" || isLocalWorkspace(project.id)) {
+      try {
+        await migrateProjectToNode(project.id, project.userId, target.id);
+      } catch (error) {
+        return reply.code(409).send({
+          error: errorText(error),
+          code: error instanceof WorkspaceMigrationRequiredError ? "WORKSPACE_MIGRATION_REQUIRED" : "MIGRATION_FAILED",
+        });
+      }
+      moved = await getProject(project.id);
+    } else {
+      moved = await reassignProjectNode(project.id, project.userId, target.id);
+    }
     if (!moved) return reply.code(409).send({ error: "Проект изменился во время переноса, повторите" });
     await recordAudit({
       action: "project.node",

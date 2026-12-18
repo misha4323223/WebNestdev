@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { isYdbEnabled } from "../storage/ydb.js";
+import { isPostgresEnabled } from "../storage/ydb.js";
 import { quotaReport } from "../account/quota-report.js";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
@@ -17,7 +17,7 @@ export async function registerAdminQuotaRoutes(app: FastifyInstance) {
     const auth = await requireAdmin(request, reply);
     if (!auth) return;
     applyNoStoreToReply(reply);
-    if (!isYdbEnabled()) {
+    if (!isPostgresEnabled()) {
       return reply.code(503).send({
         error: "Отчёт по квотам доступен только при хранении в PostgreSQL",
         code: "QUOTAS_NEED_POSTGRES",

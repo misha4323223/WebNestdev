@@ -2,7 +2,7 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getPlatformEnv } from "../platform/platform-env.js";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { getPayment } from "./store.js";
 import {
   normalizePromoCode,
@@ -171,7 +171,7 @@ function redemptionFromRow(row: RedemptionRow): PromoRedemption {
 }
 
 export async function getPromoCode(id: string): Promise<PromoCodeRecord | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [found] = await ydbQuery()<PromoCodeRow[]>`
       SELECT id, code_hash, code_hint, label, discount_percent, plans, starts_at, ends_at, max_redemptions, max_per_user, enabled, deleted_at, created_at, updated_at
       FROM ${ydbQuery().identifier(getTable("promo_codes"))}
@@ -188,7 +188,7 @@ export async function promoByCode(raw: string): Promise<PromoCodeRecord | null> 
   const normalized = normalizePromoCode(raw);
   if (!normalized) return null;
   const hash = promoCodeHash(normalized);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PromoCodeRow[]>`
       SELECT id, code_hash, code_hint, label, discount_percent, plans, starts_at, ends_at, max_redemptions, max_per_user, enabled, deleted_at, created_at, updated_at
       FROM ${ydbQuery().identifier(getTable("promo_codes"))}
@@ -203,7 +203,7 @@ export async function promoByCode(raw: string): Promise<PromoCodeRecord | null> 
 
 export async function listPromoCodes(options: { includeDeleted?: boolean; limit?: number } = {}) {
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 200)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<PromoCodeRow[]>`
       SELECT id, code_hash, code_hint, label, discount_percent, plans, starts_at, ends_at, max_redemptions, max_per_user, enabled, deleted_at, created_at, updated_at
       FROM ${ydbQuery().identifier(getTable("promo_codes"))}
@@ -252,7 +252,7 @@ export async function createPromoCode(input: CreatePromoCodeInput): Promise<Prom
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     try {
       await ydbQuery()`
         INSERT INTO ${ydbQuery().identifier(getTable("promo_codes"))}
@@ -306,7 +306,7 @@ export async function updatePromoCode(id: string, patch: PromoCodePatch, now = n
   const current = await getPromoCode(id);
   if (!current || current.deletedAt) return null;
   const next = applyPatch(current, patch, now);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("promo_codes"))}
       SET label = ${next.label}, discount_percent = ${next.discountPercent}, plans = ${promoPlansToStorage(next.plans)},
@@ -329,7 +329,7 @@ export async function updatePromoCode(id: string, patch: PromoCodePatch, now = n
 
 /** Мягкое удаление: код исчезает из списка и перестаёт приниматься, история остаётся. */
 export async function deletePromoCode(id: string, now = new Date()): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("promo_codes"))}
       SET deleted_at = ${now.toISOString()}, enabled = ${false}, updated_at = ${now.toISOString()}
@@ -366,7 +366,7 @@ function usageFromRows(rows: PromoRedemption[], codeId: string, userId: string, 
 }
 
 export async function promoUsage(codeId: string, userId: string, now = new Date()): Promise<PromoUsageCounts> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const nowIso = now.toISOString();
     const [rows] = await ydbQuery()<Array<{ applied: number | string; reserved: number | string; used: number | string }>>`
       SELECT
@@ -391,7 +391,7 @@ export async function promoCodesUsage(codeIds: string[], now = new Date()): Prom
   const result = new Map<string, PromoUsageCounts>();
   for (const id of codeIds) result.set(id, { applied: 0, reserved: 0, usedByUser: 0 });
   if (!codeIds.length) return result;
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const nowIso = now.toISOString();
     const [rows] = await ydbQuery()<Array<{ code_id: string; applied: number | string; reserved: number | string }>>`
       SELECT code_id,
@@ -454,7 +454,7 @@ export async function reservePromoRedemption(input: ReservePromoInput): Promise<
     appliedAt: null,
   };
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const outcome: { reason?: PromoRefusalReason; saved?: PromoRedemption } = {};
     await ydbQuery().transaction({}, async tx => {
       const [codeRows] = await tx<PromoCodeRow[]>`
@@ -517,7 +517,7 @@ export async function reservePromoRedemption(input: ReservePromoInput): Promise<
 
 /** Подтверждение оплаты: резерв становится применением. Повторный вызов ничего не меняет. */
 export async function applyPromoRedemption(invId: number, now = new Date()): Promise<boolean> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("promo_redemptions"))}
       SET status = ${"applied"}, applied_at = ${now.toISOString()}
@@ -539,7 +539,7 @@ export async function applyPromoRedemption(invId: number, now = new Date()): Pro
 
 export async function listPromoRedemptions(codeId: string, limit = 100): Promise<PromoRedemption[]> {
   const size = Math.max(1, Math.min(500, Math.trunc(limit)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<RedemptionRow[]>`
       SELECT id, code_id, user_id, inv_id, status, discount_percent, base_amount, amount, created_at, expires_at, applied_at
       FROM ${ydbQuery().identifier(getTable("promo_redemptions"))}
@@ -556,7 +556,7 @@ export async function listPromoRedemptions(codeId: string, limit = 100): Promise
 }
 
 async function updateRedemptionStatus(id: string, status: PromoRedemptionStatus, appliedAt: string | null) {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await ydbQuery()`
       UPDATE ${ydbQuery().identifier(getTable("promo_redemptions"))}
       SET status = ${status}, applied_at = ${appliedAt}
@@ -582,7 +582,7 @@ async function updateRedemptionStatus(id: string, status: PromoRedemptionStatus,
 export async function reconcilePromoRedemptions(now = new Date(), limit = 500): Promise<{ applied: number; released: number }> {
   const nowIso = now.toISOString();
   let expired: PromoRedemption[];
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<RedemptionRow[]>`
       SELECT id, code_id, user_id, inv_id, status, discount_percent, base_amount, amount, created_at, expires_at, applied_at
       FROM ${ydbQuery().identifier(getTable("promo_redemptions"))}

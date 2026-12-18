@@ -14,11 +14,11 @@ test("срок задания ограничен сверху даже при б
   const previous = process.env.SANDBOX_JOB_MAX_MS;
   try {
     delete process.env.SANDBOX_JOB_MAX_MS;
-    assert.equal(sandboxJobMaxMs(), 30 * 60_000);
+    assert.equal(sandboxJobMaxMs(), 5 * 60_000);
     process.env.SANDBOX_JOB_MAX_MS = "7200000";
     assert.equal(sandboxJobMaxMs(), 2 * 60 * 60_000, "два часа — верхняя граница, а не бесконечность");
     process.env.SANDBOX_JOB_MAX_MS = "1000";
-    assert.equal(sandboxJobMaxMs(), 30 * 60_000, "слишком короткий срок не принимается");
+    assert.equal(sandboxJobMaxMs(), 5 * 60_000, "слишком короткий срок не принимается");
   } finally {
     if (previous === undefined) delete process.env.SANDBOX_JOB_MAX_MS;
     else process.env.SANDBOX_JOB_MAX_MS = previous;

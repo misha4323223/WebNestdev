@@ -37,6 +37,9 @@ services:
       # Если node-1 выпала, проект, закреплённый за ней, можно открыть на node-2:
       # общий каталог уже есть, меняется только pin (без живого preview/задания).
       WEBNESTDEV_AUTO_MOVE_PROJECTS: "1"
+      # Ребалансировка переносит проекты с загруженной ноды на свободную через snapshot/restore.
+      # "0" выключает без пересборки образа. node-3 наследует эту строку из override node-2.
+      WEBNESTDEV_REBALANCE_PROJECTS: "1"
       # node-1 публикует сайты через общий SANDBOX_DIR, а релизы пишет API node-2
       # в свой SITES_DIR; для сайта проекта с node-1 это общий storage с точки зрения API.
       HOSTING_SHARED_STORAGE: "1"
@@ -65,23 +68,26 @@ services:
       AGENT_TEST_RUNNER: ${AGENT_TEST_RUNNER:-1}
       AGENT_REVIEWER: ${AGENT_REVIEWER:-1}
       AGENT_ARCH_MEMORY: ${AGENT_ARCH_MEMORY:-1}
-      PREVIEW_MAX_CONTAINERS: "2"
+      PREVIEW_MAX_CONTAINERS: "3"
       # Runtime-preview после возврата из отдельной вкладки: три минуты без запросов.
       # Sweep раз в 30 секунд, чтобы остановка наступала около 3:00–3:30.
       PREVIEW_IDLE_MS: "180000"
       # Static — слушатель, а не контейнер: держим пятнадцать минут без действий.
       PREVIEW_STATIC_IDLE_MS: "900000"
       PREVIEW_SWEEP_MS: "30000"
-      # Hybrid легче Docker: замер на ноде — 12 hybrid. Для production берём 8
-      # (запас на реальные backend'ы), общий бюджет 12 слотов, Docker весит 6.
-      PREVIEW_MAX_HYBRID: "8"
+      # Hybrid легче Docker: замер на ноде — 12 hybrid. На node-2 (2 vCPU / 16 ГБ)
+      # поднято до 12 hybrid и 3 Docker: общий бюджет 12 слотов, Docker весит 4
+      # (3 Docker = 12, 1 Docker = 4 + 8 hybrid). Память не узкое место, ядра — 2 vCPU.
+      PREVIEW_MAX_HYBRID: "12"
       PREVIEW_HOST_UNITS: "12"
-      PREVIEW_CONTAINER_UNITS: "6"
-      # Те же значения, что на node-1: ноды должны принимать одинаковую нагрузку, иначе после
-      # переключения API ёмкость внезапно меняется. Бюджет памяти задан явно — выведенный из
-      # слотов (4 × 1024 = 4096 МБ) больше всей машины.
-      SANDBOX_MAX_CONCURRENT: "4"
-      SANDBOX_MEMORY_BUDGET_MB: "2048"
+      PREVIEW_CONTAINER_UNITS: "4"
+      # node-2 — 2 vCPU / 16 ГБ, работает как вторая площадка под проекты; основная — node-1.
+      # Потолки превью оставлены как на node-1: их ограничивают 2 ядра. Из 16 ГБ ~2 ГБ уходят
+      # системным контейнерам (ОС, API, PostgreSQL standby, Caddy), остальные ~14 ГБ — песочницам:
+      # бюджет и общий slice (node2-sync.sh) — 14 ГБ. Режим measured списывает фактический пик,
+      # а не потолок контейнера.
+      SANDBOX_MAX_CONCURRENT: "14"
+      SANDBOX_MEMORY_BUDGET_MB: "14336"
       # Учёт по факту, как на node-1: стартовая доля 512 МБ, после команды — замеренный пик × 1.3
       # в пределах потолка контейнера. Включается только вместе с slice: его ставит выкатка
       # (node2-sync.sh, `install_sandbox_slice_node2`) до `up -d`, поэтому потолок хоста
@@ -90,9 +96,11 @@ services:
       # Общий cgroup-потолок песочниц на этой ноде. При упоре в MemoryMax ядро убивает
       # sandbox-контейнер, а не PostgreSQL standby и не API.
       SANDBOX_CGROUP_PARENT: "webnestdev-sandbox.slice"
-      # Как на node-1: два задания по 1 ГБ занимали бюджет целиком, поэтому 2 — честный потолок
-      # (docs/SANDBOX_CAPACITY.md, раздел 4).
-      SANDBOX_MAX_JOBS: "2"
+      # Фоновые задания по 1 ГБ; четыре помещаются в бюджет 14 ГБ с запасом.
+      SANDBOX_MAX_JOBS: "4"
+      # Потолок CPU на одну команду/превью: 0.75 ядра (на 2 vCPU оставляет запас API, PostgreSQL
+      # и Caddy). Это верхняя граница, а не резерв; по умолчанию в коде 1.
+      SANDBOX_CPU_LIMIT: "0.75"
     extra_hosts:
       - "host.docker.internal:10.0.0.5"
 

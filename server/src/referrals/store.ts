@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { discardTempFile } from "../storage/temp-file.js";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { newReferralCode, normalizeReferralCode } from "./codes.js";
 
 /**
@@ -110,7 +110,7 @@ function referralFromRow(row: InviteRow): Referral {
  * продолжать работать, даже если человек давно не заходил.
  */
 export async function referralCodeFor(userId: string, now = new Date()): Promise<string> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [existing] = await ydbQuery()<CodeRow[]>`
       SELECT user_id, code, created_at FROM ${ydbQuery().identifier(getTable("referral_codes"))}
       WHERE user_id = ${userId}
@@ -161,7 +161,7 @@ export async function attributeReferral(input: {
   const code = normalizeReferralCode(input.code);
   if (!code) return null;
   const now = input.now ?? new Date();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [owners] = await ydbQuery()<CodeRow[]>`
       SELECT user_id, code, created_at FROM ${ydbQuery().identifier(getTable("referral_codes"))}
       WHERE code = ${code}
@@ -202,7 +202,7 @@ export async function attributeReferral(input: {
 
 /** Неоплаченное приглашение приглашённого: из него считается награда после оплаты. */
 export async function pendingReferral(invitedUserId: string): Promise<Referral | null> {
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<InviteRow[]>`
       SELECT invited_user_id, inviter_user_id, code, status, inv_id, credits, created_at, rewarded_at
       FROM ${ydbQuery().identifier(getTable("referrals"))}
@@ -225,7 +225,7 @@ export async function markReferralRewarded(
 ): Promise<boolean> {
   const now = input.now ?? new Date();
   const rewardedAt = now.toISOString();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ invited_user_id: string }>>`
       UPDATE ${ydbQuery().identifier(getTable("referrals"))}
       SET status = ${"rewarded"}, inv_id = ${input.invId}, credits = ${Math.max(0, Math.round(input.credits))}, rewarded_at = ${rewardedAt}
@@ -250,7 +250,7 @@ export async function markReferralRewarded(
 /** Что показывает личный кабинет: код, число приглашённых, число оплативших и заработок. */
 export async function referralSummary(userId: string): Promise<ReferralSummary> {
   const code = await referralCodeFor(userId);
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ status: string; credits: number | string | bigint }>>`
       SELECT status, credits FROM ${ydbQuery().identifier(getTable("referrals"))}
       WHERE inviter_user_id = ${userId}

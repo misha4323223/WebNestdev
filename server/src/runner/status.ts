@@ -3,6 +3,7 @@ import { nodeId } from "../nodes/identity.js";
 import { sandboxStatus } from "../docker-sandbox.js";
 import { runDockerCli } from "../sandbox/docker/cli.js";
 import { sandboxHostRootDir, sandboxRootDir } from "../sandbox/config.js";
+import { workspaceMode } from "../sandbox/workspace-mode.js";
 import type { RunnerMetrics, RunnerStatus } from "./protocol.js";
 
 /** Same selection rule as the API: never attach a project container to the database network. */
@@ -67,6 +68,7 @@ export async function runnerStatus(): Promise<RunnerStatus> {
       root: sandboxRootDir(),
       hostRoot: sandboxHostRootDir(),
       shared: (process.env.WEBNESTDEV_SHARED_SANDBOX ?? "").trim() === "1",
+      mode: workspaceMode(),
     },
     previewNetwork: networks.preview,
     previewAttachNetworks: networks.attach,

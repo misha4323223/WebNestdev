@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isYdbEnabled, ydbQuery, getTable } from "../storage/ydb.js";
+import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 
 type OAuthState = { expiresAt:number; userId:string; verifier:string };
 const states = new Map<string, OAuthState>();
@@ -32,7 +32,7 @@ export async function createOAuthState(userId:string,returnOrigin?:string,verifi
   const random = randomUUID();
   const state = encodeState(random,returnOrigin);
   const expiresAt = new Date(Date.now() + TTL_MS);
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     await ydbQuery()`UPSERT INTO ${ydbQuery().identifier(getTable("oauth_states"))}
       (state,user_id,expires_at,verifier)
       VALUES (${state},${userId},${expiresAt.toISOString()},${verifier})`;
@@ -44,7 +44,7 @@ export async function createOAuthState(userId:string,returnOrigin?:string,verifi
 
 /** Одноразовое изъятие строки: и для обычного входа, и для PKCE. */
 async function takeOAuthState(state:string): Promise<OAuthState|null> {
-  if(isYdbEnabled()){
+  if(isPostgresEnabled()){
     const [rows]=await ydbQuery()<Array<{user_id:string;expires_at:string;verifier:string}>>`
       DELETE FROM ${ydbQuery().identifier(getTable("oauth_states"))}
       WHERE state = ${state}

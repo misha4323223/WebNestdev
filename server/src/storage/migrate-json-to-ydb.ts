@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { initializeStorage, isYdbEnabled, ydbQuery, getTable, closeStorage } from "./ydb.js";
+import { initializeStorage, isPostgresEnabled, ydbQuery, getTable, closeStorage } from "./ydb.js";
 import { encryptSecret } from "./secret-crypto.js";
 import type { ChatMessage } from "../types.js";
 
@@ -24,7 +24,7 @@ type ProjectSecrets={version:number;payload:string};
 type SecretAudit={id:string;projectId:string;userId:string;action:string;names:string[];file:string;ipHash:string;createdAt:string};
 
 async function main(){
-  if(!isYdbEnabled()) throw new Error("Run with WEBNESTDEV_STORAGE=postgres and DATABASE_URL");
+  if(!isPostgresEnabled()) throw new Error("Run with WEBNESTDEV_STORAGE=postgres and DATABASE_URL");
   await initializeStorage();
   const sql=ydbQuery();
 

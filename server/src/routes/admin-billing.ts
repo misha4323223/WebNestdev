@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
-import { getTable, isYdbEnabled, ydbQuery } from "../storage/ydb.js";
+import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { listAllPayments, listSubscriptions, isSubscriptionLive } from "../billing/store.js";
 import { listUserIdentities } from "../auth/auth-store.js";
 import { PLAN_CATALOG, FREE_PLAN, tokenPoolFor, type PlanId } from "../account/plans.js";
@@ -61,7 +61,7 @@ async function monthlyTokensByUser(month: string): Promise<Map<string, number>> 
   const today = new Date().toISOString().slice(0, 10);
   const result = new Map<string, number>();
 
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{ user_id: string; prompt: unknown; completion: unknown }>>`
       SELECT user_id, SUM(prompt_tokens) AS prompt, SUM(completion_tokens) AS completion
       FROM ${T("model_usage")}

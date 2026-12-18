@@ -4,6 +4,7 @@ import { LocaleSwitch } from "../../components/LocaleSwitch";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
+import { saveLandingKickoff } from "../../lib/landing-kickoff";
 import "./landing.css";
 
 /**
@@ -161,10 +162,13 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
     setAuthRequest({ mode: "login" });
   }
 
-  // С заполненным запросом «Начать» открывает окно регистрации с зелёным уведомлением.
+  // С заполненным запросом «Начать» запоминает его, открывает окно регистрации и после входа
+  // сразу создаёт проект с этим запросом.
   function submitPrompt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!prompt.trim()) return;
+    const kind = KINDS.find(item => item.id === selectedKind);
+    saveLandingKickoff(prompt, kind ? t(kind.labelKey) : undefined);
     setMenuOpen(false);
     openRegister(true);
   }
@@ -376,7 +380,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
         <p>NestDev — российская платформа и ИИ-конструктор сайтов, веб-приложений, мобильных приложений и игр без кода. Опишите идею — ИИ-агент создаст сайт, лендинг, интернет-магазин, портал, дашборд или 3D-игру, поможет с дизайном, текстом, вёрсткой и backend. Разработка на ИИ онлайн: предпросмотр, правки в чате, домен и публикация.</p>
         <p>Сайт с помощью нейросети и ИИ: на платформе можно создать сайт с помощью нейросети бесплатно, создать сайт с помощью ИИ и узнать, как создать сайт с нейросетью. Нейросеть для создания сайтов и ИИ конструктор сайтов заменяют ручную разработку: создание сайта с помощью нейросети занимает минуты. Нейросеть для создания приложений собирает веб-приложение без кода и мобильное приложение с ИИ, помогает создать приложение с помощью нейросети бесплатно и создать игру с ИИ. ИИ-агент для разработки, ИИ агент, вайбкодинг и генерация сайтов нейросетью — всё в одном окне: предпросмотр, правки в чате, домен и публикация.</p>
         <p>Создать сайт бесплатно, создать сайт за 5 минут, ИИ-конструктор сайтов без кода, создать веб-приложение с ИИ, создать 3D-игру с нейросетью.</p>
-        <p><a href="/register">Создать сайт за 5 минут</a>, <a href="/blog">блог о разработке с ИИ</a>, <a href="/login">вход в аккаунт</a>.</p>
+        <p><a href="/register">Создать сайт за 5 минут</a>, <a href="/home">быстрый старт и шаблоны</a>, <a href="/blog">блог о разработке с ИИ</a>, <a href="/login">вход в аккаунт</a>.</p>
       </section>
     </main>
     <footer>

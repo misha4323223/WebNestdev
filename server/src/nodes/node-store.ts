@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { getTable, initializeStorage, isYdbEnabled, ydbQuery } from "../storage/pg.js";
+import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 import type { WorkspaceMode } from "../sandbox/workspace-mode.js";
 import { nodeId } from "./identity.js";
 
@@ -153,7 +153,7 @@ async function writeFileNodes(nodes: SandboxNode[]) {
 }
 
 export async function listNodes(): Promise<SandboxNode[]> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return (await readFileNodes()).sort((left, right) => left.id.localeCompare(right.id));
   }
   await initializeStorage();
@@ -167,7 +167,7 @@ export async function listNodes(): Promise<SandboxNode[]> {
 }
 
 export async function getNode(id: string): Promise<SandboxNode | null> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return (await readFileNodes()).find(node => node.id === id) ?? null;
   }
   await initializeStorage();
@@ -198,7 +198,7 @@ export async function upsertNode(node: SandboxNode): Promise<SandboxNode> {
     diskTotalMb: integer(node.diskTotalMb),
     diskFreeMb: integer(node.diskFreeMb),
   };
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const nodes = await readFileNodes();
       const index = nodes.findIndex(item => item.id === normalized.id);
@@ -251,7 +251,7 @@ export async function updateNodeMetrics(update: NodeMetricsUpdate): Promise<Sand
     lastSeenAt: update.lastSeenAt,
     updatedAt: update.updatedAt,
   };
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const nodes = await readFileNodes();
       const index = nodes.findIndex(node => node.id === normalized.id);
@@ -291,7 +291,7 @@ export async function updateNodeIdentity(
 ): Promise<SandboxNode | null> {
   const apiAddress = identity.apiAddress.trim();
   const mode: WorkspaceMode = identity.workspaceMode === "local" ? "local" : "shared";
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const nodes = await readFileNodes();
       const index = nodes.findIndex(node => node.id === id);
@@ -321,7 +321,7 @@ export async function updateNodeIdentity(
 }
 
 export async function setNodeStatus(id: string, next: SandboxNodeStatus): Promise<SandboxNode | null> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     return withFileLock(async () => {
       const nodes = await readFileNodes();
       const index = nodes.findIndex(node => node.id === id);
@@ -349,7 +349,7 @@ export async function setNodeStatus(id: string, next: SandboxNodeStatus): Promis
  */
 export async function countProjectsByNode(): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = ydbQuery().identifier(getTable("projects"));
     const [rows] = await ydbQuery()<Array<{ node: string | null; count: number | string }>>`
@@ -388,7 +388,7 @@ export type ProjectOnNode = { id: string; userId: string; name: string };
  */
 export async function listProjectsOnNode(node: string, limit = 10): Promise<ProjectOnNode[]> {
   const max = Math.max(1, Math.min(200, Math.round(limit)));
-  if (isYdbEnabled()) {
+  if (isPostgresEnabled()) {
     await initializeStorage();
     const table = ydbQuery().identifier(getTable("projects"));
     const [rows] = await ydbQuery()<Array<{ id: string; user_id: string; name: string }>>`
@@ -428,7 +428,7 @@ export async function listProjectsOnNode(node: string, limit = 10): Promise<Proj
  * lives on the node that is running this code. Returned count is logged at startup.
  */
 export async function backfillProjectNodes(defaultNode: string): Promise<number> {
-  if (!isYdbEnabled()) {
+  if (!isPostgresEnabled()) {
     const projectsDir = path.join(dataDir(), "projects");
     const names = await readdir(projectsDir).catch(error => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [] as string[];
