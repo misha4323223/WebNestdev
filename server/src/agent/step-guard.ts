@@ -20,7 +20,7 @@
 
 export const DEFAULT_SOFT_STEP_RATIO = 0.8;
 
-/** Доля жёсткого предела, на которой звучит предупреждение. `0.8` — то есть 32 из 40 шагов. */
+/** Доля жёсткого предела, на которой звучит предупреждение. `0.8` — то есть 40 из 50 шагов. */
 export function softStepRatio(): number {
   const raw = Number(process.env.AGENT_SOFT_STEP_RATIO);
   if (!Number.isFinite(raw) || raw <= 0 || raw >= 1) return DEFAULT_SOFT_STEP_RATIO;

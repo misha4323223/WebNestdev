@@ -8,10 +8,11 @@ import { agentFeatureEnabled } from "../agent/features.js";
 import { historyWindowSize, windowHistory } from "../agent/history-window.js";
 import type { ChatMessage } from "../types.js";
 import { consumeAgentRun } from "../account/usage-store.js";
-import { accountPlanFor } from "../billing/store.js";
 import { planAllows } from "../account/entitlements.js";
 import { getPlatformModelForPlan } from "../platform/platform-models.js";
-import { AccountBusyError,runWithRunSlot } from "../agent/run-limiter.js";
+import { AccountBusyError, runWithRunSlot } from "../agent/run-limiter.js";
+import { accountPlanFor } from "../billing/store.js";
+import { conversationRunTouchedAt, registerConversationRunAbort } from "../agent/active-runs.js";
 import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
 import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";
@@ -78,10 +79,10 @@ export function runIdleTimeoutMs(){
 /**
  * Сколько запуск продолжает работать в фоне после закрытия сокета.
  *
- * Свёрнутый браузер (особенно на телефоне) может усыпить вкладку и оборвать соединение,
- * пока работа ещё идёт. Поэтому обрыв сокета не отменяет запуск сразу: ему даётся пять минут,
- * чтобы дойти до конца, а результат сохраняется в разговор сам. Явная остановка закрывает
- * сокет с причиной `cancel` и отменяет запуск немедленно.
+ * Вкладка может закрыться, браузер — уснуть, а человек — уйти на другую страницу платформы.
+ * Поэтому любой обрыв сокета не отменяет запуск сразу: ему даётся пять минут, чтобы дойти до
+ * конца, а результат сохраняется в разговор сам. Явная остановка закрывает сокет с причиной
+ * `cancel` и отменяет запуск немедленно.
  */
 export function disconnectGraceMs(){
   return positiveInt(process.env.AGENT_DISCONNECT_GRACE_MS,5*60_000);
@@ -141,28 +142,46 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
       return;
     }
     let running=false,closed=false; let controller:AbortController|null=null; let idleAborted=false; let leaseAborted=false; let runUserId="";
+    let runConversationId="";
+    let unregisterRunAbort:(()=>void)|null=null;
     let disconnectTimer:ReturnType<typeof setTimeout>|null=null;
-    // Вкладка сообщает, свёрнута ли она. Только для свёрнутого браузера обрыв сокета даёт
-    // запуску пять минут в фоне: при обычном обрыве на глазах запуск отменяется сразу, чтобы
-    // автопереподключение клиента не столкнулось с ещё работающим старым запуском.
-    let backgroundTab=false;
     const safeSend=(payload:unknown)=>{if(!closed)try{socket.send(JSON.stringify(payload))}catch{closed=true}};
     const abortOnClose=()=>{disconnectTimer=null;controller?.abort();controller=null;};
+    /** Таймер обрыва после ухода: каждый опрос статуса из вернувшейся вкладки продлевает его. */
+    const armDisconnectGrace=()=>{
+      disconnectTimer=null;
+      if(!controller)return;
+      const grace=disconnectGraceMs();
+      const detachedAt=Date.now();
+      const arm=()=>{
+        if(!controller)return;
+        const touched=runConversationId?conversationRunTouchedAt(runConversationId):0;
+        const deadline=Math.max(detachedAt+grace,touched+grace);
+        disconnectTimer=setTimeout(()=>{
+          disconnectTimer=null;
+          if(!controller)return;
+          const lastTouched=runConversationId?conversationRunTouchedAt(runConversationId):0;
+          if(lastTouched&&lastTouched+grace>Date.now()+1000){arm();return}
+          abortOnClose();
+        },Math.max(0,deadline-Date.now()));
+        disconnectTimer.unref?.();
+      };
+      arm();
+    };
     socket.on("close",(_code:number,reason:Buffer)=>{
       closed=true;
       if(!controller)return;
-      if(String(reason??"")==="cancel"||!backgroundTab){abortOnClose();return;}
+      if(String(reason??"")==="cancel"){abortOnClose();return;}
       if(disconnectTimer)return;
-      disconnectTimer=setTimeout(abortOnClose,disconnectGraceMs());
-      disconnectTimer.unref?.();
+      armDisconnectGrace();
     });
     socket.on("message",async (raw:RawData)=>{
       if(closed)return;
       let early:{type?:string;request?:unknown;hidden?:unknown}|null=null;
       try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown}}catch{}
-      // Видимость вкладки меняется и во время работы, поэтому это сообщение не занимает
-      // запуск и обрабатывается до проверки `running`.
-      if(early?.type==="agent.visibility"){backgroundTab=early.hidden!==false;return}
+      // Старый клиент мог присылать видимость вкладки: запуск теперь переживает любой обрыв
+      // сокета, поэтому сообщение не занимает запуск и просто пропускается.
+      if(early?.type==="agent.visibility")return;
       if(running){safeSend({type:"error",error:"Агент уже выполняется в этом соединении"});return}
       running=true;
       idleAborted=false;
@@ -179,6 +198,10 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         const message=(early??{}) as {type?:string;request?:unknown};
         if(message.type!=="agent.run")throw new Error("Неизвестный тип сообщения");
         const parsed=runSchema.parse(message.request);
+        runConversationId=parsed.conversationId??"";
+        // Кнопка «Стоп» может прийти HTTP-запросом, когда сокет уже закрыт: регистрируем
+        // остановку на весь запуск, включая ожидание свободного места.
+        if(parsed.conversationId)unregisterRunAbort=registerConversationRunAbort(parsed.conversationId,()=>runController.abort());
         // Owner-routing выбирает ноду по projectId из query до upgrade. Если query и тело
         // расходятся, сокет мог бы уйти владельцу одного проекта, а работать с файлами другого.
         const routedProject=new URL(request.url??"/","http://local").searchParams.get("projectId")?.trim();
@@ -351,6 +374,7 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
       }
       finally{
         if(disconnectTimer){clearTimeout(disconnectTimer);disconnectTimer=null;}
+        unregisterRunAbort?.();unregisterRunAbort=null;
         controller=null;running=false;
       }
     });

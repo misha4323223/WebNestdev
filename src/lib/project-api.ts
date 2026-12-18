@@ -26,7 +26,7 @@ export type ProjectChanges={
   repository:{provider?:"github"|"gitlab"|"gitverse"|"sourcecraft";connected:boolean;branch:string;remoteUrl:string|null;lastPushAt:string|null;lastPushError:string|null;pushAllowed:boolean;pushBlockedReason:string|null};
   checkpoints:ChangeCheckpoint[];
 };
-export type Conversation={id:string;projectId:string;title:string;messages:ChatMessage[];messageTimes?:string[];plan?:PlanState|null;createdAt:string;updatedAt:string};
+export type Conversation={id:string;projectId:string;title:string;messages:ChatMessage[];messageTimes?:string[];plan?:PlanState|null;createdAt:string;updatedAt:string;/** Запуск этого чата ещё идёт на сервере, даже если сокет вкладки закрыт. */running?:boolean};
 /** Переменная окружения проекта: значение намеренно не приходит — только его форма. */
 export type ProjectSecret={name:string;preview:string;file:string};
 export type ProjectSecrets={file:string;variables:ProjectSecret[]};
@@ -43,7 +43,16 @@ export const transferProject=(projectId:string,email:string)=>apiJson<{transferr
 export const createConversation=(projectId:string,title=translateFor(getLocale(),"project.defaultSession"))=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
 /** Deletes one saved chat; the project and its other chats stay. */
 export const deleteConversation=(conversationId:string)=>apiJson<{deleted:boolean}>("/api/conversations/"+conversationId,{method:"DELETE"});
-export const getConversation=(conversationId:string)=>apiJson<Conversation>("/api/conversations/"+conversationId);
+export const getConversation=(conversationId:string,projectId?:string)=>apiJson<Conversation>(projectId
+  ?"/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)
+  :"/api/conversations/"+conversationId);
+/** Лёгкая проверка: идёт ли ещё запуск этого чата на сервере. */
+export const getConversationStatus=(conversationId:string,projectId:string)=>apiJson<{running:boolean}>(
+  "/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)+"/status");
+/** Остановить фоновый запуск чата, когда сокета панели нет (после возврата на страницу). */
+export const stopConversationRun=(conversationId:string,projectId?:string)=>apiJson<{stopped:boolean}>(projectId
+  ?"/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)+"/stop"
+  :"/api/conversations/"+conversationId+"/stop",{method:"POST"});
 /**
  * Правка резюме проекта до перехода в разработку. План хранится с чатом на сервере, поэтому
  * исправленные шаги не теряются после перезагрузки и видны с другого устройства.

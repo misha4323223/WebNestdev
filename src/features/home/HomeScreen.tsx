@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRightLeft, ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ArrowUpRight, ChevronLeft, ChevronRight, Code2, CreditCard, FolderGit2, Home, Lock, Paperclip, Pencil, Plug, Settings, Sparkles, Trash2 } from "lucide-react";
 import { TemplatePreview } from "./TemplatePreview";
 import { starterFilters, starterItemsFor, templateKickoff, templateKickoffTitle, templateTier, tierLabel, type Template, type TemplateGroup } from "./starters";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -25,6 +25,7 @@ import { NotificationsBell } from "../notifications/NotificationsBell";
 import { DevNotice } from "../notice/DevNotice";
 import { demoProjects } from "./demo-projects";
 import { useWallTail } from "./use-wall-tail";
+import { HomeAttachmentList, useHomeAttachments } from "./HomeComposerFiles";
 
 
 const activeProjectKey = "webnestdev.projectId";
@@ -47,6 +48,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   const [idea,setIdea]=useState(()=>{try{return localStorage.getItem(ideaDraftKey)??""}catch{return ""}});
   const [projects,setProjects]=useState<Project[]>([]);
   const [busy,setBusy]=useState(false);
+  const attachments=useHomeAttachments(busy);
   const [deleting,setDeleting]=useState("");
   const [renaming,setRenaming]=useState("");
   const [transferring,setTransferring]=useState<Project|null>(null);
@@ -281,7 +283,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
    *  limit) are reported instead of the button appearing to do nothing. Возвращает признак
    *  успеха: по нему отправившая идею форма убирает свой черновик. Если передан `plannerPrompt`,
    *  рабочая область сразу запустит агента в режиме планирования. */
-  async function start(name:string,options:{plannerPrompt?:string;title?:string}={}):Promise<boolean>{
+  async function start(name:string,options:{plannerPrompt?:string;title?:string;attachments?:File[]}={}):Promise<boolean>{
     setBusy(true);
     setError("");
     try{
@@ -297,11 +299,19 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   async function submit(event:FormEvent){
     event.preventDefault();
     const value=idea.trim();
-    if(!value||busy)return;
+    const files=attachments.files;
+    if((!value&&!files.length)||busy)return;
     // Идея уходит агенту целиком: рабочая область открывается с уже начатым планировщиком,
     // который задаёт уточняющие вопросы и показывает план, поэтому повторять идею в чате не нужно.
-    // Черновик убирается только после того, как проект создан: иначе ошибка стирала бы идею.
-    if(await start(value.slice(0,80),{plannerPrompt:ideaKickoff(value),title:value.slice(0,60)}))setIdea("");
+    // Прикреплённые файлы загружаются в проект до запуска агента. Если текста нет,
+    // агент получает короткую задачу разобрать вложения. Черновик убирается только после успеха.
+    const prompt=value||t("home.composer.filePrompt");
+    const title=value||t("home.composer.fileTitle");
+    const name=value||t("home.composer.fileName");
+    if(await start(name.slice(0,80),{plannerPrompt:ideaKickoff(prompt),title:title.slice(0,60),attachments:files})){
+      setIdea("");
+      attachments.clear();
+    }
   }
 
   async function exit(){
@@ -455,15 +465,27 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           <div className="home-bridge" aria-hidden="true"/>
 
           <div className="home-composer-wrap">
-            {/* has-text включает золотую рамку, как только в поле появилась идея. */}
-            <form className={"home-composer"+(idea.trim()?" has-text":"")} onSubmit={submit}>
+            {/* has-text включает золотую рамку, как только в поле появилась идея или файл. */}
+            <form
+              className={"home-composer"+((idea.trim()||attachments.items.length)?" has-text":"")+(attachments.dragActive?" is-dropping":"")}
+              onSubmit={submit}
+              {...attachments.dropProps}>
               <div className="home-composer-field">
                 <label className="home-composer-label" htmlFor="home-idea">{t("home.composer.label")}</label>
-                <textarea id="home-idea" value={idea} onChange={e=>setIdea(e.target.value)} rows={2} placeholder={t("home.composer.placeholder")}/>
+                <textarea id="home-idea" value={idea} onChange={e=>setIdea(e.target.value)} onPaste={attachments.onPaste} rows={2} disabled={busy}/>
+                <HomeAttachmentList items={attachments.items} onRemove={attachments.remove} disabled={busy}/>
+                {attachments.error&&<p className="home-composer-error" role="alert">{attachments.error}</p>}
               </div>
-              <button className="send-button home-submit" disabled={busy||!idea.trim()} aria-label={busy?t("home.composer.busyAria"):t("home.composer.createAria")} title={busy?t("home.composer.busy"):t("home.composer.createTitle")}>
-                <span>{busy?t("home.composer.busy"):t("home.composer.create")}</span><ArrowUpRight size={16}/>
-              </button>
+              <div className="home-composer-side">
+                <input ref={attachments.inputRef} className="home-file-input" type="file" multiple tabIndex={-1} aria-hidden="true" onChange={attachments.onInputChange}/>
+                <button type="button" className={"home-attach"+(attachments.items.length?" has-files":"")} disabled={busy} onClick={attachments.open} aria-label={t("home.composer.attach")} title={t("home.composer.attach")}>
+                  <Paperclip size={17}/>
+                </button>
+                <button className="send-button home-submit" disabled={busy||(!idea.trim()&&!attachments.items.length)} aria-label={busy?t("home.composer.busyAria"):t("home.composer.createAria")} title={busy?t("home.composer.busy"):t("home.composer.createTitle")}>
+                  <span>{busy?t("home.composer.busy"):t("home.composer.create")}</span><ArrowUpRight size={16}/>
+                </button>
+              </div>
+              {attachments.dragActive&&<div className="home-drop-veil" aria-hidden="true"><Paperclip size={17}/><span>{t("home.composer.drop")}</span></div>}
             </form>
             <a className="home-blog-link" href="/blog">{t("home.blogLink")} <ArrowUpRight size={12} aria-hidden="true"/></a>
           </div>

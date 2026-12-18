@@ -50,6 +50,19 @@ describe("MessageRow", () => {
     expect(screen.getByText("Сделай кнопку")).toBeTruthy();
   });
 
+  it("показывает утверждение плана карточкой с шагами, а не репликой пользователя", () => {
+    const { container } = render(<MessageRow {...rowProps({
+      message: { role: "user", content: "План утверждён. Переключаюсь в режим разработчика: выполни план.\n\n1. Цель и аудитория — лендинг B2C\n2. Структура страницы" },
+    })}/>);
+    expect(container.querySelector(".message-row.user")).toBe(null);
+    const card = container.querySelector(".plan-approved-card");
+    expect(card).toBeTruthy();
+    expect(card?.textContent).toContain("Начинаю разработку");
+    expect(card?.textContent).toContain("Цель и аудитория");
+    expect(card?.textContent).toContain("лендинг B2C");
+    expect(card?.textContent).toContain("Структура страницы");
+  });
+
   it("разбирает ответ агента как markdown", () => {
     const { container } = render(<MessageRow {...rowProps({ message: { role: "assistant", content: "**готово**" } })}/>);
     expect(container.querySelector("strong")?.textContent).toBe("готово");

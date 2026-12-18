@@ -32,7 +32,7 @@ test("usage scan finds media URLs in sources and skips dependencies, builds and 
 test("usage scan marks a skipped large text file as incomplete", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "media-usage-"));
   try {
-    await writeFile(path.join(root, "large.txt"), "x".repeat(600 * 1024) + "\n" + url + "\n");
+    await writeFile(path.join(root, "large.txt"), "x".repeat(2 * 1024 * 1024 + 1024) + "\n" + url + "\n");
     const result = await scanMediaUsageInRoot(root, base, [url]);
     assert.equal(result.truncated, true);
     assert.equal(result.usage.get(url)?.count, 0);

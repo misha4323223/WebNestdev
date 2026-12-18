@@ -1,7 +1,6 @@
 import { useEffect,useMemo,useRef,useState } from "react";
-import { AlertTriangle,Check,Copy,ExternalLink,FileText,Image as ImageIcon,Loader2,Pencil,RefreshCw,Search,Trash2,Upload } from "lucide-react";
+import { AlertTriangle,Check,ExternalLink,FileText,Image as ImageIcon,Loader2,Pencil,RefreshCw,Search,Trash2,Upload } from "lucide-react";
 import { Hint } from "../../components/Hint";
-import { copyText } from "../../lib/clipboard";
 import {
   deleteUploadedMedia,
   listProjectMedia,
@@ -60,7 +59,6 @@ export function MediaPanel({projectId,onChanged}:{projectId:string;onChanged?:()
   const [unusedOnly,setUnusedOnly]=useState(false);
   const [busy,setBusy]=useState("");
   const [progress,setProgress]=useState(0);
-  const [copiedKey,setCopiedKey]=useState("");
   const [replaceTarget,setReplaceTarget]=useState<ProjectMediaObject|null>(null);
   const replaceInput=useRef<HTMLInputElement|null>(null);
   const usageTruncated=useRef(false);
@@ -112,15 +110,6 @@ export function MediaPanel({projectId,onChanged}:{projectId:string;onChanged?:()
     usageAvailable.current=true;
     void load();
   },[projectId]);
-
-  async function copy(url:string,key:string){
-    if(await copyText(url)){
-      setCopiedKey(key);
-      window.setTimeout(()=>setCopiedKey(current=>current===key?"":current),1800);
-    }else{
-      setNotice(t("media.copyBlocked"));
-    }
-  }
 
   function beginReplace(object:ProjectMediaObject){
     setReplaceTarget(object);
@@ -347,14 +336,6 @@ export function MediaPanel({projectId,onChanged}:{projectId:string;onChanged?:()
           <div className="media-meta">
             <span>{formatBytes(selected.bytes)}</span>
             {selected.lastModified&&<span>{t("media.uploadedAt",{date:formatDate(selected.lastModified)})}</span>}
-            <span>{t("media.key")} <code>{selected.key}</code></span>
-          </div>
-
-          <div className="media-url-row">
-            <code title={selected.url}>{selected.url}</code>
-            <button className="ghost-button" onClick={()=>void copy(selected.url,selected.key)} title={t("media.copyTitle")}>
-              {copiedKey===selected.key?<Check size={13}/>:<Copy size={13}/>} {copiedKey===selected.key?t("media.copied"):t("media.copy")}
-            </button>
           </div>
 
           {selected.usage?.count?<div className="media-usage-list">

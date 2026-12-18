@@ -48,21 +48,24 @@ html:has(.landing-page){scroll-behavior:smooth}
 .landing-page .hero-actions{display:flex;flex-direction:column;align-items:flex-start;gap:16px;margin-top:30px}
 .landing-page .agent-prompt{display:flex;flex-direction:column;gap:8px;width:100%;max-width:520px;padding:12px 12px 12px 18px;border:1px solid #c89b5c55;border-radius:20px;background:#111316d9;box-shadow:0 10px 32px #0007;transition:border-color .2s,box-shadow .2s}
 .landing-page .agent-prompt:focus-within{border-color:#d8aa6d99;box-shadow:0 0 0 3px #d8aa6d1a,0 10px 32px #0007}
-.landing-page .agent-input{width:100%;height:46px;min-height:0;border:0;outline:0;padding:0;resize:none;overflow-y:auto;background:transparent;color:var(--text);font:14px/1.35 Inter,Arial,sans-serif;scrollbar-width:none}
+.landing-page .agent-input{width:100%;min-height:46px;max-height:160px;height:auto;border:0;outline:0;padding:0;resize:none;overflow-y:auto;background:transparent;color:var(--text);font:14px/1.35 Inter,Arial,sans-serif;scrollbar-width:none}
 .landing-page .agent-input::-webkit-scrollbar{display:none}
 .landing-page .agent-input::placeholder{color:#8f8b84}
+.landing-page .agent-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%}
 .landing-page .agent-prompt-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px}
-.landing-page .agent-prompt-left{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden}
+.landing-page .agent-prompt-left{display:flex;align-items:center;gap:6px;flex:none;min-width:0}
 .landing-page .agent-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .landing-page .agent-attach{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:#c8b9a3;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .2s}
 .landing-page .agent-attach svg{width:18px;height:18px;display:block}
+.landing-page .agent-attach.has-file{color:#f2d5a5;background:#c89b5c18;border-color:#d8aa6d55}
 .landing-page .agent-attach:hover{color:#f2d5a5;background:#c89b5c18;border-color:#d8aa6d55;transform:translateY(-1px)}
 .landing-page .agent-attach:active{transform:scale(.94)}
 .landing-page .agent-attach:focus-visible{outline:2px solid #f2d5a5;outline-offset:2px}
-.landing-page .agent-chip{display:inline-flex;align-items:center;gap:6px;flex:none;height:32px;max-width:100%;padding:0 9px 0 10px;border:1px solid #d8aa6d66;border-radius:11px;background:#c89b5c1c;color:#f2e3cb;font-size:12px;font-weight:500;line-height:1;animation:kindChipIn .22s ease-out}
-.landing-page .agent-chip-text{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.landing-page .agent-chip-file{flex:0 1 auto;max-width:160px;min-width:0}
-.landing-page .agent-chip-ico{display:grid;place-items:center;color:var(--gold2)}
+.landing-page .agent-chip{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;height:32px;max-width:100%;min-width:0;padding:0 9px 0 10px;border:1px solid #d8aa6d66;border-radius:11px;background:#c89b5c1c;color:#f2e3cb;font-size:12px;font-weight:500;line-height:1;animation:kindChipIn .22s ease-out}
+.landing-page .agent-chip-text{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.landing-page .agent-chip-file{flex:0 1 auto;max-width:min(100%,280px);min-width:0}
+.landing-page .agent-chip-size{flex:none;color:#b9b0a2;font-size:10px;white-space:nowrap}
+.landing-page .agent-chip-ico{display:grid;place-items:center;flex:none;color:var(--gold2)}
 .landing-page .agent-chip-ico svg{width:15px;height:15px;display:block}
 .landing-page .agent-chip-x{display:grid;place-items:center;width:16px;height:16px;margin-left:2px;padding:0;border:0;border-radius:50%;background:transparent;color:#b9b0a2;font:400 15px/1 Inter,Arial,sans-serif;cursor:pointer;transition:color .2s,background .2s}
 .landing-page .agent-chip-x:hover{color:#fff;background:#ffffff14}
@@ -188,7 +191,8 @@ html:has(.landing-page){scroll-behavior:smooth}
 .landing-page .hero-actions{margin-top:22px;gap:14px}
 .landing-page .quiet-link{display:none}
 .landing-page .agent-prompt{padding:10px 10px 10px 16px;border-radius:20px}
-.landing-page .agent-input{height:44px;font-size:13px}
+.landing-page .agent-input{min-height:44px;font-size:13px}
+.landing-page .agent-chip-text{max-width:150px}
 .landing-page .agent-send{width:46px;height:38px;font-size:17px}
 .landing-page .agent-send.is-start{width:auto;font-size:13px}
 .landing-page .agent-prompt-foot{min-height:38px}
@@ -308,7 +312,7 @@ html:has(.landing-page){scroll-behavior:smooth}
 .landing-page .auth-modal-logo{margin:18px 0 12px}}
 @media(prefers-reduced-motion:reduce){.landing-page .auth-modal,.landing-page .auth-modal-card{animation:none}}
 @media(min-width:801px){.landing-page .agent-prompt{min-height:112px;padding:13px 13px 13px 20px;border-radius:20px}
-.landing-page .agent-input{height:48px;padding:0 4px 0 0;line-height:24px;font-size:14px}
+.landing-page .agent-input{min-height:48px;padding:0 4px 0 0;line-height:24px;font-size:14px}
 .landing-page .section-head h2{font-size:clamp(32px,3.6vw,44px)}
 .landing-page .story h2{font-size:clamp(32px,3.8vw,46px)}
 .landing-page .final h2{font-size:clamp(30px,3.6vw,42px)}

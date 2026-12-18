@@ -27,10 +27,16 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 
 export type ChatBookmark = { index: number; text: string };
 
-/** Десять запросов на одну точку на телефоне: рельса остаётся читаемой, сколько бы их ни было. */
-const GROUP_SIZE = 10;
+/** Пять запросов на одну большую точку на телефоне: раскрытая группа остаётся читаемой. */
+const GROUP_SIZE = 5;
 /** На десктопе рельса показывает только последние 25 запросов: старые отсекаются. */
 const DESKTOP_MARK_LIMIT = 25;
+/** На телефоне — последние 50 запросов: максимум десять больших точек, старые скрыты. */
+const MOBILE_MARK_LIMIT = 50;
+/** Шаг между раскрытыми точками группы: они стоят ровно и не сливаются в полоску. */
+const MEMBER_STEP = 16;
+/** Расстояние от раскрытой точки до большой, при котором большая временно прячется. */
+const MEMBER_CLEARANCE = 15;
 
 /**
  * В подсказке должен быть текст пользователя, а не markdown: разметку убираем, строки склеиваем.
@@ -299,32 +305,41 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
   };
   // Десктоп: ровный ряд последних 25 запросов, как полоски в Freebuff. Старые отсекаются.
   const desktopMarks = marks.slice(-DESKTOP_MARK_LIMIT);
-  // Телефон: прежние кружки с группами по десять.
-  const groups = compact ? buildGroups(marks, true) : [];
+  // Телефон: последние 50 запросов, собранные в группы по пять.
+  const mobileMarks = compact ? marks.slice(-MOBILE_MARK_LIMIT) : [];
+  const groups = compact ? buildGroups(mobileMarks, true) : [];
   const activeGroup = compact && scrolled && activeIndex !== null
     ? groups.find(group => group.members.length > 1 && group.members.some(member => member.index === activeIndex)) ?? null
     : null;
   const clickedGroup = compact && expanded ? groups.find(group => group.key === expanded && group.members.length > 1) ?? null : null;
   const openKey = (clickedGroup ?? activeGroup)?.key ?? null;
 
-  /** Метки раскрытой группы: та же группа, но каждый запрос — своей меткой. */
+  /** Центры раскрытых точек группы в пикселях: ровный шаг вокруг места большой точки. */
+  const memberTops = (group: RailGroup) => {
+    if (railHeight <= 0) return [];
+    const center = group.ratio * railHeight;
+    const span = Math.max(0, group.members.length - 1) * MEMBER_STEP;
+    const start = Math.max(10, Math.min(railHeight - 10 - span, center - span / 2));
+    return group.members.map((_, position) => start + position * MEMBER_STEP);
+  };
+  const openGroup = compact && openKey ? groups.find(group => group.key === openKey && group.members.length > 1) ?? null : null;
+  const openTops = openGroup ? memberTops(openGroup) : [];
+
+  /** Метки раскрытой группы: пять запросов с ровным шагом вокруг своей большой точки. */
   const renderMembers = (group: RailGroup) => {
-    // Самый тесный промежуток в группе: по нему ограничивается зона нажатия, чтобы метки
-    // не перекрывали друг друга и тап всегда попадал в ту, по которой попали.
-    const gaps = group.members.slice(1).map((member, position) => member.ratio - group.members[position].ratio).filter(gap => gap > 0);
-    const gapRatio = compact ? 1 / Math.max(1, marks.length) : (gaps.length ? Math.min(...gaps) : 0);
-    const hit = railHeight > 0 && gapRatio > 0
-      ? Math.max(6, Math.min(compact ? 18 : 12, gapRatio * railHeight - 1))
-      : undefined;
+    const total = Math.max(1, mobileMarks.length);
+    const tops = memberTops(group);
     return group.members.map((member, position) => {
-      const ratio = (group.start + position + 0.5) / marks.length;
+      // До первого замера высоты рельсы остаётся процентная позиция, после — ровный шаг в пикселях.
       const key = "m" + member.index;
       const active = member.index === activeIndex;
       return <button
         key={key}
         type="button"
         className={"chat-bookmark is-member" + (active ? " is-active" : "") + (picked === member.index ? " is-picked" : "")}
-        style={{ top: (ratio * 100) + "%", height: compact ? hit : 14 }}
+        style={railHeight > 0
+          ? { top: tops[position] + "px", height: "16px", animationDelay: position * 24 + "ms" }
+          : { top: ((group.start + position + 0.5) / total * 100) + "%", height: "16px", animationDelay: position * 24 + "ms" }}
         onClick={() => {
           if (suppressClickRef.current) return;
           // На телефоне первый тап показывает, куда ведёт метка; повторный уже переходит.
@@ -352,7 +367,7 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
 
   // Пока открыт мини-заголовок, рельса отдаёт жест браузеру: иначе её touch-action:none
   // запрещал бы прокрутку текста внутри окошка.
-  return <div className={"chat-bookmarks" + (picked !== null ? " is-picking" : "")} ref={railRef} aria-label={t("agent.bookmarks.railAria")} role="navigation"
+  return <div className={"chat-bookmarks" + (picked !== null ? " is-picking" : "") + (compact && marks.length > MOBILE_MARK_LIMIT ? " has-history" : "")} ref={railRef} aria-label={t("agent.bookmarks.railAria")} role="navigation"
     onPointerDown={railPointerDown}
     // Курсор ушёл с рельсы — раскрытая кликом группа собирается обратно. На телефоне «уход»
     // наступает прокруткой, поэтому исчезновение пальца здесь ничего не закрывает.
@@ -386,7 +401,13 @@ export function ChatBookmarks({ containerRef, items, onJump }: {
     })}
     {compact && groups.map(group => {
       if (openKey === group.key) return renderMembers(group);
-      // Точка — это один запрос или группа из десяти: группа раскрывается, одиночная ведёт к себе.
+      // Соседняя большая точка, на которую зашла бы раскрытая группа, временно прячется:
+      // так маленькие точки не наезжают на большие и по каждой легко попасть пальцем.
+      if (railHeight > 0 && openTops.length) {
+        const center = group.ratio * railHeight;
+        if (openTops.some(top => Math.abs(top - center) < MEMBER_CLEARANCE)) return null;
+      }
+      // Точка — это один запрос или группа из пяти: группа раскрывается, одиночная ведёт к себе.
       const lead = group.members[0];
       const grouped = group.members.length > 1;
       const active = group.members.some(member => member.index === activeIndex);

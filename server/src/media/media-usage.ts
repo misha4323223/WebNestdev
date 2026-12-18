@@ -14,9 +14,9 @@ export type MediaUsageScan = {
   truncated: boolean;
 };
 
-const MAX_FILES = 4000;
-const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
-const MAX_FILE_BYTES = 512 * 1024;
+const MAX_FILES = 8000;
+const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_FILES_PER_URL = 20;
 
 function escapeRegExp(value: string) {

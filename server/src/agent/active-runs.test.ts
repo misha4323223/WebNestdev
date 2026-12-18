@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeRunTotal, beginRun, endRun, isConversationRunning, isRunActive } from "./active-runs.js";
+import { abortConversationRun, activeRunTotal, beginRun, endRun, isConversationRunning, isRunActive, registerConversationRunAbort } from "./active-runs.js";
 
 test("a project counts as busy only while a run is in flight", () => {
   assert.equal(isRunActive("p1"), false);
@@ -50,4 +50,15 @@ test("two runs on one chat keep it busy until the last one ends", () => {
   assert.equal(isConversationRunning("c3"), true);
   endRun("p5", "c3");
   assert.equal(isConversationRunning("c3"), false);
+});
+
+test("a queued run is busy and can be stopped without a socket", () => {
+  let stopped = 0;
+  const unregister = registerConversationRunAbort("c5", () => { stopped++; });
+  assert.equal(isConversationRunning("c5"), true);
+  assert.equal(abortConversationRun("c5"), true);
+  assert.equal(stopped, 1);
+  unregister();
+  assert.equal(isConversationRunning("c5"), false);
+  assert.equal(abortConversationRun("c5"), false);
 });

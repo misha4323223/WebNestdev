@@ -90,12 +90,12 @@ test("платная модель получает больше контекст
   }
 });
 
-test("двадцатый шаг не завершает запуск: по умолчанию разрешено два окна", () => {
+test("двадцать пятый шаг не завершает запуск: по умолчанию разрешено два окна", () => {
   const before = { steps: process.env.AGENT_MAX_STEPS, windows: process.env.AGENT_MAX_STEP_WINDOWS };
   try {
     delete process.env.AGENT_MAX_STEPS;
     delete process.env.AGENT_MAX_STEP_WINDOWS;
-    assert.equal(agentStepLimit(), 40);
+    assert.equal(agentStepLimit(), 50);
     process.env.AGENT_MAX_STEPS = "20";
     process.env.AGENT_MAX_STEP_WINDOWS = "3";
     assert.equal(agentStepLimit(), 60);

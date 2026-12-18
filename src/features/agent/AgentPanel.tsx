@@ -2,7 +2,7 @@ import { useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } fr
 import { AlertTriangle,ArrowDownToLine,Eye,EyeOff,ExternalLink,FileText,KeyRound,ListPlus,Paperclip,Play,RotateCcw,Send,ShieldCheck,Sparkles,Square,X } from "lucide-react";
 import { createAgentSocket } from "../../lib/agent-socket";
 import { apiJson } from "../../lib/api";
-import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,saveConversationPlan,skipProjectQuestion,submitProjectSecret,uploadProjectFile,type PendingProjectSecret } from "../../lib/project-api";
+import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getConversationStatus,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,saveConversationPlan,skipProjectQuestion,stopConversationRun,submitProjectSecret,uploadProjectFile,type Conversation,type PendingProjectSecret,type ProjectChanges } from "../../lib/project-api";
 import { deleteUploadedMedia,uploadProjectMedia } from "../../lib/media-api";
 import { cancelProjectAccess,submitProjectAccess } from "../../lib/deployment-api";
 import { ActionsDock,PlanPanel,actionStatusOf,actionTarget,chatImagesByMessage,contentBefore,deriveActions,readPlan,writePlan,type ChatImage,type PanelId,type PanelState } from "./agent-activity";
@@ -22,6 +22,7 @@ import { QuestionSheet,type AgentQuestion } from "./QuestionSheet";
 import { PlanningRoom } from "./PlanningRoom";
 import { AgentModeControl } from "./AgentModeControl";
 import { ModelPicker } from "./ModelPicker";
+import { ComposerNotice,useComposerNotice } from "./ComposerNotice";
 import { ChatBookmarks } from "./ChatBookmarks";
 import { SupportButton } from "../support/SupportDialog";
 import { takeAgentStart } from "../../lib/agent-start";
@@ -184,11 +185,14 @@ const MAX_AUTO_RESUME=2;
  * «Продолжить», а не техническую ошибку провайдера.
  */
 const MAX_CONTEXT_COMPACTIONS=2;
-/** Сколько запуск может работать в фоне после сворачивания браузера (как на сервере). */
-const BACKGROUND_GRACE_MS=5*60_000;
+/** Сколько запуск живёт на сервере без сокета вкладки (как в отсрочке сервера). */
+const DETACHED_GRACE_MS=5*60_000;
 /** Запас к отсрочке сервера: дождаться его остановки, прежде чем показать «Продолжить». */
-const BACKGROUND_GRACE_MARGIN_MS=15_000;
-const BACKGROUND_POLL_MS=4_000;
+const DETACHED_GRACE_MARGIN_MS=15_000;
+/** Как часто перечитывать разговор, пока запуск идёт в фоне без сокета. */
+const DETACHED_POLL_MS=2_500;
+/** Предел ожидания, если сервер всё ещё отвечает, что запуск активен. */
+const DETACHED_MAX_WAIT_MS=20*60_000;
 /**
  * События, после которых ожидание лимита провайдера закончилось: за любым из них идёт настоящая
  * работа или конец запуска, поэтому строка «жду N с и продолжаю» должна уйти.
@@ -308,6 +312,12 @@ function interruptedRun(messages:ChatMessage[]):{reason:string;label:string}|nul
   return {reason:"предыдущий запуск был прерван и не завершён",label:tr("agent.resume.interrupted")};
 }
 
+/** Последняя реплика разговора — законченный ответ агента, а не промежуточный вызов инструмента. */
+function lastAnswerIsFinal(messages:ChatMessage[]){
+  const last=[...messages].reverse().find(message=>message.role!=="tool");
+  return Boolean(last&&last.role==="assistant"&&last.content.trim()&&!last.tool_calls?.length);
+}
+
 /**
  * Последний ход оборвался на запросе ключа. Сервер хранит такие запросы отдельно, но даже если
  * окно не восстановилось (перезапуск сервера, старая вкладка), при продолжении агенту нужно
@@ -349,7 +359,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // которым люди кидают фотографии в проект.
   const [dragActive,setDragActive]=useState(false);
   const [uploading,setUploading]=useState(false);
-  const [notice,setNotice]=useState("");
+  const [notice,setNotice,clearNotice]=useComposerNotice();
   // Действия под ответом агента: копирование и отправка списка в TASKS.md. Состояние
   // привязано к номеру сообщения, чтобы нажатие не подсвечивало чужие ответы.
   const [copiedMessage,setCopiedMessage]=useState<number|null>(null);
@@ -467,15 +477,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const chatEndRef=useRef(onChatEndChange);
   chatEndRef.current=onChatEndChange;
   const autoResumeTimerRef=useRef<number|null>(null);
-  // Ожидание запуска, который продолжает работать на сервере после обрыва связи в фоне.
-  const backgroundWaitTimerRef=useRef<number|null>(null);
-  const backgroundWaitDeadlineRef=useRef(0);
-  /**
-   * Приложение уходило в фон во время запуска: свернули, заблокировали экран, переключились.
-   * На телефоне таймеры и сокет спят, поэтому «продолжение» может сработать через минуты после
-   * того, как сервер уже оборвал запуск. Такой возврат не должен молча стоить ещё один прогон.
-   */
-  const runWasHiddenRef=useRef(false);
+  // Ожидание запуска, который продолжает работать на сервере после обрыва сокета или возврата в чат.
+  const detachedWaitTimerRef=useRef<number|null>(null);
+  const detachedTokenRef=useRef(0);
   /** Показанный запрос, к которому сейчас ведёт закладка: строка подсвечивается на пару секунд. */
   const [jumpedIndex,setJumpedIndex]=useState<number|null>(null);
   const jumpTimerRef=useRef<number|null>(null);
@@ -516,22 +520,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   });
 
   useEffect(()=>{queueRef.current=queue},[queue]);
-
-  // Приложение ушло в фон: запоминаем это на время запуска и сообщаем серверу. Пока вкладка
-  // свёрнута, обрыв сокета не отменяет запуск сразу — ему даётся пять минут в фоне.
-  useEffect(()=>{
-    if(typeof document==="undefined")return;
-    const remember=()=>{
-      const hidden=document.visibilityState!=="visible";
-      if(hidden)runWasHiddenRef.current=true;
-      const socket=socketRef.current;
-      if(socket&&socket.readyState===WebSocket.OPEN){
-        try{socket.send(JSON.stringify({type:"agent.visibility",hidden}))}catch{}
-      }
-    };
-    document.addEventListener("visibilitychange",remember);
-    return()=>document.removeEventListener("visibilitychange",remember);
-  },[]);
 
   // Запуск сообщается наверх: рабочая область и главная по этому признаку знают, что агент
   // продолжает работать над проектом, даже когда панель не на экране.
@@ -827,7 +815,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     updatePlan({...plan,items,updatedAt:new Date().toISOString()});
     void saveConversationPlan(conversationId,items)
       .then(saved=>{if(saved?.items?.length)updatePlan(saved)})
-      .catch(error=>setNotice(tr("agent.planning.saveFailed")+": "+(error instanceof Error?error.message:String(error))));
+      .catch(error=>setNotice(tr("agent.planning.saveFailed")+": "+(error instanceof Error?error.message:String(error)),{tone:"error",sticky:true}));
   }
 
   /** Отложенное автоматическое переподключение отменяется, когда панель переключает чат или размонтируется. */
@@ -836,9 +824,118 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   }
 
   /** Ожидание фонового запуска снимается при остановке, смене чата и размонтировании. */
-  function cancelBackgroundWait(){
-    if(backgroundWaitTimerRef.current!==null){window.clearTimeout(backgroundWaitTimerRef.current);backgroundWaitTimerRef.current=null}
-    backgroundWaitDeadlineRef.current=0;
+  function cancelDetachedWait(){
+    detachedTokenRef.current++;
+    if(detachedWaitTimerRef.current!==null){window.clearTimeout(detachedWaitTimerRef.current);detachedWaitTimerRef.current=null}
+  }
+
+  /** Показывает сохранённый разговор вместо живого потока: история, действия и план с сервера. */
+  function applyStoredConversation(conversation:Conversation,overview?:ProjectChanges|null){
+    const persisted=Array.isArray(conversation.messages)?conversation.messages:[];
+    replaceMessages(persisted);
+    actionsRef.current=deriveActions(persisted);
+    setActions(actionsRef.current);
+    setPlan(conversation.plan??readPlan(conversationId));
+    if(overview!==undefined)setCheckpointNotices(overview?checkpointCardsByMessage({
+      checkpoints:overview.checkpoints,
+      conversationId,
+      messages:persisted,
+      messageTimes:conversation.messageTimes,
+    }):new Map());
+  }
+
+  /**
+   * Ждёт запуск, который продолжает работать на сервере без сокета этой вкладки: после ухода
+   * со страницы, сворачивания браузера или возврата в открытый чат. Пока сервер отвечает
+   * `running`, панель держит состояние работы и подтягивает сохранённые шаги; когда запуск
+   * закончился — показывает готовый ответ, а если он оборвался — предлагает продолжить.
+   */
+  function waitForDetachedRun(){
+    cancelDetachedWait();
+    const token=detachedTokenRef.current;
+    setReconnect(null);
+    setNotice("");
+    const startedAt=Date.now();
+    let fetchFailedAt=0;
+    const valid=()=>detachedTokenRef.current===token&&!socketRef.current;
+    const fail=()=>{
+      if(!valid())return;
+      const reason="связь с сервером прервалась во время работы";
+      endRun(null,{drain:false,notice:tr("agent.notice.lost"),resume:{reason,label:tr("agent.resume.lost")}});
+    };
+    let ticks=0;
+    const poll=async()=>{
+      detachedWaitTimerRef.current=null;
+      if(!valid())return;
+      let runningOnServer:boolean;
+      try{
+        runningOnServer=(await getConversationStatus(conversationId,projectId)).running;
+      }catch{
+        if(!valid())return;
+        fetchFailedAt||=Date.now();
+        if(Date.now()-fetchFailedAt>DETACHED_GRACE_MS+DETACHED_GRACE_MARGIN_MS){fail();return}
+        detachedWaitTimerRef.current=window.setTimeout(()=>{void poll()},DETACHED_POLL_MS);
+        return;
+      }
+      fetchFailedAt=0;
+      if(!valid())return;
+      if(runningOnServer){
+        // Пока запуск идёт, полную переписку читаем реже, чем лёгкий статус: длинный чат
+        // не должен перекачиваться каждые пару секунд, но новые шаги и действия видны.
+        ticks++;
+        if(ticks%2===1){
+          try{
+            const snapshot=await getConversation(conversationId,projectId);
+            if(valid()){
+              const stored=Array.isArray(snapshot.messages)?snapshot.messages:[];
+              if(JSON.stringify(stored)!==JSON.stringify(messagesRef.current))applyStoredConversation(snapshot);
+            }
+          }catch{}
+        }
+        if(!valid())return;
+        if(Date.now()-startedAt>DETACHED_MAX_WAIT_MS){fail();return}
+        setRunning(true);
+        detachedWaitTimerRef.current=window.setTimeout(()=>{void poll()},DETACHED_POLL_MS);
+        return;
+      }
+      let conversation:Conversation;
+      let overview:ProjectChanges|null;
+      try{
+        [conversation,overview]=await Promise.all([
+          getConversation(conversationId,projectId),
+          getProjectChanges(projectId).catch(()=>null),
+        ]);
+      }catch{
+        if(!valid())return;
+        detachedWaitTimerRef.current=window.setTimeout(()=>{void poll()},DETACHED_POLL_MS);
+        return;
+      }
+      if(!valid())return;
+      const stored=Array.isArray(conversation.messages)?conversation.messages:[];
+      applyStoredConversation(conversation,overview);
+      if(lastAnswerIsFinal(stored)){
+        endRun(null,{drain:true});
+        onChanged();
+        return;
+      }
+      // Запуск закончился без финального ответа: если сервер просто перезапустился, пробуем
+      // продолжить сами; после исчерпанных попыток оставляем понятную кнопку «Продолжить».
+      const reason="связь с сервером прервалась во время работы";
+      if(autoResumeRef.current<MAX_AUTO_RESUME){
+        const attemptNumber=autoResumeRef.current+1;
+        setRunning(false);
+        setReconnect({attempt:attemptNumber,max:MAX_AUTO_RESUME});
+        cancelAutoResume();
+        autoResumeTimerRef.current=window.setTimeout(()=>{
+          autoResumeTimerRef.current=null;
+          if(!valid())return;
+          void resumeUnlessFinished(reason);
+        },1200*attemptNumber);
+        return;
+      }
+      fail();
+    };
+    detachedWaitTimerRef.current=window.setTimeout(()=>{void poll()},0);
   }
 
   /** Ожидание лимита провайдера кончилось: строка «жду … с» уходит вместе с ним. */
@@ -883,7 +980,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; cancelAutoResume only clears a timer ref
   useEffect(()=>()=>{
     cancelAutoResume();
-    cancelBackgroundWait();
+    cancelDetachedWait();
     if(jumpTimerRef.current)window.clearTimeout(jumpTimerRef.current);
     if(copiedMessageTimer.current)window.clearTimeout(copiedMessageTimer.current);
   },[]);
@@ -908,7 +1005,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     pinnedToEndRef.current=true;
     scrollMessagesToTop();
     cancelAutoResume();
-    cancelBackgroundWait();
+    cancelDetachedWait();
+    setRunning(false);
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
     actionsRef.current=[];setActions([]);
     // Картинки прошлого разговора к новому не относятся: их место заняла загруженная история.
@@ -927,7 +1025,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     clearAccessPrompt();
     clearQuestionPrompt();
     void Promise.all([
-      getConversation(conversationId),
+      getConversation(conversationId,projectId),
       // Запрос ключа мог остаться от запуска, прерванного перезагрузкой: сервер отдаёт его ещё
       // некоторое время, чтобы поле исчезало не вместе со страницей, а только после ответа.
       listPendingProjectSecrets(projectId,conversationId).catch(()=>({requests:[] as PendingProjectSecret[]})),
@@ -964,6 +1062,16 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         });
         setSecretValue("");setSecretError("");
       }
+      // Запуск живёт на сервере и без сокета вкладки: если он ещё идёт, панель показывает
+      // работу и ждёт ответ, а не предлагает «Продолжить» поверх активной задачи.
+      if(conversation.running){
+        setResume(null);
+        retryNoticeRef.current=false;
+        setRunning(true);
+        setLoaded(true);
+        waitForDetachedRun();
+        return;
+      }
       // Диалог, в котором запуск не дошёл до ответа, открывается сразу с кнопкой «Продолжить».
       setResume(recoveredSecret&&!recoveredSecret.waiting
         ? {reason:"запрос ключа остался без ответа после перезагрузки",label:tr("agent.resume.secretRecovered")}
@@ -974,7 +1082,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       replaceMessages([{role:"assistant",content:tr("agent.notice.loadFailed")}]);
       setLoaded(true);
     });
-    return()=>{cancelled=true;cancelBackgroundWait();socketRef.current?.close(1000,"cancel");socketRef.current=null};
+    // Уход из чата или со страницы не отменяет запуск: сокет закрывается без причины `cancel`,
+    // и сервер продолжает работу в фоне до пяти минут.
+    return()=>{
+      cancelled=true;
+      cancelAutoResume();
+      cancelDetachedWait();
+      closedByUsRef.current=true;
+      const socket=socketRef.current;
+      socketRef.current=null;
+      if(socket)try{socket.close(1000,"detach")}catch{}
+    };
   },[conversationId,projectId]);
 
   /**
@@ -1125,12 +1243,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Ручное продолжение начинает счёт попыток переподключения заново, автоматическое — продолжает
     // считать, чтобы потеря связи не превратилась в бесконечный цикл перезапусков.
     autoResumeRef.current=resuming&&options.auto?autoResumeRef.current+1:0;
-    // Отсчёт «приложение было в фоне» начинается заново с каждым запуском.
-    runWasHiddenRef.current=typeof document!=="undefined"&&document.visibilityState!=="visible";
     // Новое сообщение или ручное продолжение отменяет отложенную попытку: иначе она сработала бы
     // поверх только что начатого запуска и заменила его.
     if(!options.auto)cancelAutoResume();
-    cancelBackgroundWait();
+    cancelDetachedWait();
     if(!options.auto)contextCompactionsRef.current=0;
     const content=item
       ? withAttachments(item.text,item.attachments)+(looksLikeProjectUpload(item.attachments)?PROJECT_ANALYSIS_TAIL:"")
@@ -1256,15 +1372,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // должен решать, что она «висит». `run.queued` остался для старого сервера и говорит то же
       // самое — без числа ожидающих.
       if(event.type==="run.activity"){
-        setNotice(event.activity||tr("agent.notice.preparing"));
+        setNotice(event.activity||tr("agent.notice.preparing"),{sticky:true});
       }
       // Перегрузка — пауза, а не ошибка: запуск сохранён и продолжится сам, когда освободится
       // место. Поэтому это строка над полем ввода, а не сообщение об ошибке в переписке.
       if(event.type==="run.paused"){
-        setNotice(event.message||tr("agent.notice.paused"));
+        setNotice(event.message||tr("agent.notice.paused"),{sticky:true});
       }
       if(event.type==="run.queued"){
-        setNotice(tr("agent.notice.preparing"));
+        setNotice(tr("agent.notice.preparing"),{sticky:true});
       }
       if(event.type==="run.started"){
         // Признак начатого запуска снимает и строку подготовки, и строку лимита провайдера:
@@ -1286,7 +1402,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         const wait=typeof event.waitSeconds==="number"&&event.waitSeconds>0?event.waitSeconds:1;
         const reason=tr(event.code==="RATE_LIMIT"?"agent.notice.retryRateLimit":event.code==="NETWORK"?"agent.notice.retryNetwork":"agent.notice.retryUnavailable");
         retryNoticeRef.current=true;
-        setNotice(tr("agent.notice.retry",{reason,wait,attempt:event.attempt??1,attempts:event.attempts??1}));
+        setNotice(tr("agent.notice.retry",{reason,wait,attempt:event.attempt??1,attempts:event.attempts??1}),{tone:"warning",sticky:true});
       }
       if(event.type==="tool.started"&&event.name){
         const name=event.name;
@@ -1488,14 +1604,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         opened=true;
         setReconnect(null);
         socket.send(JSON.stringify({type:"agent.run",request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{})}}));
-        try{socket.send(JSON.stringify({type:"agent.visibility",hidden:document.visibilityState!=="visible"}))}catch{}
       },{once:true});
 
       /**
        * Обрыв соединения. Пока сокет не открылся, это состояние сети — панель сама повторяет попытки.
-       * Если связь потеряна во время работы, сервер уже остановил запуск, а история и план сохранены:
-       * панель сначала переподключается и продолжает сама, и только исчерпав попытки показывает кнопку
-       * «Продолжить» — так задача не ждёт пользователя из-за пары секунд без сети.
+       * Если связь потеряна во время работы, сервер продолжает запуск в фоне ещё пять минут:
+       * панель не начинает второй прогон, а ждёт готовый ответ в разговоре и подтягивает его.
        */
       function drop(){
         if(settled||closedByUsRef.current||completedRef.current||socketRef.current!==socket)return;
@@ -1507,76 +1621,17 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           window.setTimeout(()=>{if(!closedByUsRef.current&&socketRef.current===socket)connect(attempt+1)},700*(attempt+1)*(attempt+1));
           return;
         }
-        const reason="связь с сервером прервалась во время работы";
-        // Свёрнутое приложение: сервер оставляет запуск живым ещё пять минут. Не начинаем
-        // новый прогон и не обрываем старый — ждём, пока работа завершится и сохранит ответ
-        // в разговор, и только потом показываем результат или кнопку «Продолжить».
-        const backgrounded=runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible");
-        if(backgrounded){
-          socketRef.current=null;
-          cancelBackgroundWait();
-          backgroundWaitDeadlineRef.current=Date.now()+BACKGROUND_GRACE_MS+BACKGROUND_GRACE_MARGIN_MS;
+        socketRef.current=null;
+        if(!opened){
           setReconnect(null);
-          setNotice(tr("agent.notice.backgroundKeep"));
-          clearSecretPrompt();clearAccessPrompt();clearQuestionPrompt();
-          const poll=async()=>{
-            backgroundWaitTimerRef.current=null;
-            if(closedByUsRef.current||socketRef.current)return;
-            if(await finishedRunOnServer()){
-              backgroundWaitDeadlineRef.current=0;
-              endRun(null,{drain:false});
-              setNotice(tr("agent.notice.finishedAfterLoss"));
-              return;
-            }
-            if(closedByUsRef.current||socketRef.current)return;
-            if(Date.now()>=backgroundWaitDeadlineRef.current){
-              backgroundWaitDeadlineRef.current=0;
-              updateMessages(current=>[...current,{role:"assistant",content:tr("agent.notice.hiddenBody")}]);
-              endRun(null,{drain:false,notice:tr("agent.notice.hiddenLost"),resume:{reason,label:tr("agent.resume.lost")}});
-              return;
-            }
-            backgroundWaitTimerRef.current=window.setTimeout(()=>{void poll()},BACKGROUND_POLL_MS);
-          };
-          void poll();
+          endRun(null,{drain:false,notice:tr("agent.notice.lost"),resume:{reason:"не удалось подключиться к серверу",label:tr("agent.resume.lost")}});
           return;
         }
-        if(autoResumeRef.current<MAX_AUTO_RESUME){
-          const attemptNumber=autoResumeRef.current+1;
-          setReconnect({attempt:attemptNumber,max:MAX_AUTO_RESUME});
-          setNotice(tr("agent.notice.connectedLost"));
-          updateMessages(current=>{
-            const next=[...current];
-            const last=next.at(-1);
-            const text=tr("agent.notice.connectedLostShort");
-            if(last?.role==="assistant")next[next.length-1]={...last,content:(last.content?last.content+"\n\n":"")+text};
-            else next.push({role:"assistant",content:text});
-            return next;
-          });
-          cancelAutoResume();
-          autoResumeTimerRef.current=window.setTimeout(()=>{
-            autoResumeTimerRef.current=null;
-            if(closedByUsRef.current)return;
-            // За время паузы приложение могли свернуть: тогда продолжение оставляем человеку.
-            if(runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible")){
-              setReconnect(null);
-              setNotice(tr("agent.notice.hiddenLost"));
-              setResume({reason,label:tr("agent.resume.lost")});
-              return;
-            }
-            void resumeUnlessFinished(reason);
-          },1200*attemptNumber);
-          // Сокет мёртв, поэтому ссылка освобождается сразу: следующая попытка создаст новый.
-          socketRef.current=null;
-          setRunning(false);
-          clearSecretPrompt();
-          clearAccessPrompt();
-          clearQuestionPrompt();
-          settleActions();
-          return;
-        }
+        // Сокет мёртв: запуск на сервере продолжается без него. Держим состояние работы и
+        // перечитываем разговор, пока сервер не скажет, что запуск закончился.
         setReconnect(null);
-        updateMessages(current=>[...current,{role:"assistant",content:tr("agent.notice.runtimeBody")}]);
-        endRun(null,{drain:false,notice:tr("agent.notice.lost"),resume:{reason,label:tr("agent.resume.lost")}});
+        setNotice("");
+        waitForDetachedRun();
       }
     };
     connect(0);
@@ -1611,13 +1666,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // перезаписывать сообщения нового запуска.
     if(socketRef.current)return false;
     try{
-      const conversation=await getConversation(conversationId);
-      if(socketRef.current)return false;
+      const conversation=await getConversation(conversationId,projectId);
+      if(socketRef.current||conversation.running)return false;
       const stored=Array.isArray(conversation.messages)?conversation.messages:[];
-      const last=[...stored].reverse().find(message=>message.role!=="tool");
-      if(!last||last.role!=="assistant"||!last.content.trim()||last.tool_calls?.length)return false;
-      replaceMessages(stored);
-      setPlan(conversation.plan??plan);
+      if(!lastAnswerIsFinal(stored))return false;
+      applyStoredConversation(conversation);
       onChanged();
       return true;
     }catch{return false}
@@ -1628,7 +1681,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(socketRef.current)return;
     if(await finishedRunOnServer()){
       endRun(null,{drain:false});
-      setNotice(tr("agent.notice.finishedAfterLoss"));
       return;
     }
     startRun(null,{resumeReason:reason,auto:true});
@@ -1641,7 +1693,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   function endRun(socket:WebSocket|null,options:{drain:boolean;notice?:string;resume?:{reason:string;label:string};keepStepAnswer?:boolean}){
     closedByUsRef.current=true;
-    cancelBackgroundWait();
+    cancelDetachedWait();
     // При автоматическом продолжении последний текст остаётся ходом работы: иначе он стал бы
     // ответом, а следом пришёл бы второй ответ на ту же задачу.
     if(!options.keepStepAnswer)releaseStepAnswer();
@@ -1655,7 +1707,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setReconnect(null);
     settleActions();
     setResume(options.resume??null);
-    if(options.notice)setNotice(options.notice);
+    if(options.notice)setNotice(options.notice,{sticky:true});
     if(!options.drain)return;
     // The queue keeps working while the agent is busy, so a finished task hands over
     // to the next message without the user having to press anything.
@@ -1673,11 +1725,14 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   function interrupt(options:{resume?:boolean}={}){
     closedByUsRef.current=true;
-    cancelBackgroundWait();
+    cancelDetachedWait();
     releaseStepAnswer();
     const socket=socketRef.current;
+    // Если сокета уже нет, запуск живёт на сервере в фоне: останавливаем его отдельным запросом.
+    const detached=!socket&&running;
     socketRef.current=null;
     if(socket)try{socket.close(1000,"cancel")}catch{}
+    if(detached)void stopConversationRun(conversationId,projectId).catch(()=>{});
     setRunning(false);
     clearSecretPrompt();
     clearAccessPrompt();
@@ -1699,7 +1754,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   function stop(){
     if(!running)return;
     interrupt();
-    setNotice(queueRef.current.length?tr("agent.notice.queueWaiting"):tr("agent.notice.stoppedResume"));
+    setNotice(queueRef.current.length?tr("agent.notice.queueWaiting"):tr("agent.notice.stoppedResume"),{sticky:true});
   }
 
   /** Продолжение прерванного запуска: без нового сообщения и с пометкой для модели. */
@@ -1801,13 +1856,13 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(text.length>PASTE_FILE_CHARS){
       const chars=text.length;
       setUploading(true);
-      setNotice(tr("agent.notice.pasteSaving"));
+      setNotice(tr("agent.notice.pasteSaving"),{tone:"action",sticky:true});
       try{
         const attachment=await uploadPastedText(text);
         pending=[...attachments,attachment];
         text=text.slice(0,PASTE_KEEP_CHARS)+"\n\n"+tr("agent.notice.pasteInFile",{name:attachment.name,chars});
       }catch(error){
-        setNotice(tr("agent.notice.pasteFailed",{error:error instanceof Error?error.message:String(error)}));
+        setNotice(tr("agent.notice.pasteFailed",{error:error instanceof Error?error.message:String(error)}),{tone:"error",sticky:true});
         return;
       }finally{setUploading(false)}
     }
@@ -1860,9 +1915,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // продолжить его должен человек кнопкой — сама панель новый запуск не начинает.
         recoveredSecretRef.current={variable:prompt.variable,file:prompt.file,status:"saved"};
         setResume({reason:"ключ сохранён после перезагрузки",label:tr("agent.notice.secretSavedResume")});
-        setNotice(tr("agent.notice.secretSavedStopped",{file:prompt.file}));
+        setNotice(tr("agent.notice.secretSavedStopped",{file:prompt.file}),{tone:"action"});
       }else{
-        setNotice(tr("agent.notice.secretSaved",{file:prompt.file}));
+        setNotice(tr("agent.notice.secretSaved",{file:prompt.file}),{tone:"action"});
       }
     }catch(error){
       setSecretError(error instanceof Error?error.message:tr("agent.notice.secretFailed"));
@@ -1903,7 +1958,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       setAccessVisible({});
       setNotice(saved.delivered
         ?tr("agent.notice.accessSaved",{name:prompt.name})
-        :tr("agent.notice.accessSavedStopped",{name:prompt.name}));
+        :tr("agent.notice.accessSavedStopped",{name:prompt.name}),{tone:"action"});
     }catch(error){
       setAccessError(error instanceof Error?error.message:tr("agent.notice.accessFailed"));
     }finally{setAccessBusy(false)}
@@ -1950,7 +2005,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // исходников здесь только задерживала бы снятие вложения.
       await deleteUploadedMedia(projectId,attachment.id,true);
     }catch(error){
-      setNotice(tr("agent.notice.attachmentStayed",{error:error instanceof Error?error.message:String(error)}));
+      setNotice(tr("agent.notice.attachmentStayed",{error:error instanceof Error?error.message:String(error)}),{tone:"error",sticky:true});
     }
   }
 
@@ -1960,7 +2015,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setUploading(true);
     const uploaded:Attachment[]=[];
     const messages:string[]=[];
-    let compressed=0;
+    let failedUpload=false;
     try{
       for(const file of Array.from(files)){
         try{
@@ -1969,18 +2024,18 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           const useMedia=file.size>MEDIA_UPLOAD_BYTES||prepared.blob.size>MEDIA_UPLOAD_BYTES;
           if(useMedia){
             // Файл не проходит через JSON: браузер кладёт его в публичный бакет частями.
+            // Подпись в списке вложений и так показывает результат, поэтому после загрузки
+            // ничего не пишем под чатом: сообщение про хранилище и сжатие только мешало.
             const mediaFile=new File([prepared.blob],prepared.name,{type:prepared.blob.type||"application/octet-stream"});
-            const result=await uploadProjectMedia(projectId,mediaFile,(done,total)=>setNotice(tr("agent.notice.uploading",{name:file.name,percent:Math.round(done/total*100)})));
-            if(prepared.compressed)compressed++;
+            const result=await uploadProjectMedia(projectId,mediaFile,(done,total)=>setNotice(tr("agent.notice.uploading",{name:file.name,percent:Math.round(done/total*100)}),{tone:"progress",sticky:true}));
             uploaded.push({id:result.key,name:prepared.name,path:result.publicUrl,bytes:result.bytes,image,remote:true});
-            messages.push(tr("agent.notice.uploadedRemote",{name:file.name}));
             continue;
           }
           const data=await readAsBase64(prepared.blob);
           const result=await uploadProjectFile(projectId,{name:prepared.name,data});
-          if(prepared.compressed)compressed++;
           uploaded.push({id:result.path,name:result.name,path:result.path,bytes:result.bytes,image});
         }catch(error){
+          failedUpload=true;
           messages.push(file.name+": "+(error instanceof Error?error.message:tr("agent.notice.uploadFailed")));
         }
       }
@@ -1988,10 +2043,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // Проект из файлов сначала разбирается: человек сразу видит, что запуск не начнётся
       // вслепую, а агент сверит стек и возможности тарифа до установки зависимостей.
       if(uploaded.length&&looksLikeProjectUpload(uploaded))messages.push(tr("agent.notice.analyseProject"));
-      // О сжатии сообщаем: пользователь должен знать, почему файл в проекте называется .webp
-      // и весит меньше, чем снимок на диске.
-      if(compressed)messages.push(tr("agent.notice.imagesShrunk",{edge:IMAGE_MAX_EDGE}));
-      if(messages.length)setNotice(messages.join(" · "));
+      if(messages.length)setNotice(messages.join(" · "),failedUpload?{tone:"error",sticky:true}:undefined);
+      else setNotice("");
     }finally{
       setUploading(false);
       if(fileRef.current)fileRef.current.value="";
@@ -2071,7 +2124,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   async function copyAnswer(index:number,content:string){
     const ok=await copyText(content);
     if(!ok){
-      setNotice(tr("agent.notice.copyFailed"));
+      setNotice(tr("agent.notice.copyFailed"),{tone:"error",sticky:true});
       return;
     }
     setNotice("");
@@ -2088,7 +2141,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(tasksMessage!==null)return;
     const items=parseTaskList(content);
     if(!items.length){
-      setNotice(tr("agent.notice.noTasks"));
+      setNotice(tr("agent.notice.noTasks"),{tone:"warning"});
       return;
     }
     setTasksMessage(index);
@@ -2097,9 +2150,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       const added=result.added;
       setNotice(added
         ?trp("agent.tasks.added",added)+(result.skipped?tr("agent.notice.tasksSkipped",{count:result.skipped}):"")
-        :tr("agent.notice.tasksExist"));
+        :tr("agent.notice.tasksExist"),added?{tone:"success"}:{tone:"info"});
     }catch(error){
-      setNotice(tr("agent.notice.tasksFailed",{error:error instanceof Error?error.message:String(error)}));
+      setNotice(tr("agent.notice.tasksFailed",{error:error instanceof Error?error.message:String(error)}),{tone:"error",sticky:true});
     }finally{
       setTasksMessage(null);
     }
@@ -2123,10 +2176,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       const overview=await getProjectChanges(projectId);
       const index=overview.checkpoints.findIndex(item=>item.sha===notice.sha);
       const previous=index>=0?overview.checkpoints[index+1]:overview.checkpoints[1];
-      if(!previous){setNotice(tr("agent.notice.rollbackNothing"));return}
+      if(!previous){setNotice(tr("agent.notice.rollbackNothing"),{tone:"warning"});return}
       setRollbackTarget({sha:previous.sha,shortSha:previous.shortSha,cardSha:notice.sha});
     }catch(error){
-      setNotice(tr("agent.notice.historyFailed",{error:error instanceof Error?error.message:String(error)}));
+      setNotice(tr("agent.notice.historyFailed",{error:error instanceof Error?error.message:String(error)}),{tone:"error",sticky:true});
     }finally{setRollbackBusy(false)}
   }
 
@@ -2138,10 +2191,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       await rollbackProjectChanges(projectId,target.sha);
       setRollbackTarget(null);
       // Карточка остаётся: это след запуска в переписке, а не временное уведомление.
-      setNotice(tr("agent.notice.rolledBack",{sha:target.shortSha}));
+      setNotice(tr("agent.notice.rolledBack",{sha:target.shortSha}),{tone:"success"});
       onChanged();
     }catch(error){
-      setNotice(tr("agent.notice.rollbackFailed",{error:error instanceof Error?error.message:String(error)}));
+      setNotice(tr("agent.notice.rollbackFailed",{error:error instanceof Error?error.message:String(error)}),{tone:"error",sticky:true});
     }finally{setRollbackBusy(false)}
   }
 
@@ -2431,7 +2484,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       {(actions.length>0||running)&&<div className="actions-dock" ref={actionsDockRef}>
         <ActionsDock actions={actions} running={running} open={actionsOpen} onOpenChange={setActionsOpen}/>
       </div>}
-      {notice&&<div className="composer-notice">{notice}</div>}
+      <ComposerNotice notice={notice} onDismiss={clearNotice}/>
     </div>
 
     {/* Вопрос агента — отдельное модальное окно: оно не спорит с перепиской и не зависит от того,

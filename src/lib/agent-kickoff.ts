@@ -75,6 +75,28 @@ function parseAttachments(tail: string): PublicAttachment[] {
   return attachments;
 }
 
+export type ApprovedPlanStep = { title: string; note?: string };
+
+/**
+ * Утверждение плана — не реплика пользователя, а событие перехода в разработку.
+ * Шаги лежат в том же служебном сообщении, чтобы чат показал утверждённый план карточкой,
+ * а не строкой «План утверждён» от лица человека.
+ */
+export function approvedPlanSteps(raw: string): ApprovedPlanStep[] | null {
+  const text = raw.trim();
+  if (!/^План утверждён\./.test(text)) return null;
+  const steps: ApprovedPlanStep[] = [];
+  for (const line of text.split("\n")) {
+    const match = /^\s*(\d+)\.\s+(.+?)\s*$/.exec(line);
+    if (!match) continue;
+    const body = match[2] ?? "";
+    const separator = body.indexOf(" — ");
+    if (separator < 0) steps.push({ title: body });
+    else steps.push({ title: body.slice(0, separator), note: body.slice(separator + 3) });
+  }
+  return steps;
+}
+
 export function publicUserMessage(raw: string): PublicMessage {
   const text = raw.trim();
   if (/^Разверни проект по квизу\./.test(text)) return { text: "Развернуть проект по выбранным параметрам", internal: false, attachments: [] };

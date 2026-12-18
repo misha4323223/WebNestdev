@@ -4,7 +4,7 @@ import { LocaleSwitch } from "../../components/LocaleSwitch";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
-import { saveLandingKickoff } from "../../lib/landing-kickoff";
+import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 import "./landing.css";
 
 /**
@@ -62,6 +62,13 @@ function KindIcon({ id }: { id: KindId }) {
 
 // Вход и регистрация с лендинга открываются в модальном окне; адрес `?auth=…` тоже открывает его.
 // Возврат от Яндекс ID / VK ID с ошибкой и ссылки из писем приходят параметрами и открывают нужный экран.
+function formatFileSize(bytes: number, locale: string) {
+  const kb = bytes / 1024;
+  const value = kb >= 1024 ? (kb / 1024).toFixed(1) : String(Math.max(1, Math.round(kb)));
+  const unit = kb >= 1024 ? (locale === "ru" ? "МБ" : "MB") : (locale === "ru" ? "КБ" : "KB");
+  return value + " " + unit;
+}
+
 function authRequestFromUrl(): AuthModalRequest | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
@@ -85,12 +92,21 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
   const [prompt, setPrompt] = useState("");
   const [hintIndex, setHintIndex] = useState(0);
   const [selectedKind, setSelectedKind] = useState<KindId | null>(null);
-  const [attachedFile, setAttachedFile] = useState<string | null>(null);
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [authRequest, setAuthRequest] = useState<AuthModalRequest | null>(() => authRequestFromUrl());
   const [canPrevKind, setCanPrevKind] = useState(false);
   const [canNextKind, setCanNextKind] = useState(true);
   const kindsTrack = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const promptInput = useRef<HTMLTextAreaElement>(null);
+
+  // Поле растёт по строкам: фиксированная высота прокручивала текст и обрезала начало.
+  useEffect(() => {
+    const input = promptInput.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = input.scrollHeight + "px";
+  }, [prompt, attachedFile]);
 
   function updateKindArrows() {
     const track = kindsTrack.current;
@@ -163,12 +179,15 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
   }
 
   // С заполненным запросом «Начать» запоминает его, открывает окно регистрации и после входа
-  // сразу создаёт проект с этим запросом.
-  function submitPrompt(event: FormEvent<HTMLFormElement>) {
+  // сразу создаёт проект с этим запросом. Файл лежит отдельно (IndexedDB), чтобы пережить
+  // вход через внешний сервис и загрузку страницы.
+  async function submitPrompt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!prompt.trim()) return;
     const kind = KINDS.find(item => item.id === selectedKind);
     saveLandingKickoff(prompt, kind ? t(kind.labelKey) : undefined);
+    if (attachedFile) await saveLandingFile(attachedFile);
+    else await clearLandingFile();
     setMenuOpen(false);
     openRegister(true);
   }
@@ -211,6 +230,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             <div className="hero-actions">
               <form className="agent-prompt" onSubmit={submitPrompt}>
                 <textarea
+                  ref={promptInput}
                   className="agent-input"
                   name="prompt"
                   rows={2}
@@ -225,6 +245,19 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
                       event.currentTarget.form?.requestSubmit();
                     }
                   }}/>
+                {(selectedKind || attachedFile) && <div className="agent-chips">
+                  {selectedKind && <span className="agent-chip">
+                    <span className="agent-chip-ico"><KindIcon id={selectedKind}/></span>
+                    <span className="agent-chip-text">{selectedKindMeta ? t(selectedKindMeta.labelKey) : ""}</span>
+                    <button type="button" className="agent-chip-x" aria-label={t("landing.hero.kindRemove")} onClick={() => setSelectedKind(null)}>×</button>
+                  </span>}
+                  {attachedFile && <span className="agent-chip agent-chip-file">
+                    <span className="agent-chip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.4a2 2 0 0 1-2.8-2.8l7.8-7.8"/></svg></span>
+                    <span className="agent-chip-text" title={attachedFile.name}>{attachedFile.name}</span>
+                    <span className="agent-chip-size">{formatFileSize(attachedFile.size, locale)}</span>
+                    <button type="button" className="agent-chip-x" aria-label={t("landing.hero.fileRemove")} onClick={() => { setAttachedFile(null); if (fileInput.current) fileInput.current.value = ""; }}>×</button>
+                  </span>}
+                </div>}
                 <div className="agent-prompt-foot">
                   <div className="agent-prompt-left">
                     <input
@@ -233,20 +266,10 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
                       type="file"
                       tabIndex={-1}
                       aria-hidden="true"
-                      onChange={event => setAttachedFile(event.target.files?.[0]?.name ?? null)}/>
-                    <button type="button" className="agent-attach" aria-label={t("landing.hero.attach")} title={t("landing.hero.attach")} onClick={() => fileInput.current?.click()}>
+                      onChange={event => setAttachedFile(event.target.files?.[0] ?? null)}/>
+                    <button type="button" className={"agent-attach" + (attachedFile ? " has-file" : "")} aria-label={t("landing.hero.attach")} title={t("landing.hero.attach")} onClick={() => fileInput.current?.click()}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     </button>
-                    {selectedKind && <span className="agent-chip">
-                      <span className="agent-chip-ico"><KindIcon id={selectedKind}/></span>
-                      <span className="agent-chip-text">{selectedKindMeta ? t(selectedKindMeta.labelKey) : ""}</span>
-                      <button type="button" className="agent-chip-x" aria-label={t("landing.hero.kindRemove")} onClick={() => setSelectedKind(null)}>×</button>
-                    </span>}
-                    {attachedFile && <span className="agent-chip agent-chip-file">
-                      <span className="agent-chip-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 5 5l-8.5 8.4a2 2 0 0 1-2.8-2.8l7.8-7.8"/></svg></span>
-                      <span className="agent-chip-text" title={attachedFile}>{attachedFile}</span>
-                      <button type="button" className="agent-chip-x" aria-label={t("landing.hero.fileRemove")} onClick={() => { setAttachedFile(null); if (fileInput.current) fileInput.current.value = ""; }}>×</button>
-                    </span>}
                   </div>
                   <button className={`agent-send${prompt.trim() ? " is-start" : ""}`} type="submit" disabled={!prompt.trim()} aria-label={t("landing.hero.sendAria")}>{prompt.trim() ? t("landing.hero.sendStart") : "→"}</button>
                 </div>

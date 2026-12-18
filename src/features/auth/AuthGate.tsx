@@ -9,7 +9,7 @@ import { HeartbeatLine } from "../../components/HeartbeatLine";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { onboardingBrief, type OnboardingAnswers } from "../../lib/onboarding";
 import { startProjectWithAgent } from "../../lib/start-project";
-import { clearLandingKickoff,readLandingKickoff,type LandingKickoff } from "../../lib/landing-kickoff";
+import { clearLandingFile,clearLandingKickoff,readLandingFile,readLandingKickoff,type LandingKickoff } from "../../lib/landing-kickoff";
 import { useI18n } from "../../lib/i18n/use-i18n";
 
 // Гость на входе не должен загружать интерфейс проекта. Главная и рабочая область получают
@@ -107,12 +107,15 @@ export function AuthGate(){
   async function startFromLandingKickoff(kickoff:LandingKickoff){
     try{
       const context=kickoff.kind?`Формат проекта: ${kickoff.kind}`:undefined;
+      const attached=await readLandingFile();
       const project=await startProjectWithAgent({
         name:kickoff.prompt.slice(0,80),
         plannerPrompt:ideaKickoff(kickoff.prompt,context),
         title:kickoff.prompt.slice(0,60),
+        attachments:attached?[attached]:[],
       });
       clearLandingKickoff();
+      void clearLandingFile();
       try{localStorage.removeItem("webnestdev.ideaDraft")}catch{}
       setKickoffStarting(false);
       setHomeVersion(version=>version+1);

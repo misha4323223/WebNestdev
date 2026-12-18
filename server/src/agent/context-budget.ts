@@ -261,11 +261,11 @@ export function contextMaxMessagesFor(tier: ContextTier) {
  * Сколько шагов разрешено одному запуску.
  *
  * `AGENT_MAX_STEPS` — размер одного окна, `AGENT_MAX_STEP_WINDOWS` — сколько окон разрешено
- * пройти незаметно. Поэтому 20 шагов больше не являются жёсткой остановкой: по умолчанию
- * запуск продолжается до 40, а промежуточный переход не показывается как ошибка.
+ * пройти незаметно. Поэтому 25 шагов больше не являются жёсткой остановкой: по умолчанию
+ * запуск продолжается до 50, а промежуточный переход не показывается как ошибка.
  */
 export function agentStepLimit() {
-  const perWindow = Math.min(50, Math.max(1, positiveInt(process.env.AGENT_MAX_STEPS, 20)));
+  const perWindow = Math.min(50, Math.max(1, positiveInt(process.env.AGENT_MAX_STEPS, 25)));
   const windows = Math.min(5, Math.max(1, positiveInt(process.env.AGENT_MAX_STEP_WINDOWS, 2)));
   return Math.min(100, perWindow * windows);
 }

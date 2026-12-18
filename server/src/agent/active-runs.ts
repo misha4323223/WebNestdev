@@ -9,6 +9,10 @@
  */
 const active=new Map<string,number>();
 const activeConversations=new Map<string,number>();
+/** Остановка запусков по чату: нужна, когда вкладка закрыта и сокета для кнопки «Стоп» нет. */
+const conversationAborts=new Map<string,Set<()=>void>>();
+/** Последний раз, когда открытая вкладка спрашивала статус запуска этого чата. */
+const conversationTouches=new Map<string,number>();
 /** Всего запусков в процессе: по нему дренаж при SIGTERM понимает, кого ещё ждать. */
 let total=0;
 
@@ -38,5 +42,41 @@ export function isRunActive(projectId:string){
 }
 
 export function isConversationRunning(conversationId:string){
-  return (activeConversations.get(conversationId)??0)>0;
+  return (activeConversations.get(conversationId)??0)>0 || (conversationAborts.get(conversationId)?.size??0)>0;
+}
+
+/** Регистрирует способ остановить запуск чата; возвращает функцию снятия регистрации. */
+export function registerConversationRunAbort(conversationId:string,abort:()=>void):()=>void{
+  let set=conversationAborts.get(conversationId);
+  if(!set){set=new Set();conversationAborts.set(conversationId,set)}
+  set.add(abort);
+  return ()=>{
+    const current=conversationAborts.get(conversationId);
+    if(!current)return;
+    current.delete(abort);
+    if(!current.size){
+      conversationAborts.delete(conversationId);
+      conversationTouches.delete(conversationId);
+    }
+  };
+}
+
+/** Отмечает, что вкладка снова смотрит на запуск: пока идут опросы, он не обрывается по таймеру. */
+export function touchConversationRun(conversationId:string){
+  conversationTouches.set(conversationId,Date.now());
+}
+
+/** Время последнего опроса статуса запуска; 0 — вкладка его не запрашивала. */
+export function conversationRunTouchedAt(conversationId:string):number{
+  return conversationTouches.get(conversationId)??0;
+}
+
+/** Останавливает запуск чата, даже если его сокет уже закрыт. */
+export function abortConversationRun(conversationId:string):boolean{
+  const set=conversationAborts.get(conversationId);
+  if(!set?.size)return false;
+  for(const abort of [...set]){
+    try{abort()}catch{}
+  }
+  return true;
 }

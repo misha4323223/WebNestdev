@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
 import { findUserByEmail } from "../auth/auth-store.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
-import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
+import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { isProjectIcon } from "../project-icon.js";
 import type { Conversation } from "../project-store.js";
 import { limitsForPlan } from "../account/plans.js";
@@ -12,7 +12,7 @@ import { forgetProjectStorage } from "../account/storage-quota.js";
 import { archiveProject, deleteProjectArchive, projectArchiveInfo, startProjectRestore } from "../storage/project-archive.js";
 import { cancelProjectRestore, projectRestoreJob, restoreJobActive } from "../storage/restore-jobs.js";
 import { recordArchiveFailure } from "../storage/archive-health.js";
-import { isConversationRunning } from "../agent/active-runs.js";
+import { abortConversationRun, isConversationRunning, touchConversationRun } from "../agent/active-runs.js";
 import { isRunActiveAnywhere } from "../agent/run-activity.js";
 import { hydratePreview } from "../preview/preview-store.js";
 import { stopPreview } from "../preview-manager.js";
@@ -249,6 +249,39 @@ export async function registerProjectRoutes(app:FastifyInstance){
       error:job?.state==="failed"?job.error:null,
     };
   });
+  /** Проектный маршрут чата: он попадает к ноде-владельцу проекта, где и живёт запуск. */
+  app.get("/api/projects/:id/conversations/:conversationId",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
+    const project=await getProject(p.id);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const conversation=await getConversation(p.conversationId);
+    if(!conversation||conversation.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    return {...conversation,running:isConversationRunning(conversation.id)};
+  });
+  /** Только признак работы запуска: панель опрашивает его часто, не читая всю переписку. */
+  app.get("/api/projects/:id/conversations/:conversationId/status",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
+    const project=await getProject(p.id);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const meta=await conversationMeta(p.conversationId);
+    if(!meta||meta.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    const running=isConversationRunning(meta.id);
+    // Вкладка вернулась в чат и смотрит за работой: пока она опрашивает статус, запуск
+    // не обрывается по пятиминутному таймеру после ухода. Пропал опрос — таймер снова идёт.
+    if(running)touchConversationRun(meta.id);
+    return {running};
+  });
+  app.post("/api/projects/:id/conversations/:conversationId/stop",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
+    const project=await getProject(p.id);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const conversation=await getConversation(p.conversationId);
+    if(!conversation||conversation.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    return {stopped:abortConversationRun(conversation.id)};
+  });
   app.get("/api/projects/:id/conversations",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
@@ -308,6 +341,18 @@ export async function registerProjectRoutes(app:FastifyInstance){
     if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
     const project=await getProject(conversation.projectId);
     if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
-    return conversation;
+    // Панель по этому флагу понимает, что запуск продолжает работать в фоне после закрытия
+    // вкладки или ухода со страницы, и ждёт готовый ответ вместо кнопки «Продолжить».
+    return {...conversation,running:isConversationRunning(conversation.id)};
+  });
+  /** Остановка запуска этого чата без открытого сокета: кнопка «Стоп» после возврата в чат. */
+  app.post("/api/conversations/:id/stop",async(request,reply)=>{
+    const user=await requireUser(request,reply); if(!user)return;
+    const p=z.object({id:z.string().min(1)}).parse(request.params);
+    const conversation=await getConversation(p.id);
+    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
+    const project=await getProject(conversation.projectId);
+    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    return {stopped:abortConversationRun(p.id)};
   });
 }

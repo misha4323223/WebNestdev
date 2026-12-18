@@ -1,7 +1,7 @@
 import { memo, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, ExternalLink, ListPlus } from "lucide-react";
+import { Check, Copy, ExternalLink, ListPlus, Sparkles } from "lucide-react";
 import { MessageThinking, type ChatImage } from "./agent-activity";
 import { CheckpointCard } from "./CheckpointCard";
 import { InterimAnswer } from "./InterimAnswer";
@@ -10,7 +10,7 @@ import type { CheckpointNotice } from "./checkpoint-cards";
 import type { ReasoningTrace } from "./reasoning-trace";
 import type { ChatMessage } from "../../lib/types";
 import type { UiBlock } from "../../lib/ui-blocks";
-import { publicUserMessage } from "../../lib/agent-kickoff";
+import { approvedPlanSteps, publicUserMessage } from "../../lib/agent-kickoff";
 import { stepSummary } from "../../lib/interim-answers";
 import { projectAssetUrl } from "../../lib/project-api";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -127,6 +127,28 @@ export const MessageRow = memo(function MessageRow({
     .filter((image, position, list) => list.findIndex(other => other.url === image.url) === position);
   // Превью вложений пользователя: путь берётся из служебного хвоста сообщения, поэтому
   // картинка остаётся в переписке и после перезагрузки, а не только в поле ввода.
+  const approvedPlan = message.role === "user" ? approvedPlanSteps(message.content) : null;
+  if (approvedPlan) return <div className="message-row plan-approved-row" data-message-index={index}>
+    <section className="plan-approved-card" aria-label={t("agent.plan.approvedEyebrow")}>
+      <header className="plan-approved-head">
+        <span className="plan-approved-mark" aria-hidden="true"><Sparkles size={16}/></span>
+        <div className="plan-approved-title">
+          <span className="eyebrow">{t("agent.plan.approvedEyebrow")}</span>
+          <strong>{t("agent.plan.approvedTitle")}</strong>
+          <span className="plan-approved-sub">{t("agent.plan.approvedLead", { count: approvedPlan.length })}</span>
+        </div>
+      </header>
+      {approvedPlan.length > 0 && <ol className="plan-approved-steps">
+        {approvedPlan.map((step, position) => <li key={position}>
+          <span className="plan-approved-index" aria-hidden="true">{position + 1}</span>
+          <span className="plan-approved-text">
+            <span>{step.title}</span>
+            {step.note && <small>{step.note}</small>}
+          </span>
+        </li>)}
+      </ol>}
+    </section>
+  </div>;
   const shown = message.role === "user" ? publicUserMessage(message.content) : null;
   const uploadedImages = (shown?.attachments ?? [])
     .filter(item => item.image)
