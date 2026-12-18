@@ -46,11 +46,18 @@ test("a local tick migrates only a project that has files on this node", async (
     await writeNode("local", "", "", 3600);
 
     const calls: Array<{ projectId: string; userId: string; to: string }> = [];
+    const cold = Array.from({ length: 11 }, (_, index) => ({
+      id: "cold-" + index,
+      userId: "user-1",
+      name: "холодный",
+    }));
     const deps = {
       migrateProject: async (projectId: string, userId: string, targetNode: string) => {
         calls.push({ projectId, userId, to: targetNode });
         return { projectId, from: "local", to: targetNode, snapshotKey: "k", bytes: 10, workspaceEpoch: 1 };
       },
+      // Активный проект идёт после 11 холодных: старый предел в 10 проектов его не видел.
+      listProjects: async () => [...cold, { id: project.id, userId: "user-1", name: project.name }],
     };
 
     // Холодный проект без рабочей папки не мигрируется: снимать snapshot не с чего.

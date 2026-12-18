@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { countProjectsByNode, listNodes, listProjectsOnNode, type SandboxNode } from "./node-store.js";
+import { countProjectsByNode, listNodes, listProjectsOnNode, type ProjectOnNode, type SandboxNode } from "./node-store.js";
 import { isNodeFresh, nodeStaleMs } from "./placement.js";
 import { nodeId } from "./identity.js";
 import { sandboxMemoryMb, sandboxRootPath, workspaceDiskMb } from "../sandbox/config.js";
@@ -38,6 +38,7 @@ export type RebalancePlan = {
 export type RebalanceDeps = {
   migrateProject?: (projectId: string, userId: string, targetNode: string) => Promise<MigrationResult>;
   reassignProject?: (projectId: string, userId: string, node: string) => Promise<unknown>;
+  listProjects?: (node: string, limit?: number) => Promise<ProjectOnNode[]>;
 };
 
 export function rebalanceEnabled(): boolean {
@@ -115,7 +116,9 @@ export async function rebalanceOnce(
     if (plan.from !== nodeId()) return null;
     if (!target || target.workspaceMode !== "local" || target.status !== "online" || !isNodeFresh(target)) return null;
   }
-  for (const project of await listProjectsOnNode(plan.from, 10)) {
+  // Берём весь список узла (до 200), а не первые 10: старые холодные проекты без папки
+  // иначе навсегда заслоняли бы активные и ребалансировка молча ничего бы не делала.
+  for (const project of await (deps.listProjects ?? listProjectsOnNode)(plan.from, 200)) {
     // A live preview or job owns a container on the old node; changing the pin would orphan it.
     if (await hydratePreview(project.id) || listSandboxJobs(project.id).length) continue;
     // A run on another replica is writing files right now; moving the pin would split it.
