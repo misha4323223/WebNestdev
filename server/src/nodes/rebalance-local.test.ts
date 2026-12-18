@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -58,6 +58,10 @@ test("a local tick migrates only a project that has files on this node", async (
     assert.equal(calls.length, 0);
 
     await mkdir(path.join(workspaces, project.id), { recursive: true });
+    // workspaceBytes хранится в байтах: 5 ГиБ должны стать ~5120 МБ, а не 5 368 709 120 «МБ».
+    const projectFile = path.join(data, "projects", project.id + ".json");
+    const stored = JSON.parse(await readFile(projectFile, "utf8")) as Record<string, unknown>;
+    await writeFile(projectFile, JSON.stringify({ ...stored, workspaceBytes: 5 * 1024 ** 3 }));
     const messages: string[] = [];
     const moved = await rebalanceOnce(message => messages.push(message), deps);
     assert.equal(moved?.projectId, project.id);
@@ -65,6 +69,7 @@ test("a local tick migrates only a project that has files on this node", async (
     assert.equal(moved?.to, "node-2");
     assert.deepEqual(calls, [{ projectId: project.id, userId: "user-1", to: "node-2" }]);
     assert.match(messages.join("\n"), /перенесён с local на node-2/);
+    assert.doesNotMatch(messages.join("\n"), /не перенесён/);
   } finally {
     await rm(root, { recursive: true, force: true });
     delete process.env.WEBNESTDEV_STORAGE;

@@ -127,7 +127,8 @@ export async function rebalanceOnce(
     if (local) {
       if ((full.node?.trim() || nodeId()) !== nodeId()) continue;
       // Цель должна вместить снимок целиком сверх обычного резерва под workspace.
-      const neededMb = workspaceDiskMb() + Math.max(0, Math.round(full.workspaceBytes ?? 0));
+      const workspaceBytesMb = Math.max(0, Math.ceil((full.workspaceBytes ?? 0) / (1024 * 1024)));
+      const neededMb = workspaceDiskMb() + workspaceBytesMb;
       if (target && target.diskTotalMb > 0 && target.diskFreeMb < neededMb) {
         log(
           "проект " + project.id + " не перенесён: на " + plan.to + " свободно " + target.diskFreeMb +
