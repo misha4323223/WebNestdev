@@ -66,7 +66,7 @@ test("без ключей бесплатный тариф идёт через Du
   assert.equal(search.duckduckgo.requiresKey, false);
   assert.deepEqual(search.chains.free, ["duckduckgo"]);
   assert.deepEqual(search.chains.paid, ["duckduckgo"]);
-  assert.match(search.note, /ключи поисковых провайдеров не заданы/);
+  assert.match(search.note, /ключи поисковых сервисов не заданы/);
 });
 
 test("админка сохраняет провайдера, ключи и каталог, не возвращая секреты", async () => {
