@@ -236,17 +236,18 @@ test("старая ссылка с билетом в query больше не о�
   }
 });
 
-test("cookie платформы в приложение не уходит, а приложение отдаётся как есть", async () => {
+test("билет двери в приложение не уходит, а cookie приложения и его вход сохраняются", async () => {
   const site = await upstream({ cookie: "app_session=1" });
   const door = await doorWith(depsFor(site.port));
   try {
     const response = await ask(door.port, "/deep?x=1", {
-      cookie: PREVIEW_TICKET_COOKIE + "=ticket:" + PROJECT + "; app_session=1",
+      cookie: PREVIEW_TICKET_COOKIE + "=ticket:" + PROJECT + "; app_session=1; __Host-webnestdev_session=session-1",
     });
     assert.equal(response.status, 200);
     assert.equal(site.hits.at(-1), "/deep?x=1");
     // Билет — доказательство права на доступ; приложению пользователя он не нужен.
-    assert.equal(site.cookies.at(-1), "app_session=1");
+    // Cookie входа через /api/upstream живёт на домене предпросмотра и обязана дойти до приложения.
+    assert.equal(site.cookies.at(-1), "app_session=1; __Host-webnestdev_session=session-1");
     // Публичный адрес — корень приложения: его корневые ссылки не переписываются (в панели они
     // переписываются на префикс прокси, и именно из-за этого работает только там).
     assert.match(response.body, /src="\/@vite\/client"/);
@@ -538,11 +539,28 @@ function read(socket: ReturnType<typeof connect>, timeoutMs = 2000) {
 test("разбор cookie запроса и фильтр заголовков — отдельно от основного сервера", () => {
   assert.deepEqual(requestCookies("a=1; b=2; broken; =3"), { a: "1", b: "2" });
   assert.deepEqual(
-    forwardableHeaders({ cookie: "webnestdev_session=s; webnestdev_preview=t; app=1", host: "p1.preview.nestdev.ru" }),
-    { cookie: "app=1", host: "p1.preview.nestdev.ru" },
+    forwardableHeaders({ cookie: "webnestdev_preview=t; __Host-webnestdev_session=h; app=1", host: "p1.preview.nestdev.ru" }),
+    { cookie: "__Host-webnestdev_session=h; app=1", host: "p1.preview.nestdev.ru" },
   );
-  // Единственные cookie — платформенные: заголовок исчезает целиком, а не остаётся пустым.
+  // Единственная cookie — билет двери: заголовок исчезает целиком, а не остаётся пустым.
   assert.deepEqual(forwardableHeaders({ cookie: "webnestdev_preview=t" }), {});
+});
+
+/** Cookie входа через /api/upstream ставится на домен предпросмотра: дверь не должна её терять. */
+test("cookie сессии входа доходит до приложения и возвращается браузеру", async () => {
+  const site = await upstream({ cookie: "__Host-webnestdev_session=session-1; Path=/; HttpOnly; Secure; SameSite=Lax" });
+  const door = await doorWith(depsFor(site.port));
+  try {
+    const response = await ask(door.port, "/api/upstream/api/auth/me", {
+      cookie: PREVIEW_TICKET_COOKIE + "=ticket:" + PROJECT + "; __Host-webnestdev_session=session-1",
+    });
+    assert.equal(response.status, 200);
+    assert.equal(site.cookies.at(-1), "__Host-webnestdev_session=session-1");
+    assert.match(String(response.headers["set-cookie"]), /__Host-webnestdev_session=session-1/);
+  } finally {
+    await door.close();
+    await site.close();
+  }
 });
 
 /** Заголовок cookie приходит от клиента: мусор в одном значении не должен ломать весь запрос. */

@@ -6,6 +6,7 @@ import { getTable, longQuery } from "../storage/ydb.js";
 import { getUserProfile } from "../account/profile-store.js";
 import { getOnboardingAnswers } from "../account/onboarding-answers-store.js";
 import { accountPlanFor, getSubscriptionRecord, isSubscriptionLive } from "../billing/store.js";
+import { platformDay } from "../account/usage-week.js";
 
 /**
  * Статистика платформы для админ-приложения: обзор, ряд по дням, модели, пользователи, проекты.
@@ -47,7 +48,7 @@ function num(value: unknown): number {
 }
 
 export function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return platformDay(date);
 }
 
 /** Первый день окна из `days` дней, включая сегодняшний: 7 → сегодня минус шесть. */

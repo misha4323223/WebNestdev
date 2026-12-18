@@ -996,6 +996,44 @@ compose_env_value(){
 }
 
 #
+# Обновлённый wildcard-сертификат превью нужен обеим нодам: NLB распределяет запросы, и Caddy
+# на node-2 тоже обслуживает `<проект>.preview.<домен>`. wildcard-cert.sh перечитывает только
+# локальный Caddy, поэтому после выпуска/продления передаём сертификат и сниппет на node-2 (как
+# install-host-cert.sh для origin-сертификата). Недоступная node-2 — не ошибка: сертификат
+# доедет при следующей выкатке через node2-sync.sh.
+#
+sync_preview_wildcard_to_node2(){
+  local cert_dir="$CERTS_HOST_DIR/preview" snippet="$APP_DIR/$PREVIEW_TLS_FILE"
+  local key="${NODE2_SSH_KEY:-$HOME/.ssh/node2_key}"
+  local host="${NODE2_HOST:-10.0.0.5}" user="${NODE2_USER:-ubuntu}" app_dir="${NODE2_APP_DIR:-/home/ubuntu/webnestdev/src}"
+  [ -f "$cert_dir/fullchain.pem" ] && [ -f "$cert_dir/key.pem" ] || return 0
+  [ -f "$snippet" ] && grep -q '/certs/preview/fullchain.pem' "$snippet" || return 0
+  if [ ! -f "$key" ]; then
+    log "wildcard: нет ключа node-2 ($key) — обновлённый сертификат превью остался на node-1"
+    return 0
+  fi
+  local ssh_opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10)
+  if ! ssh "${ssh_opts[@]}" "$user@$host" true </dev/null 2>/dev/null; then
+    log "wildcard: node-2 недоступна — обновлённый сертификат превью доедет при следующей выкатке"
+    return 0
+  fi
+  if ! tar -C "$APP_DIR" -czf - certs/preview/fullchain.pem certs/preview/key.pem |
+      ssh "${ssh_opts[@]}" "$user@$host" \
+        "mkdir -p '$app_dir/certs/preview' && chmod 700 '$app_dir/certs/preview' && tar -xzf - -C '$app_dir' && chmod 644 '$app_dir/certs/preview/fullchain.pem' && chmod 600 '$app_dir/certs/preview/key.pem'"; then
+    log "wildcard: не удалось передать сертификат превью на node-2"
+    return 0
+  fi
+  if ! ssh "${ssh_opts[@]}" "$user@$host" "cat > '$app_dir/$PREVIEW_TLS_FILE'" < "$snippet"; then
+    log "wildcard: не удалось передать $PREVIEW_TLS_FILE на node-2"
+    return 0
+  fi
+  ssh "${ssh_opts[@]}" "$user@$host" \
+    "docker exec src-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || docker restart src-caddy-1 >/dev/null" \
+    </dev/null 2>/dev/null || log "wildcard: node-2 не перечитала Caddy — проверьте Caddy вручную"
+  log "wildcard: сертификат превью обновлён и на node-2"
+}
+
+#
 # Wildcard-сертификат превью: `*.PREVIEW_PUBLIC_DOMAIN`.
 #
 # Ручного шага быть не может — на ВМ нет терминала, — поэтому выпуск делает выкатка, когда в
@@ -1052,6 +1090,7 @@ install_wildcard_cert(){
     # готов», поэтому смотрим на файлы, а не на код возврата.
     if [ -f "$CERTS_HOST_DIR/preview/fullchain.pem" ]; then
       log "wildcard в порядке: $CERTS_HOST_DIR/preview"
+      sync_preview_wildcard_to_node2
     else
       log "выпуск отложен (пауза после неудачной попытки) — превью пока на сертификате на каждое имя"
     fi

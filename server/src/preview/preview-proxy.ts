@@ -70,6 +70,12 @@ export type PreviewProxyRequest = {
    * задаётся: приложение там в корне, и переписывание испортило бы его собственные ссылки.
    */
   rewriteBase?: string;
+  /**
+   * Снимать ли cookie платформы из заголовков запроса. Путь в панели работает на домене панели и
+   * обязан их снимать; публичный адрес уже убрал билет двери, а cookie входа через `/api/upstream`
+   * там принадлежит приложению и обязана дойти до него.
+   */
+  keepPlatformCookies?: boolean;
 };
 
 /**
@@ -96,7 +102,7 @@ export async function proxyPreviewRequest(door: PreviewDoor, request: PreviewPro
       // самим fetch, поэтому передаётся только для остальных методов.
       const upstream = await fetch("http://" + host + ":" + state.port + request.path, {
         method,
-        headers: forwardedPreviewHeaders(request.headers),
+        headers: forwardedPreviewHeaders(request.headers, { keepPlatformCookies: request.keepPlatformCookies }),
         // `Uint8Array` вместо Buffer: тело запроса fetch принимает байтами, а Buffer — это тип Node.
         ...(request.body && method !== "GET" && method !== "HEAD" ? { body: Uint8Array.from(request.body) } : {}),
         redirect: "manual",
@@ -137,7 +143,7 @@ export async function proxyPreviewRequest(door: PreviewDoor, request: PreviewPro
     port: state.containerPort ?? state.port,
     path: request.path,
     method: request.method ?? "GET",
-    headers: forwardedPreviewHeaders(request.headers),
+    headers: forwardedPreviewHeaders(request.headers, { keepPlatformCookies: request.keepPlatformCookies }),
     body: request.body,
     timeoutMs,
   }).catch(() => null);
@@ -189,16 +195,38 @@ export function sanitizedPreviewHeaders(source: Headers) {
  * Cookie сессии панели даёт доступ ко всему аккаунту, а код приложения пользователя — не то место,
  * где ему место; билет предпросмотра — доказательство права на доступ и приложению тоже не нужен.
  */
-export function forwardedPreviewHeaders(source: Record<string, string | string[] | undefined> | undefined) {
+export function forwardedPreviewHeaders(
+  source: Record<string, string | string[] | undefined> | undefined,
+  options: { keepPlatformCookies?: boolean } = {},
+) {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(source ?? {})) {
     if (value === undefined || HOP_BY_HOP_HEADERS.has(name.toLowerCase())) continue;
     headers[name] = Array.isArray(value) ? value.join(", ") : String(value);
   }
-  const cookie = withoutPlatformCookies(headers.cookie);
+  const cookie = options.keepPlatformCookies ? headers.cookie : withoutPlatformCookies(headers.cookie);
   if (cookie) headers.cookie = cookie;
   else delete headers.cookie;
   return headers;
+}
+
+/**
+ * Заголовок `cookie` без билета двери предпросмотра; остальные cookie остаются на месте.
+ *
+ * Нужен на публичном адресе и в `/api/upstream`: там cookie сессии панели нет (она выставляется
+ * только для домена панели), зато вход через `/api/upstream` кладёт на домен предпросмотра
+ * собственную cookie сессии — её обязательно передать апстриму, иначе вход не сохраняется.
+ */
+export function withoutPreviewTicketCookie(cookie: string | undefined): string {
+  if (!cookie) return "";
+  return cookie
+    .split(";")
+    .map(value => value.trim())
+    .filter(value => {
+      const name = value.split("=")[0]?.trim();
+      return Boolean(name) && name !== PREVIEW_TICKET_COOKIE;
+    })
+    .join("; ");
 }
 
 /** Заголовок `cookie` без cookie платформы; остальные cookie приложения остаются на месте. */

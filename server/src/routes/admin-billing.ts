@@ -10,6 +10,7 @@ import { listUserIdentities } from "../auth/auth-store.js";
 import { PLAN_CATALOG, FREE_PLAN, tokenPoolFor, type PlanId } from "../account/plans.js";
 import { planDisplayName } from "../billing/plan-settings.js";
 import { tokenMonth } from "../account/token-bonus.js";
+import { platformDay } from "../account/usage-week.js";
 
 /**
  * Реестр платежей и подписок для админки.
@@ -58,7 +59,7 @@ export function percentile(values: number[], share: number): number {
 /** Расход токенов по аккаунтам с начала календарного месяца — тот же источник, что и у пула. */
 async function monthlyTokensByUser(month: string): Promise<Map<string, number>> {
   const first = month + "-01";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = platformDay();
   const result = new Map<string, number>();
 
   if (isPostgresEnabled()) {

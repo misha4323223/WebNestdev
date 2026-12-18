@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,6 +9,45 @@ import path from "node:path";
 process.env.WEBNESTDEV_DATA_DIR = await mkdtemp(path.join(tmpdir(), "usage-cost-"));
 
 const { getBillingHistory, getCostSnapshot, platformPricing, recordRunUsage } = await import("./usage-store.js");
+
+/** Списание после полуночи по Москве должно попадать в новый день графика, а не во вчерашний. */
+test("spending after Moscow midnight lands on the new day, including old UTC-keyed rows", async () => {
+  const now = new Date("2026-12-18T22:30:00.000Z");
+  const userId = "cost-moscow-day-" + randomUUID();
+  await recordRunUsage(userId, {
+    runId: randomUUID(),
+    projectId: "project-day",
+    model: "m",
+    modelId: "mini",
+    promptTokens: 100,
+    completionTokens: 50,
+    credits: 4,
+    estimated: false,
+  }, now);
+  const snapshot = await getCostSnapshot(userId, new Date("2026-12-18T22:35:00.000Z"));
+  assert.equal(snapshot.date, "2026-12-19");
+  assert.equal(snapshot.runs, 1);
+  const history = await getBillingHistory(userId, 7, new Date("2026-12-18T22:35:00.000Z"));
+  assert.equal(history.days[6].date, "2026-12-19");
+  assert.equal(history.days[6].credits, 4);
+  assert.equal(history.days[5].date, "2026-12-18");
+  assert.equal(history.days[5].credits, 0);
+
+  // Старая строка лежит в UTC-файле 18 декабря, но по отметке времени относится к 19-му.
+  const legacyUserId = "cost-moscow-legacy-" + randomUUID();
+  const dir = path.join(process.env.WEBNESTDEV_DATA_DIR!, "account", "costs");
+  await mkdir(dir, { recursive: true });
+  const legacy = {
+    id: randomUUID(), userId: legacyUserId, date: "2026-12-18", projectId: "project-day", conversationId: "",
+    model: "m", modelId: "mini", promptTokens: 100, completionTokens: 50, cachedPromptTokens: 0,
+    credits: 6, estimated: false, createdAt: "2026-12-18T22:20:00.000Z",
+  };
+  await writeFile(path.join(dir, "2026-12-18.json"), JSON.stringify([legacy]));
+  const legacyHistory = await getBillingHistory(legacyUserId, 7, new Date("2026-12-18T22:35:00.000Z"));
+  assert.equal(legacyHistory.days[6].date, "2026-12-19");
+  assert.equal(legacyHistory.days[6].credits, 6);
+  assert.equal(legacyHistory.days[5].credits, 0);
+});
 
 test("run usage is recorded per user and cost is estimated from configured prices",async()=>{
   process.env.PLATFORM_AI_PRICE_INPUT_PER_MILLION="1";

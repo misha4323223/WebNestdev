@@ -1,28 +1,48 @@
 /**
- * Календарная неделя квоты — UTC, с понедельника 00:00.
+ * Календарные сутки платформы — московское время (UTC+3 без перехода на летнее время).
  *
- * Отдельный модуль, а не ещё одна функция в usage-store: границу недели используют и счётчик,
- * и ответ API, и тесты. Держать её в одном месте дешевле, чем повторять арифметику с воскресеньем.
+ * По этой границе считаются дневные счётчики, история трат и месячные пулы: иначе в 00:00–03:00
+ * по Москве расход попадал бы во вчерашний день, а подпись «сегодня» показывала бы вчерашнюю дату.
+ * Отдельный модуль: границу используют счётчик, история, API и тесты.
  */
-export function utcDay(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+const PLATFORM_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/** Дата YYYY-MM-DD по часам платформы. */
+export function platformDay(now = new Date()): string {
+  return new Date(now.getTime() + PLATFORM_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Понедельник текущей UTC-недели в формате YYYY-MM-DD. */
-export function utcWeekStart(now = new Date()): string {
-  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+/** Понедельник текущей календарной недели платформы в формате YYYY-MM-DD. */
+export function platformWeekStart(now = new Date()): string {
+  const local = new Date(now.getTime() + PLATFORM_OFFSET_MS);
+  const date = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
   // getUTCDay(): воскресенье = 0. Для понедельника как первого дня сдвигаем на 6.
   date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
   return date.toISOString().slice(0, 10);
 }
 
 /** Дни от понедельника до сегодняшнего дня включительно; нужны для подсчёта по дневным файлам. */
-export function weekDays(now = new Date()): string[] {
-  const start = new Date(utcWeekStart(now) + "T00:00:00.000Z");
-  const today = new Date(utcDay(now) + "T00:00:00.000Z");
+export function platformWeekDays(now = new Date()): string[] {
+  const start = new Date(platformWeekStart(now) + "T00:00:00.000Z");
+  const today = new Date(platformDay(now) + "T00:00:00.000Z");
   const days: string[] = [];
   for (let cursor = start; cursor <= today; cursor = new Date(cursor.getTime() + 86_400_000)) {
     days.push(cursor.toISOString().slice(0, 10));
   }
   return days;
+}
+
+/** Предыдущие сутки для даты YYYY-MM-DD. */
+export function previousDay(date: string): string {
+  return new Date(Date.parse(date + "T00:00:00.000Z") - 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Последние `days` дней платформы по возрастанию, последний — сегодня. */
+export function platformDaysBack(days: number, now = new Date()): string[] {
+  const today = new Date(platformDay(now) + "T00:00:00.000Z");
+  const dates: string[] = [];
+  for (let index = days - 1; index >= 0; index--) {
+    dates.push(new Date(today.getTime() - index * 86_400_000).toISOString().slice(0, 10));
+  }
+  return dates;
 }

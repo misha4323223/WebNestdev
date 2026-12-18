@@ -293,9 +293,33 @@ install_sandbox_slice_node3(){
   return 0
 }
 
+# Та же логика, что в node2-sync.sh: wildcard-сертификат превью и его сниппет живут на node-1,
+# поэтому при наличии wildcard передаём их на node-3, а уже настроенный там wildcard не
+# откатываем обратно в on_demand из репозитория.
+sync_preview_tls(){
+  local cert_dir="$APP_DIR/certs/preview"
+  local snippet="$APP_DIR/preview-tls.caddy"
+  local src="${PREVIEW_TLS_SRC:-$APP_DIR/preview-tls.caddy}"
+  if [ -f "$cert_dir/fullchain.pem" ] && [ -f "$cert_dir/key.pem" ] &&
+     [ -f "$snippet" ] && grep -q '/certs/preview/fullchain.pem' "$snippet"; then
+    log "передаю wildcard-сертификат превью и сниппет на node-3"
+    run ssh3 "mkdir -p '$NODE3_APP_DIR/certs/preview' && chmod 700 '$NODE3_APP_DIR/certs/preview'"
+    run ssh3_stdin "cat > '$NODE3_APP_DIR/certs/preview/fullchain.pem'" < "$cert_dir/fullchain.pem"
+    run ssh3_stdin "umask 077; cat > '$NODE3_APP_DIR/certs/preview/key.pem'" < "$cert_dir/key.pem"
+    run ssh3 "chmod 644 '$NODE3_APP_DIR/certs/preview/fullchain.pem' && chmod 600 '$NODE3_APP_DIR/certs/preview/key.pem'"
+    sync_file preview-tls.caddy "$snippet"
+    return 0
+  fi
+  if ssh3 "grep -q '/certs/preview/fullchain.pem' '$NODE3_APP_DIR/preview-tls.caddy' 2>/dev/null"; then
+    log "на node-3 уже wildcard-сниппет превью — не откатываю на on_demand"
+    return 0
+  fi
+  sync_file preview-tls.caddy "$src"
+}
+
 sync_file docker-compose.yml "${COMPOSE_SRC:-$APP_DIR/docker-compose.yml}"
 sync_file Caddyfile "${CADDY_SRC:-$APP_DIR/Caddyfile}"
-sync_file preview-tls.caddy "${PREVIEW_TLS_SRC:-$APP_DIR/preview-tls.caddy}"
+sync_preview_tls
 sync_file host-tls.caddy
 sync_file runtime.env "$APP_DIR/runtime.env" 1
 remove_unused_dotenv

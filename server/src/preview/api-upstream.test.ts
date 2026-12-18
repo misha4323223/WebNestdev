@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isApiUpstreamPath, isPrivateAddress, parseApiUpstream } from "./api-upstream.js";
+import { isApiUpstreamPath, isPrivateAddress, parseApiUpstream, requestHeaders, rewriteSetCookie } from "./api-upstream.js";
 
 test("api upstream accepts a plain HTTPS API base", () => {
   const parsed = parseApiUpstream("https://api.example.com/api");
@@ -33,6 +33,19 @@ test("api upstream path is exact and slash-delimited", () => {
   assert.equal(isApiUpstreamPath("/api/upstream-other"), false);
   assert.equal(isApiUpstreamPath("/api/upstreamish/products"), false);
   assert.equal(isApiUpstreamPath("/api/products"), false);
+});
+
+test("upstream proxy forwards session cookies and keeps Set-Cookie on the preview origin", () => {
+  const headers = requestHeaders(
+    { cookie: "webnestdev_preview=ticket; __Host-webnestdev_session=session-1; app=1" },
+    new URL("https://nestdev.ru/api/x"),
+  );
+  // Билет двери апстриму не нужен, а cookie входа через сам прокси обязан дойти до nestdev.ru.
+  assert.equal(headers.cookie, "__Host-webnestdev_session=session-1; app=1");
+  assert.equal(
+    rewriteSetCookie("__Host-webnestdev_session=session-1; Domain=nestdev.ru; Path=/api; HttpOnly; Secure; SameSite=Lax"),
+    "__Host-webnestdev_session=session-1; HttpOnly; Secure; SameSite=Lax; Path=/",
+  );
 });
 
 test("private address detection covers loopback, LAN and IPv6", () => {

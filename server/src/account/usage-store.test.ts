@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { platformDay } from "./usage-week.js";
 
 // Свой каталог данных: дневной файл расходов общий для всех тестов, и параллельный файл
 // (usage-cost.test.ts) мог перезаписать его — тест пула токенов падал через раз.
@@ -32,10 +33,10 @@ test("weekly free quota blocks the next run and usage is isolated per account", 
 });
 
 /**
- * Недельная квота обнуляется в понедельник 00:00 UTC, а не в полночь каждого дня. Проверяем
+ * Недельная квота обнуляется в понедельник 00:00 по Москве, а не в полночь каждого дня. Проверяем
  * переход через границу недели: в воскресенье лимит ещё исчерпан, в понедельник снова доступен.
  */
-test("free agent quota resets on the next UTC week, not on the next day", async () => {
+test("free agent quota resets on the next calendar week, not on the next day", async () => {
   const userId = "quota-week-reset-" + randomUUID();
   const monday = new Date("2026-01-05T12:00:00.000Z");
   const tuesday = new Date("2026-01-06T12:00:00.000Z");
@@ -142,7 +143,7 @@ test("кредиты читаются из model_usage, а новые запус
     estimated: false,
   });
   const budget = await getCreditBudget(userId, "team");
-  assert.equal(budget.month, new Date().toISOString().slice(0, 7));
+  assert.equal(budget.month, platformDay().slice(0, 7));
   assert.equal(budget.used, 7);
   assert.equal(budget.limit, 16_000);
   assert.equal(budget.remaining, 15_993);
@@ -227,7 +228,7 @@ test("billing history returns a zero-filled week with today's usage in the last 
   const history = await getBillingHistory(userId, 7);
   assert.equal(history.days.length, 7);
   const today = history.days[6];
-  assert.equal(today.date, new Date().toISOString().slice(0, 10));
+  assert.equal(today.date, platformDay());
   assert.equal(today.agentRuns, 1);
   assert.equal((await getUsageSnapshot(userId)).agentRunsWeek, 1);
   assert.equal(today.webSearches, 1);

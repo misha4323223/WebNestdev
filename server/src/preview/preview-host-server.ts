@@ -6,7 +6,7 @@ import { previewStatus } from "../preview-manager.js";
 import { execFetchPreview, type ExecFetchResult } from "./exec-proxy.js";
 import { dockerForNode } from "./docker-exec.js";
 import { previewHostTarget, previewPublicDomain, previewPublicUrl } from "./preview-host.js";
-import { proxyPreviewRequest, withoutPlatformCookies, type PreviewDoor } from "./preview-proxy.js";
+import { proxyPreviewRequest, withoutPreviewTicketCookie, type PreviewDoor } from "./preview-proxy.js";
 import { PREVIEW_SESSION_PATH, PREVIEW_TICKET_COOKIE, PREVIEW_TICKET_PARAM, previewTicketProject, previewTicketTtlMs } from "./preview-ticket.js";
 import { PICK_BRIDGE_PATH, canInjectPickBridge, injectPickBridge, pickBridgeResponse } from "./pick-bridge.js";
 import { setPreviewExecOnly, unsettlePreview } from "./preview-store.js";
@@ -154,14 +154,14 @@ export function previewAccess(input: {
 }
 
 /**
- * Заголовки запроса для приложения: без cookie платформы, остальное — как есть. Правило про cookie
- * живёт в одном месте (preview-proxy.ts): и путь в панели, и публичный адрес не должны отдавать код
- * пользователя доступ к сессии платформы.
+ * Заголовки запроса для приложения: без билета двери предпросмотра, остальное — как есть.
+ * Cookie сессии панели на публичный адрес не приходит (она выставляется для домена панели), а
+ * cookie входа через `/api/upstream` принадлежит приложению и обязана дойти до его прокси.
  */
 export function forwardableHeaders(headers: IncomingMessage["headers"]): Record<string, string | string[] | undefined> {
   const copy: Record<string, string | string[] | undefined> = { ...headers };
   if (copy.cookie === undefined) return copy;
-  const kept = withoutPlatformCookies(String(copy.cookie));
+  const kept = withoutPreviewTicketCookie(String(copy.cookie));
   if (kept) copy.cookie = kept;
   else delete copy.cookie;
   return copy;
@@ -496,6 +496,8 @@ export function createPreviewHostServer(deps: PreviewHostDeps = defaultDeps, lim
         path: request.url || "/",
         method: request.method,
         headers: forwardableHeaders(request.headers),
+        // Публичный адрес уже снял билет двери; cookie входа через /api/upstream нужна приложению.
+        keepPlatformCookies: true,
         body,
       });
       await writeProxyResponse(response, upstream);

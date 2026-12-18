@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { creditPoolFor, limitsForPlan, type PlanId, type UsageKind, type UsageSnapshot } from "./plans.js";
-import { utcDay, utcWeekStart, weekDays } from "./usage-week.js";
+import { platformDay, platformDaysBack, platformWeekDays, platformWeekStart, previousDay } from "./usage-week.js";
 import { accountPlanFor } from "../billing/store.js";
 import { tokenBonusFor } from "./token-bonus.js";
 import { creditBalance, recordCreditConsumption } from "../billing/credit-store.js";
@@ -71,7 +71,7 @@ export class UsageLimitError extends Error {
 /** Сколько запусков агента записано в дневных файлах с понедельника по сегодня. */
 async function jsonWeeklyAgentRuns(userId: string, now = new Date()): Promise<number> {
   let total = 0;
-  for (const date of weekDays(now)) {
+  for (const date of platformWeekDays(now)) {
     const events = await readJson<UsageEvent[]>(path.join(root, "account", "usage", date + ".json"), []);
     total += events.filter(event => event.userId === userId && event.kind === "agentRuns").length;
   }
@@ -95,8 +95,8 @@ async function ydbWeeklyAgentRuns(userId: string, weekStart: string, date: strin
 }
 
 export async function getUsageSnapshot(userId: string, now = new Date()): Promise<UsageSnapshot> {
-  const date = utcDay(now);
-  const weekStart = utcWeekStart(now);
+  const date = platformDay(now);
+  const weekStart = platformWeekStart(now);
   if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{kind:string;used:number|string|bigint}>>`
       SELECT kind, used FROM ${ydbQuery().identifier(getTable("usage_counters"))}
@@ -126,13 +126,13 @@ export async function getUsageSnapshot(userId: string, now = new Date()): Promis
 }
 
 /**
- * Запуск агента: на бесплатном тарифе — 10 записей на календарную UTC-неделю, на платном — без
- * недельного предела (расход ограничен кредитами). Дневные события всё равно пишутся: по ним
+ * Запуск агента: на бесплатном тарифе — 10 записей на календарную неделю по Москве, на платном —
+ * без недельного предела (расход ограничен кредитами). Дневные события всё равно пишутся: по ним
  * строится история и график, но квота считается по недельному счётчику, а не по сегодняшнему дню.
  */
 async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date()): Promise<UsageSnapshot> {
-  const date = utcDay(now);
-  const weekStart = utcWeekStart(now);
+  const date = platformDay(now);
+  const weekStart = platformWeekStart(now);
   const limit = limitsForPlan(plan).agentRunsPerWeek;
   const event: UsageEvent = { id: randomUUID(), userId, date, kind: "agentRuns", createdAt: now.toISOString() };
   // Недельный ключ сериализует запуски разных дней одной недели: дневной замок здесь не подходит.
@@ -207,7 +207,7 @@ async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date
 
 export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId, now = new Date()): Promise<UsageSnapshot> {
   if (kind === "agentRuns") return consumeAgentRunUsage(userId, plan, now);
-  const date = utcDay(now);
+  const date = platformDay(now);
   // JSON mode shares a daily file, so serialize all writers. YDB mode serializes per account in this process.
   const lockKey = isPostgresEnabled() ? userId + ":" + date : "json:" + date;
   return withLock(lockKey, async () => {
@@ -267,9 +267,9 @@ export async function consumeUsageForAccountPlan(userId: string, kind: UsageKind
   return consumeUsage(userId, kind, await accountPlanFor(userId), now);
 }
 
-/** Месяц и его прошедшие дни: по ним суммируется расход токенов. */
+/** Месяц и его прошедшие дни по Москве: по ним суммируется расход токенов. */
 function monthWindow(now = new Date()) {
-  const today = utcDay(now);
+  const today = platformDay(now);
   const month = today.slice(0, 7);
   const days: string[] = [];
   for (let day = 1; day <= Number(today.slice(8, 10)); day++) {
@@ -279,7 +279,7 @@ function monthWindow(now = new Date()) {
 }
 
 /**
- * Сколько токенов встроенной модели аккаунт потратил с начала календарного месяца (UTC).
+ * Сколько токенов встроенной модели аккаунт потратил с начала календарного месяца (по Москве).
  *
  * Считается по `model_usage`, а не по отдельному счётчику: источник правды у расхода один, и
  * ручная правка счётчика не смогла бы с ним разойтись. В журнал попадают только запуски
@@ -289,20 +289,23 @@ function monthWindow(now = new Date()) {
 async function monthlyTokensUsed(userId: string, now = new Date()): Promise<{ month: string; used: number }> {
   const { month, first, today, days } = monthWindow(now);
   if (isPostgresEnabled()) {
-    const [rows] = await ydbQuery()<Array<{ prompt_tokens: number | string | bigint; completion_tokens: number | string | bigint }>>`
-      SELECT prompt_tokens, completion_tokens FROM ${ydbQuery().identifier(getTable("model_usage"))}
-      WHERE user_id = ${userId} AND usage_date >= ${first} AND usage_date <= ${today}
+    const [rows] = await ydbQuery()<Array<{ prompt_tokens: number | string | bigint; completion_tokens: number | string | bigint; usage_date: string; created_at: string | null }>>`
+      SELECT prompt_tokens, completion_tokens, usage_date, created_at FROM ${ydbQuery().identifier(getTable("model_usage"))}
+      WHERE user_id = ${userId} AND usage_date >= ${previousDay(first)} AND usage_date <= ${today}
     `;
     return {
       month,
-      used: rows.reduce((sum, row) => sum + Number(row.prompt_tokens ?? 0) + Number(row.completion_tokens ?? 0), 0),
+      used: rows
+        .filter(row => spentOnDay(row.created_at, row.usage_date).slice(0, 7) === month)
+        .reduce((sum, row) => sum + Number(row.prompt_tokens ?? 0) + Number(row.completion_tokens ?? 0), 0),
     };
   }
   let used = 0;
-  for (const date of days) {
-    const records = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", date + ".json"), []);
+  for (const fileDate of [...new Set([previousDay(first), ...days])]) {
+    const records = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", fileDate + ".json"), []);
     for (const record of records) {
       if (record.userId !== userId) continue;
+      if (spentOnDay(record.createdAt, record.date || fileDate).slice(0, 7) !== month) continue;
       used += record.promptTokens + record.completionTokens;
     }
   }
@@ -328,7 +331,7 @@ export async function getTokenBudget(userId: string, plan: PlanId, now = new Dat
 }
 
 /**
- * Сколько кредитов аккаунт потратил с начала календарного месяца (UTC).
+ * Сколько кредитов аккаунт потратил с начала календарного месяца (по Москве).
  *
  * Источник тот же, что у токенов — `model_usage`, но суммируется уже готовое списание `credits`.
  * Старые строки без кредитов оцениваются по базовому курсу, чтобы апгрейд тарифа не обнулял
@@ -343,27 +346,32 @@ async function monthlyCreditsUsed(userId: string, now = new Date()): Promise<{ m
       credits: number | string | bigint | null;
       model: string;
       model_id: string | null;
+      usage_date: string;
+      created_at: string | null;
     }>>`
-      SELECT prompt_tokens, completion_tokens, credits, model, model_id
+      SELECT prompt_tokens, completion_tokens, credits, model, model_id, usage_date, created_at
       FROM ${ydbQuery().identifier(getTable("model_usage"))}
-      WHERE user_id = ${userId} AND usage_date >= ${first} AND usage_date <= ${today}
+      WHERE user_id = ${userId} AND usage_date >= ${previousDay(first)} AND usage_date <= ${today}
     `;
     return {
       month,
-      used: rows.reduce((sum, row) => sum + creditsForRecord({
-        credits: Number(row.credits ?? 0),
-        model: row.model,
-        modelId: row.model_id ?? "",
-        promptTokens: Number(row.prompt_tokens ?? 0),
-        completionTokens: Number(row.completion_tokens ?? 0),
-      }), 0),
+      used: rows
+        .filter(row => spentOnDay(row.created_at, row.usage_date).slice(0, 7) === month)
+        .reduce((sum, row) => sum + creditsForRecord({
+          credits: Number(row.credits ?? 0),
+          model: row.model,
+          modelId: row.model_id ?? "",
+          promptTokens: Number(row.prompt_tokens ?? 0),
+          completionTokens: Number(row.completion_tokens ?? 0),
+        }), 0),
     };
   }
   let used = 0;
-  for (const date of days) {
-    const records = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", date + ".json"), []);
+  for (const fileDate of [...new Set([previousDay(first), ...days])]) {
+    const records = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", fileDate + ".json"), []);
     for (const record of records) {
       if (record.userId !== userId) continue;
+      if (spentOnDay(record.createdAt, record.date || fileDate).slice(0, 7) !== month) continue;
       used += creditsForRecord(record);
     }
   }
@@ -444,7 +452,7 @@ export class TokenBudgetError extends Error {
 
 /**
  * Запуск агента. На бесплатном тарифе считаются запуски встроенной модели: она отвечает за счёт
- * платформы, а кредитов на нём нет. Лимит — 10 запусков на календарную неделю UTC. На платном —
+ * платформы, а кредитов на нём нет. Лимит — 10 запусков на календарную неделю по Москве. На платном —
  * сначала проверяется месячный бюджет кредитов; недельного лимита запусков там нет, но счётчик
  * всё равно пишется для истории и аналитики.
  * Проект со своим AI-провайдером тратит свои токены и свой ключ, поэтому его запуски не
@@ -570,12 +578,13 @@ function generationKind(model: string, modelId: string): "image" | "video" | nul
   return null;
 }
 
-function utcDaysBack(days: number, now = new Date()) {
-  const dates: string[] = [];
-  for (let index = days - 1; index >= 0; index--) {
-    dates.push(new Date(now.getTime() - index * 86_400_000).toISOString().slice(0, 10));
-  }
-  return dates;
+/**
+ * День списания по Москве; старые строки могли быть записаны в UTC-сутки — берём отметку времени,
+ * иначе расход после полуночи по Москве оставался бы на вчерашнем столбике.
+ */
+function spentOnDay(createdAt: unknown, fallback: string): string {
+  const time = typeof createdAt === "string" ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(time) ? platformDay(new Date(time)) : fallback;
 }
 
 /**
@@ -583,12 +592,13 @@ function utcDaysBack(days: number, now = new Date()) {
  *
  * Запуски, браузерные проверки и поиски живут в счётчиках, а токены и деньги — в `model_usage`,
  * поэтому оба источника сводятся в один ряд по дню. Пустые дни остаются в списке: без них график
- * врал бы о перерывах в работе, а подпись «сегодня» съезжала бы на вчера.
+ * врал бы о перерывах в работе, а подпись «сегодня» съезжала бы на вчера. Сутки — московские,
+ * как и подпись «сегодня» в панели.
  */
 export async function getBillingHistory(userId: string, days = 7, now = new Date()): Promise<BillingHistory> {
-  const dates = utcDaysBack(days, now);
-  const from = dates[0] ?? utcDay(now);
-  const to = dates[dates.length - 1] ?? utcDay(now);
+  const dates = platformDaysBack(days, now);
+  const from = dates[0] ?? platformDay(now);
+  const to = dates[dates.length - 1] ?? platformDay(now);
   const counters = new Map<string, { agentRuns: number; browserChecks: number; webSearches: number }>();
   const usageByDay = new Map<string, { runs: number; promptTokens: number; completionTokens: number; cachedPromptTokens: number; credits: number; imageCredits: number; videoCredits: number; costEstimate: number }>();
   const pricing = platformPricing();
@@ -612,13 +622,13 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
       else if (row.kind === "webSearches") day.webSearches = used;
     }
 
-    const [costRows] = await ydbQuery()<Array<{usage_date: string; prompt_tokens: number | string | bigint; completion_tokens: number | string | bigint; cached_prompt_tokens: number | string | bigint; credits: number | string | bigint | null; model: string; model_id: string | null}>>`
-      SELECT usage_date, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, model, model_id
+    const [costRows] = await ydbQuery()<Array<{usage_date: string; prompt_tokens: number | string | bigint; completion_tokens: number | string | bigint; cached_prompt_tokens: number | string | bigint; credits: number | string | bigint | null; model: string; model_id: string | null; created_at: string | null}>>`
+      SELECT usage_date, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, model, model_id, created_at
       FROM ${ydbQuery().identifier(getTable("model_usage"))}
-      WHERE user_id = ${userId} AND usage_date >= ${from} AND usage_date <= ${to}
+      WHERE user_id = ${userId} AND usage_date >= ${previousDay(from)} AND usage_date <= ${to}
     `;
     for (const row of costRows) {
-      const day = usageByDay.get(row.usage_date);
+      const day = usageByDay.get(spentOnDay(row.created_at, row.usage_date));
       if (!day) continue;
       const promptTokens = Number(row.prompt_tokens ?? 0);
       const completionTokens = Number(row.completion_tokens ?? 0);
@@ -647,11 +657,15 @@ export async function getBillingHistory(userId: string, days = 7, now = new Date
       day.agentRuns = own.filter(event => event.kind === "agentRuns").length;
       day.browserChecks = own.filter(event => event.kind === "browserChecks").length;
       day.webSearches = own.filter(event => event.kind === "webSearches").length;
-
-      const records = (await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", date + ".json"), []))
-        .filter(record => record.userId === userId && record.date === date);
-      const spend = usageByDay.get(date)!;
+    }
+    // Предыдущий файл нужен для старых записей в UTC-сутках: по Москве они могли попасть в from.
+    const costDates = [...new Set([previousDay(from), ...dates])];
+    for (const fileDate of costDates) {
+      const records = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", fileDate + ".json"), []);
       for (const record of records) {
+        if (record.userId !== userId) continue;
+        const spend = usageByDay.get(spentOnDay(record.createdAt, record.date || fileDate));
+        if (!spend) continue;
         spend.runs += 1;
         spend.promptTokens += record.promptTokens;
         spend.completionTokens += record.completionTokens;
@@ -754,7 +768,7 @@ function modelUsageOf(records: UsageCostRecord[]): CostModelUsage[] {
 
 /** Records model spend of one agent run so the owner can measure real cost per generated site. */
 export async function recordRunUsage(userId: string, input: RunUsageInput, now = new Date()) {
-  const date = utcDay(now);
+  const date = platformDay(now);
   const record: UsageCostRecord = {
     id: input.runId,
     userId,
@@ -810,7 +824,7 @@ export type RunUsageRecord = {
 };
 
 export async function getRunUsage(userId: string, runId: string, now = new Date()): Promise<RunUsageRecord | null> {
-  const date = utcDay(now);
+  const date = platformDay(now);
   if (isPostgresEnabled()) {
     const [rows] = await ydbQuery()<Array<{
       prompt_tokens: number | string | bigint;
@@ -819,13 +833,14 @@ export async function getRunUsage(userId: string, runId: string, now = new Date(
       estimated: boolean;
       model: string;
       model_id: string | null;
+      usage_date: string;
+      created_at: string | null;
     }>>`
-      SELECT prompt_tokens, completion_tokens, cached_prompt_tokens, estimated, model, model_id
+      SELECT prompt_tokens, completion_tokens, cached_prompt_tokens, estimated, model, model_id, usage_date, created_at
       FROM ${ydbQuery().identifier(getTable("model_usage"))}
-      WHERE user_id = ${userId} AND usage_date = ${date} AND run_id = ${runId}
-      LIMIT 1
+      WHERE user_id = ${userId} AND usage_date >= ${previousDay(date)} AND usage_date <= ${date} AND run_id = ${runId}
     `;
-    const row = rows[0];
+    const row = rows.find(item => spentOnDay(item.created_at, item.usage_date) === date);
     if (!row) return null;
     return {
       promptTokens: Number(row.prompt_tokens ?? 0),
@@ -836,9 +851,12 @@ export async function getRunUsage(userId: string, runId: string, now = new Date(
       modelId: row.model_id ?? "",
     };
   }
-  const file = path.join(root, "account", "costs", date + ".json");
-  const record = (await readJson<UsageCostRecord[]>(file, []))
-    .find(item => item.userId === userId && item.id === runId);
+  let record: UsageCostRecord | undefined;
+  for (const fileDate of [previousDay(date), date]) {
+    const found = (await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", fileDate + ".json"), []))
+      .find(item => item.userId === userId && item.id === runId && spentOnDay(item.createdAt, item.date || fileDate) === date);
+    if (found) { record = found; break; }
+  }
   if (!record) return null;
   return {
     promptTokens: record.promptTokens,
@@ -851,33 +869,38 @@ export async function getRunUsage(userId: string, runId: string, now = new Date(
 }
 
 export async function getCostSnapshot(userId: string, now = new Date()): Promise<CostSnapshot> {
-  const date = utcDay(now);
+  const date = platformDay(now);
   let records: UsageCostRecord[];
   if (isPostgresEnabled()) {
-    const [rows] = await ydbQuery()<Array<{run_id:string;project_id:string;conversation_id:string;model:string;model_id:string|null;prompt_tokens:number|string|bigint;completion_tokens:number|string|bigint;cached_prompt_tokens:number|string|bigint;credits:number|string|bigint|null;estimated:boolean;created_at:string}>>`
-      SELECT run_id, project_id, conversation_id, model, model_id, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, estimated, created_at
+    const [rows] = await ydbQuery()<Array<{run_id:string;project_id:string;conversation_id:string;model:string;model_id:string|null;prompt_tokens:number|string|bigint;completion_tokens:number|string|bigint;cached_prompt_tokens:number|string|bigint;credits:number|string|bigint|null;estimated:boolean;created_at:string;usage_date:string}>>`
+      SELECT run_id, project_id, conversation_id, model, model_id, prompt_tokens, completion_tokens, cached_prompt_tokens, credits, estimated, created_at, usage_date
       FROM ${ydbQuery().identifier(getTable("model_usage"))}
-      WHERE user_id = ${userId} AND usage_date = ${date}
+      WHERE user_id = ${userId} AND usage_date >= ${previousDay(date)} AND usage_date <= ${date}
       ORDER BY created_at DESC
     `;
-    records = rows.map(row => ({
-      id: row.run_id,
-      userId,
-      date,
-      projectId: row.project_id,
-      conversationId: row.conversation_id,
-      model: row.model,
-      modelId: row.model_id ?? "",
-      promptTokens: Number(row.prompt_tokens),
-      completionTokens: Number(row.completion_tokens),
-      cachedPromptTokens: Number(row.cached_prompt_tokens ?? 0),
-      credits: Number(row.credits ?? 0),
-      estimated: Boolean(row.estimated),
-      createdAt: row.created_at,
-    }));
+    records = rows
+      .filter(row => spentOnDay(row.created_at, row.usage_date) === date)
+      .map(row => ({
+        id: row.run_id,
+        userId,
+        date,
+        projectId: row.project_id,
+        conversationId: row.conversation_id,
+        model: row.model,
+        modelId: row.model_id ?? "",
+        promptTokens: Number(row.prompt_tokens),
+        completionTokens: Number(row.completion_tokens),
+        cachedPromptTokens: Number(row.cached_prompt_tokens ?? 0),
+        credits: Number(row.credits ?? 0),
+        estimated: Boolean(row.estimated),
+        createdAt: row.created_at,
+      }));
   } else {
-    const file = path.join(root, "account", "costs", date + ".json");
-    records = (await readJson<UsageCostRecord[]>(file, [])).filter(record => record.userId === userId && record.date === date);
+    records = [];
+    for (const fileDate of [previousDay(date), date]) {
+      const stored = await readJson<UsageCostRecord[]>(path.join(root, "account", "costs", fileDate + ".json"), []);
+      records.push(...stored.filter(record => record.userId === userId && spentOnDay(record.createdAt, record.date || fileDate) === date));
+    }
     records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   const pricing = platformPricing();

@@ -5,7 +5,7 @@ import { isIP } from "node:net";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { isPrivateAddress as isBlockedAddress } from "../security/address-policy.js";
-import { withoutPlatformCookies } from "./preview-proxy.js";
+import { withoutPreviewTicketCookie } from "./preview-proxy.js";
 
 /**
  * Platform-owned proxy for a static app whose API lives on another origin.
@@ -151,7 +151,8 @@ async function publicAddresses(hostname: string) {
   return addresses;
 }
 
-function rewriteSetCookie(cookie: string) {
+/** Set-Cookie апстрима для домена предпросмотра: без Domain, с путём от корня. */
+export function rewriteSetCookie(cookie: string) {
   const parts = cookie
     .split(";")
     .map(part => part.trim())
@@ -193,7 +194,8 @@ function responseHeaders(source: IncomingMessage["headers"], target: URL, config
   return headers;
 }
 
-function requestHeaders(source: IncomingMessage["headers"], target: URL) {
+/** Заголовки запроса к апстриму: cookie приложения и его сессии сохраняются, снимается только билет двери. */
+export function requestHeaders(source: IncomingMessage["headers"], target: URL) {
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(source)) {
     if (value === undefined || HOP_BY_HOP.has(name.toLowerCase())) continue;
@@ -201,7 +203,7 @@ function requestHeaders(source: IncomingMessage["headers"], target: URL) {
   }
   headers.origin = target.origin;
   delete headers.referer;
-  const cookie = withoutPlatformCookies(typeof source.cookie === "string" ? source.cookie : undefined);
+  const cookie = withoutPreviewTicketCookie(typeof source.cookie === "string" ? source.cookie : undefined);
   if (cookie) headers.cookie = cookie;
   else delete headers.cookie;
   return headers;

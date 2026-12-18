@@ -3,6 +3,7 @@ import { readFunctionManifest } from "../functions/manifest.js";
 import { sandboxRootPath } from "../sandbox/config.js";
 import { getTable, isPostgresEnabled, longQuery } from "../storage/ydb.js";
 import { limitsForPlan, type PlanId } from "./plans.js";
+import { platformDay } from "./usage-week.js";
 
 /**
  * Квоты аккаунтов для внешней админки: сколько у человека лимит, сколько он занял и сколько
@@ -80,9 +81,9 @@ export async function quotaReport(now = new Date()): Promise<QuotaReport> {
   if (!isPostgresEnabled()) {
     throw new Error("Отчёт по квотам доступен только при хранении в PostgreSQL");
   }
-  const month = now.toISOString().slice(0, 7);
+  const today = platformDay(now);
+  const month = today.slice(0, 7);
   const first = month + "-01";
-  const today = now.toISOString().slice(0, 10);
   const nowIso = now.toISOString();
 
   const [rows] = await longQuery()<QuotaRow[]>`

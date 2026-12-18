@@ -336,9 +336,45 @@ NODE2_OVERRIDE_SRC="${NODE2_OVERRIDE_SRC:-$(dirname "$COMPOSE_SRC")/deploy/node2
 if [ ! -f "$NODE2_OVERRIDE_SRC" ]; then
   NODE2_OVERRIDE_SRC="$APP_DIR/deploy/node2/docker-compose.override.yml"
 fi
+# Wildcard-сертификат превью живёт на node-1: его выпускает/продлевает wildcard-cert.sh и кладёт
+# в $APP_DIR/certs/preview, а сниппет переключает на статические файлы. На node-2 раньше ехала
+# версия сниппета из репозитория (on_demand): после каждой выкатки вторая нода снова выдавала
+# сертификат на каждое имя, и первое открытие превью через NLB падало с TLS-ошибкой. Поэтому
+# при наличии wildcard на node-1 передаём и сертификат, и его сниппет; уже настроенный на
+# node-2 wildcard обратно в on_demand не откатываем.
+sync_preview_tls(){
+  local cert_dir="$APP_DIR/certs/preview"
+  local snippet="$APP_DIR/preview-tls.caddy"
+  if [ -f "$cert_dir/fullchain.pem" ] && [ -f "$cert_dir/key.pem" ] &&
+     [ -f "$snippet" ] && grep -q '/certs/preview/fullchain.pem' "$snippet"; then
+    log "передаю wildcard-сертификат превью и сниппет на node-2"
+    if [ "$DRY_RUN" = "1" ]; then
+      log "dry-run: certs/preview + preview-tls.caddy → node-2"
+      return 0
+    fi
+    if ! ssh2 "mkdir -p '$NODE2_APP_DIR/certs/preview' && chmod 700 '$NODE2_APP_DIR/certs/preview'"; then
+      log "не удалось подготовить certs/preview на node-2"
+      return 1
+    fi
+    if ! ssh2_stdin "cat > '$NODE2_APP_DIR/certs/preview/fullchain.pem'" < "$cert_dir/fullchain.pem" ||
+       ! ssh2_stdin "umask 077; cat > '$NODE2_APP_DIR/certs/preview/key.pem'" < "$cert_dir/key.pem"; then
+      log "не удалось передать wildcard-сертификат превью на node-2"
+      return 1
+    fi
+    ssh2 "chmod 644 '$NODE2_APP_DIR/certs/preview/fullchain.pem' && chmod 600 '$NODE2_APP_DIR/certs/preview/key.pem'" || true
+    sync_file preview-tls.caddy "$snippet"
+    return 0
+  fi
+  if ssh2 "grep -q '/certs/preview/fullchain.pem' '$NODE2_APP_DIR/preview-tls.caddy' 2>/dev/null"; then
+    log "на node-2 уже wildcard-сниппет превью — не откатываю на on_demand"
+    return 0
+  fi
+  sync_file preview-tls.caddy "$PREVIEW_TLS_SRC"
+}
+
 sync_file docker-compose.override.yml "$NODE2_OVERRIDE_SRC"
 sync_file Caddyfile "$CADDY_SRC"
-sync_file preview-tls.caddy "$PREVIEW_TLS_SRC"
+sync_preview_tls
 sync_file host-tls.caddy
 # Origin-сертификат нужен обеим нодам: CDN ходит на NLB и может попасть в любую.
 if [ "$DRY_RUN" != "1" ]; then
