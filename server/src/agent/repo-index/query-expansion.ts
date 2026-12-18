@@ -23,7 +23,7 @@ const MAX_TASK_CHARS = 2000;
 const MAX_RAW_CHARS = 4000;
 const MAX_EXPANSION_CHARS = 200;
 const MAX_EXPANSION_TOKENS = 12;
-export const QUERY_EXPANSION_TIMEOUT_MS = 2000;
+export const QUERY_EXPANSION_TIMEOUT_MS = 6000;
 
 const STOP_WORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "in", "is", "it",

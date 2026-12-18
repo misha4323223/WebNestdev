@@ -255,15 +255,15 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
   }
 
   /**
-   * Отзыв всех сессий. После ответа текущая cookie уже недействительна, поэтому остаётся
-   * только перезагрузить страницу: панель сама покажет экран входа.
+   * Отзыв всех сессий. После ответа текущая cookie уже недействительна, поэтому уходим на
+   * публичную главную: перезагрузка на `/home` оставляла человека на домашней странице.
    */
   async function signOutEverywhere() {
     setSigningOutEverywhere(true); setError(""); setNotice("");
     try {
       await logoutAll();
       setNotice(t("account.signOutEverywhereDone"));
-      window.setTimeout(() => window.location.reload(), 500);
+      window.setTimeout(() => window.location.assign("/"), 500);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSigningOutEverywhere(false);

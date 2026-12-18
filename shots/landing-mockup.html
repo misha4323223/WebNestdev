@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NestDev — лендинг, макет v2</title>
+<style>
+  :root{
+    --bg:#0a0b0d; --bg2:#0d0f12; --panel:#111419; --panel2:#161a20;
+    --line:rgba(204,195,178,.14); --line-soft:rgba(255,255,255,.07);
+    --ink:#f1ede5; --muted:#9ba1a8; --dim:#6d747c;
+    --sand:#ccc3b2; --sand-dim:#9c9484; --amber:#e8b877; --amber-hi:#f6d8a6;
+    --copper:#c98a52; --olive:#a9a78b; --brown:#2e2822;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono","DejaVu Sans Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{background:var(--bg);scroll-behavior:smooth}
+  body{
+    font-family:Inter,"DejaVu Sans",system-ui,sans-serif;color:var(--ink);
+    background:
+      radial-gradient(1100px 620px at 82% -10%,rgba(232,184,119,.16),transparent 60%),
+      radial-gradient(820px 520px at 4% 8%,rgba(204,195,178,.09),transparent 62%),
+      radial-gradient(900px 700px at 50% 118%,rgba(201,138,82,.10),transparent 65%),
+      var(--bg);
+    -webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{width:min(1200px,calc(100% - 96px));margin:0 auto}
+  .mono{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sand-dim)}
+  /* ---------- header ---------- */
+  header{position:sticky;top:0;z-index:40;height:72px;display:flex;align-items:center;
+    border-bottom:1px solid rgba(204,195,178,.10);
+    background:rgba(10,11,13,.72);backdrop-filter:blur(16px) saturate(140%)}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand img{height:28px;width:auto;display:block}
+  nav{display:flex;gap:28px;color:#b3b8bd;font-size:13.5px}
+  nav a{position:relative;padding:6px 0}
+  nav a::after{content:"";position:absolute;left:0;right:100%;bottom:0;height:1px;background:var(--amber);transition:right .25s}
+  nav a:hover{color:#fff}
+  nav a:hover::after{right:0}
+  .actions{display:flex;align-items:center;gap:10px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;
+    border-radius:9px;font-size:13.5px;font-weight:600;border:1px solid transparent;white-space:nowrap;transition:.2s}
+  .btn.ghost{color:#d7d3c9;border-color:rgba(204,195,178,.22);background:rgba(255,255,255,.02)}
+  .btn.ghost:hover{border-color:rgba(204,195,178,.45);background:rgba(255,255,255,.045)}
+  .btn.warm{background:linear-gradient(180deg,#f3cd93,#dda463);color:#1d1408;
+    box-shadow:0 10px 28px rgba(221,164,99,.24),inset 0 1px 0 rgba(255,255,255,.45)}
+  .btn.warm:hover{filter:brightness(1.06)}
+  .btn.big{height:50px;padding:0 26px;font-size:14.5px;border-radius:11px}
+  /* ---------- hero / carousel ---------- */
+  .hero{position:relative;padding:34px 0 0;overflow:hidden}
+  .hero::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(204,195,178,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(204,195,178,.045) 1px,transparent 1px);
+    background-size:64px 64px;
+    mask-image:radial-gradient(120% 80% at 50% 0%,#000 20%,transparent 78%)}
+  .hero::after{content:"";position:absolute;left:50%;top:-160px;width:900px;height:520px;transform:translateX(-50%);
+    background:radial-gradient(closest-side,rgba(246,216,166,.16),transparent);filter:blur(30px);pointer-events:none}
+  .track{position:relative;min-height:596px}
+  .slide{position:absolute;inset:0;display:grid;grid-template-columns:1.02fr .98fr;gap:56px;align-items:center;
+    opacity:0;visibility:hidden;transform:translateY(16px);transition:opacity .55s ease,transform .55s ease,visibility .55s}
+  .slide.is-active{opacity:1;visibility:visible;transform:none}
+  .badge{display:inline-flex;align-items:center;gap:9px;height:30px;padding:0 12px;border-radius:999px;
+    border:1px solid rgba(232,184,119,.32);background:rgba(232,184,119,.07);color:#f0c894;
+    font-size:12px;font-weight:600;letter-spacing:.02em}
+  .badge i{width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px var(--amber)}
+  .badge.cool{border-color:rgba(204,195,178,.3);background:rgba(204,195,178,.07);color:#ded7c8}
+  .badge.cool i{background:var(--sand);box-shadow:0 0 10px var(--sand)}
+  h1{font-size:56px;line-height:1.04;letter-spacing:-.035em;font-weight:760;margin:22px 0 20px}
+  h1 .grad{background:linear-gradient(96deg,#fff4e0 4%,#e8b877 46%,#ccc3b2 96%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 .thin{font-weight:400;color:#cfc8ba}
+  h1.sm{font-size:46px}
+  .lead{font-size:17.5px;line-height:1.62;color:#a7adb4;max-width:520px}
+  .lead b{color:#e6e0d4;font-weight:600}
+  .cta{display:flex;gap:12px;margin:30px 0 18px;align-items:center;flex-wrap:wrap}
+  .note{font-size:12.5px;color:#7d848c;display:flex;gap:16px;flex-wrap:wrap}
+  .note span{display:flex;align-items:center;gap:7px}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--olive)}
+  .checks{display:flex;gap:26px;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);color:#a8aeb5;font-size:12.5px}
+  .checks b{display:block;color:#fff;font-size:19px;letter-spacing:-.02em;margin-bottom:3px;font-weight:700}
+  /* carousel controls */
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:24px;
+    border-top:1px solid var(--line);padding:16px 0 22px;margin-top:8px}
+  .dots{display:flex;gap:10px;align-items:center}
+  .dotbtn{position:relative;width:52px;height:3px;border-radius:2px;background:rgba(204,195,178,.18);border:0;padding:0;cursor:pointer;overflow:hidden}
+  .dotbtn span{position:absolute;inset:0;width:0;background:linear-gradient(90deg,var(--amber),var(--sand));border-radius:2px}
+  .dotbtn.is-active span{width:100%;transition:width 7s linear}
+  .dotbtn.is-active.is-paused span{transition:none}
+  .arrows{display:flex;gap:8px;align-items:center}
+  .arrow{width:38px;height:38px;border-radius:50%;border:1px solid rgba(204,195,178,.22);background:rgba(255,255,255,.02);
+    color:#d9d3c6;display:grid;place-items:center;cursor:pointer;font-size:14px;transition:.2s}
+  .arrow:hover{border-color:rgba(232,184,119,.55);color:#fff;background:rgba(232,184,119,.08)}
+  .counter{font-family:var(--mono);font-size:11px;color:var(--dim);letter-spacing:.1em;margin-right:6px}
+  /* ---------- shared frame ---------- */
+  .stage{position:relative}
+  .stage::before{content:"";position:absolute;inset:6% 0 -6% 6%;border-radius:24px;
+    background:radial-gradient(closest-side,rgba(232,184,119,.28),transparent);filter:blur(46px);z-index:0}
+  .frame{position:relative;z-index:1;border:1px solid rgba(204,195,178,.18);border-radius:16px;
+    background:linear-gradient(180deg,#14181e,#0c0f13);
+    box-shadow:0 40px 90px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);overflow:hidden}
+  .frame::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:16px;
+    background:linear-gradient(140deg,rgba(246,216,166,.10),transparent 38%)}
+  .bar{height:40px;display:flex;align-items:center;gap:7px;padding:0 13px;border-bottom:1px solid var(--line-soft);
+    background:rgba(255,255,255,.022)}
+  .bar i{width:8px;height:8px;border-radius:50%;background:#343b44}
+  .bar i:first-child{background:#dda463}
+  .bar .url{margin-left:8px;flex:1;height:22px;border-radius:6px;background:rgba(255,255,255,.04);
+    border:1px solid var(--line-soft);display:flex;align-items:center;gap:6px;padding:0 8px;
+    font-family:var(--mono);font-size:10px;color:#8b9299;letter-spacing:.02em}
+  .bar .url b{color:#a9d6b6;font-weight:600}
+  .bar .tag{margin-left:auto;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:#8b9299;
+    border:1px solid var(--line-soft);border-radius:999px;padding:3px 7px}
+  /* slide 1: chat + preview */
+  .win-body{display:grid;grid-template-columns:1.06fr .94fr;min-height:372px}
+  .chat{padding:15px;border-right:1px solid var(--line-soft);display:flex;flex-direction:column;gap:10px}
+  .msg{font-size:11.5px;line-height:1.5;border-radius:9px;padding:9px 11px}
+  .msg.user{background:#1c222a;color:#e8e5de;align-self:flex-end;max-width:90%;border:1px solid var(--line-soft)}
+  .msg.agent{color:#a9b0b8;border:1px solid var(--line-soft);background:#0e1217}
+  .steps{display:flex;flex-direction:column;gap:7px;font-size:11px;color:#98a0a8}
+  .step{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid var(--line-soft);border-radius:8px;background:rgba(255,255,255,.02)}
+  .step .ok{width:15px;height:15px;border-radius:50%;background:rgba(169,214,182,.13);color:#9fd8b2;display:grid;place-items:center;font-size:9px;flex:none}
+  .step .run{width:15px;height:15px;border-radius:50%;border:2px solid rgba(232,184,119,.24);border-top-color:var(--amber);flex:none;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .input{margin-top:auto;border:1px solid rgba(204,195,178,.2);border-radius:9px;padding:9px 11px;color:#6f777f;
+    font-size:11px;display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.02)}
+  .input b{width:24px;height:24px;border-radius:6px;background:linear-gradient(180deg,#f3cd93,#dda463);color:#1d1408;display:grid;place-items:center;font-size:13px}
+  .preview{background:#090c10;padding:11px;display:flex;flex-direction:column;gap:7px}
+  .prev-top{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;color:#6f787f;padding:1px 2px 4px;font-family:var(--mono);letter-spacing:.08em}
+  .prev-top em{font-style:normal;color:#9fd8b2;background:rgba(169,214,182,.1);padding:3px 7px;border-radius:999px;font-size:9px}
+  .site{flex:1;border-radius:8px;background:linear-gradient(160deg,#241a12,#100d0b 62%);border:1px solid rgba(232,184,119,.16);
+    padding:15px;overflow:hidden;position:relative}
+  .site::after{content:"";position:absolute;right:-46px;bottom:-56px;width:180px;height:180px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(232,184,119,.42),transparent)}
+  .site h4{font-family:Georgia,"DejaVu Serif",serif;font-weight:500;font-size:23px;line-height:1.16;color:#fdf3e4;max-width:190px;letter-spacing:-.01em}
+  .site p{font-size:9px;line-height:1.55;color:#b6a897;max-width:165px;margin-top:8px}
+  .site .pill{display:inline-block;margin-top:12px;background:#f0c894;color:#241708;font-size:8.5px;font-weight:700;padding:5px 9px;border-radius:5px}
+  /* slide 2: check */
+  .check-body{display:grid;grid-template-columns:1.15fr .85fr;min-height:372px}
+  .browser{padding:14px;border-right:1px solid var(--line-soft);display:flex;flex-direction:column;gap:9px}
+  .page-skel{flex:1;border-radius:9px;border:1px solid var(--line-soft);background:linear-gradient(160deg,#151a20,#0b0e12);padding:14px;display:flex;flex-direction:column;gap:9px;position:relative;overflow:hidden}
+  .page-skel .sk-nav{display:flex;gap:6px;align-items:center;margin-bottom:2px}
+  .page-skel .sk-nav i{height:6px;width:26px;border-radius:3px;background:#242c34}
+  .page-skel .sk-nav i:first-child{width:34px;background:#3a3129}
+  .page-skel .sk-lines{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+  .page-skel .sk-lines i{height:6px;border-radius:3px;background:#1e252d}
+  .page-skel .sk-lines i:nth-child(2){width:82%}
+  .page-skel .sk-lines i:nth-child(3){width:64%}
+  .page-skel .sk-block{flex:1;border-radius:6px;border:1px dashed rgba(255,255,255,.07);background:rgba(255,255,255,.015);margin-top:4px}
+  .page-skel .hero-line{height:11px;border-radius:4px;background:linear-gradient(90deg,#e8dcc8,#a89a84);width:62%}
+  .page-skel .hero-line.sm{height:7px;width:44%;background:#2b333c}
+  .page-skel .row{display:flex;gap:8px;margin-top:auto}
+  .page-skel .tile{flex:1;height:52px;border-radius:6px;border:1px solid var(--line-soft);background:rgba(255,255,255,.03)}
+  .page-skel .tile.a{background:linear-gradient(150deg,#3a2a1b,#15100c)}
+  .page-skel .tile.b{background:linear-gradient(150deg,#1d2a33,#0c1116)}
+  .page-skel .tile.c{background:linear-gradient(150deg,#2a2a20,#101009)}
+  .scan{position:absolute;left:0;right:0;height:64px;background:linear-gradient(180deg,transparent,rgba(232,184,119,.14),transparent);
+    animation:scan 3.4s ease-in-out infinite}
+  @keyframes scan{0%,100%{top:-64px}50%{top:100%}}
+  .checklist{padding:14px;display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.012)}
+  .checklist .h{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;color:#8b9299;text-transform:uppercase;margin-bottom:2px}
+  .ck{display:flex;align-items:center;gap:8px;font-size:11px;color:#b3b9c0;padding:7px 9px;border-radius:7px;border:1px solid var(--line-soft);background:rgba(255,255,255,.02)}
+  .ck .s{width:14px;height:14px;border-radius:50%;display:grid;place-items:center;font-size:9px;flex:none;background:rgba(169,214,182,.14);color:#9fd8b2}
+  .ck .s.w{background:rgba(232,184,119,.16);color:#f0c894}
+  .ck .s.r{background:rgba(201,138,82,.18);color:#e0a878}
+  .console{margin-top:auto;border-top:1px solid var(--line-soft);padding-top:9px;font-family:var(--mono);font-size:9.5px;line-height:1.7;color:#7f878f}
+  .console b{color:#9fd8b2;font-weight:500}
+  .console i{color:#e0a878;font-style:normal}
+  /* slide 3: publish */
+  .pub{padding:16px;display:flex;flex-direction:column;gap:12px;min-height:372px}
+  .pub-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:9px;
+    border:1px solid var(--line-soft);background:rgba(255,255,255,.025)}
+  .pub-row .k{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:#8b9299;text-transform:uppercase}
+  .pub-row .v{font-size:12px;color:#e8e3d8;display:flex;align-items:center;gap:7px}
+  .lock{color:#9fd8b2;font-size:11px}
+  .progress{height:6px;border-radius:3px;background:rgba(255,255,255,.07);overflow:hidden}
+  .progress i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#c98a52,#f6d8a6)}
+  .rel{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--line-soft);background:rgba(255,255,255,.02)}
+  .rel .sha{font-family:var(--mono);font-size:10px;color:#c9c2b3}
+  .rel .when{font-family:var(--mono);font-size:9.5px;color:#767e86}
+  .rel .st{margin-left:auto;font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:999px}
+  .rel .st.live{background:rgba(169,214,182,.13);color:#9fd8b2}
+  .rel .st.prev{background:rgba(204,195,178,.1);color:#c9c2b3}
+  .pub .btn{height:34px;font-size:12px;border-radius:8px}
+  .pub-note{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:#6f777f;line-height:1.6}
+  .pub-foot{display:flex;gap:8px;margin-top:auto}
+  .pub-foot .btn{flex:1}
+  /* slide 4: backend */
+  .be{display:grid;grid-template-columns:1fr 1fr;min-height:372px}
+  .be-left{padding:14px;border-right:1px solid var(--line-soft);display:flex;flex-direction:column;gap:9px}
+  .tbl{border:1px solid var(--line-soft);border-radius:8px;overflow:hidden;font-family:var(--mono);font-size:9.5px}
+  .tbl .th{display:flex;gap:8px;padding:7px 9px;background:rgba(255,255,255,.04);color:#cfc8ba;letter-spacing:.06em}
+  .tbl .tr{display:flex;gap:8px;padding:6px 9px;border-top:1px solid var(--line-soft);color:#8f979f}
+  .tbl .tr span:first-child{width:74px;color:#b9c0c7}
+  .tbl .tr span:last-child{color:#7d858d}
+  .be-right{padding:14px;display:flex;flex-direction:column;gap:9px;background:rgba(255,255,255,.012)}
+  .code{flex:1;border:1px solid var(--line-soft);border-radius:8px;background:#0a0d11;padding:11px;
+    font-family:var(--mono);font-size:9.5px;line-height:1.75;color:#8f979f;overflow:hidden}
+  .code .kw{color:#e0a878}.code .fn{color:#f0c894}.code .str{color:#a9c9a0}.code .cm{color:#5f676f}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{font-family:var(--mono);font-size:9px;letter-spacing:.06em;color:#c9c2b3;border:1px solid var(--line-soft);
+    background:rgba(255,255,255,.03);border-radius:999px;padding:4px 8px}
+  .chip.on{color:#9fd8b2;border-color:rgba(169,214,182,.3);background:rgba(169,214,182,.08)}
+  /* slide 5: free */
+  .free{padding:18px;min-height:372px;display:flex;flex-direction:column;gap:12px}
+  .free-top{display:flex;align-items:center;justify-content:space-between}
+  .free-top .p{font-size:34px;font-weight:750;letter-spacing:-.04em}
+  .free-top .p small{font-size:12px;font-weight:500;color:#8b9299;letter-spacing:0}
+  .ring{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;position:relative;
+    background:conic-gradient(var(--amber) 0 72%,rgba(255,255,255,.08) 72% 100%)}
+  .ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#0d1014}
+  .ring b{position:relative;font-size:11px;color:#f0c894;font-family:var(--mono)}
+  .free-list{display:flex;flex-direction:column;gap:7px}
+  .fl{display:flex;align-items:center;gap:9px;font-size:11.5px;color:#b6bcc3;padding:8px 10px;border-radius:8px;
+    border:1px solid var(--line-soft);background:rgba(255,255,255,.02)}
+  .fl b{color:#9fd8b2;font-size:10px}
+  .free .btn{width:100%;margin-top:auto}
+  .free .fine{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:#6f777f;text-align:center;text-transform:uppercase}
+  /* ---------- capability strip ---------- */
+  .strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(255,255,255,.014);margin-top:26px}
+  .strip .wrap{display:grid;grid-template-columns:repeat(4,1fr);padding:24px 0}
+  .stat{padding:0 26px;border-left:1px solid var(--line)}
+  .stat:first-child{border-left:0;padding-left:0}
+  .stat .mono{display:block;margin-bottom:7px;font-size:9.5px;color:#8b9299}
+  .stat b{display:block;font-size:14.5px;margin-bottom:4px;letter-spacing:-.01em}
+  .stat span{font-size:12px;color:#7d848c;line-height:1.45;display:block}
+  /* ---------- sections ---------- */
+  section{padding:92px 0;position:relative}
+  .eyebrow{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#d8b27a}
+  h2{font-size:38px;letter-spacing:-.03em;line-height:1.12;margin:14px 0 14px;font-weight:730}
+  h2 .grad{background:linear-gradient(96deg,#f6d8a6,#ccc3b2);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:#98a0a8;font-size:15.5px;line-height:1.62;max-width:600px}
+  .center{text-align:center}.center .sub{margin:0 auto}
+  .steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:46px;position:relative}
+  .card{border:1px solid var(--line);border-radius:15px;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012));padding:24px}
+  .stepbig{position:relative;overflow:hidden}
+  .stepbig::after{content:"";position:absolute;right:-60px;top:-60px;width:150px;height:150px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(232,184,119,.14),transparent)}
+  .stepbig .num{font-family:var(--mono);font-size:11px;font-weight:700;color:#f0c894;border:1px solid rgba(232,184,119,.3);
+    background:rgba(232,184,119,.08);width:32px;height:32px;border-radius:8px;display:grid;place-items:center}
+  .stepbig h3{font-size:19px;margin:20px 0 9px;letter-spacing:-.015em}
+  .stepbig p{font-size:13.5px;line-height:1.6;color:#8f979f}
+  .stepbig .art{height:116px;margin-top:20px;border-radius:10px;border:1px solid var(--line-soft);background:#0a0d11;padding:13px;
+    display:flex;flex-direction:column;justify-content:center;gap:7px}
+  .line{height:7px;border-radius:4px;background:#1d242c}
+  .line.w70{width:70%}.line.w50{width:50%}.line.w85{width:85%}
+  .line.warm{background:linear-gradient(90deg,#f0c894,#8c5f33);width:38%}
+  .chatbubble{font-size:10.5px;color:#aab2ba;background:#161c23;border:1px solid var(--line-soft);border-radius:7px;padding:7px 9px}
+  .winmini{border:1px solid var(--line-soft);border-radius:7px;overflow:hidden;font-size:9px;color:#7d858d}
+  .winmini .b{height:15px;background:#151c23;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;gap:4px;padding:0 6px}
+  .winmini .b i{width:4px;height:4px;border-radius:50%;background:#3a444f}
+  .winmini .pg{padding:8px;color:#e8dcc8;background:linear-gradient(140deg,#1e150e,#0c0a09)}
+  .glowbtn{height:22px;border-radius:5px;background:linear-gradient(180deg,#f3cd93,#dda463);box-shadow:0 0 20px rgba(221,164,99,.35);margin-top:6px}
+  /* bento */
+  .bento{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:44px}
+  .feat{min-height:190px;padding:22px;border-radius:15px;border:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));display:flex;flex-direction:column;transition:.25s}
+  .feat:hover{border-color:rgba(232,184,119,.32);transform:translateY(-2px)}
+  .feat.wide{grid-column:span 2}
+  .ico{width:36px;height:36px;border-radius:9px;border:1px solid rgba(232,184,119,.26);background:rgba(232,184,119,.07);
+    display:grid;place-items:center;color:#f0c894;font-size:15px;font-weight:700;margin-bottom:auto}
+  .feat h3{font-size:16.5px;margin:16px 0 7px;letter-spacing:-.01em}
+  .feat p{font-size:13px;line-height:1.58;color:#8b939b}
+  .tplrow{display:flex;gap:9px;margin-top:16px}
+  .tpl{flex:1;height:68px;border-radius:8px;border:1px solid var(--line-soft);position:relative;overflow:hidden}
+  .tpl::after{content:"";position:absolute;left:8px;bottom:8px;width:44%;height:5px;border-radius:3px;background:rgba(255,255,255,.45)}
+  .t1{background:linear-gradient(140deg,#3d2a19,#120d0a)}.t2{background:linear-gradient(140deg,#1c2b33,#0b1014)}
+  .t3{background:linear-gradient(140deg,#2e2b1f,#0f0e0a)}.t4{background:linear-gradient(140deg,#22302a,#0b110e)}
+  /* tech spec */
+  .spec{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:44px}
+  .sp{border:1px solid var(--line);border-radius:12px;padding:18px;background:rgba(255,255,255,.02)}
+  .sp .mono{display:block;font-size:9px;color:#8b9299;margin-bottom:9px}
+  .sp b{display:block;font-size:14px;margin-bottom:5px;letter-spacing:-.01em}
+  .sp span{font-size:12px;color:#848c94;line-height:1.5;display:block}
+  /* pricing */
+  .plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:44px;align-items:stretch}
+  .plan{border:1px solid var(--line);border-radius:17px;padding:26px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));display:flex;flex-direction:column}
+  .plan.hot{border-color:rgba(232,184,119,.42);background:linear-gradient(180deg,rgba(232,184,119,.1),rgba(255,255,255,.015));
+    box-shadow:0 24px 70px rgba(221,164,99,.1);position:relative}
+  .plan .tag{position:absolute;top:-11px;left:26px;background:linear-gradient(180deg,#f3cd93,#dda463);color:#20150a;
+    font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:5px 10px;border-radius:999px}
+  .plan h3{font-size:16.5px;color:#ded8cb}
+  .price{font-size:38px;font-weight:750;letter-spacing:-.04em;margin:13px 0 4px}
+  .price small{font-size:13px;font-weight:500;color:#828a92;letter-spacing:0}
+  .plan .cap{font-size:12.5px;color:#8a929a;min-height:38px;line-height:1.5}
+  .plan ul{list-style:none;margin:20px 0 24px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:#b8bfc6}
+  .plan li{display:flex;gap:8px;align-items:flex-start;line-height:1.45}
+  .plan li::before{content:"✓";color:#f0c894;font-size:11px;margin-top:1px}
+  .plan .btn{width:100%;margin-top:auto}
+  /* faq */
+  .faq{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:start}
+  .qa{border-top:1px solid var(--line);padding:20px 0}
+  .qa:last-child{border-bottom:1px solid var(--line)}
+  .qa h4{font-size:16px;margin-bottom:7px;font-weight:600;letter-spacing:-.01em}
+  .qa p{font-size:13.5px;line-height:1.62;color:#8b939b}
+  /* final */
+  .final{padding:0 0 80px}
+  .ctabox{position:relative;overflow:hidden;border:1px solid rgba(232,184,119,.24);border-radius:22px;padding:54px 52px;
+    background:radial-gradient(620px 320px at 84% 18%,rgba(232,184,119,.24),transparent 66%),
+      radial-gradient(500px 300px at 10% 100%,rgba(204,195,178,.12),transparent 70%),
+      linear-gradient(135deg,#1a140e,#0d1014)}
+  .ctabox::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(204,195,178,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(204,195,178,.05) 1px,transparent 1px);
+    background-size:48px 48px;mask-image:radial-gradient(80% 100% at 100% 0%,#000,transparent 70%)}
+  .ctabox h2{margin:0 0 12px;font-size:36px;position:relative;z-index:1}
+  .ctabox p{color:#adb4bb;font-size:15px;line-height:1.6;max-width:520px;margin-bottom:24px;position:relative;z-index:1}
+  .ctabox .btn{position:relative;z-index:1}
+  footer{border-top:1px solid var(--line);padding:32px 0 40px;color:#7b838b;font-size:12.5px}
+  footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+  footer .links{display:flex;gap:20px}
+  footer .links a:hover{color:#d5cfc2}
+  @media (max-width:1080px){
+    .track{min-height:0}
+    .slide{position:relative;display:none;grid-template-columns:1fr;gap:32px}
+    .slide.is-active{display:grid}
+    h1{font-size:44px}
+    .bento,.spec,.steps3,.plans{grid-template-columns:1fr 1fr}
+    .feat.wide{grid-column:span 2}
+    .faq{grid-template-columns:1fr;gap:28px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="../public/brand/nestdev-wordmark.webp" alt="NestDev"></a>
+    <nav>
+      <a href="#how">Как это работает</a>
+      <a href="#features">Возможности</a>
+      <a href="#tech">Технологии</a>
+      <a href="#pricing">Цены</a>
+      <a href="#faq">Вопросы</a>
+      <a href="#">Блог</a>
+    </nav>
+    <div class="actions">
+      <a class="btn ghost" href="#">Войти</a>
+      <a class="btn warm" href="#">Создать проект</a>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="track" id="track">
+
+      <!-- slide 1 -->
+      <article class="slide is-active">
+        <div>
+          <span class="badge"><i></i> ИИ-агент для сайтов, приложений и игр</span>
+          <h1>Опишите идею.<br>Получите <span class="grad">работающий сайт.</span></h1>
+          <p class="lead">NestDev пишет код, <b>сам проверяет результат в браузере</b> и публикует проект. Вы описываете задачу словами — остальное делает агент.</p>
+          <div class="cta">
+            <a class="btn warm big" href="#">Создать проект бесплатно</a>
+            <a class="btn ghost big" href="#how">Как это работает →</a>
+          </div>
+          <div class="note">
+            <span><i class="dot"></i> Старт 0 ₽</span>
+            <span><i class="dot"></i> Без карты</span>
+            <span><i class="dot"></i> 10 запусков агента в неделю</span>
+          </div>
+          <div class="checks">
+            <div><b>3 шага</b>от идеи до публикации</div>
+            <div><b>24/7</b>агент работает в облаке</div>
+            <div><b>0 ₽</b>на старте</div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span class="url">nestdev.app / новый проект</span><span class="tag">live</span></div>
+            <div class="win-body">
+              <div class="chat">
+                <div class="msg user">Сделай лендинг для кофейни: меню, фото, адрес и кнопка записи</div>
+                <div class="msg agent">Собираю лендинг. Готовлю структуру, тексты и палитру.</div>
+                <div class="steps">
+                  <div class="step"><span class="ok">✓</span> Продумал структуру и тексты</div>
+                  <div class="step"><span class="ok">✓</span> Сверстал адаптивную страницу</div>
+                  <div class="step"><span class="run"></span> Проверяю в браузере…</div>
+                </div>
+                <div class="input">Напишите, что изменить… <b>↑</b></div>
+              </div>
+              <div class="preview">
+                <div class="prev-top"><span>Предпросмотр</span><em>● работает</em></div>
+                <div class="site">
+                  <h4>Кофе, который<br>хочется помнить</h4>
+                  <p>Свежая обжарка каждый день. Загляните к нам за стойкой или закажите доставку.</p>
+                  <span class="pill">Записаться</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- slide 2 -->
+      <article class="slide">
+        <div>
+          <span class="badge cool"><i></i> Проверка вместо «вроде работает»</span>
+          <h1>Агент <span class="grad">открывает сайт</span><br>и проверяет сам</h1>
+          <p class="lead">После сборки агент запускает предпросмотр, проходит по страницам, смотрит консоль и вид на телефоне. Нашёл ошибку — <b>исправляет и проверяет снова</b>.</p>
+          <div class="cta">
+            <a class="btn warm big" href="#">Попробовать бесплатно</a>
+            <a class="btn ghost big" href="#tech">Что под капотом →</a>
+          </div>
+          <div class="note">
+            <span><i class="dot"></i> Вёрстка и мобильный вид</span>
+            <span><i class="dot"></i> Ошибки в консоли</span>
+            <span><i class="dot"></i> Битые ссылки</span>
+          </div>
+          <div class="checks">
+            <div><b>0</b>ручных проверок</div>
+            <div><b>~1 мин</b>на прогон</div>
+            <div><b>до 5</b>кругов правок</div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span class="url">localhost:3000 <b>● preview</b></span><span class="tag">check</span></div>
+            <div class="check-body">
+              <div class="browser">
+                <div class="page-skel">
+                  <div class="scan"></div>
+                  <div class="sk-nav"><i></i><i></i><i></i><i></i></div>
+                  <div class="hero-line"></div>
+                  <div class="hero-line sm"></div>
+                  <div class="sk-lines"><i></i><i></i><i></i></div>
+                  <div class="sk-block"></div>
+                  <div class="row"><div class="tile a"></div><div class="tile b"></div><div class="tile c"></div></div>
+                </div>
+                <div class="console">
+                  <div><b>✓</b> build ok · 1.8s</div>
+                  <div><b>✓</b> 12 страниц открылись</div>
+                  <div><i>!</i> кнопка «Записаться» без ссылки → правлю</div>
+                </div>
+              </div>
+              <div class="checklist">
+                <div class="h">Проверка</div>
+                <div class="ck"><span class="s">✓</span> Вёрстка на 1440 px</div>
+                <div class="ck"><span class="s">✓</span> Вёрстка на 390 px</div>
+                <div class="ck"><span class="s">✓</span> Консоль без ошибок</div>
+                <div class="ck"><span class="s w">↻</span> Ссылки и кнопки</div>
+                <div class="ck"><span class="s r">!</span> Найдено 1 замечание</div>
+                <div class="ck"><span class="s">✓</span> Исправлено, прогон 2</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- slide 3 -->
+      <article class="slide">
+        <div>
+          <span class="badge"><i></i> Публикация и откат</span>
+          <h1>Один клик —<br>и сайт <span class="grad">уже в сети</span></h1>
+          <p class="lead">Хостинг, HTTPS и адрес выдаются сразу. Свой домен подключается в настройках. Хранятся <b>два последних релиза</b> — активный и один для отката.</p>
+          <div class="cta">
+            <a class="btn warm big" href="#">Опубликовать проект</a>
+            <a class="btn ghost big" href="#pricing">Тарифы →</a>
+          </div>
+          <div class="note">
+            <span><i class="dot"></i> HTTPS автоматически</span>
+            <span><i class="dot"></i> Свой домен</span>
+            <span><i class="dot"></i> Откат в один клик</span>
+          </div>
+          <div class="checks">
+            <div><b>2</b>релиза на хранении</div>
+            <div><b>1 клик</b>на откат</div>
+            <div><b>0 ₽</b>за HTTPS</div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span class="url">Публикация · coffee.nestdev.app</span><span class="tag">deploy</span></div>
+            <div class="pub">
+              <div class="pub-row"><span class="k">Домен</span><span class="v">coffee.nestdev.app <span class="lock">🔒 HTTPS</span></span></div>
+              <div class="pub-row"><span class="k">Сборка</span><span class="v">готово · 12 стр. · 1.8 s</span></div>
+              <div class="progress"><i></i></div>
+              <div class="rel"><span class="sha">a3f9c21</span><span class="when">сейчас</span><span class="st live">активный</span></div>
+              <div class="rel"><span class="sha">7b1d0e4</span><span class="when">вчера, 18:40</span><span class="st prev">для отката</span></div>
+              <div class="pub-note">Хранятся два последних релиза: активный и предыдущий для отката.</div>
+              <div class="pub-foot">
+                <a class="btn ghost" href="#">Открыть сайт</a>
+                <a class="btn warm" href="#">Откатить</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- slide 4 -->
+      <article class="slide">
+        <div>
+          <span class="badge cool"><i></i> Не только страницы</span>
+          <h1 class="sm">Сайт с сервером<br>и базой <span class="grad">без настройки</span></h1>
+          <p class="lead">PostgreSQL, серверные функции и фоновые задачи — для форм, заказов и личных кабинетов. Всё уже подключено к проекту.</p>
+          <div class="cta">
+            <a class="btn warm big" href="#">Создать проект</a>
+            <a class="btn ghost big" href="#tech">Технологии →</a>
+          </div>
+          <div class="note">
+            <span><i class="dot"></i> PostgreSQL</span>
+            <span><i class="dot"></i> Функции</span>
+            <span><i class="dot"></i> Фоновые задачи</span>
+            <span><i class="dot"></i> Терминал</span>
+          </div>
+          <div class="checks">
+            <div><b>128 МБ</b>база на «Плюсе»</div>
+            <div><b>5</b>функций</div>
+            <div><b>cron</b>по расписанию</div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span class="url">Проект · база и функции</span><span class="tag">backend</span></div>
+            <div class="be">
+              <div class="be-left">
+                <div class="tbl">
+                  <div class="th"><span>orders</span><span>6 строк</span></div>
+                  <div class="tr"><span>id</span><span>uuid</span></div>
+                  <div class="tr"><span>name</span><span>text</span></div>
+                  <div class="tr"><span>phone</span><span>text</span></div>
+                  <div class="tr"><span>status</span><span>enum</span></div>
+                  <div class="tr"><span>created</span><span>timestamptz</span></div>
+                </div>
+                <div class="tbl">
+                  <div class="th"><span>users</span><span>24 строки</span></div>
+                  <div class="tr"><span>id</span><span>uuid</span></div>
+                  <div class="tr"><span>email</span><span>text</span></div>
+                </div>
+                <div class="chips"><span class="chip on">● online</span><span class="chip">128 МБ</span></div>
+              </div>
+              <div class="be-right">
+                <div class="code">
+<span class="cm">// functions/create-order.ts</span><br>
+<span class="kw">export default</span> <span class="kw">async</span> ({ body }) =&gt; {<br>
+&nbsp;&nbsp;<span class="kw">const</span> row = <span class="kw">await</span> db.<span class="fn">insert</span>(<span class="str">'orders'</span>, body);<br>
+&nbsp;&nbsp;<span class="kw">await</span> <span class="fn">notify</span>(row);<br>
+&nbsp;&nbsp;<span class="kw">return</span> { ok: <span class="kw">true</span>, id: row.id };<br>
+};<br><br>
+<span class="cm">// cron: каждый день в 09:00</span><br>
+<span class="cm">// ✓ 24 записи · 0 ошибок</span>
+                </div>
+                <div class="chips"><span class="chip on">POST /create-order</span><span class="chip">cron 09:00</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- slide 5 -->
+      <article class="slide">
+        <div>
+          <span class="badge"><i></i> Бесплатный старт</span>
+          <h1>Первый проект —<br><span class="grad">бесплатно и без карты</span></h1>
+          <p class="lead">Тариф «Старт» остаётся бесплатным навсегда: <b>3 проекта, 10 запусков агента в неделю и 500 МБ места</b>. Платите только когда понадобится больше.</p>
+          <div class="cta">
+            <a class="btn warm big" href="#">Начать бесплатно</a>
+            <a class="btn ghost big" href="#pricing">Сравнить тарифы →</a>
+          </div>
+          <div class="note">
+            <span><i class="dot"></i> Карта не нужна</span>
+            <span><i class="dot"></i> Отмена в любой момент</span>
+            <span><i class="dot"></i> Код остаётся вашим</span>
+          </div>
+          <div class="checks">
+            <div><b>0 ₽</b>навсегда</div>
+            <div><b>3</b>проекта</div>
+            <div><b>10</b>запусков в неделю</div>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="frame">
+            <div class="bar"><i></i><i></i><i></i><span class="url">Тариф · Старт</span><span class="tag">free</span></div>
+            <div class="free">
+              <div class="free-top">
+                <div class="p">0 ₽ <small>/ навсегда</small></div>
+                <div class="ring"><b>10/10</b></div>
+              </div>
+              <div class="free-list">
+                <div class="fl"><b>✓</b> 3 проекта</div>
+                <div class="fl"><b>✓</b> 10 запусков агента в неделю</div>
+                <div class="fl"><b>✓</b> 500 МБ места</div>
+                <div class="fl"><b>✓</b> Статический хостинг и HTTPS</div>
+                <div class="fl"><b>✓</b> Импорт из GitHub и GitLab</div>
+              </div>
+              <a class="btn warm" href="#">Создать аккаунт</a>
+              <div class="fine">без карты · без срока</div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+    </div>
+
+    <div class="controls">
+      <div class="dots" id="dots">
+        <button class="dotbtn is-active" aria-label="Слайд 1"><span></span></button>
+        <button class="dotbtn" aria-label="Слайд 2"><span></span></button>
+        <button class="dotbtn" aria-label="Слайд 3"><span></span></button>
+        <button class="dotbtn" aria-label="Слайд 4"><span></span></button>
+        <button class="dotbtn" aria-label="Слайд 5"><span></span></button>
+      </div>
+      <div class="arrows">
+        <span class="counter" id="counter">01 / 05</span>
+        <button class="arrow" id="prev" aria-label="Назад">←</button>
+        <button class="arrow" id="next" aria-label="Вперёд">→</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="strip">
+  <div class="wrap">
+    <div class="stat"><span class="mono">01 · code</span><b>Пишет код</b><span>Страницы, сервер, база и функции</span></div>
+    <div class="stat"><span class="mono">02 · check</span><b>Проверяет в браузере</b><span>Открывает сайт и ищет ошибки</span></div>
+    <div class="stat"><span class="mono">03 · preview</span><b>Показывает результат</b><span>Предпросмотр обновляется на лету</span></div>
+    <div class="stat"><span class="mono">04 · deploy</span><b>Публикует</b><span>Хостинг, домен и HTTPS в одном месте</span></div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow">Как это работает</span>
+      <h2>От идеи до сайта — <span class="grad">три шага</span></h2>
+      <p class="sub">Не нужно настраивать окружение и писать код. Агент создаст проект, проверит его и подготовит к публикации.</p>
+    </div>
+    <div class="steps3">
+      <div class="card stepbig">
+        <span class="num">01</span>
+        <h3>Опишите задачу</h3>
+        <p>Расскажите, что хотите получить: сайт, магазин, игру или бота. Можно прикрепить фото и примеры.</p>
+        <div class="art">
+          <div class="chatbubble">Хочу сайт для кофейни с меню и записью</div>
+          <div class="line w50"></div>
+        </div>
+      </div>
+      <div class="card stepbig">
+        <span class="num">02</span>
+        <h3>Агент собирает и проверяет</h3>
+        <p>Пишет код, запускает предпросмотр и сам проверяет страницы в браузере. Вы следите за планом в чате.</p>
+        <div class="art">
+          <div class="line w85"></div>
+          <div class="line w70"></div>
+          <div class="line w50"></div>
+          <div class="line warm"></div>
+        </div>
+      </div>
+      <div class="card stepbig">
+        <span class="num">03</span>
+        <h3>Публикуете проект</h3>
+        <p>Нажмите «Опубликовать» — сайт получит адрес, HTTPS и хостинг. Свой домен подключается в пару кликов.</p>
+        <div class="art">
+          <div class="winmini">
+            <div class="b"><i></i><i></i><i></i></div>
+            <div class="pg">Ваш сайт уже в сети <div class="glowbtn"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="padding-top:16px">
+  <div class="wrap">
+    <span class="eyebrow">Возможности</span>
+    <h2>Всё для проекта — <span class="grad">в одном окне</span></h2>
+    <p class="sub">Чат с агентом, редактор, предпросмотр, терминал и публикация. Не нужно переключаться между сервисами.</p>
+    <div class="bento">
+      <div class="feat wide">
+        <span class="ico">✦</span>
+        <h3>ИИ-агент, который доводит дело до конца</h3>
+        <p>Понимает задачу, составляет план, пишет код и исправляет ошибки. Если проверка не прошла — возвращается и дорабатывает.</p>
+        <div class="tplrow"><div class="tpl t1"></div><div class="tpl t2"></div><div class="tpl t3"></div><div class="tpl t4"></div></div>
+      </div>
+      <div class="feat">
+        <span class="ico">▣</span>
+        <h3>Предпросмотр и проверка</h3>
+        <p>Сайт открывается сразу после сборки. Агент проверяет вёрстку, ошибки и вид на телефоне.</p>
+      </div>
+      <div class="feat">
+        <span class="ico">↗</span>
+        <h3>Хостинг и домены</h3>
+        <p>Публикация статики и функций, HTTPS, свой домен и сертификат без ручной настройки.</p>
+      </div>
+      <div class="feat">
+        <span class="ico">◫</span>
+        <h3>База данных и функции</h3>
+        <p>PostgreSQL, серверные функции и фоновые задачи для форм, кабинетов и заказов.</p>
+      </div>
+      <div class="feat">
+        <span class="ico">⌘</span>
+        <h3>Код остаётся вашим</h3>
+        <p>Скачайте проект или подключите GitHub и GitLab. Работайте в терминале и файлах, как привыкли.</p>
+      </div>
+      <div class="feat wide">
+        <span class="ico">✧</span>
+        <h3>Шаблоны и готовые идеи</h3>
+        <p>Лендинги, магазины, CRM, игры и боты. Начните с заготовки или с чистого листа.</p>
+        <div class="chips" style="margin-top:16px"><span class="chip">Лендинг</span><span class="chip">Магазин</span><span class="chip">CRM</span><span class="chip">Игра</span><span class="chip">Бот</span></div>
+      </div>
+      <div class="feat">
+        <span class="ico">◎</span>
+        <h3>Свой ИИ-провайдер</h3>
+        <p>Подключите свою модель по OpenAI-совместимому API и работайте на своём ключе.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tech" style="padding-top:20px">
+  <div class="wrap">
+    <span class="eyebrow">Технологии</span>
+    <h2>Современный стек <span class="grad">из коробки</span></h2>
+    <p class="sub">Проект получает окружение, которое обычно собирают руками: сборка, база, функции, задачи и публикация.</p>
+    <div class="spec">
+      <div class="sp"><span class="mono">runtime</span><b>Node.js и Vite</b><span>Сборка и горячий предпросмотр</span></div>
+      <div class="sp"><span class="mono">database</span><b>PostgreSQL</b><span>Таблицы, миграции, бэкапы</span></div>
+      <div class="sp"><span class="mono">functions</span><b>Серверные функции</b><span>Формы, оплата, вебхуки</span></div>
+      <div class="sp"><span class="mono">jobs</span><b>Фоновые задачи</b><span>Расписание и очереди</span></div>
+      <div class="sp"><span class="mono">git</span><b>GitHub и GitLab</b><span>Импорт и синхронизация</span></div>
+      <div class="sp"><span class="mono">shell</span><b>Терминал</b><span>Полный доступ к файлам</span></div>
+      <div class="sp"><span class="mono">deploy</span><b>Релизы и откат</b><span>Два последних релиза</span></div>
+      <div class="sp"><span class="mono">ai</span><b>Свой провайдер</b><span>OpenAI-совместимый API</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing" style="padding-top:24px">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow">Цены</span>
+      <h2>Начните <span class="grad">бесплатно</span></h2>
+      <p class="sub">Платные тарифы — когда понадобится больше проектов, места и возможностей. Отмена в любой момент.</p>
+    </div>
+    <div class="plans">
+      <div class="plan">
+        <h3>Старт</h3>
+        <div class="price">0 ₽ <small>/ навсегда</small></div>
+        <p class="cap">Чтобы попробовать платформу и собрать первый проект.</p>
+        <ul>
+          <li>3 проекта</li>
+          <li>10 запусков агента в неделю</li>
+          <li>500 МБ места</li>
+          <li>Статический хостинг</li>
+          <li>Импорт из репозитория</li>
+        </ul>
+        <a class="btn ghost" href="#">Создать аккаунт</a>
+      </div>
+      <div class="plan hot">
+        <span class="tag">Популярный</span>
+        <h3>Плюс</h3>
+        <div class="price">990 ₽ <small>/ в месяц</small></div>
+        <p class="cap">Для рабочих сайтов, магазинов и приложений с серверной частью.</p>
+        <ul>
+          <li>6 проектов</li>
+          <li>5 000 кредитов агента в месяц</li>
+          <li>2 ГБ места</li>
+          <li>База PostgreSQL 128 МБ</li>
+          <li>До 5 серверных функций</li>
+        </ul>
+        <a class="btn warm" href="#">Попробовать «Плюс»</a>
+      </div>
+      <div class="plan">
+        <h3>Премиум</h3>
+        <div class="price">2 000 ₽ <small>/ в месяц</small></div>
+        <p class="cap">Для нескольких проектов и задач посерьёзнее.</p>
+        <ul>
+          <li>9 проектов</li>
+          <li>10 000 кредитов агента в месяц</li>
+          <li>10 ГБ места</li>
+          <li>База PostgreSQL 1 ГБ</li>
+          <li>Фоновые задачи и терминал</li>
+        </ul>
+        <a class="btn ghost" href="#">Перейти на «Премиум»</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" style="padding-top:10px">
+  <div class="wrap faq">
+    <div>
+      <span class="eyebrow">Вопросы и ответы</span>
+      <h2>Частые вопросы</h2>
+      <p class="sub">Не нашли ответ? Напишите нам в поддержку.</p>
+    </div>
+    <div>
+      <div class="qa"><h4>Нужно ли уметь программировать?</h4><p>Нет. Опишите задачу словами — агент напишет код и покажет результат. Если вы разработчик, откроете файлы и терминал и будете работать по-своему.</p></div>
+      <div class="qa"><h4>Что я получу на бесплатном тарифе?</h4><p>3 проекта, 10 запусков агента в неделю, 500 МБ места и статический хостинг. Карта для регистрации не нужна.</p></div>
+      <div class="qa"><h4>Можно ли подключить свой домен?</h4><p>Да. Домен подключается в настройках публикации, HTTPS-сертификат выдаётся автоматически.</p></div>
+      <div class="qa"><h4>Кому принадлежит код проекта?</h4><p>Вам. Проект можно скачать или синхронизировать с GitHub и GitLab в любой момент.</p></div>
+    </div>
+  </div>
+</section>
+
+<div class="final">
+  <div class="wrap">
+    <div class="ctabox">
+      <h2>Опишите идею — остальное сделает агент</h2>
+      <p>Создайте первый проект бесплатно. Посмотрите, как агент пишет код, проверяет страницы и публикует сайт.</p>
+      <a class="btn warm big" href="#">Создать проект бесплатно</a>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 NestDev</span>
+    <div class="links">
+      <a href="#">Блог</a><a href="#">Тарифы</a><a href="#">Оферта</a><a href="#">Условия</a><a href="#">Политика</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (function(){
+    var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+    var dots = Array.prototype.slice.call(document.querySelectorAll('.dotbtn'));
+    var counter = document.getElementById('counter');
+    var i = 0, timer = null, paused = false, DELAY = 7000;
+
+    function pad(n){ return (n < 9 ? '0' : '') + (n + 1); }
+
+    function show(n){
+      i = (n + slides.length) % slides.length;
+      slides.forEach(function(s, k){ s.classList.toggle('is-active', k === i); });
+      dots.forEach(function(d, k){
+        d.classList.remove('is-active');
+        var bar = d.querySelector('span');
+        if (bar) { bar.style.width = '0'; }
+        if (k === i) {
+          d.classList.add('is-active');
+          void d.offsetWidth;
+          if (bar) { bar.style.width = '100%'; }
+        }
+      });
+      if (counter) { counter.textContent = pad(i) + ' / ' + pad(slides.length - 1); }
+      restart();
+    }
+
+    function restart(){
+      if (timer) { clearTimeout(timer); }
+      if (paused) { return; }
+      timer = setTimeout(function(){ show(i + 1); }, DELAY);
+    }
+
+    dots.forEach(function(d, k){ d.addEventListener('click', function(){ show(k); }); });
+    var next = document.getElementById('next');
+    var prev = document.getElementById('prev');
+    if (next) { next.addEventListener('click', function(){ show(i + 1); }); }
+    if (prev) { prev.addEventListener('click', function(){ show(i - 1); }); }
+
+    var hero = document.querySelector('.hero');
+    if (hero) {
+      hero.addEventListener('mouseenter', function(){ paused = true; if (timer) { clearTimeout(timer); } });
+      hero.addEventListener('mouseleave', function(){ paused = false; restart(); });
+    }
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'ArrowRight') { show(i + 1); }
+      if (e.key === 'ArrowLeft') { show(i - 1); }
+    });
+
+    window.__slide = function(n){ paused = true; show(n); };
+    restart();
+  })();
+</script>
+</body>
+</html>

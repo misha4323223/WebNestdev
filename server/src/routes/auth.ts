@@ -33,6 +33,7 @@ import { findYandexIdentityByUserId } from "../auth/yandex-account-store.js";
 import { findVkIdentityByUserId } from "../auth/vk-account-store.js";
 import { findPhoneByUserId, formatPhone } from "../auth/phone-store.js";
 import { getUserProfile } from "../account/profile-store.js";
+import { notifyUserRegistered } from "../push/events.js";
 import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
@@ -166,6 +167,7 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     // защищает только кратковременный rate limit выше, а не запрет на второй аккаунт.
     try{
       const user = await createUser(body.email,body.password,{emailVerified:false});
+      void notifyUserRegistered({ userId: user.id, email: user.email });
       // Реферальный код из ссылки: связь записывается до письма, чтобы она пережила неудачную
       // отправку. Ошибка записи не отменяет регистрацию — аккаунт уже создан.
       if(body.ref){

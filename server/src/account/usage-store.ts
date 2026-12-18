@@ -8,6 +8,7 @@ import { utcDay, utcWeekStart, weekDays } from "./usage-week.js";
 import { accountPlanFor } from "../billing/store.js";
 import { tokenBonusFor } from "./token-bonus.js";
 import { creditBalance, recordCreditConsumption } from "../billing/credit-store.js";
+import { notifyQuotaExhausted } from "../push/events.js";
 
 /**
  * Дневные границы для остальных видов расхода. Запуски агента сюда не входят: у бесплатного тарифа
@@ -32,6 +33,10 @@ const LIMIT_MESSAGE: Record<UsageKind, string> = {
 };
 
 const root = process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
+/** Push админке об исчерпании квоты; не задерживает отказ пользователю. */
+function noteQuota(userId: string, key: string, what: string) {
+  void notifyQuotaExhausted({ userId, key, what });
+}
 type UsageEvent = { id: string; userId: string; date: string; kind: UsageKind; createdAt: string };
 const locks = new Map<string, Promise<unknown>>();
 
@@ -156,7 +161,10 @@ async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date
           `;
           weeklyUsed = dailyRows.reduce((sum, row) => sum + Math.max(0, Number(row.used ?? 0)), 0);
         }
-        if (limit !== null && weeklyUsed >= limit) throw new UsageLimitError("agentRuns", limit, weeklyUsed);
+        if (limit !== null && weeklyUsed >= limit) {
+          noteQuota(userId, "agentRuns:week", LIMIT_MESSAGE.agentRuns);
+          throw new UsageLimitError("agentRuns", limit, weeklyUsed);
+        }
         const [todayRows] = await tx<Array<{used:number|string|bigint}>>`
           SELECT used FROM ${usageCountersTable}
           WHERE user_id = ${userId} AND usage_date = ${date} AND kind = ${AGENT_RUNS_KIND}
@@ -182,7 +190,10 @@ async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date
       return getUsageSnapshot(userId, now);
     }
     const weeklyUsed = await jsonWeeklyAgentRuns(userId, now);
-    if (limit !== null && weeklyUsed >= limit) throw new UsageLimitError("agentRuns", limit, weeklyUsed);
+    if (limit !== null && weeklyUsed >= limit) {
+      noteQuota(userId, "agentRuns:week", LIMIT_MESSAGE.agentRuns);
+      throw new UsageLimitError("agentRuns", limit, weeklyUsed);
+    }
     // Дневной файл общий с остальными видами расхода: его запись сериализуется отдельным замком.
     await withLock("json:" + date, async () => {
       const file = path.join(root, "account", "usage", date + ".json");
@@ -215,7 +226,10 @@ export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId
           LIMIT 1
         `;
         const used = Number(rows[0]?.used ?? 0);
-        if (limit !== null && used >= limit) throw new UsageLimitError(kind, limit, used);
+        if (limit !== null && used >= limit) {
+          noteQuota(userId, kind, LIMIT_MESSAGE[kind]);
+          throw new UsageLimitError(kind, limit, used);
+        }
         await tx`
           UPSERT INTO ${usageCountersTable}
             (user_id, usage_date, kind, used)
@@ -231,7 +245,10 @@ export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId
     }
     const snapshot = await getUsageSnapshot(userId, now);
     const used = snapshot[kind];
-    if (limit !== null && used >= limit) throw new UsageLimitError(kind, limit, used);
+    if (limit !== null && used >= limit) {
+      noteQuota(userId, kind, LIMIT_MESSAGE[kind]);
+      throw new UsageLimitError(kind, limit, used);
+    }
     const file = path.join(root, "account", "usage", date + ".json");
     const events = await readJson<UsageEvent[]>(file, []);
     events.push(event);
@@ -441,7 +458,10 @@ export async function consumeAgentRun(userId: string, options: { ownProvider: bo
   const planCredits = creditPoolFor(plan);
   if (planCredits > 0) {
     const budget = await getCreditBudget(userId, plan, now);
-    if (budget.used >= budget.limit) throw new CreditBudgetError(budget.used, budget.limit);
+    if (budget.used >= budget.limit) {
+      noteQuota(userId, "credit-budget", "Месячный лимит кредитов тарифа исчерпан");
+      throw new CreditBudgetError(budget.used, budget.limit);
+    }
   }
   return consumeUsage(userId, "agentRuns", plan, now);
 }

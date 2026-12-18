@@ -68,7 +68,7 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.projects.delete": "Delete the project",
   "home.projects.deleteNamed": "Delete the project {name}",
   "home.projects.renameFailed": "Could not rename the project",
-  "home.projects.deleteConfirm": "Delete the project “{name}”? Its files, history, provider settings and uploaded attachments will be deleted.",
+  "home.projects.deleteConfirm": "Delete the project “{name}”? Its files, history, agent model settings and uploaded attachments will be deleted.",
   "home.projects.mediaFailed": "The project was deleted, but some attachments could not be removed. Check the storage.",
   "home.projects.deleteFailed": "Could not delete the project",
   "home.projects.transfer": "Transfer project",
@@ -164,7 +164,7 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.template.ai.name": "AI assistant",
   "home.template.ai.note": "A chat with a model and a knowledge base",
   "home.template.ai.prompt": "Create an AI assistant: a chat with a model, conversation history and a knowledge base built from documents",
-  "home.template.ai.why": "it needs backend features and an AI provider key",
+  "home.template.ai.why": "it needs backend features and an agent model key",
 
   "home.kickoff": "Quick start: {group} → “{template}”.\n\nTask: {task}.\n\nThis is the first request for a new project. Right now only a plan is needed: do not study files, do not mention that the project is empty, and do not write intermediate reasoning. Ask two short questions one at a time through question.ask — who the product is for and which data matters; if the product needs data, offer in the same question a choice of the built-in NestDev database, your own database or no database. Then ask about style and tone. After the answers, assemble the project summary through plan.update: goal and audience, pages and screens, data and the chosen database, integrations, visual style, verification. Leave every item pending and do not start development. If the project is a web app with a server part, plan a split build: the frontend builds into a static directory, the server starts as a separate npm script on its own port and serves /api (and /ws when needed); name those scripts and paths in the summary. Such a project must open in the light preview. Do not split a single process (Next.js, Nuxt, Remix), a bot or a project without pages — name the normal start for them.",
 
@@ -217,7 +217,7 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.billing.hostsEmpty": "No hosts yet. Publish a site in a project — it will appear here.",
   "home.billing.databaseFailed": "Could not check the database.",
   "home.billing.hostsFailed": "Could not load the hosts.",
-  "home.billing.freeNote": "The free plan includes 10 runs a week. On paid plans usage is limited by credits; your own AI provider is available on Plus and Premium.",
+  "home.billing.freeNote": "The free plan includes 10 runs a week. On paid plans usage is limited by credits; your own agent model is available on Plus and Premium.",
   "home.billing.action.credits": "Plan and credits",
   "home.billing.action.pay": "Pay for the plan",
   "home.billing.action.change": "Change plan",

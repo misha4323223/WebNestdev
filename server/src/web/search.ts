@@ -125,7 +125,7 @@ export function providerChain(plan: PlanId): { chain: WebSearchProvider[]; note?
   if (!yandex) missing.push("YANDEX_SEARCH_API_KEY и YANDEX_SEARCH_FOLDER_ID");
   if (!tavily) missing.push("TAVILY_API_KEY");
   return missing.length === 2
-    ? { chain, note: "Тариф платный, но ключи поисковых провайдеров не заданы (" + missing.join("; ") + ") — пока отвечает DuckDuckGo." }
+    ? { chain, note: "Тариф платный, но ключи поисковых сервисов не заданы (" + missing.join("; ") + ") — пока отвечает DuckDuckGo." }
     : { chain };
 }
 
@@ -267,8 +267,8 @@ export async function searchWeb(input: WebSearchInput): Promise<WebSearchRespons
   return failure(
     primary?.provider ?? chain[0] ?? "duckduckgo",
     query,
-    primary?.error ?? new WebSearchError("unavailable", "Ни один провайдер поиска не ответил", chain[0] ?? "duckduckgo"),
-    [note, others.length ? "Другие провайдеры: " + others.join("; ") : ""].filter(Boolean).join(" ") || undefined,
+    primary?.error ?? new WebSearchError("unavailable", "Ни один поисковый сервис не ответил", chain[0] ?? "duckduckgo"),
+    [note, others.length ? "Другие сервисы: " + others.join("; ") : ""].filter(Boolean).join(" ") || undefined,
   );
 }
 

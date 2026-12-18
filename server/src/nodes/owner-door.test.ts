@@ -71,3 +71,40 @@ test("the owner door keeps the WebSocket upgrade headers", async () => {
     delete process.env.WEBNESTDEV_INTERNAL_TOKEN;
   }
 });
+
+test("the owner door forwards admin project routes to the owner API", async () => {
+  const token = "e".repeat(40);
+  process.env.WEBNESTDEV_OWNER_ROUTING = "1";
+  process.env.WEBNESTDEV_INTERNAL_TOKEN = token;
+
+  let seenPath = "";
+  let seenAuth = "";
+  const target = http.createServer((request, response) => {
+    seenPath = request.url ?? "";
+    seenAuth = String(request.headers.authorization ?? "");
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise<void>(resolve => target.listen(0, "127.0.0.1", resolve));
+  const address = target.address();
+  if (!address || typeof address === "string") throw new Error("target has no port");
+
+  const { startOwnerDoor } = await import("./owner-door.js");
+  const door = await startOwnerDoor({ port: 0, apiPort: address.port, host: "127.0.0.1", token });
+  assert.ok(door, "owner door did not start");
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${door.port}/api/admin/projects/p1/node`, {
+      method: "POST",
+      headers: { authorization: "Bearer admin-token", "x-webnestdev-internal-token": token },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(seenPath, "/api/admin/projects/p1/node");
+    assert.equal(seenAuth, "Bearer admin-token");
+  } finally {
+    await door.close();
+    await new Promise<void>(resolve => target.close(() => resolve()));
+    delete process.env.WEBNESTDEV_OWNER_ROUTING;
+    delete process.env.WEBNESTDEV_INTERNAL_TOKEN;
+  }
+});

@@ -25,6 +25,7 @@ import { applyNoStoreToReply } from "./cache-headers.js";
 import { updateUserProfile } from "../account/profile-store.js";
 import { isServiceEmail, maskEmail } from "../mail/address.js";
 import { recordAudit } from "../security/audit-journal.js";
+import { notifyNewSupportTicket } from "../push/events.js";
 
 /**
  * Вид адреса обращения. `internal` — служебный логин платформы (`79531814136@phone.webnestdev.local`,
@@ -169,6 +170,7 @@ export async function registerSupportRoutes(app: FastifyInstance, deps: SupportR
         ...(reporter ? { reporter } : {}),
         screenshot: body.screenshot,
       });
+      void notifyNewSupportTicket({ id: ticket.id, category: body.category, description: body.description });
       request.log.info({ supportTicket: ticket.id, category: body.category, severity: body.severity }, "support ticket created");
       // Если в профиле почты не было, адрес из обращения становится контактом аккаунта: в
       // следующую форму он подставится сам, а поддержка по-прежнему отвечает на адрес тикета.

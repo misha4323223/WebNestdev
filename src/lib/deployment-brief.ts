@@ -47,7 +47,7 @@ const SHAPE_LABEL: Record<DeploymentHostingShape, string> = {
 };
 
 function domainLine(choice: DeploymentChoice) {
-  if (choice.domain.mode === "none") return "без домена — использовать адрес провайдера";
+  if (choice.domain.mode === "none") return "без домена — использовать адрес сервиса";
   const value = choice.domain.value?.trim() || "уточнить у пользователя";
   return choice.domain.mode === "own"
     ? value + " (домен уже есть у пользователя)"
@@ -221,6 +221,6 @@ export function deploymentResumePrompt() {
     "Сначала deploy.status и продолжи с текущего шага deploy_project.md.",
     "Если deploy.status вернул exists:false или empty:true — плана нет, сразу составь его через deploy.plan, не продолжай пустой файл.",
     "Не создавай заново ресурсы, отмеченные done, и не начинай развёртывание с нуля.",
-    "Если для следующего шага нужен доступ к провайдеру — access.request; если ключ приложения — secrets.request. После каждого проверенного шага обновляй deploy.plan.",
+    "Если для следующего шага нужен доступ к сервису — access.request; если ключ приложения — secrets.request. После каждого проверенного шага обновляй deploy.plan.",
   ].join("\n");
 }

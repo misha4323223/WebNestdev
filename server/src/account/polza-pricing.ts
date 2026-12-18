@@ -180,7 +180,7 @@ export async function readPolzaPricing(
     const selected = choosePolzaProvider(model, routing);
     if (!selected) {
       warnings.push(
-        "У модели " + target.config.model + " в каталоге Polza нет провайдера с ценой.",
+        "У модели " + target.config.model + " в каталоге нет подходящей цены.",
       );
       continue;
     }

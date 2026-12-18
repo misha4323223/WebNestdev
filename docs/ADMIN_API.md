@@ -200,6 +200,8 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `GET /api/admin/billing/referrals` | `Bearer` | награда за приглашение: кредиты пригласившему и приглашённому (раздел 7.8.2) |
 | `POST /api/admin/billing/referrals` | `Bearer` | изменить награду за приглашение; тело частичное (раздел 7.8.2) |
 | `GET /api/admin/quotas` | `Bearer` | квоты по аккаунтам: лимит и остаток токенов, проекты, функции, место (раздел 7.8.3) |
+| `POST /api/admin/push/subscribe` | `Bearer` | подписка устройства удалённой админки на Expo Push и темы (раздел 12) |
+| `POST /api/admin/push/unsubscribe` | `Bearer` | удалить push-подписку по Expo-токену (раздел 12) |
 | `GET /api/admin/plans` | `Bearer` | тарифы: название, описание, базовая цена и скидка (раздел 7.10) |
 | `POST /api/admin/plans` | `Bearer` | изменить витрину и скидку; ответ уже содержит итоговую цену (раздел 7.10) |
 | `GET /api/admin/ai` | `Bearer` | главный AI-провайдер: название, Base URL, модель, источник ключа, ставки кредитов и routing (раздел 7.12) |
@@ -2521,3 +2523,32 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" \
 список подписей с числом и долей), фильтр по `source` из `sources`, список `rows` с именем, почтой,
 датой и идеей. Отдельного ключа не нужно — подойдёт админ-сессия. В приложении также должно
 появиться поле «ответы знакомства» в карточке пользователя.
+
+## 12. Push-уведомления удалённой админки
+
+Сервер принимает Expo-токены устройств, хранит подписки и отправляет уведомления в Expo Push
+API. Обе ручки требуют админ-сессию (`Authorization: Bearer`).
+
+| Метод | Тело | Ответ |
+|---|---|---|
+| `POST /api/admin/push/subscribe` | `{token, platform, deviceId, deviceName?, appVersion?, topics}` | `{ok:true, subscribed:true, subscription:{topics:[...]}}` |
+| `POST /api/admin/push/unsubscribe` | `{token}` | `{ok:true}` |
+
+- `token` обязан начинаться с `ExponentPushToken[`, иначе 400. `topics` — массив из
+  `signups`, `payments`, `incidents`, `nodes`, `support`; неизвестные темы отбрасываются,
+  пустой массив значит «не слать ничего».
+- Подписка привязывается к `adminId` из сессии и обновляется по `deviceId` (смена токена меняет
+  ту же строку). Хранение: таблица `admin_push_subscriptions` (миграция `007-admin-push`) или
+  JSON `admin/push-subscriptions.json`.
+- Отправка идёт на `https://exp.host/--/api/v2/push/send` пачками до 100 сообщений;
+  `data.route` — только внутренние пути админки, `channelId` — `admin-alerts`.
+  `DeviceNotRegistered` удаляет токен сразу; после 5 ошибок подряд подписка помечается
+  `disabled` и не удаляется.
+- События: новый пользователь → `signups`/`/clients`; оплата и истечение подписки за 24 ч →
+  `payments`/`/money`; здоровье платформы в опасном состоянии → `incidents`/`/failures`;
+  память узла < 10 % или диск > 90 %, исчерпание квоты → `nodes`/`/nodes` и `/quotas`;
+  новое обращение и ответ клиента → `support`/`/support/<id>`.
+- Дебаунс — одно событие не чаще раза в 10 минут на админа. Ночью 23:00–08:00 МСК события
+  `incidents`/`nodes` копятся и отправляются одним дайджестом после 08:00.
+- Код: `server/src/push/`, `server/src/routes/admin-push.ts`, миграция
+  `server/src/storage/schema/007-admin-push.ts`.

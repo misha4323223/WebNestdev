@@ -1,4 +1,5 @@
 import type { Milestone, PlanItemStatus, PlanState } from "../../types.js";
+import { cleanPlanTitle } from "../plan-title.js";
 
 /**
  * A milestone is a run-sized unit of work: it names the files, the checks and the exact
@@ -83,7 +84,8 @@ export function normalizeMilestonePlan(input: unknown): PlanState {
       throw new Error("Milestone " + (index + 1) + ": ожидался объект.");
     }
     const value = entry as Record<string, unknown>;
-    const title = text(value.title, "title", MAX_TITLE, true);
+    const title = cleanPlanTitle(text(value.title, "title", MAX_TITLE, true));
+    if (!title) throw new Error("Milestone: поле «title» не может быть пустым.");
     const key = title.toLocaleLowerCase("ru");
     if (titles.has(key)) throw new Error("Milestone: название «" + title + "» повторяется.");
     titles.add(key);

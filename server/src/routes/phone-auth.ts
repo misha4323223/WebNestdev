@@ -109,7 +109,7 @@ export async function registerPhoneAuthRoutes(app: FastifyInstance) {
       // Отказ провайдера не решается повторной попыткой с того же экрана, поэтому
       // ответ несёт и причину, и что настроить — иначе «SMS не приходят» остаётся
       // необъяснимым и для пользователя, и для того, кто разбирается с сервером.
-      return reply.code(502).send({ error: "Не удалось отправить SMS: " + (delivery.error ?? "провайдер отклонил запрос"), providerLabel: delivery.providerLabel, hint: smsConfigHint() });
+      return reply.code(502).send({ error: "Не удалось отправить SMS: " + (delivery.error ?? "SMS-сервис отклонил запрос"), providerLabel: delivery.providerLabel, hint: smsConfigHint() });
     }
     const config = smsConfig();
     return {
@@ -121,7 +121,7 @@ export async function registerPhoneAuthRoutes(app: FastifyInstance) {
       expiresInSeconds: started.expiresInSeconds,
       // Only a test-mode development server hands the code back; production never does.
       ...(delivery.test && process.env.NODE_ENV !== "production" ? { devCode: started.code } : {}),
-      ...(config.test ? { notice: config.provider ? "Тестовый режим: SMS не отправляется, код виден в логах сервера." : "SMS-провайдер не подключён: код виден в логах сервера." } : {}),
+      ...(config.test ? { notice: config.provider ? "Тестовый режим: SMS не отправляется, код виден в логах сервера." : "SMS-сервис не подключён: код виден в логах сервера." } : {}),
     };
   });
 

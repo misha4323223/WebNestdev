@@ -46,7 +46,7 @@ function cloudTarget(id: string): AccessTarget {
     keyUrl: provider.keyUrl,
     docsUrl: provider.docsUrl,
     verification: "check",
-    verificationNote: "Ключ проверяется запросом к API провайдера до сохранения.",
+    verificationNote: "Ключ проверяется запросом к API сервиса до сохранения.",
     writes: true,
   };
 }
@@ -93,7 +93,7 @@ function databaseTarget(): AccessTarget {
     name: "База данных",
     fields: [{ key: "url", label: "Строка подключения", placeholder: "postgresql://user:password@host:5432/database", secret: true }],
     steps: [
-      "Откройте базу в кабинете провайдера (Yandex Cloud, Timeweb Cloud, VK Cloud, Selectel, Cloud.ru или другой).",
+      "Откройте базу в кабинете сервиса (Yandex Cloud, Timeweb Cloud, VK Cloud, Selectel, Cloud.ru или другой).",
       "Скопируйте строку подключения вместе с логином и паролем.",
       "Вставьте её здесь — значение уйдёт в зашифрованное хранилище и будет доступно приложению как DATABASE_URL.",
     ],

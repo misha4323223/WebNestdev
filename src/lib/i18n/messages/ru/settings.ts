@@ -44,7 +44,7 @@ export const settings = {
   "settings.hub.tabsAria": "Разделы настроек",
   "settings.hub.account": "Аккаунт и тариф",
   "settings.hub.secrets": "Секреты проекта",
-  "settings.hub.provider": "AI-провайдер",
+  "settings.hub.provider": "Модель агента",
   "settings.hub.integrations": "Интеграции",
   "settings.hub.backTitle": "Вернуться к работе над проектом",
   "settings.hub.back": "К работе",

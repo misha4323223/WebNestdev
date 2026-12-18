@@ -25,6 +25,7 @@ import { isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { sandboxRootDir } from "../sandbox/config.js";
 import { getPlatformEnv } from "../platform/platform-env.js";
 import { sendMail } from "../mail/mailer.js";
+import { notifyPlatformIncident } from "../push/events.js";
 
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
 const MIN_INTERVAL_MS = 60 * 1000;
@@ -45,6 +46,8 @@ export type AlertCycleDeps = {
 };
 
 const active = new Map<string, ActiveAlert>();
+/** Отдельное состояние для push: переход проверки в «плохо» не зависит от настроенной почты. */
+const pushBad = new Set<string>();
 
 /**
  * Кому уходят аварийные письма.
@@ -344,6 +347,15 @@ export async function runAlertCycle(overrides: Partial<AlertCycleDeps> = {}): Pr
     return Boolean(state && now - state.lastSentAt >= deps.reminderMs);
   });
 
+  // Push админке — на переход проверок в опасное состояние; несколько упавших проверок в одном
+  // тике дают одно событие «Сбой платформы».
+  const pushFresh = bad.filter(check => !pushBad.has(check.id));
+  for (const id of [...pushBad]) {
+    if (!checks.some(check => check.id === id && check.ok === false)) pushBad.delete(id);
+  }
+  for (const check of bad) pushBad.add(check.id);
+  if (pushFresh.length) void notifyPlatformIncident({ checks: pushFresh });
+
   if (!bad.length && !recovered.length) return { sent: false, reason: "ok", checks };
   if (!newlyBad.length && !reminders.length && !recovered.length) return { sent: false, reason: "cooldown", checks };
 
@@ -377,6 +389,7 @@ export async function runAlertCycle(overrides: Partial<AlertCycleDeps> = {}): Pr
 /** Сбросить состояние между тестами. */
 export function resetAlerts() {
   active.clear();
+  pushBad.clear();
 }
 
 export function alertCheckIntervalMs() {

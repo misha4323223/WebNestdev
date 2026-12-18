@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
+import { notifyUserRegistered } from "../push/events.js";
 import { phoneAuthEnabled } from "./phone-auth-config.js";
 
 const root = process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
@@ -131,6 +132,7 @@ export async function ensurePhoneAccount(phone: string): Promise<User> {
   const email = phone.replace(/\D/g, "") + "@phone.webnestdev.local";
   const byEmail = await findUserByEmail(email);
   const user = byEmail ?? await createUser(email, randomBytes(24).toString("hex"));
+  if (!byEmail) void notifyUserRegistered({ userId: user.id, email: user.email });
   await linkPhone(phone, user.id);
   return user;
 }

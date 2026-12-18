@@ -26,11 +26,9 @@ export class ProviderTimeoutError extends Error {
 
   constructor(readonly stage: "connect" | "idle", readonly timeoutMs: number) {
     super(
-      "ETIMEDOUT: провайдер модели " +
-        (stage === "connect" ? "не принял соединение" : "не прислал данные") +
-        " за " +
+      "Агент не вернул ответ за " +
         Math.round(timeoutMs / 1000) +
-        " с",
+        " с. Попробуйте заново.",
     );
     this.name = "TimeoutError";
   }

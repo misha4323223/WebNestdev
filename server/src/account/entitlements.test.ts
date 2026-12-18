@@ -61,7 +61,7 @@ test("отказ называет тариф, возможность и нужн
   assert.match(planFeatureMessage("pro", "interactiveTerminal"), /Плюс/);
   assert.match(planFeatureMessage("pro", "interactiveTerminal"), /Премиум/);
   assert.match(planFeatureMessage("free", "serverlessFunctions"), /функции/);
-  assert.match(planFeatureMessage("free", "ownAiProvider"), /свой AI-провайдер недоступен/);
+  assert.match(planFeatureMessage("free", "ownAiProvider"), /своя модель агента недоступна/);
 });
 
 test("assertPlanFeature бросает типизированный отказ только при запрете", () => {

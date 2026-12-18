@@ -195,7 +195,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     }
     const body = (request.body ?? {}) as ModelsRequest & { provider?: string; model?: string };
     const baseUrl = body.baseUrl?.trim() ?? "";
-    if (!baseUrl) return reply.code(400).send({ error: "Укажите Base URL провайдера" });
+    if (!baseUrl) return reply.code(400).send({ error: "Укажите Base URL модели агента" });
     if (!/^https?:\/\//i.test(baseUrl)) return reply.code(400).send({ error: "Base URL должен начинаться с http:// или https://" });
     const existing = await getProjectProvider(projectId);
     const token = body.token?.trim() || existing?.token;
@@ -227,13 +227,13 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     if (!await requireUser(request, reply)) return;
     const body = (request.body ?? {}) as ModelsRequest;
     const baseUrl = body.baseUrl?.trim(); const token = body.token?.trim();
-    if (!baseUrl) return reply.code(400).send({ error: "Укажите Base URL провайдера" });
+    if (!baseUrl) return reply.code(400).send({ error: "Укажите Base URL модели агента" });
     if (!/^https?:\/\//i.test(baseUrl)) return reply.code(400).send({ error: "Base URL должен начинаться с http:// или https://" });
     let parsedUrl: URL;
     try { parsedUrl = new URL(baseUrl);    } catch { return reply.code(400).send({error:"Base URL должен быть корректной ссылкой"}); }
     if (!["http:", "https:"].includes(parsedUrl.protocol)) return reply.code(400).send({error:"Поддерживаются только HTTP и HTTPS"});
     const host = parsedUrl.hostname.toLowerCase();
-    if (host === "localhost" || host.endsWith(".localhost") || host === "metadata.google.internal" || host === "169.254.169.254" || host === "0.0.0.0" || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return reply.code(400).send({error:"Локальные и приватные адреса провайдера запрещены"});
+    if (host === "localhost" || host.endsWith(".localhost") || host === "metadata.google.internal" || host === "169.254.169.254" || host === "0.0.0.0" || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return reply.code(400).send({error:"Локальные и приватные адреса модели агента запрещены"});
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
       const response = await fetch(modelUrl(baseUrl), {method:"GET",headers:{Accept:"application/json",...(token ? {Authorization:`Bearer ${token}`}: {})},signal:controller.signal});
@@ -244,7 +244,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
       return {models};
     } catch(error) {
       const message=error instanceof Error&&error.name==="AbortError"?"Сервис не ответил вовремя":error instanceof Error?error.message:String(error);
-      return reply.code(502).send({error:"Не удалось подключиться к провайдеру: "+message});
+      return reply.code(502).send({error:"Не удалось подключиться к модели агента: "+message});
     } finally { clearTimeout(timeout); }
   });
 

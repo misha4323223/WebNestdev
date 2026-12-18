@@ -22,6 +22,19 @@ test("plan.milestones возвращает план, текущий этап и 
   assert.equal(value.next, "API");
 });
 
+test("plan.update убирает повторяющийся мусор из заголовка шага", async () => {
+  const tool = getTool("plan.update");
+  assert.ok(tool?.execute);
+  const output = await tool.execute({ items: [
+    { title: "Проверить форму Проверить форму Проверить форму", status: "in_progress" },
+    { title: "Собрать Собрать Собрать отчёт", status: "pending" },
+  ] }, { request: {}, projectId: "p", userId: "u" } as never);
+  const value = output as { ok?: boolean; plan?: { items?: Array<{ title: string }> } };
+  assert.equal(value.ok, true);
+  assert.equal(value.plan?.items?.[0]?.title, "Проверить форму");
+  assert.equal(value.plan?.items?.[1]?.title, "Собрать отчёт");
+});
+
 test("plan.milestones после done не запускает следующий этап автоматически", async () => {
   const tool = getTool("plan.milestones");
   assert.ok(tool?.execute);

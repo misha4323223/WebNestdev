@@ -123,7 +123,7 @@ export const billing: Partial<Record<MessageKey, string>> = {
   "billing.usage.storageHint": "The size includes everything the account stores: project files, dependencies and builds.{measured} The check repeats once a day.",
   "billing.usage.measured": " Updated {date}.",
   "billing.usage.builtinDb": "Built-in database",
-  "billing.usage.hint": "Credits are counted for platform models only. Your own AI provider is available on paid plans and does not spend NestDev credits.",
+  "billing.usage.hint": "Credits are counted for platform models only. Your own agent model is available on paid plans and does not spend NestDev credits.",
   "billing.plan.consentRequired": "Tick the data processing consent and the acceptance of the offer — payment is unavailable without them.",
   "billing.plan.chosenSoonBadge": "Selected · enabled with payment",
   "billing.plan.subscriptionAuto": "Subscription with auto-renewal",

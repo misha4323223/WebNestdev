@@ -306,7 +306,7 @@ export function renderDeployPlan(input: {
   const goal = cleanLine(input.goal ?? "");
   if (goal) lines.push("- Цель: " + goal);
   if (input.target.kind) lines.push("- Тип: " + input.target.kind);
-  if (input.target.provider) lines.push("- Провайдер: " + input.target.provider);
+  if (input.target.provider) lines.push("- Сервис: " + input.target.provider);
   if (input.target.region) lines.push("- Регион: " + input.target.region);
   if (input.target.domain) lines.push("- Домен: " + input.target.domain);
   for (const service of input.services) {

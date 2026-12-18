@@ -4,6 +4,7 @@ import path from "node:path";
 import { getTable, initializeStorage, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 import type { WorkspaceMode } from "../sandbox/workspace-mode.js";
 import { nodeId } from "./identity.js";
+import { notifyNodePressure } from "../push/events.js";
 
 /**
  * Persistent node registry.
@@ -251,33 +252,37 @@ export async function updateNodeMetrics(update: NodeMetricsUpdate): Promise<Sand
     lastSeenAt: update.lastSeenAt,
     updatedAt: update.updatedAt,
   };
+  let updated: SandboxNode | null;
   if (!isPostgresEnabled()) {
-    return withFileLock(async () => {
+    updated = await withFileLock(async () => {
       const nodes = await readFileNodes();
       const index = nodes.findIndex(node => node.id === normalized.id);
       if (index < 0) return null;
-      const updated = { ...nodes[index], ...normalized };
-      nodes[index] = updated;
+      const next = { ...nodes[index], ...normalized };
+      nodes[index] = next;
       await writeFileNodes(nodes);
-      return updated;
+      return next;
     });
+  } else {
+    await initializeStorage();
+    const table = ydbQuery().identifier(getTable("nodes"));
+    const [rows] = await ydbQuery()<NodeRow[]>`
+      UPDATE ${table}
+         SET address = ${normalized.address},
+             memory_total_mb = ${normalized.memoryTotalMb},
+             memory_used_mb = ${normalized.memoryUsedMb},
+             containers = ${normalized.containers},
+             disk_total_mb = ${normalized.diskTotalMb},
+             disk_free_mb = ${normalized.diskFreeMb},
+             last_seen_at = ${normalized.lastSeenAt},
+             updated_at = ${normalized.updatedAt}
+       WHERE id = ${normalized.id}
+       RETURNING id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
+                 containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at`;
+    updated = rows[0] ? rowToNode(rows[0]) : null;
   }
-  await initializeStorage();
-  const table = ydbQuery().identifier(getTable("nodes"));
-  const [rows] = await ydbQuery()<NodeRow[]>`
-    UPDATE ${table}
-       SET address = ${normalized.address},
-           memory_total_mb = ${normalized.memoryTotalMb},
-           memory_used_mb = ${normalized.memoryUsedMb},
-           containers = ${normalized.containers},
-           disk_total_mb = ${normalized.diskTotalMb},
-           disk_free_mb = ${normalized.diskFreeMb},
-           last_seen_at = ${normalized.lastSeenAt},
-           updated_at = ${normalized.updatedAt}
-     WHERE id = ${normalized.id}
-     RETURNING id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-               containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at`;
-  return rows[0] ? rowToNode(rows[0]) : null;
+  if (updated) void notifyNodePressure(updated);
+  return updated;
 }
 
 /**

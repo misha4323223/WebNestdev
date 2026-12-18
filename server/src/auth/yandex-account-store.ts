@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
+import { notifyUserRegistered } from "../push/events.js";
 
 /**
  * A Yandex ID sign-in is an identity, not a Yandex Cloud credential. The link below
@@ -95,9 +96,11 @@ export async function ensureYandexAccount(profile: { id: string; login?: string;
 
   const synthetic = "yandex-" + yandexId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) + "@yandex-id.webnestdev.local";
   let user = await findUserByEmail(synthetic);
+  let created = false;
   if (!user) {
     try {
       user = await createUser(synthetic, randomBytes(24).toString("hex"));
+      created = true;
     } catch (error) {
       // Two first sign-ins at once can race on the unique e-mail; the second one
       // reads the row the first one created instead of failing the login.
@@ -105,6 +108,7 @@ export async function ensureYandexAccount(profile: { id: string; login?: string;
       if (!user) throw error;
     }
   }
+  if (created) void notifyUserRegistered({ userId: user.id, email: user.email });
 
   await rememberIdentity(yandexId, user.id, profile);
   return user;

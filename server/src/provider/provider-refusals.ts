@@ -38,15 +38,15 @@ export function refusalShape(detail: string): RefusalShape {
 export function refusalLabel(shape: RefusalShape): string {
   switch (shape) {
     case "tool-name":
-      return "имя инструмента недопустимо для этого провайдера";
+      return "имя инструмента недопустимо для этой модели";
     case "tools-unsupported":
-      return "провайдер не поддерживает инструменты";
+      return "модель не поддерживает инструменты";
     case "images":
-      return "провайдер не принимает изображения";
+      return "модель не принимает изображения";
     case "reasoning":
-      return "провайдер не принимает запрос рассуждения";
+      return "модель не принимает запрос рассуждения";
     case "messages":
-      return "провайдер ограничил число сообщений";
+      return "модель ограничила число сообщений";
     default:
       return "причина отказа не распознана";
   }

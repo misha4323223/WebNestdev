@@ -3,6 +3,7 @@ import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs
 import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import type { PlanId } from "../account/plans.js";
+import { notifyClientSupportReply } from "../push/events.js";
 
 /**
  * Обращения в поддержку лежат рядом с остальными данными сервера: один JSON на тикет и файл
@@ -268,6 +269,15 @@ export async function addSupportMessage(
   const file = path.join(supportDir(), messagesFileName(input.ticketId));
   await mkdir(path.dirname(file), { recursive: true });
   await appendFile(file, JSON.stringify(message) + "\n", { encoding: "utf8", mode: 0o600 });
+  if (input.author === "user") {
+    const ticket = await getSupportTicket(input.ticketId).catch(() => null);
+    void notifyClientSupportReply({
+      ticketId: input.ticketId,
+      email: ticket?.email ?? input.authorName,
+      body: input.body,
+      messageId: message.id,
+    });
+  }
   return message;
 }
 

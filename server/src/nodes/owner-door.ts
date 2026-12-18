@@ -14,7 +14,7 @@ import { internalApiPort, internalApiTokenConfigured, ownerRoutingEnabled } from
  * пересылка HTTP/WebSocket на `127.0.0.1:PORT`.
  */
 
-const PROJECT_PATH = /^\/api\/projects\/[^/?#]+(?:\/|$)/;
+const PROJECT_PATH = /^\/(?:api\/projects|api\/admin\/projects)\/[^/?#]+(?:\/|$)/;
 const INTERNAL_WORKSPACE_PATH = /^\/api\/internal\/workspace\/(?:restore|migrate)$/;
 
 export type OwnerDoorOptions = {

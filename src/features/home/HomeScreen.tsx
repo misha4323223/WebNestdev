@@ -305,7 +305,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   }
 
   async function exit(){
-    try{await logout()}finally{window.location.reload()}
+    try{await logout()}finally{window.location.assign("/")}
   }
 
   const openPlans=()=>setPlansOpen(true);

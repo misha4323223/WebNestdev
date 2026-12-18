@@ -2,8 +2,9 @@ import { planDisplayName } from "./plan-settings.js";
 import { renewalNoticeDays } from "./notify.js";
 import { chargeRecurring, planAnnualPriceRub, planPriceRub, robokassaConfig } from "./robokassa.js";
 import { sendRenewalNotice } from "./notify.js";
-import { createPayment, hasPendingPayment, listDueSubscriptions, listSubscriptionsForNotice, markNoticeSent, markPaymentFailed, postponeRenewal, type SubscriptionRecord } from "./store.js";
+import { createPayment, hasPendingPayment, listDueSubscriptions, listSubscriptionsExpiring, listSubscriptionsForNotice, markNoticeSent, markPaymentFailed, postponeRenewal, type SubscriptionRecord } from "./store.js";
 import { reconcilePromoRedemptions } from "./promo-codes.js";
+import { notifySubscriptionExpiring } from "../push/events.js";
 
 /**
  * Автопродление подписок.
@@ -19,6 +20,36 @@ import { reconcilePromoRedemptions } from "./promo-codes.js";
  */
 
 export type RenewalResult = { renewed: number; failed: number; skipped: boolean };
+
+const expiringNotified = new Set<string>();
+
+/** Сброс состояния между тестами. */
+export function resetExpiringNotifications() {
+  expiringNotified.clear();
+}
+
+/** Push-напоминание админке о подписках, которым осталось меньше суток. Повтор на тот же срок не шлётся. */
+export async function notifyExpiringSubscriptions(
+  now = new Date(),
+  list: (now: Date) => Promise<SubscriptionRecord[]> = listSubscriptionsExpiring,
+): Promise<{ notified: number }> {
+  const rows = await list(now);
+  let notified = 0;
+  for (const record of rows) {
+    const key = record.userId + ":" + record.renewsAt;
+    if (expiringNotified.has(key)) continue;
+    expiringNotified.add(key);
+    const hoursLeft = Math.max(1, Math.ceil((Date.parse(record.renewsAt) - now.getTime()) / 3_600_000));
+    await notifySubscriptionExpiring({
+      userId: record.userId,
+      planName: planDisplayName(record.plan),
+      renewsAt: record.renewsAt,
+      hoursLeft,
+    });
+    notified += 1;
+  }
+  return { notified };
+}
 
 export async function renewDueSubscriptions(now = new Date(), charge = chargeRecurring): Promise<RenewalResult> {
   const config = robokassaConfig();
@@ -110,6 +141,12 @@ export async function notifyUpcomingRenewals(
  */
 export async function billingSweep(now = new Date()) {
   await notifyUpcomingRenewals(now);
+  try {
+    await notifyExpiringSubscriptions(now);
+  } catch (error) {
+    // Push — побочный канал: сбой напоминания не должен останавливать продление и сверку.
+    console.error("[billing] push об истечении подписки: " + (error instanceof Error ? error.message : String(error)));
+  }
   const renewal = await renewDueSubscriptions(now);
   try {
     const promo = await reconcilePromoRedemptions(now);

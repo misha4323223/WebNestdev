@@ -46,7 +46,7 @@ export const settings: Partial<Record<MessageKey, string>> = {
   "settings.hub.tabsAria": "Settings sections",
   "settings.hub.account": "Account and plan",
   "settings.hub.secrets": "Project secrets",
-  "settings.hub.provider": "AI provider",
+  "settings.hub.provider": "Agent model",
   "settings.hub.integrations": "Integrations",
   "settings.hub.backTitle": "Back to working on the project",
   "settings.hub.back": "Back to work",

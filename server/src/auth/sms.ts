@@ -85,7 +85,7 @@ export function smsConfigHint() {
     return notes.join(" ");
   }
   if (!config.provider) {
-    return "SMS-провайдер не подключён: код входа не отправляется, а только пишется в лог сервера. Задайте YANDEX_SA_KEY с YANDEX_CLOUD_ID, либо SMS_RU_API_ID, либо SMSC_LOGIN+SMSC_PASSWORD, либо EXOLVE_API_KEY, либо SMSAERO_EMAIL+SMSAERO_API_KEY.";
+    return "SMS-сервис не подключён: код входа не отправляется, а только пишется в лог сервера. Задайте YANDEX_SA_KEY с YANDEX_CLOUD_ID, либо SMS_RU_API_ID, либо SMSC_LOGIN+SMSC_PASSWORD, либо EXOLVE_API_KEY, либо SMSAERO_EMAIL+SMSAERO_API_KEY.";
   }
   return undefined;
 }

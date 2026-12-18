@@ -238,5 +238,6 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
     </section>
 
     <p className="billing-disclaimer">{paymentNotice(billing)}</p>
+    <CreditTopUpDialog open={topUpOpen} onClose={() => setTopUpOpen(false)} billing={billing} paid={paid}/>
   </main>;
 }

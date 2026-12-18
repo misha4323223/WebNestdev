@@ -114,7 +114,7 @@ export async function searchDuckDuckGo(query: string, options: DuckDuckGoOptions
     if (isDuckDuckGoChallenge(html, response.status)) {
       throw new WebSearchError(
         "blocked",
-        "DuckDuckGo ответил проверкой на робота вместо выдачи (бесплатный провайдер ограничивает автоматические запросы с серверных адресов). Повторите запрос позже, сформулируйте его иначе или читайте известные страницы через web.read.",
+        "DuckDuckGo ответил проверкой на робота вместо выдачи (бесплатный поисковый сервис ограничивает автоматические запросы с серверных адресов). Повторите запрос позже, сформулируйте его иначе или читайте известные страницы через web.read.",
         "duckduckgo",
       );
     }

@@ -2072,11 +2072,14 @@ button,textarea{font:inherit}button{color:inherit}
 @media(max-width:650px){.chat-scroll-bottom{right:1px;bottom:16px}}
 @media(prefers-reduced-motion:reduce){.chat-scroll-bottom,.chat-scroll-bottom-dot{animation:none}}
 /* Группа запросов на десктопе: вместо десятка соседних полосок — одна большая полоска
-   светлого каму. Она шире и толще одиночной метки: видно, что это пачка запросов. */
-.chat-bookmark.is-group{height:18px}
-.chat-bookmark.is-group i{width:20px;height:5px;border-radius:3px;background:var(--camo);box-shadow:0 0 0 2px var(--camo-glow)}
-.chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i{width:20px;height:5px;transform:none;background:#dedbd5;box-shadow:0 0 0 3px rgba(204,195,178,.24)}
-.chat-bookmark.is-group.is-active i{width:20px;height:5px;background:#e5e4e1;box-shadow:0 0 0 3px rgba(204,195,178,.28)}
+   светлого каму. Она шире и толще одиночной метки: видно, что это пачка запросов.
+   Только десктоп: на телефоне группа остаётся большой точкой и раскрывается в свои точки. */
+@media(min-width:651px){
+  .chat-bookmark.is-group{height:18px}
+  .chat-bookmark.is-group i{width:20px;height:5px;border-radius:3px;background:var(--camo);box-shadow:0 0 0 2px var(--camo-glow)}
+  .chat-bookmark.is-group:hover i,.chat-bookmark.is-group:focus-visible i{width:20px;height:5px;transform:none;background:#dedbd5;box-shadow:0 0 0 3px rgba(204,195,178,.24)}
+  .chat-bookmark.is-group.is-active i{width:20px;height:5px;background:#e5e4e1;box-shadow:0 0 0 3px rgba(204,195,178,.28)}
+}
 @keyframes chat-bookmark-open{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.chat-bookmark.is-member{animation:none}}
 

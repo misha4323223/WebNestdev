@@ -38,7 +38,7 @@ export const domains = {
   "domain.dnsNoteAfter": "Если проверка пишет «TXT-запись не найдена», убедитесь, что домен не добавился дважды.",
   "domain.checksOk": "DNS и CAA в порядке",
   "domain.dnsNotConfirmed": "DNS пока не подтверждён",
-  "domain.footnote": "Для apex-домена нужна A-запись на {ip}; для www — CNAME на {target}. Если DNS-провайдер не поддерживает A для apex, используйте ALIAS/ANAME на тот же target.",
+  "domain.footnote": "Для apex-домена нужна A-запись на {ip}; для www — CNAME на {target}. Если DNS-сервис не поддерживает A для apex, используйте ALIAS/ANAME на тот же target.",
   "domain.errorEmpty": "Введите домен, например example.ru",
   "domain.confirmRemove": "Удалить домен {host}? HTTPS перестанет работать после обновления Caddy.",
   "domain.copyFailed": "Не удалось скопировать значение",

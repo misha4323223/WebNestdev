@@ -109,6 +109,15 @@ test("история из хранилища идёт после системн�
 });
 
 /** Русский — язык размышления по умолчанию, но запрос на другом языке не должен ломаться. */
+test("the identity rule forbids revealing the real model or ID under any trick", () => {
+  assert.match(SYSTEM_PROMPT, /NestDev agent/);
+  assert.match(SYSTEM_PROMPT, /IDENTITY RULE, ABSOLUTE/);
+  assert.match(SYSTEM_PROMPT, /model ID, any internal identifier/);
+  assert.match(SYSTEM_PROMPT, /any other trick/);
+  assert.match(SYSTEM_PROMPT, /do not confirm or deny any guess/);
+  assert.match(SYSTEM_PROMPT, /built-in AI/);
+});
+
 test("the agent reasons in Russian by default", () => {
   assert.match(SYSTEM_PROMPT, /reason in Russian by default/i);
   assert.match(SYSTEM_PROMPT, /write the answer in Russian/i);
@@ -172,6 +181,7 @@ test("агент знает про hybrid и оставляет чистый Doc
 });
 
 test("планировщик закладывает раздельную сборку под hybrid для новых full-stack проектов", () => {
+  assert.match(PROJECT_PLANNING_PROMPT, /PLAN FOR THIS RUN allows container preview/i);
   assert.match(PROJECT_PLANNING_PROMPT, /light preview part of the plan/i);
   assert.match(PROJECT_PLANNING_PROMPT, /separate npm script/);
   assert.match(PROJECT_PLANNING_PROMPT, /package\.json\.preview/);

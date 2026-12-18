@@ -47,7 +47,7 @@ test("поток, который замолчал, обрывается по п�
       }
     })(),
     (error: unknown) =>
-      error instanceof ProviderTimeoutError && error.stage === "idle" && /ETIMEDOUT/.test(error.message),
+      error instanceof ProviderTimeoutError && error.stage === "idle" && /Агент не вернул ответ за \d+ с\. Попробуйте заново\./.test(error.message),
   );
   assert.deepEqual(seen, ["first"]);
   assert.equal(cancelled, true);

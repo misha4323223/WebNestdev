@@ -24,7 +24,7 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.mode.reasoningHint.low": "Fast answers for simple edits",
   "agent.mode.reasoningHint.medium": "A balance of speed and quality",
   "agent.mode.reasoningHint.high": "Deep analysis of hard tasks",
-  "agent.mode.noReasoning": "This model does not accept a reasoning depth — the choice is hidden; see the AI provider settings for details.",
+  "agent.mode.noReasoning": "This model does not accept a reasoning depth — the choice is hidden; see the agent model settings for details.",
   "agent.mode.internet": "WEB",
   "agent.mode.search": "Web search",
   "agent.mode.searchOn": "On: searches and opens pages",
@@ -61,7 +61,7 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.question.commitsNone": "No new commits to push.",
   "agent.question.body": "Body",
   "agent.question.emptyBody": "No body",
-  "agent.question.approvalNote": "The request goes to the provider as soon as you confirm.",
+  "agent.question.approvalNote": "The request goes to the agent as soon as you confirm.",
   "agent.question.continueNote": "The agent continues from this step.",
 
   // Chat bookmarks.
@@ -109,8 +109,8 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.secret.save": "Save the secret",
   "agent.saveContinue": "Save and continue",
 
-  // Provider access.
-  "agent.access.eyebrow": "PROVIDER ACCESS",
+  // Service access.
+  "agent.access.eyebrow": "SERVICE ACCESS",
   "agent.access.defaultPurpose": "The agent asks for access to continue the deployment.",
   "agent.access.whereKey": "Where to get the key",
   "agent.access.docs": "Documentation",
@@ -160,8 +160,8 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.model.airTitle": "NestDev Air — the free model. Click to see the available models.",
   "agent.model.titleEmpty": "The selected model will appear here",
   "agent.model.titlePlatform": "{name}. Click to choose a model.",
-  "agent.model.titleProject": "Project model: {details}. Click to open the AI provider settings.",
-  "agent.model.titleMissing": "No AI provider configured. Click to set the Base URL and model.",
+  "agent.model.titleProject": "Project model: {details}. Click to open the agent model settings.",
+  "agent.model.titleMissing": "No agent model configured. Click to set the Base URL and model.",
 
   // Plan limits.
   "agent.quota.aria": "Plan limit reached",
@@ -170,8 +170,8 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.quota.creditsTitle": "Credits used up",
   "agent.quota.dailyTitle": "Daily limit reached",
   "agent.quota.storage": "Your plan's storage limit is reached: the agent can no longer write files into the project. Free up space or upgrade your plan — limits: Start 500 MB, Plus 2 GB, Premium 10 GB.",
-  "agent.quota.credits": "The credit limit is used up; it is counted by actual usage. Top up credits on the “Plan and subscription” page — extra credits do not expire. Or connect your own AI provider in the project settings: those runs use your key and do not spend platform credits.",
-  "agent.quota.daily": "The daily quota of agent runs is used up. New runs become available after the UTC reset or when you upgrade your plan. Your own AI provider is available on paid plans.",
+  "agent.quota.credits": "The credit limit is used up; it is counted by actual usage. Top up credits on the “Plan and subscription” page — extra credits do not expire. Or connect your own agent model in the project settings: those runs use your key and do not spend platform credits.",
+  "agent.quota.daily": "The daily quota of agent runs is used up. New runs become available after the UTC reset or when you upgrade your plan. Your own agent model is available on paid plans.",
   "agent.quota.ok": "Got it",
   "agent.quota.close": "Close",
   "agent.quota.topUp": "Top up credits",
@@ -196,6 +196,7 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.notice.connectedLost": "The server connection dropped — reconnecting and continuing from the same step…",
   "agent.notice.connectedLostShort": "The server connection dropped — continuing from the same step.",
   "agent.notice.hiddenLost": "The connection dropped while the app was in the background — press “Continue” to bring the agent back to the same step.",
+  "agent.notice.backgroundKeep": "The app is minimized — the agent keeps working in the background for up to 5 minutes…",
   "agent.notice.lost": "The connection is lost — press “Continue” to bring the agent back to the same step.",
   "agent.notice.hiddenBody": "The app was in the background and the connection to the run dropped. The work and context are saved.",
   "agent.notice.runtimeBody": "The connection to Agent Runtime dropped during the work.",

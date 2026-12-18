@@ -69,7 +69,7 @@ function streamErrorResponse(data:any):{status:number;body:string}|null{
           :/invalid|bad[_ ]?request|validation|not[_ ]?found|404/.test(normalized)?400
             :/service[_ ]?unavailable|overload|timeout|503|502|504/.test(normalized)?503
               :502;
-  return {status,body:JSON.stringify({error:error??{code:"STREAM_ERROR",message:"Провайдер вернул ошибку в потоке"},choices:data?.choices})};
+  return {status,body:JSON.stringify({error:error??{code:"STREAM_ERROR",message:"Агент вернул ошибку в потоке"},choices:data?.choices})};
 }
 
 // AI-прокси: если задан AI_PROXY_URL, запрос идёт через зарубежный прокси.
@@ -404,7 +404,7 @@ export class OpenAICompatibleProvider implements Provider{
       });
       throw error;
     }
-    if(!response.body)throw new Error("Провайдер не вернул поток данных");
+    if(!response.body)throw new Error("Агент не вернул поток данных");
 
     const pending=new Map<number,ProviderToolCall>();
     const recovered:ProviderToolCall[]=[];

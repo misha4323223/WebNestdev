@@ -146,6 +146,7 @@ const PK_BY_TABLE: Record<string, string[]> = {
   onboarding_answers: ["user_id"],
   user_restrictions: ["user_id"],
   mail_suppressions: ["email"],
+  admin_push_subscriptions: ["token"],
   usage_events: ["user_id", "usage_date", "event_id"],
   usage_counters: ["user_id", "usage_date", "kind"],
   project_counters: ["user_id"],

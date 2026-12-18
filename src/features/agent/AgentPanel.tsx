@@ -184,6 +184,11 @@ const MAX_AUTO_RESUME=2;
  * «Продолжить», а не техническую ошибку провайдера.
  */
 const MAX_CONTEXT_COMPACTIONS=2;
+/** Сколько запуск может работать в фоне после сворачивания браузера (как на сервере). */
+const BACKGROUND_GRACE_MS=5*60_000;
+/** Запас к отсрочке сервера: дождаться его остановки, прежде чем показать «Продолжить». */
+const BACKGROUND_GRACE_MARGIN_MS=15_000;
+const BACKGROUND_POLL_MS=4_000;
 /**
  * События, после которых ожидание лимита провайдера закончилось: за любым из них идёт настоящая
  * работа или конец запуска, поэтому строка «жду N с и продолжаю» должна уйти.
@@ -462,6 +467,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const chatEndRef=useRef(onChatEndChange);
   chatEndRef.current=onChatEndChange;
   const autoResumeTimerRef=useRef<number|null>(null);
+  // Ожидание запуска, который продолжает работать на сервере после обрыва связи в фоне.
+  const backgroundWaitTimerRef=useRef<number|null>(null);
+  const backgroundWaitDeadlineRef=useRef(0);
   /**
    * Приложение уходило в фон во время запуска: свернули, заблокировали экран, переключились.
    * На телефоне таймеры и сокет спят, поэтому «продолжение» может сработать через минуты после
@@ -509,11 +517,18 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
 
   useEffect(()=>{queueRef.current=queue},[queue]);
 
-  // Приложение ушло в фон: запоминаем это на время запуска. Возврат из фона — не повод
-  // автоматически начинать новый прогон модели: человек сам решит, продолжать ли работу.
+  // Приложение ушло в фон: запоминаем это на время запуска и сообщаем серверу. Пока вкладка
+  // свёрнута, обрыв сокета не отменяет запуск сразу — ему даётся пять минут в фоне.
   useEffect(()=>{
     if(typeof document==="undefined")return;
-    const remember=()=>{if(document.visibilityState==="hidden")runWasHiddenRef.current=true};
+    const remember=()=>{
+      const hidden=document.visibilityState!=="visible";
+      if(hidden)runWasHiddenRef.current=true;
+      const socket=socketRef.current;
+      if(socket&&socket.readyState===WebSocket.OPEN){
+        try{socket.send(JSON.stringify({type:"agent.visibility",hidden}))}catch{}
+      }
+    };
     document.addEventListener("visibilitychange",remember);
     return()=>document.removeEventListener("visibilitychange",remember);
   },[]);
@@ -820,6 +835,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(autoResumeTimerRef.current!==null){window.clearTimeout(autoResumeTimerRef.current);autoResumeTimerRef.current=null}
   }
 
+  /** Ожидание фонового запуска снимается при остановке, смене чата и размонтировании. */
+  function cancelBackgroundWait(){
+    if(backgroundWaitTimerRef.current!==null){window.clearTimeout(backgroundWaitTimerRef.current);backgroundWaitTimerRef.current=null}
+    backgroundWaitDeadlineRef.current=0;
+  }
+
   /** Ожидание лимита провайдера кончилось: строка «жду … с» уходит вместе с ним. */
   function clearRetryNotice(){
     if(!retryNoticeRef.current)return;
@@ -862,6 +883,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // biome-ignore lint/correctness/useExhaustiveDependencies: unmount-only cleanup; cancelAutoResume only clears a timer ref
   useEffect(()=>()=>{
     cancelAutoResume();
+    cancelBackgroundWait();
     if(jumpTimerRef.current)window.clearTimeout(jumpTimerRef.current);
     if(copiedMessageTimer.current)window.clearTimeout(copiedMessageTimer.current);
   },[]);
@@ -886,6 +908,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     pinnedToEndRef.current=true;
     scrollMessagesToTop();
     cancelAutoResume();
+    cancelBackgroundWait();
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
     actionsRef.current=[];setActions([]);
     // Картинки прошлого разговора к новому не относятся: их место заняла загруженная история.
@@ -951,7 +974,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       replaceMessages([{role:"assistant",content:tr("agent.notice.loadFailed")}]);
       setLoaded(true);
     });
-    return()=>{cancelled=true;socketRef.current?.close();socketRef.current=null};
+    return()=>{cancelled=true;cancelBackgroundWait();socketRef.current?.close(1000,"cancel");socketRef.current=null};
   },[conversationId,projectId]);
 
   /**
@@ -1107,6 +1130,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // Новое сообщение или ручное продолжение отменяет отложенную попытку: иначе она сработала бы
     // поверх только что начатого запуска и заменила его.
     if(!options.auto)cancelAutoResume();
+    cancelBackgroundWait();
     if(!options.auto)contextCompactionsRef.current=0;
     const content=item
       ? withAttachments(item.text,item.attachments)+(looksLikeProjectUpload(item.attachments)?PROJECT_ANALYSIS_TAIL:"")
@@ -1464,6 +1488,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         opened=true;
         setReconnect(null);
         socket.send(JSON.stringify({type:"agent.run",request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{})}}));
+        try{socket.send(JSON.stringify({type:"agent.visibility",hidden:document.visibilityState!=="visible"}))}catch{}
       },{once:true});
 
       /**
@@ -1483,11 +1508,39 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           return;
         }
         const reason="связь с сервером прервалась во время работы";
-        // Свёрнутое приложение — не тот случай для автоматического продолжения: пока телефон
-        // спал, запуск на сервере уже оборвался, и «продолжение» означало бы новый полный
-        // прогон модели без ведома человека. Ему показывается кнопка «Продолжить».
+        // Свёрнутое приложение: сервер оставляет запуск живым ещё пять минут. Не начинаем
+        // новый прогон и не обрываем старый — ждём, пока работа завершится и сохранит ответ
+        // в разговор, и только потом показываем результат или кнопку «Продолжить».
         const backgrounded=runWasHiddenRef.current||(typeof document!=="undefined"&&document.visibilityState!=="visible");
-        if(autoResumeRef.current<MAX_AUTO_RESUME&&!backgrounded){
+        if(backgrounded){
+          socketRef.current=null;
+          cancelBackgroundWait();
+          backgroundWaitDeadlineRef.current=Date.now()+BACKGROUND_GRACE_MS+BACKGROUND_GRACE_MARGIN_MS;
+          setReconnect(null);
+          setNotice(tr("agent.notice.backgroundKeep"));
+          clearSecretPrompt();clearAccessPrompt();clearQuestionPrompt();
+          const poll=async()=>{
+            backgroundWaitTimerRef.current=null;
+            if(closedByUsRef.current||socketRef.current)return;
+            if(await finishedRunOnServer()){
+              backgroundWaitDeadlineRef.current=0;
+              endRun(null,{drain:false});
+              setNotice(tr("agent.notice.finishedAfterLoss"));
+              return;
+            }
+            if(closedByUsRef.current||socketRef.current)return;
+            if(Date.now()>=backgroundWaitDeadlineRef.current){
+              backgroundWaitDeadlineRef.current=0;
+              updateMessages(current=>[...current,{role:"assistant",content:tr("agent.notice.hiddenBody")}]);
+              endRun(null,{drain:false,notice:tr("agent.notice.hiddenLost"),resume:{reason,label:tr("agent.resume.lost")}});
+              return;
+            }
+            backgroundWaitTimerRef.current=window.setTimeout(()=>{void poll()},BACKGROUND_POLL_MS);
+          };
+          void poll();
+          return;
+        }
+        if(autoResumeRef.current<MAX_AUTO_RESUME){
           const attemptNumber=autoResumeRef.current+1;
           setReconnect({attempt:attemptNumber,max:MAX_AUTO_RESUME});
           setNotice(tr("agent.notice.connectedLost"));
@@ -1522,19 +1575,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           return;
         }
         setReconnect(null);
-        updateMessages(current=>[...current,{role:"assistant",content:backgrounded
-          ?tr("agent.notice.hiddenBody")
-          :tr("agent.notice.runtimeBody")}]);
-        endRun(null,{drain:false,notice:backgrounded
-          ?tr("agent.notice.hiddenLost")
-          :tr("agent.notice.lost"),resume:{reason,label:tr("agent.resume.lost")}});
-        // Запуск мог завершиться на сервере, пока приложение спало: тогда продолжать нечего.
-        if(backgrounded)void finishedRunOnServer().then(finished=>{
-          if(!finished||socketRef.current)return;
-          setResume(null);
-          setReconnect(null);
-          setNotice(tr("agent.notice.finishedAfterLoss"));
-        });
+        updateMessages(current=>[...current,{role:"assistant",content:tr("agent.notice.runtimeBody")}]);
+        endRun(null,{drain:false,notice:tr("agent.notice.lost"),resume:{reason,label:tr("agent.resume.lost")}});
       }
     };
     connect(0);
@@ -1599,6 +1641,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   function endRun(socket:WebSocket|null,options:{drain:boolean;notice?:string;resume?:{reason:string;label:string};keepStepAnswer?:boolean}){
     closedByUsRef.current=true;
+    cancelBackgroundWait();
     // При автоматическом продолжении последний текст остаётся ходом работы: иначе он стал бы
     // ответом, а следом пришёл бы второй ответ на ту же задачу.
     if(!options.keepStepAnswer)releaseStepAnswer();
@@ -1630,10 +1673,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   function interrupt(options:{resume?:boolean}={}){
     closedByUsRef.current=true;
+    cancelBackgroundWait();
     releaseStepAnswer();
     const socket=socketRef.current;
     socketRef.current=null;
-    if(socket)try{socket.close()}catch{}
+    if(socket)try{socket.close(1000,"cancel")}catch{}
     setRunning(false);
     clearSecretPrompt();
     clearAccessPrompt();

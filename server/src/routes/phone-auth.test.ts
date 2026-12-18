@@ -57,7 +57,7 @@ test("status reports test mode when no Russian provider key is set", async t => 
   assert.equal(body.providerLabel, "не подключён");
   assert.equal(body.credentialKind, null);
   // Экран входа показывает подсказку, иначе «SMS не приходят» нечем объяснить.
-  assert.match(body.hint, /SMS-провайдер не подключён/);
+  assert.match(body.hint, /SMS-сервис не подключён/);
 });
 
 test("status tells a ready-made IAM token apart from a self-renewing key", async t => {

@@ -67,7 +67,7 @@ test("a paid plan without any key still answers through DuckDuckGo and says what
   withEnv({}, () => {
     const paid = resolveProvider("pro");
     assert.equal(paid.provider, "duckduckgo");
-    assert.match(paid.note ?? "", /ключи поисковых провайдеров не заданы/);
+    assert.match(paid.note ?? "", /ключи поисковых сервисов не заданы/);
     assert.match(paid.note ?? "", /YANDEX_SEARCH_API_KEY/);
     assert.match(paid.note ?? "", /TAVILY_API_KEY/);
   });

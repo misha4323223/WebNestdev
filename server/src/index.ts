@@ -104,6 +104,7 @@ import { registerAdminOnboardingRoutes } from "./routes/admin-onboarding.js";
 import { registerAdminCreditRoutes } from "./routes/admin-credits.js";
 import { registerAdminReferralRoutes } from "./routes/admin-referrals.js";
 import { registerAdminQuotaRoutes } from "./routes/admin-quotas.js";
+import { registerAdminPushRoutes } from "./routes/admin-push.js";
 import { registerAdminPlanRoutes } from "./routes/admin-plans.js";
 import { registerAdminPromoCodesRoutes } from "./routes/admin-promo-codes.js";
 import { registerAdminAiRoutes } from "./routes/admin-ai.js";
@@ -150,6 +151,7 @@ import { runBackgroundJob } from "./hosting/background-jobs-run.js";
 import { sendProjectRestoreError } from "./routes/project-restore-error.js";
 import { importArchiveRecordsFromDisk } from "./storage/project-archive-state.js";
 import { startAlertScheduler } from "./health/alerts.js";
+import { startAdminPushScheduler, stopAdminPushScheduler } from "./push/push-service.js";
 import { describeBilling, robokassaConfig } from "./billing/robokassa.js";
 import { registerPlatformRoutes } from "./routes/platform.js";
 import { registerPlatformPlanRoutes } from "./routes/platform-plans.js";
@@ -427,7 +429,7 @@ if (demoEnabled) {
   app.log.info({ demoEmail: demo.email, created: demo.created }, "demo account ready");
 }
 
-app.addHook("onClose", async () => { stopWorkspaceSnapshotScheduler(); await ownerDoor?.close(); ownerDoor = null; stopCustomDomainTlsActivation?.(); stopCustomDomainCaddyRefresh?.(); stopSandboxMaintenance?.(); stopBillingSweeper(); stopMailQueue(); stopStorageReconcile?.(); stopNodeHeartbeat(); stopRemoteNodeHeartbeat(); stopProjectRebalance(); stopPreviewFailoverSweeper(); await stopPreviewHostServer(); await stopFunctionsHostServer(); await stopFunctionCacheInvalidation(); await closeStorage(); });
+app.addHook("onClose", async () => { stopWorkspaceSnapshotScheduler(); stopAdminPushScheduler(); await ownerDoor?.close(); ownerDoor = null; stopCustomDomainTlsActivation?.(); stopCustomDomainCaddyRefresh?.(); stopSandboxMaintenance?.(); stopBillingSweeper(); stopMailQueue(); stopStorageReconcile?.(); stopNodeHeartbeat(); stopRemoteNodeHeartbeat(); stopProjectRebalance(); stopPreviewFailoverSweeper(); await stopPreviewHostServer(); await stopFunctionsHostServer(); await stopFunctionCacheInvalidation(); await closeStorage(); });
 
 await registerSecurityHeaders(app);
 
@@ -476,6 +478,8 @@ await registerAuthRoutes(app);
 // Вход администратора платформы: отдельные аккаунты, пароль + TOTP, сессия по Bearer-токену
 // (docs/ADMIN_API.md). Ставится рядом с пользовательским входом, но не делит с ним ни записи, ни сессии.
 await registerAdminRoutes(app);
+// Push-подписки админ-приложения: токен Expo, темы и устройство под администраторской сессией.
+await registerAdminPushRoutes(app);
 // Статистика для админ-приложения: только чтение, тот же Bearer-токен и та же дверь (docs/ADMIN_API.md).
 await registerAdminAnalyticsRoutes(app);
 // Деньги админки: расход по моделям, выручка, маржа и цена подписки (docs/ADMIN_API.md).
@@ -788,6 +792,8 @@ if (process.env.JOBS_INLINE_WORKER !== "0" && process.env.BACKGROUND_JOBS_ENABLE
 // Аварийные письма: диск, память, swap, ошибки архивации и возраст бэкапа. Почта уже настроена
 // для писем платформы, отдельный сервис уведомлений не нужен; внешний монитор подключается отдельно.
 startAlertScheduler();
+// Ночной дайджест push-уведомлений админки: раз в минуту проверяет, не пора ли отправить накопленное.
+startAdminPushScheduler();
 // Автопродление подписок: раз в час, и только когда в магазине включена услуга периодических
 // платежей. Без неё цикл не делает ни одного запроса к Робокассе.
 startBillingSweeper();

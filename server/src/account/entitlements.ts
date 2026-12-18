@@ -71,7 +71,7 @@ export const PLAN_FEATURE_LABELS: Readonly<Record<PlanFeature, string>> = Object
   backgroundTerminal: "фоновые команды",
   interactiveTerminal: "терминал",
   containerPreview: "контейнерный предпросмотр",
-  ownAiProvider: "свой AI-провайдер",
+  ownAiProvider: "своя модель агента",
 });
 
 /** Минимальный тариф, на котором возможность появляется. */
@@ -118,8 +118,8 @@ export class PlanFeatureError extends Error {
 
 export function planFeatureMessage(plan: PlanId, feature: PlanFeature): string {
   const required = REQUIRED_PLAN[feature];
-  const unavailable = feature === "ownAiProvider" ? "недоступен" : "недоступны";
-  const opens = feature === "ownAiProvider" ? "чтобы подключить его" : "чтобы включить их";
+  const unavailable = feature === "ownAiProvider" ? "недоступна" : "недоступны";
+  const opens = feature === "ownAiProvider" ? "чтобы подключить её" : "чтобы включить их";
   return "На тарифе «" + PLAN_NAMES[plan] + "» " + PLAN_FEATURE_LABELS[feature] +
     " " + unavailable + ". Оформите «" + PLAN_NAMES[required] + "», " + opens + ".";
 }

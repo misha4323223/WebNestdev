@@ -1,9 +1,9 @@
 import { registerTool } from "../tool-registry.js";
 import type { PlanItem, PlanItemStatus, PlanState } from "../types.js";
 import { milestoneProgress, normalizeMilestonePlan } from "../agent/orchestrator/milestones.js";
+import { cleanPlanTitle, MAX_PLAN_TITLE_CHARS } from "../agent/plan-title.js";
 
 const MAX_ITEMS = 24;
-const MAX_TITLE_CHARS = 200;
 
 const PLAN_UPDATE_PARAMETERS = {
   type: "object",
@@ -70,7 +70,7 @@ export function normalizePlan(input: unknown): PlanState {
   for (const raw of entries.slice(0, MAX_ITEMS)) {
     const entry = (raw ?? {}) as Record<string, unknown>;
     const rawTitle = typeof raw === "string" ? raw : entry.title ?? entry.name ?? entry.text ?? entry.task;
-    const title = typeof rawTitle === "string" ? rawTitle.trim().slice(0, MAX_TITLE_CHARS) : "";
+    const title = typeof rawTitle === "string" ? cleanPlanTitle(rawTitle) : "";
     if (!title) continue;
 
     const requested = normalizeStatus(entry.status) ?? "pending";
@@ -78,7 +78,7 @@ export function normalizePlan(input: unknown): PlanState {
     if (status === "in_progress") inProgressSeen = true;
 
     const rawNote = entry.note ?? entry.description;
-    const note = typeof rawNote === "string" ? rawNote.trim().slice(0, MAX_TITLE_CHARS) : "";
+    const note = typeof rawNote === "string" ? rawNote.trim().slice(0, MAX_PLAN_TITLE_CHARS) : "";
     items.push({ title, status, ...(note ? { note } : {}) });
   }
 
@@ -153,7 +153,8 @@ registerTool({
     "not a diff. Input: {items:[{title:string,status:'pending'|'in_progress'|'done',note?:string}]}. " +
     "Use it for any task that needs more than one or two actions: publish the steps before the first change, " +
     "keep exactly one step 'in_progress' while you work on it, mark it 'done' as soon as it is finished and verified, " +
-    "and finish with every step 'done'. Titles are shown to the user, so write them in the user's language, short and concrete.",
+    "and finish with every step 'done'. Titles are shown to the user, so write them in the user's language, short and concrete. " +
+    "Write each title once: never repeat the same word, phrase or step.",
   parameters: PLAN_UPDATE_PARAMETERS,
   execute: async (input) => {
     const plan = normalizePlan(input);

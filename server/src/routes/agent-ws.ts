@@ -76,6 +76,18 @@ export function runIdleTimeoutMs(){
 }
 
 /**
+ * Сколько запуск продолжает работать в фоне после закрытия сокета.
+ *
+ * Свёрнутый браузер (особенно на телефоне) может усыпить вкладку и оборвать соединение,
+ * пока работа ещё идёт. Поэтому обрыв сокета не отменяет запуск сразу: ему даётся пять минут,
+ * чтобы дойти до конца, а результат сохраняется в разговор сам. Явная остановка закрывает
+ * сокет с причиной `cancel` и отменяет запуск немедленно.
+ */
+export function disconnectGraceMs(){
+  return positiveInt(process.env.AGENT_DISCONNECT_GRACE_MS,5*60_000);
+}
+
+/**
  * Текст ошибки для панели. У ZodError `message` — это JSON-массив замечаний, и пользователь видел
  * служебную строку вида `[{"code":"too_big","maximum":100,…}]` вместо причины. То, что человеку
  * есть чем исправить, переводится; остальное сохраняет исходную формулировку.
@@ -129,12 +141,28 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
       return;
     }
     let running=false,closed=false; let controller:AbortController|null=null; let idleAborted=false; let leaseAborted=false; let runUserId="";
+    let disconnectTimer:ReturnType<typeof setTimeout>|null=null;
+    // Вкладка сообщает, свёрнута ли она. Только для свёрнутого браузера обрыв сокета даёт
+    // запуску пять минут в фоне: при обычном обрыве на глазах запуск отменяется сразу, чтобы
+    // автопереподключение клиента не столкнулось с ещё работающим старым запуском.
+    let backgroundTab=false;
     const safeSend=(payload:unknown)=>{if(!closed)try{socket.send(JSON.stringify(payload))}catch{closed=true}};
-    // Aborting on close stops a run in flight *and* a wait for a free run slot, so a closed
-    // tab never keeps a place in the queue while the server waits for it to answer.
-    socket.on("close",()=>{closed=true;controller?.abort();controller=null;});
+    const abortOnClose=()=>{disconnectTimer=null;controller?.abort();controller=null;};
+    socket.on("close",(_code:number,reason:Buffer)=>{
+      closed=true;
+      if(!controller)return;
+      if(String(reason??"")==="cancel"||!backgroundTab){abortOnClose();return;}
+      if(disconnectTimer)return;
+      disconnectTimer=setTimeout(abortOnClose,disconnectGraceMs());
+      disconnectTimer.unref?.();
+    });
     socket.on("message",async (raw:RawData)=>{
       if(closed)return;
+      let early:{type?:string;request?:unknown;hidden?:unknown}|null=null;
+      try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown}}catch{}
+      // Видимость вкладки меняется и во время работы, поэтому это сообщение не занимает
+      // запуск и обрабатывается до проверки `running`.
+      if(early?.type==="agent.visibility"){backgroundTab=early.hidden!==false;return}
       if(running){safeSend({type:"error",error:"Агент уже выполняется в этом соединении"});return}
       running=true;
       idleAborted=false;
@@ -148,7 +176,7 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         const user=await getCurrentUser(request);
         if(!user){socket.close(1008,"Требуется вход в аккаунт");closed=true;return}
         runUserId=user.id;
-        const message=JSON.parse(raw.toString()) as {type?:string;request?:unknown};
+        const message=(early??{}) as {type?:string;request?:unknown};
         if(message.type!=="agent.run")throw new Error("Неизвестный тип сообщения");
         const parsed=runSchema.parse(message.request);
         // Owner-routing выбирает ноду по projectId из query до upgrade. Если query и тело
@@ -321,7 +349,10 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         if(error instanceof AccountBusyError)console.warn("[agent] запуск отклонён: аккаунт ещё занят (user="+runUserId+", project="+(request.url??"")+")");
         safeSend({type:"error",error:isBusy?PLATFORM_BUSY_MESSAGE:message,...(isQuota?{code:quotaCode}:isBusy?{code:PLATFORM_BUSY_CODE}:ownCode?{code:ownCode}:{})});
       }
-      finally{controller=null;running=false;}
+      finally{
+        if(disconnectTimer){clearTimeout(disconnectTimer);disconnectTimer=null;}
+        controller=null;running=false;
+      }
     });
   });
 }

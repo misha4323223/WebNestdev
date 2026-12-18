@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_REQUEST_MESSAGES,newUserMessages,requestErrorMessage,runHeartbeatMs,runSchema } from "./agent-ws.js";
+import { MAX_REQUEST_MESSAGES,disconnectGraceMs,newUserMessages,requestErrorMessage,runHeartbeatMs,runSchema } from "./agent-ws.js";
 import type { ChatMessage } from "../types.js";
 
 const stored: ChatMessage[] = [
@@ -94,6 +94,23 @@ test("интервал «жив» остаётся разумным даже п�
   } finally {
     if (before === undefined) delete process.env.AGENT_RUN_HEARTBEAT_MS;
     else process.env.AGENT_RUN_HEARTBEAT_MS = before;
+  }
+});
+
+test("отсрочка после обрыва сокета — пять минут, мусор в настройке её не ломает", () => {
+  const before = process.env.AGENT_DISCONNECT_GRACE_MS;
+  try {
+    delete process.env.AGENT_DISCONNECT_GRACE_MS;
+    assert.equal(disconnectGraceMs(), 300000);
+    process.env.AGENT_DISCONNECT_GRACE_MS = "0";
+    assert.equal(disconnectGraceMs(), 300000);
+    process.env.AGENT_DISCONNECT_GRACE_MS = "abc";
+    assert.equal(disconnectGraceMs(), 300000);
+    process.env.AGENT_DISCONNECT_GRACE_MS = "60000";
+    assert.equal(disconnectGraceMs(), 60000);
+  } finally {
+    if (before === undefined) delete process.env.AGENT_DISCONNECT_GRACE_MS;
+    else process.env.AGENT_DISCONNECT_GRACE_MS = before;
   }
 });
 

@@ -18,7 +18,7 @@ export type ProviderConfig = {
 export function createProvider(config?: Partial<ProviderConfig>): Provider {
   const base = config?.baseUrl?.trim();
   if (!base) {
-    throw new Error("Base URL провайдера не настроен для этого проекта");
+    throw new Error("Base URL модели агента не настроен для этого проекта");
   }
   const routing = config?.routing;
   if (routing && isUpstreamRouted(routing)) {

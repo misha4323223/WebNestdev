@@ -22,7 +22,7 @@ import { isUpstreamRouted, type UpstreamRouting } from "./upstream-routing.js";
 export class UpstreamRoutingError extends Error {
   readonly code = "UPSTREAM_UNAVAILABLE";
   constructor(readonly notes: string[]) {
-    super("Нет доступных upstream-провайдеров для модели" +
+    super("Нет доступных соединений для модели" +
       (notes.length ? ": " + notes.join("; ") : "") +
       ". Проверьте маршрутизацию в админке или включите fallback на автоматический выбор.");
     this.name = "UpstreamRoutingError";

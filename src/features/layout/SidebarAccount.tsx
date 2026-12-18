@@ -91,7 +91,7 @@ export function SidebarAccount({onSettings,onSecrets}:{onSettings:()=>void;onSec
         <span className="topbar-menu-name">{t("layout.account.secrets")}</span><KeyRound size={13}/>
       </button>
       <div className="topbar-menu-foot">
-        <button role="menuitem" className="topbar-menu-item danger" onClick={async()=>{await logout();window.location.reload()}}>
+        <button role="menuitem" className="topbar-menu-item danger" onClick={async()=>{try{await logout()}finally{window.location.assign("/")}}}>
           <span className="topbar-menu-name">{t("layout.account.logout")}</span><LogOut size={13}/>
         </button>
       </div>

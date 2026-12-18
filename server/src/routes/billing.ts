@@ -45,6 +45,7 @@ import { verifyPromoToken } from "../billing/promo-token.js";
 import { autoRenewRefusal, notifyCreditPurchasePaid, notifyPaymentPaid, reachableEmailFor } from "../billing/notify.js";
 import { getDonationByInvoice, markDonationPaid } from "../support/donation-store.js";
 import { rewardReferralForPayment } from "../referrals/reward.js";
+import { notifyPaymentSucceeded } from "../push/events.js";
 
 /**
  * Оплата подписки через Робокассу.
@@ -382,6 +383,12 @@ export async function registerBillingRoutes(app: FastifyInstance) {
       const result = await markCreditPurchasePaid(invId);
       request.log.info({ invId, userId: creditPurchase.userId, credits: creditPurchase.credits, alreadyPaid: result?.alreadyPaid }, "billing: оплата кредитов подтверждена");
       if (result && !result.alreadyPaid) {
+        void notifyPaymentSucceeded({
+          userId: creditPurchase.userId,
+          planName: "Кредиты",
+          amountRub: creditPurchase.amount,
+          invId,
+        });
         void notifyCreditPurchasePaid({
           userId: creditPurchase.userId,
           credits: creditPurchase.credits,
@@ -426,6 +433,12 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     // Письмо об оплате — отдельный шаг после подтверждения денег: Робокасса ждёт `OK`, и отказ
     // почты не должен менять ответ ей. Ошибка письма видна в логе, платёж уже закрыт.
     if (result && !result.alreadyPaid) {
+      void notifyPaymentSucceeded({
+        userId: payment.userId,
+        planName: planDisplayName(payment.plan),
+        amountRub: payment.amount,
+        invId,
+      });
       void notifyPaymentPaid({
         userId: payment.userId,
         plan: payment.plan,

@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
 import { createUser, findUserByEmail, getUser, type User } from "./auth-store.js";
+import { notifyUserRegistered } from "../push/events.js";
 
 /**
  * A VK ID sign-in is an identity, not access to the user's VK account. This link
@@ -96,9 +97,11 @@ export async function ensureVkAccount(profile: { id: string; name?: string; emai
 
   const synthetic = "vk-" + vkId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64) + "@vk-id.webnestdev.local";
   let user = await findUserByEmail(synthetic);
+  let created = false;
   if (!user) {
     try {
       user = await createUser(synthetic, randomBytes(24).toString("hex"));
+      created = true;
     } catch (error) {
       // Two first sign-ins at once can race on the unique e-mail; the second one
       // reads the row the first one created instead of failing the login.
@@ -106,6 +109,7 @@ export async function ensureVkAccount(profile: { id: string; name?: string; emai
       if (!user) throw error;
     }
   }
+  if (created) void notifyUserRegistered({ userId: user.id, email: user.email });
 
   await rememberIdentity(vkId, user.id, profile);
   return user;

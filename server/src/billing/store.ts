@@ -610,6 +610,25 @@ export async function listSubscriptions(limit = 5000): Promise<SubscriptionRecor
     .slice(0, take);
 }
 
+/** Подписки, которые истекают в ближайшие `withinMs` миллисекунд (для push-напоминания). */
+export async function listSubscriptionsExpiring(now = new Date(), withinMs = 86_400_000): Promise<SubscriptionRecord[]> {
+  const iso = now.toISOString();
+  const limit = new Date(now.getTime() + withinMs).toISOString();
+  if (isPostgresEnabled()) {
+    const [rows] = await ydbQuery()<SubscriptionRow[]>`
+      SELECT user_id, plan, status, started_at, renews_at, months, auto_renew, parent_inv_id, notice_at, renewal_attempts, updated_at
+      FROM ${ydbQuery().identifier(getTable("billing_subscriptions"))}
+      WHERE plan <> ${FREE_PLAN} AND status <> 'expired' AND renews_at > ${iso} AND renews_at <= ${limit}
+      ORDER BY renews_at
+    `;
+    return rows.map(subscriptionFromRow).filter(record => record.plan !== FREE_PLAN);
+  }
+  const subscriptions = await readJson<Record<string, SubscriptionRecord>>(subscriptionsFile(), {});
+  return Object.values(subscriptions)
+    .filter(record => record.plan !== FREE_PLAN && record.status !== "expired" && record.renewsAt > iso && record.renewsAt <= limit)
+    .sort((a, b) => a.renewsAt.localeCompare(b.renewsAt));
+}
+
 /**
  * Подписки, которые пора продлить: срок вышел, автопродление включено — и человек предупреждён
  * письмом (`notice_at`). Условие про предупреждение не украшение: без него платформа списывала

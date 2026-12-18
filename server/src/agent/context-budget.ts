@@ -195,8 +195,8 @@ export class ContextBudgetError extends Error {
     // material", the other is "too many steps", and the number of the cap is only quoted when it is
     // known to be below what the provider actually refused.
     super(count
-      ? "Провайдер отказался принять запрос из " + count.messages + " сообщений" +
-        (count.maxMessages < count.messages ? ": его предел — " + count.maxMessages : " — это больше, чем он принимает") +
+      ? "Модель агента не приняла запрос из " + count.messages + " сообщений" +
+        (count.maxMessages < count.messages ? ": её предел — " + count.maxMessages : " — это больше, чем она принимает") +
         ". Начните новый диалог или разделите задачу на части."
       : `Контекст запуска не помещается в лимит модели: примерно ${estimatedTokens} токенов при бюджете ${budgetTokens}. Начните новый диалог или разделите задачу на части.`);
     this.name = "ContextBudgetError";

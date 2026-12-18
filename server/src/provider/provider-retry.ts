@@ -42,6 +42,9 @@ export function providerRetryDecision(error: unknown): ProviderRetryDecision {
   if (error instanceof Error) {
     // A cancelled run is not a provider problem: retrying would ignore the stop.
     if (error.name === "AbortError") return { retryable: false };
+    // Таймаут ожидания ответа модели — такая же сетевая ошибка до первого байта: текст
+    // сообщения для пользователя больше не содержит служебного ETIMEDOUT, поэтому код смотрим явно.
+    if ((error as { code?: unknown }).code === "TIMEOUT") return { retryable: true, code: "NETWORK" };
     if (NETWORK_PATTERN.test(error.message)) return { retryable: true, code: "NETWORK" };
   }
   return { retryable: false };
