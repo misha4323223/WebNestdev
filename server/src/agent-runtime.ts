@@ -14,6 +14,7 @@ import { startParallelBatch } from "./agent/parallel-tool-calls.js";
 import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
 import { attachToolScreenshot } from "./agent/tool-screenshots.js";
 import { runBudgetedStep,type StepBudget } from "./agent/step-runner.js";
+import { createAnswerHold,type AnswerHold } from "./agent/answer-hold.js";
 import { MAX_OUTPUT_LIMIT_CONTINUES,outputLimitNotice } from "./agent/output-limit.js";
 import { createWorkingMemory,recordWorkingChange,setWorkingCheck,setWorkingPlan,withWorkingState } from "./agent/working-memory.js";
 import { mergeChapters } from "./agent/history-chapters.js";
@@ -107,6 +108,9 @@ export class AgentRuntime {
     // стоимость для владельца. Запуск на ключе пользователя платформа не оплачивает, поэтому
     // в этот журнал не попадает — иначе пул списывался бы за чужие токены.
     let platformModel=false;
+    // Текущий шаг модели может придержать свой текст до решения гейтов; catch отдаёт его, если
+    // запуск оборвался посреди шага.
+    let stepAnswerHold:AnswerHold|null=null;
     try{
       const project=await getProject(request.projectId);
       if(!project||project.userId!==request.userId)throw new Error("Проект не найден");
@@ -627,7 +631,16 @@ export class AgentRuntime {
             }catch(error){console.error("[agent] model escalation failed",error);}
           }
         }
-        const context={runId,request,emit,signal,step:step+1,toolNames:toolsDisabled?[]:toolNames,model:activeModel,reasoning:stepReasoning,scout,...(writer?{writer}:{})};
+        // Текст шага придерживается до решения рантайма: шаг без вызовов становится ответом
+        // только после гейта проверки, финальной проверки платформы и ревью. Иначе отклонённый
+        // ответ уже виден в чате, а модель пишет второй — пользователь получает два ответа.
+        const answerHold=createAnswerHold(delta=>emit({type:"message.delta",runId,delta}));
+        stepAnswerHold=answerHold;
+        const stepEmit:EventSink=event=>{
+          if(event.type==="message.delta"){answerHold.hold(event.delta);return;}
+          emit(event);
+        };
+        const context={runId,request,emit:stepEmit,signal,step:step+1,toolNames:toolsDisabled?[]:toolNames,model:activeModel,reasoning:stepReasoning,scout,...(writer?{writer}:{})};
         const stepStartedAt=new Date().toISOString();
         const stepRun=await runBudgetedStep(activeProvider,messages,activeModel,context,budget,{
           // Главы собираются из оригиналов выброшенных сообщений: заметка на месте среза живёт
@@ -679,6 +692,7 @@ export class AgentRuntime {
           // Инструменты на этом шаге не выдавались; если провайдер всё же вернул вызовы, они не
           // выполняются — запуск заканчивается отчётом, а не работой без права ответить.
           const fallback=budgetReached&&runTokenBudget?runBudgetAnswer(runTokenBudget.limit):stepLimitAnswer();
+          answerHold.release();
           await finishRun(result.text.trim()?result.text:fallback,{
             ...(result.reasoning?{reasoning:result.reasoning}:{}),
             ...(reasoningBlocks?{reasoningBlocks}:{}),
@@ -692,6 +706,7 @@ export class AgentRuntime {
         if(!result.calls.length&&result.finishReason==="length"&&outputLimitContinues<MAX_OUTPUT_LIMIT_CONTINUES){
           outputLimitContinues++;
           const partial:ChatMessage={role:"assistant",content:result.text,...(result.reasoning?{reasoning:result.reasoning}:{}),...(reasoningBlocks?{reasoningBlocks}:{})};
+          answerHold.release();
           messages.push(partial,{role:"system",content:outputLimitNotice()});
           if(result.text.trim())await persist([partial]);
           continue;
@@ -719,6 +734,7 @@ export class AgentRuntime {
               // один раз запускает тесты проекта сама: иначе красные тесты уходят пользователю
               // как готовый результат. Это не цикл после каждой правки — попытка одна и только
               // на ответе; если тестов в проекте нет, гейт работает как раньше.
+              let verifiedByPlatform=false;
               if(!finalCheckTried&&agentSafetySwitch("AGENT_FINAL_TEST")){
                 finalCheckTried=true;
                 try{
@@ -730,34 +746,43 @@ export class AgentRuntime {
                       unverifiedReason="";
                       consecutiveVerifyFailures=0;
                       setWorkingCheck(working,"проверка","пройдена");
-                      // Не завершаем запуск здесь: ниже та же дорога, что для обычного
-                      // проверенного ответа (ревью и доставка). Модель получает вердикт и
-                      // отвечает ещё раз — это один шаг, а не повторный цикл проверки.
-                      messages.push({role:"system",content:"ФИНАЛЬНАЯ ПРОВЕРКА ПРОШЛА: платформа сама запустила тесты проекта, они зелёные. Повторять проверку не нужно, ответьте пользователю."});
+                      // Тесты зелёные, а ответ уже написан: отдаём его как есть, ниже обычная
+                      // дорога (ревью и доставка). Второй заход модели за тем же ответом не нужен.
+                      verifiedByPlatform=true;
+                    }else{
+                      lastVerificationFailure=verificationFailureSummary(checkOutput)||lastVerificationFailure;
+                      setWorkingCheck(working,"проверка","ошибка");
+                      // Придержанный ответ не показываем: он утверждал бы готовность при падающих тестах.
+                      answerHold.drop();
+                      messages.push({role:"system",content:"FINAL CHECK FAILED: платформа сама запустила тесты проекта перед ответом, и они не прошли. "+(lastVerificationFailure?("Причина: "+lastVerificationFailure+". "):"")+"Исправьте причину и запустите проверку сами. Ответ до исправления пользователю не показан; следующий ответ должен опираться на зелёную проверку."});
                       continue;
                     }
-                    lastVerificationFailure=verificationFailureSummary(checkOutput)||lastVerificationFailure;
-                    setWorkingCheck(working,"проверка","ошибка");
-                    messages.push({role:"system",content:"FINAL CHECK FAILED: платформа сама запустила тесты проекта перед ответом, и они не прошли. "+(lastVerificationFailure?("Причина: "+lastVerificationFailure+". "):"")+"Исправьте причину и запустите проверку сами. Ответ без исправления уйдёт с пометкой, что тесты падают."});
-                    continue;
                   }
                 }catch(error){console.warn("[agent] final check failed to start",error);}
               }
-              if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures);
-              if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
-              messages.push({
-                role:"system",
-                content:scenarioPending
-                ? "The user-visible change is not checked in the browser yet: Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
-                : "The change is not checked yet, and the platform does not build or test the project for you: the check is your job. Run the smallest check that covers your change yourself — project.check for types, `npm run build` through terminal.exec when the build is what changed, preview.start plus project.verify for the page, browser.runtime or browser.scenario for a visible UI change. Fix what the check reports, then finish. If the check genuinely cannot run here — the changed app is not the one Preview builds, or it needs network, a device or a user action the sandbox does not have — call verification.waive with the exact reason, name what was not run in your answer, and finish. A successful tool call is not proof of completion.",
-              });
-              continue;
+              if(!verifiedByPlatform){
+                if(scenarioPending)consecutiveScenarioFailures=countVerificationFailure(consecutiveScenarioFailures);
+                if(scenarioPending&&consecutiveScenarioFailures>=MAX_VERIFICATION_ATTEMPTS)noteScenarioLimit();
+                // Ответ без проверки отклонён: в чат он не попадает, иначе следующий ответ
+                // читался бы как второй ответ подряд.
+                answerHold.drop();
+                messages.push({
+                  role:"system",
+                  content:scenarioPending
+                  ? "The user-visible change is not checked in the browser yet: Browser QA is still pending. You MUST call browser.scenario now. Derive the shortest meaningful end-to-end user flow from the original task and the changed route, using up to 80 steps when the flow genuinely needs them (keep it as short as possible). If the scenario fails, inspect its diagnostics, fix the smallest necessary issue, and run the scenario again. Do not finish the task until browser.scenario returns ok=true."
+                  : "The change is not checked yet, and the platform does not build or test the project for you: the check is your job. Run the smallest check that covers your change yourself — project.check for types, `npm run build` through terminal.exec when the build is what changed, preview.start plus project.verify for the page, browser.runtime or browser.scenario for a visible UI change. Fix what the check reports, then finish. If the check genuinely cannot run here — the changed app is not the one Preview builds, or it needs network, a device or a user action the sandbox does not have — call verification.waive with the exact reason, name what was not run in your answer, and finish. A successful tool call is not proof of completion.",
+                });
+                continue;
+              }
             }
-            await finishRun(result.text,{
-              ...(result.reasoning?{reasoning:result.reasoning}:{}),
-              ...(reasoningBlocks?{reasoningBlocks}:{}),
-            });
-            return;
+            if(finishUnverified){
+              answerHold.release();
+              await finishRun(result.text,{
+                ...(result.reasoning?{reasoning:result.reasoning}:{}),
+                ...(reasoningBlocks?{reasoningBlocks}:{}),
+              });
+              return;
+            }
           }
 
           // Reviewer runs only after verification has passed, on a clean context and with the real
@@ -791,6 +816,8 @@ export class AgentRuntime {
                 }
                 reviewAttempts++;
                 setWorkingCheck(working,"ревью","ошибка");
+                // Ответ до замечаний ревью не показываем: модель исправит и напишет финальный.
+                answerHold.drop();
                 messages.push({role:"system",content:reviewFeedback(review)});
                 continue;
               }
@@ -798,6 +825,7 @@ export class AgentRuntime {
             }
           }
 
+          answerHold.release();
           await finishRun(result.text,{
             ...(result.reasoning?{reasoning:result.reasoning}:{}),
             ...(reasoningBlocks?{reasoningBlocks}:{}),
@@ -805,6 +833,9 @@ export class AgentRuntime {
           return;
         }
 
+        // Шаг с вызовами инструментов: его текст — ход работы, а не ответ. Отдаём его сейчас,
+        // до tool.started, чтобы панель пометила ход как промежуточный.
+        answerHold.release();
         const assistantMessage:ChatMessage={role:"assistant",content:result.text,tool_calls:result.calls,...(result.reasoning?{reasoning:result.reasoning}:{}),...(reasoningBlocks?{reasoningBlocks}:{})};
         messages.push(assistantMessage);
         // The assistant turn is part of the user-visible history, so it is persisted as it
@@ -1055,12 +1086,14 @@ export class AgentRuntime {
         if(!unverifiedReason)unverifiedReason="браузерная проверка не завершена";
         setWorkingCheck(working,"сценарий браузера","не проверен");
       }
+      stepAnswerHold?.release();
       await finishRun(stepLimitAnswer(),{});
     }catch(error){
       // Оборванный шаг: модель уже что-то написала или подумала, но шаг не завершился. Эта часть
       // живёт только в потоке, поэтому остановка или перезагрузка стирала бы её. Дописываем в
       // историю как есть — с пометкой ошибки у размышления, — и после перезагрузки незаконченный
       // ответ остаётся на месте, а не превращается в пустые строки.
+      stepAnswerHold?.release();
       const partial=(error&&typeof error==="object"&&"partial" in error?(error as {partial?:{text?:string;reasoning?:string;step?:number;blockId?:string;startedAt?:string}}).partial:undefined);
       if(partial&&request.conversationId&&((partial.text??"").trim()||(partial.reasoning??"").trim())){
         const finishedAt=new Date().toISOString();

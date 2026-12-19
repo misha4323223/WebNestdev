@@ -195,6 +195,8 @@ test("решение до продолжения идёт через question.as
   assert.match(INTERACTIVE_UI_RULES, /is a decision for question\.ask/);
   assert.match(INTERACTIVE_UI_RULES, /never replaces asking/);
   assert.doesNotMatch(INTERACTIVE_UI_RULES, /should become a choice before you guess/i);
+  assert.match(INTERACTIVE_UI_RULES, /never call question\.ask after the work is done/);
+  assert.match(INTERACTIVE_UI_RULES, /never resend the same answer/);
 });
 
 test("SEO: агент проверяет проект seo.check, аудит релиза делает панель", () => {

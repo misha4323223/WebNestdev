@@ -47,6 +47,7 @@ test("пропуск возвращает отказ и просьбу выбр�
   assert.equal(result.ok, false);
   assert.equal(result.cancelled, true);
   assert.match(result.note, /Не повторяй/);
+  assert.match(result.note, /ui\.render/);
 });
 
 test("одинаковые варианты не принимаются: ответ был бы неоднозначным", async () => {

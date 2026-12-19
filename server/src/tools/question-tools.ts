@@ -40,7 +40,8 @@ registerTool({
     "Input: {question: one short sentence, options: 2–8 items of {label, description?, imageUrl?}, multiSelect: whether several answers are allowed, maxSelections?: cap for multiSelect, allowCustom: let them write their own answer, default true}. " +
     "Use imageUrl to show two visual variants side by side (a screenshot URL from browser.screenshot works); it must be an http(s) URL or the project's own /api/projects/... screenshot. " +
     "Use it for real choices, not for permission to proceed, not for facts you can find in the project, and not more than once or twice per run. " +
-    "If the answer is cancelled or times out, do not repeat the question in chat: pick the most reasonable default yourself and say which one you picked.",
+    "Never call it after the work is finished, after the final answer or after ui.render: the next actions from ui.render already are the user's next step, and a question there only holds the run open and leads to a second answer. " +
+    "If the answer is cancelled or times out, do not repeat the question in chat: pick the most reasonable default yourself and say which one you picked; if the work is already finished, do not resend the final answer or ui.render.",
   parameters: {
     type: "object",
     properties: {
@@ -130,13 +131,13 @@ registerTool({
         cancelled: true,
         note:
           "Пользователь пропустил вопрос. Не повторяй его в чате: выбери самый разумный вариант по умолчанию, " +
-          "продолжи задачу и коротко скажи, что выбрал.",
+          "продолжи задачу и коротко скажи, что выбрал. Если работа уже закончена и ответ уже дан, не повторяй его и не вызывай ui.render снова — коротко скажи, что оставляешь как есть.",
       };
     }
     return {
       ok: false,
       error: resolution.error,
-      note: "Ответа нет. Не повторяй вопрос в чате: продолжай с разумным значением по умолчанию и скажи, что выбрал.",
+      note: "Ответа нет. Не повторяй вопрос в чате: продолжай с разумным значением по умолчанию и скажи, что выбрал. Если работа уже закончена и ответ уже дан, не повторяй его и не вызывай ui.render снова — коротко скажи, что оставляешь как есть.",
     };
   },
 });

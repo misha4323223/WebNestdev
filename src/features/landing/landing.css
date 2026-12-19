@@ -1,6 +1,6 @@
 /* Стили лендинга перенесены из присланного файла «для фрибаф.html».
    Все правила ограничены обёрткой .landing-page, чтобы не менять стили панели. */
-html:has(.landing-page){scroll-behavior:smooth}
+html:has(.landing-page){scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .landing-page{min-height:100vh;width:100%}
 /* Совпадающие имена классов из стилей панели: возвращаем лендингу исходный вид. */
 .landing-page .brand{font-weight:400;line-height:normal;min-width:0}
@@ -38,8 +38,6 @@ html:has(.landing-page){scroll-behavior:smooth}
 .landing-page .hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#c9a16d0b 1px,transparent 1px),linear-gradient(90deg,#c9a16d0b 1px,transparent 1px);background-size:50px 50px;mask-image:linear-gradient(#000,transparent 95%)}
 .landing-page .hero-grid{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);align-items:center;gap:20px;position:relative}
 .landing-page .hero-copy{min-width:0}
-/* Скрытый от глаз текст для поисковых систем: остаётся в DOM и в пререндеренном HTML. */
-.landing-page .seo-search{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:normal;border:0}
 .landing-page .eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);display:flex;align-items:center;gap:9px}
 .landing-page .eyebrow:before{content:"";width:20px;height:1px;background:var(--gold)}
 .landing-page h1{font-size:clamp(36px,4.2vw,52px);line-height:.98;letter-spacing:-.065em;margin:23px 0 22px;max-width:530px}

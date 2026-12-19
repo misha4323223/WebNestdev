@@ -37,6 +37,14 @@ test("правило выхода из проверки приходит тол�
   assert.ok(SYSTEM_PROMPT.includes(VERIFICATION_STOP_RULES));
 });
 
+test("финальный ответ пишется один раз и только после всех проверок", () => {
+  assert.match(SELF_CHECK_RULES, /ONE FINAL ANSWER, AFTER EVERYTHING IS CHECKED/);
+  assert.match(SELF_CHECK_RULES, /a step with no tool calls is your final answer/);
+  assert.match(SELF_CHECK_RULES, /a second answer in the chat is a defect/);
+  assert.match(SELF_CHECK_RULES, /never call question\.ask after the work is done/);
+  assert.ok(systemPromptFor(["fs.read", "fs.edit", "terminal.exec"]).includes(SELF_CHECK_RULES));
+});
+
 test("браузерная проверка включает правило финального скриншота", () => {
   const names = selectToolNames({ mode: "developer", task: "проверь клик", browserCheck: true });
   assert.ok(names.includes("browser.screenshot"));
