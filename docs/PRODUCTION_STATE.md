@@ -4,6 +4,16 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
+**19.12.2026, 21:35 UTC — добавлен IndexNow для ускорения индексации в Яндексе и Bing.**
+Ключ `2cbb45e8848bea640808247eb2cbd858` лежит в `public/2cbb45e8848bea640808247eb2cbd858.txt`
+(публичный адрес `https://nestdev.ru/2cbb45e8848bea640808247eb2cbd858.txt`). Скрипт
+`scripts/indexnow.mjs` берёт адреса из `dist/sitemap.xml`, проверяет, что прод отдаёт файл
+ключа, и отправляет список POST-запросом в `https://api.indexnow.org/indexnow` (до 10 000
+адресов за запрос, повторы при 429/5xx). Workflow `deploy` запускает его в job `deploy`
+после раскатки на все ноды и только при push в `main`; сбой шага не отменяет выкатку
+(`continue-on-error`). Google IndexNow не поддерживает. Проверка вручную после выкатки:
+`node scripts/indexnow.mjs --dry-run` и статус шага `Notify IndexNow` в Actions.
+
 **19.12.2026, 20:30 UTC — GitHub Actions работает; push в `main` сам выкатывает прод.**
 Коммит `9d7387d` (SEO-каркас, посадочные, витрина `/showcase`, `noindex` для входа и
 регистрации) отправлен в `main`; GitHub Actions для него запустил `production-ci` (success),

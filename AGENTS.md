@@ -176,6 +176,12 @@ production-конфигурация второй ноды. Их нужно до�
   проверить в Actions, что запуски `deploy` и `production-ci` для этого коммита завершились
   `success`, и при необходимости сверить `build` в `GET /api/health` с новым коммитом.
   Проверено 19.12.2026: push `9d7387d` в `main` запустил `deploy`, `CI` и `production-ci`.
+- После успешной выкатки по push в `main` workflow `deploy` отправляет адреса из
+  `dist/sitemap.xml` в IndexNow (`https://api.indexnow.org/indexnow`): Яндекс и Bing узнают
+  о новых и изменённых страницах. Google IndexNow не поддерживает. Ключ —
+  `public/2cbb45e8848bea640808247eb2cbd858.txt`, скрипт — `scripts/indexnow.mjs`; сбой шага
+  не отменяет выкатку (`continue-on-error`). Вручную: `node scripts/indexnow.mjs` или
+  `--dry-run` после `npm run build`.
 - Для изменений в сервере: сначала точечные тесты, затем `tsc -p server/tsconfig.json --noEmit`;
   для фронтенда — `tsc -b --noEmit`.
 - Не коммитить и не выкатывать без явной просьбы. Изменения остаются в рабочем дереве.

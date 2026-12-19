@@ -105,6 +105,15 @@ jobs:
       - name: Build web and server
         run: npm run build
 
+      # sitemap.xml передаётся в job deploy: после успешной выкатки он сообщает адреса в IndexNow.
+      - name: Upload sitemap for IndexNow
+        uses: actions/upload-artifact@v4
+        with:
+          name: sitemap-for-indexnow
+          path: dist/sitemap.xml
+          retention-days: 1
+          if-no-files-found: error
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
@@ -1284,3 +1293,23 @@ jobs:
              EGRESS_SCRIPT_SRC='$STAGING/deploy/scripts/egress-firewall.sh' bash -s" \
             < deploy/scripts/node3-sync.sh
           ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'" || true
+
+      # IndexNow: после успешной выкатки адреса из sitemap уходят Яндексу и Bing (общий адрес
+      # api.indexnow.org). Google IndexNow не поддерживает. Ошибка оповещения не отменяет
+      # выкатку: прод уже обновлён, шаг остаётся видимым как warning.
+      - name: Download sitemap for IndexNow
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: sitemap-for-indexnow
+          path: dist
+
+      - uses: actions/setup-node@v5
+        if: ${{ github.event_name == 'push' }}
+        with:
+          node-version: "26"
+
+      - name: Notify IndexNow
+        if: ${{ github.event_name == 'push' }}
+        continue-on-error: true
+        run: node scripts/indexnow.mjs
