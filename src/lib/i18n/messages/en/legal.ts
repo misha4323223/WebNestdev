@@ -52,6 +52,8 @@ export const legal: Partial<Record<MessageKey, string>> = {
   "blog.minutes": "{minutes} min",
   "blog.all": "All posts",
   "blog.related": "Read also",
+  "blog.ctaTitle": "Try it in NestDev",
+  "blog.ctaLead": "Describe the task in words — the agent builds the project, shows a preview and helps you publish it.",
   "blog.crumbsAria": "Path",
   "blog.crumbsRoot": "Blog",
 };

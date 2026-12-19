@@ -12,7 +12,9 @@ function escapeXml(value: string): string {
 }
 
 export function renderSitemap(pages: PublicPage[]): string {
-  const urls = pages.map(page => ({ loc: page.canonical, lastmod: page.lastmod }));
+  const urls = pages
+    .filter(page => !page.excludeFromSitemap)
+    .map(page => ({ loc: page.canonical, lastmod: page.lastmod }));
   const entries = urls.map(({ loc, lastmod }) =>
     "  <url><loc>" + escapeXml(loc) + "</loc>" + (lastmod ? "<lastmod>" + lastmod + "</lastmod>" : "") + "</url>",
   );

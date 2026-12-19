@@ -32,7 +32,7 @@ export function loadPublicSite(rootDir: string): PublicSite {
   try {
     const raw = JSON.parse(readFileSync(path.join(rootDir, MANIFEST), "utf8")) as { pages?: unknown };
     for (const item of Array.isArray(raw.pages) ? raw.pages : []) {
-      if (typeof item === "string" && item.startsWith("/") && item.length > 1) pages.add(item);
+      if (typeof item === "string" && item.startsWith("/")) pages.add(item);
     }
     known = true;
   } catch {
@@ -68,7 +68,9 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const canonical = canonicalPath(site, trimmed);
   if (canonical && canonical !== pathname) return { kind: "redirect", location: canonical + query };
-  if (canonical) return { kind: "page", file: canonical.slice(1) + "/index.html" };
+  if (canonical) return { kind: "page", file: canonical === "/" ? "index.html" : canonical.slice(1) + "/index.html" };
+  // `/home` — адрес приложения после входа, а не публичная страница: отдаём шаблон панели.
+  // Главная без записи в манифесте (старая сборка) тоже остаётся шаблоном.
   if (pathname === "/" || pathname === "/home") return { kind: "shell" };
   return { kind: "notFound" };
 }

@@ -5,7 +5,9 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
 import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
+import { LANDING_PAGES } from "../landing-pages/landing-pages";
 import "./landing.css";
+import "../landing-pages/landing-pages.css";
 
 /**
  * Публичный лендинг для гостя. Разметка, тексты и стили перенесены из присланного файла
@@ -126,12 +128,6 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
     if (!track) return;
     track.scrollBy({ left: direction * Math.max(152, track.clientWidth * 0.8), behavior: "smooth" });
   }
-
-  useEffect(() => {
-    const previous = document.title;
-    document.title = t("landing.meta.title");
-    return () => { document.title = previous; };
-  }, [t]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -309,28 +305,28 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             <p>{t("landing.features.lead")}</p>
           </div>
           <div className="cards">
-            <article className="feature">
+            <a className="feature" href="/showcase">
               <img alt="" src="/landing/card-sites.webp"/>
               <div className="feature-copy">
                 <h3>{t("landing.feature.sites.title")}</h3>
                 <p>{t("landing.feature.sites.text")}</p>
               </div>
-            </article>
-            <article className="feature">
+            </a>
+            <a className="feature" href="/showcase">
               <img alt="" src="/landing/card-games.webp"/>
               <div className="feature-copy">
                 <h3>{t("landing.feature.games.title")}</h3>
                 <p>{t("landing.feature.games.text")}</p>
               </div>
-            </article>
-            <article className="feature">
+            </a>
+            <a className="feature" href="/showcase">
               <img alt="" src="/landing/card-3d.webp"/>
               <div className="feature-copy">
                 <h3>{t("landing.feature.models.title")}</h3>
                 <p>{t("landing.feature.models.text")}</p>
               </div>
-            </article>
-            <article className="feature wide">
+            </a>
+            <a className="feature wide" href="/showcase">
               <picture>
                 <source media="(min-width:801px)" srcSet="/landing/card-apps-desk.webp"/>
                 <img alt="" src="/landing/card-apps-mob.webp"/>
@@ -339,7 +335,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
                 <h3>{t("landing.feature.apps.title")}</h3>
                 <p>{t("landing.feature.apps.text")}</p>
               </div>
-            </article>
+            </a>
           </div>
         </div>
       </section>
@@ -369,17 +365,17 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           </div>
           <div className="steps">
             <article className="step">
-              <span className="num">01</span><div className="ico">✦</div>
+              <div className="ico">✦</div>
               <h3>{t("landing.step1.title")}</h3>
               <p>{t("landing.step1.text")}</p>
             </article>
             <article className="step">
-              <span className="num">02</span><div className="ico">⌘</div>
+              <div className="ico">⌘</div>
               <h3>{t("landing.step2.title")}</h3>
               <p>{t("landing.step2.text")}</p>
             </article>
             <article className="step">
-              <span className="num">03</span><div className="ico">↗</div>
+              <div className="ico">↗</div>
               <h3>{t("landing.step3.title")}</h3>
               <p>{t("landing.step3.text")}</p>
             </article>
@@ -398,12 +394,39 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           </div>
         </div>
       </section>
+      <section className="section lp-branches" aria-label="Направления NestDev">
+        <div className="wrap">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">С чего начать</span>
+              <h2>Два направления NestDev</h2>
+            </div>
+            <p>Выберите свою задачу: создать сайт без кода или разработать приложение с ИИ-агентом.</p>
+          </div>
+          <div className="lp-branch-grid">
+            <article className="lp-branch">
+              <h3>Для бизнеса и новичков</h3>
+              <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
+              <div className="lp-branch-links">
+                {LANDING_PAGES.filter(page => page.audience === "beginner").map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+              </div>
+            </article>
+            <article className="lp-branch">
+              <h3>Для разработчиков</h3>
+              <p>Облачная IDE, ИИ-агент и вайб-кодинг — от промпта до публикации.</p>
+              <div className="lp-branch-links">
+                {LANDING_PAGES.filter(page => page.audience === "developer").map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
       <section className="seo-search" aria-label="Создание сайтов и приложений с ИИ">
         <h2>Создать сайт за 5 минут с помощью нейросети</h2>
         <p>NestDev — российская платформа и ИИ-конструктор сайтов, веб-приложений, мобильных приложений и игр без кода. Опишите идею — ИИ-агент создаст сайт, лендинг, интернет-магазин, портал, дашборд или 3D-игру, поможет с дизайном, текстом, вёрсткой и backend. Разработка на ИИ онлайн: предпросмотр, правки в чате, домен и публикация.</p>
         <p>Сайт с помощью нейросети и ИИ: на платформе можно создать сайт с помощью нейросети бесплатно, создать сайт с помощью ИИ и узнать, как создать сайт с нейросетью. Нейросеть для создания сайтов и ИИ конструктор сайтов заменяют ручную разработку: создание сайта с помощью нейросети занимает минуты. Нейросеть для создания приложений собирает веб-приложение без кода и мобильное приложение с ИИ, помогает создать приложение с помощью нейросети бесплатно и создать игру с ИИ. ИИ-агент для разработки, ИИ агент, вайбкодинг и генерация сайтов нейросетью — всё в одном окне: предпросмотр, правки в чате, домен и публикация.</p>
         <p>Создать сайт бесплатно, создать сайт за 5 минут, ИИ-конструктор сайтов без кода, создать веб-приложение с ИИ, создать 3D-игру с нейросетью.</p>
-        <p><a href="/register">Создать сайт за 5 минут</a>, <a href="/home">быстрый старт и шаблоны</a>, <a href="/blog">блог о разработке с ИИ</a>, <a href="/login">вход в аккаунт</a>.</p>
+        <p><a href="/register">Создать сайт за 5 минут</a>, <a href="/showcase">примеры готовых проектов</a>, <a href="/home">быстрый старт и шаблоны</a>, <a href="/blog">блог о разработке с ИИ</a>, <a href="/login">вход в аккаунт</a>.</p>
       </section>
     </main>
     <footer>

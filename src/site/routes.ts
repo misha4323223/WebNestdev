@@ -1,4 +1,6 @@
 import { BLOG_POSTS, blogPath } from "../features/blog/blog-posts";
+import { LANDING_PAGES } from "../features/landing-pages/landing-pages";
+import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
 import { ruDateToIso } from "./ru-date";
 
@@ -25,6 +27,16 @@ export type PublicPage = {
   /** Путь от раздела к странице для `BreadcrumbList`. */
   breadcrumb?: { name: string; path: string }[];
   article?: { published?: string; section?: string };
+  /** Служебная страница (вход, регистрация): в sitemap не попадает. */
+  excludeFromSitemap?: boolean;
+  /** Страница без индексации: в шапке будет `meta robots noindex, follow`. */
+  noindex?: boolean;
+  /** Приложение для JSON-LD `SoftwareApplication` на посадочных страницах. */
+  software?: { name: string; category: string };
+  /** Вопросы и ответы: тот же массив выводится на странице и в `FAQPage`. */
+  faq?: { question: string; answer: string }[];
+  /** Список карточек страницы (витрина примеров): выводится в JSON-LD `ItemList`. */
+  itemList?: { name: string; url: string }[];
 };
 
 const HOME_PAGE: PublicPage = {
@@ -37,6 +49,18 @@ const HOME_PAGE: PublicPage = {
   image: SITE.url + "/landing/hero.webp",
 };
 
+const SHOWCASE_PAGE: PublicPage = {
+  path: SHOWCASE_PATH,
+  title: "Примеры проектов, созданных ИИ — NestDev",
+  description: "Посмотрите, какие сайты, интернет-магазины, приложения и игры можно создать с ИИ-агентом NestDev. Изучите примеры и запустите собственный проект по описанию.",
+  canonical: SITE.url + SHOWCASE_PATH,
+  type: "website",
+  lastmod: "2026-12-19",
+  image: SITE.url + "/landing/card-sites.webp",
+  breadcrumb: [{ name: "Главная", path: "/" }, { name: "Витрина", path: SHOWCASE_PATH }],
+  itemList: SHOWCASE_PROJECTS.map(project => ({ name: project.title, url: SITE.url + SHOWCASE_PATH + "#" + project.slug })),
+};
+
 const REGISTER_PAGE: PublicPage = {
   path: "/register",
   title: "Создать аккаунт NestDev — создать сайт за 5 минут с ИИ",
@@ -44,6 +68,8 @@ const REGISTER_PAGE: PublicPage = {
   canonical: SITE.url + "/register",
   type: "website",
   lastmod: "2026-12-16",
+  excludeFromSitemap: true,
+  noindex: true,
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Регистрация", path: "/register" }],
 };
 
@@ -54,6 +80,8 @@ const LOGIN_PAGE: PublicPage = {
   canonical: SITE.url + "/login",
   type: "website",
   lastmod: "2026-12-16",
+  excludeFromSitemap: true,
+  noindex: true,
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
@@ -84,6 +112,19 @@ export function buildPublicPages(): PublicPage[] {
   if (cached) return cached;
   cached = [
     HOME_PAGE,
+    ...LANDING_PAGES.map((landing): PublicPage => ({
+      path: landing.path,
+      title: landing.title,
+      description: landing.description,
+      canonical: SITE.url + landing.path,
+      type: "website",
+      lastmod: landing.lastmod,
+      image: SITE.url + landing.image,
+      breadcrumb: [{ name: "Главная", path: "/" }, { name: landing.crumb, path: landing.path }],
+      software: { name: "NestDev", category: "DeveloperApplication" },
+      faq: landing.faq,
+    })),
+    SHOWCASE_PAGE,
     REGISTER_PAGE,
     LOGIN_PAGE,
     BLOG_HUB,

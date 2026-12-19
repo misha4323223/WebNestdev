@@ -7,7 +7,7 @@ import { decidePublicRequest,loadPublicSite,type PublicSite } from "./public-rou
 
 const SITE: PublicSite = {
   known: true,
-  pages: new Set(["/blog", "/blog/connectors", "/legal", "/legal/offer"]),
+  pages: new Set(["/", "/blog", "/blog/connectors", "/legal", "/legal/offer"]),
   notFoundHtml: "<html>404</html>",
 };
 
@@ -36,13 +36,21 @@ test("неизвестный адрес — 404, а не приложение", 
   assert.deepEqual(decidePublicRequest(SITE, "/blog/no-such-post/"), { kind: "notFound" });
 });
 
-test("главная и favicon обрабатываются отдельно", () => {
-  assert.deepEqual(decidePublicRequest(SITE, "/"), { kind: "shell" });
-  assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "shell" });
+test("главная — пререндеренная страница, /home — шаблон приложения, favicon обрабатывается отдельно", () => {
+  assert.deepEqual(decidePublicRequest(SITE, "/"), { kind: "page", file: "index.html" });
+  assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "page", file: "index.html" });
+  assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/home?tab=projects"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/favicon.ico"), {
     kind: "redirect",
     location: "/brand/nestdev-icon-64.png",
   });
+});
+
+test("старый манифест без главной оставляет её шаблоном приложения", () => {
+  const old: PublicSite = { ...SITE, pages: new Set(["/blog"]) };
+  assert.deepEqual(decidePublicRequest(old, "/"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(old, "/home"), { kind: "shell" });
 });
 
 test("без манифеста сборки сервер отдаёт панель на любой адрес, как раньше", async () => {
@@ -65,7 +73,7 @@ test("манифест сборки и страница 404 читаются с 
     await writeFile(path.join(dir, "404.html"), "<html>404</html>");
     const site = loadPublicSite(dir);
     assert.equal(site.known, true);
-    assert.deepEqual([...site.pages], ["/blog"]);
+    assert.deepEqual([...site.pages], ["/", "/blog"]);
     assert.equal(site.notFoundHtml, "<html>404</html>");
   } finally {
     await rm(dir, { recursive: true, force: true });

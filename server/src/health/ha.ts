@@ -29,19 +29,42 @@ function dataDir(): string {
   return process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
 }
 
-async function readOne(dir: string, node: string): Promise<HaNodeStatus | null> {
-  try {
-    const parsed = JSON.parse(await readFile(path.join(dir, `ha-status-${node}.json`), "utf8"));
-    if (!parsed || typeof parsed !== "object") return null;
-    return { ...parsed, node: typeof parsed.node === "string" ? parsed.node : node };
-  } catch {
-    return null;
+const READ_ATTEMPTS = 3;
+const READ_RETRY_MS = 30;
+
+function wait(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function readOne(
+  dir: string,
+  node: string,
+  readText: (file: string) => Promise<string>,
+): Promise<HaNodeStatus | null> {
+  const file = path.join(dir, `ha-status-${node}.json`);
+  // Снимок заменяется атомарным переименованием каждые 5 секунд. На общем Gluster
+  // чтение с другого узла может в этот момент вернуть ESTALE или ENOENT. Короткий
+  // повтор не даёт разовой гонке превратиться в ложную тревогу «нет снимка».
+  for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
+    try {
+      const parsed = JSON.parse(await readText(file));
+      if (parsed && typeof parsed === "object") {
+        return { ...parsed, node: typeof parsed.node === "string" ? parsed.node : node };
+      }
+    } catch {
+      // Пробуем ещё раз: файл мог быть в момент замены или временно недоступен.
+    }
+    if (attempt < READ_ATTEMPTS) await wait(READ_RETRY_MS);
   }
+  return null;
 }
 
 /** Прочитать оба снимка; отсутствующий файл — это `null`, а не ошибка всего health. */
-export async function readHaStatuses(dir = dataDir()): Promise<Array<HaNodeStatus | null>> {
-  return Promise.all(NODES.map(node => readOne(dir, node)));
+export async function readHaStatuses(
+  dir = dataDir(),
+  readText: (file: string) => Promise<string> = file => readFile(file, "utf8"),
+): Promise<Array<HaNodeStatus | null>> {
+  return Promise.all(NODES.map(node => readOne(dir, node, readText)));
 }
 
 function fresh(status: HaNodeStatus, now: number): boolean {

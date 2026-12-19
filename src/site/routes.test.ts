@@ -42,10 +42,47 @@ describe("карта публичных страниц", () => {
     expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(10);
   });
 
+  it("пять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
+    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/ai-ide", "/vibe-coding"];
+    for (const path of landingPaths) {
+      const page = pages.find(item => item.path === path);
+      expect(page, path).toBeDefined();
+      expect(page?.type).toBe("website");
+      expect(page?.breadcrumb?.length).toBe(2);
+      expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(page?.image?.startsWith(SITE.url + "/")).toBe(true);
+      expect(page?.software).toBeDefined();
+      expect(page?.faq?.length).toBeGreaterThanOrEqual(3);
+      expect(page?.excludeFromSitemap).toBeUndefined();
+    }
+    expect(pages.some(page => page.path.includes("alternativa"))).toBe(false);
+    expect(pages.find(page => page.path === "/login")?.excludeFromSitemap).toBe(true);
+    expect(pages.find(page => page.path === "/register")?.excludeFromSitemap).toBe(true);
+    expect(pages.find(page => page.path === "/login")?.noindex).toBe(true);
+    expect(pages.find(page => page.path === "/register")?.noindex).toBe(true);
+    expect(pages.find(page => page.path === "/")?.noindex).toBeUndefined();
+  });
+
+  it("витрина есть в карте, у неё хлебные крошки и список примеров для JSON-LD", () => {
+    const page = pages.find(item => item.path === "/showcase");
+    expect(page).toBeDefined();
+    expect(page?.type).toBe("website");
+    expect(page?.breadcrumb?.length).toBe(2);
+    expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(page?.image?.startsWith(SITE.url + "/")).toBe(true);
+    expect(page?.itemList?.length).toBe(6);
+    for (const item of page?.itemList ?? []) {
+      expect(item.url.startsWith(SITE.url + "/showcase#")).toBe(true);
+    }
+    expect(page?.excludeFromSitemap).toBeUndefined();
+  });
+
   it("pageMeta находит страницу и не зависит от косой черты", () => {
     expect(pageMeta("/blog")?.path).toBe("/blog");
     expect(pageMeta("/blog/")?.path).toBe("/blog");
     expect(pageMeta("/blog/connectors")?.type).toBe("article");
+    expect(pageMeta("/ai-ide/")?.path).toBe("/ai-ide");
+    expect(pageMeta("/showcase/")?.path).toBe("/showcase");
     expect(pageMeta("/no-such-page")).toBeUndefined();
   });
 });

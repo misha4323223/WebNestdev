@@ -51,6 +51,8 @@ export const legal = {
   "blog.minutes": "{minutes} мин",
   "blog.all": "Все материалы",
   "blog.related": "Читайте также",
+  "blog.ctaTitle": "Попробовать в NestDev",
+  "blog.ctaLead": "Опишите задачу словами — агент соберёт проект, покажет предпросмотр и поможет его опубликовать.",
   "blog.crumbsAria": "Путь",
   "blog.crumbsRoot": "Блог",
 } as const;

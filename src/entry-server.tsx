@@ -3,6 +3,10 @@ import { BrandWordmark } from "./components/BrandWordmark";
 import { BlogScreen } from "./features/blog/BlogScreen";
 import { LegalScreen } from "./features/legal/LegalScreen";
 import { LandingScreen } from "./features/landing/LandingScreen";
+import { LandingPageScreen } from "./features/landing-pages/LandingPageScreen";
+import { isLandingPagePath } from "./features/landing-pages/landing-pages";
+import { ShowcaseScreen } from "./features/showcase/ShowcaseScreen";
+import { isShowcasePath } from "./features/showcase/showcase";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { renderHead, renderNotFoundHead } from "./site/head";
 import { buildPublicPages, type PublicPage } from "./site/routes";
@@ -39,6 +43,12 @@ function renderPageBody(page: PublicPage): string {
     // Главная и экраны входа тоже получают готовый HTML: поисковик видит текст лендинга,
     // а не пустой <div id="root">, и после загрузки React заменяет его интерактивной версией.
     markup = renderToStaticMarkup(<LandingScreen onAuthenticated={() => {}}/>);
+  } else if (isLandingPagePath(page.path)) {
+    // Посадочные страницы под сегменты: готовый текст, вопросы и ссылки без JavaScript.
+    markup = renderToStaticMarkup(<LandingPageScreen path={page.path}/>);
+  } else if (isShowcasePath(page.path)) {
+    // Витрина примеров: карточки, превью-сцены и запросы в готовом HTML.
+    markup = renderToStaticMarkup(<ShowcaseScreen path={page.path}/>);
   } else if (page.path === "/register" || page.path === "/login") {
     markup = renderToStaticMarkup(<AuthScreen onAuthenticated={() => {}} initialMode={page.path === "/register" ? "register" : "login"}/>);
   } else if (page.path.startsWith("/blog")) {

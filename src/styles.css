@@ -4650,6 +4650,12 @@ button,textarea{font:inherit}button{color:inherit}
 .blog-post-body ul li{position:relative;padding-left:18px}
 .blog-post-body ul li::before{content:"";position:absolute;left:2px;top:.66em;width:5px;height:5px;border-radius:50%;background:#c3a06a;box-shadow:0 0 0 3px rgba(216,178,122,.1)}
 .blog-note{position:relative;margin:10px 0 0;padding:14px 16px 14px 18px;border:1px solid rgba(216,178,122,.2);border-left:2px solid #c6a674;border-radius:12px;background:linear-gradient(180deg,rgba(216,178,122,.075),rgba(216,178,122,.028));color:#c8bfae;font-size:12.5px;line-height:1.7}
+.blog-cta{margin:34px 0 0;padding:22px;border:1px solid rgba(216,178,122,.22);border-radius:18px;background:linear-gradient(150deg,rgba(216,178,122,.08),rgba(216,178,122,.02) 60%),#101317}
+.blog-cta h2{margin:0 0 8px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:#f0f2f5}
+.blog-cta p{margin:0 0 14px;color:#939da8;font-size:12px;line-height:1.65}
+.blog-cta-links{display:flex;flex-wrap:wrap;gap:8px}
+.blog-cta-links a{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid rgba(216,178,122,.28);border-radius:999px;color:#e7d2ad;font-size:12px;text-decoration:none;transition:border-color .18s ease,background .18s ease,color .18s ease}
+.blog-cta-links a:hover{border-color:rgba(216,178,122,.6);background:rgba(216,178,122,.1);color:#f4e3c4}
 .blog-post-foot{margin:28px 0 0;padding-top:16px;border-top:1px solid var(--line-warm-soft)}
 .blog-back{display:inline-flex;align-items:center;gap:6px;color:#a2937b;font-size:10.5px;text-decoration:none}
 .blog-back:hover{color:#e8d2ad}

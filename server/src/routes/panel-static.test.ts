@@ -94,6 +94,7 @@ test("without a built panel nothing is registered, so a source run still starts"
   }
 });
 
+const LANDING_PAGE = '<!doctype html><html><head><title>NestDev — создать сайт с помощью нейросети</title></head><body>Лендинг</body></html>';
 const BLOG_PAGE = '<!doctype html><html><head><title>Блог — NestDev</title></head><body>Блог</body></html>';
 const POST_PAGE = '<!doctype html><html><head><title>Статья — NestDev</title></head><body>Статья</body></html>';
 const NOT_FOUND_PAGE = '<!doctype html><html><head><title>Страница не найдена</title></head><body>Нет такой страницы</body></html>';
@@ -103,9 +104,9 @@ async function prerenderedPanel() {
   const dir = await mkdtemp(path.join(tmpdir(), "panel-static-prerender-"));
   await mkdir(path.join(dir, "assets"), { recursive: true });
   await mkdir(path.join(dir, "blog", "connectors"), { recursive: true });
-  await writeFile(path.join(dir, "index.html"), DOCUMENT);
+  await writeFile(path.join(dir, "index.html"), LANDING_PAGE);
   await writeFile(path.join(dir, "assets", "app-1a2b3c.js"), "console.log(1);\n");
-  await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/blog", "/blog/connectors", "/blog/missing-file"] }));
+  await writeFile(path.join(dir, "site-routes.json"), JSON.stringify({ pages: ["/", "/blog", "/blog/connectors", "/blog/missing-file"] }));
   await writeFile(path.join(dir, "blog", "index.html"), BLOG_PAGE);
   await writeFile(path.join(dir, "blog", "connectors", "index.html"), POST_PAGE);
   await writeFile(path.join(dir, "404.html"), NOT_FOUND_PAGE);
@@ -186,10 +187,30 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
     assert.equal(missingHead.body, "");
     assert.equal(missingHead.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
 
-    // Главная остаётся приложением: это документ сборки, а не пререндеренная страница.
+    // Главная — пререндеренная публичная страница: короткий общий кэш и валидаторы.
     const home = await app.inject({ method: "GET", url: "/?verify_email=abc" });
     assert.equal(home.statusCode, 200);
-    assert.equal(home.body, DOCUMENT);
+    assert.equal(home.body, LANDING_PAGE);
+    assert.equal(home.headers["cache-control"], "public, max-age=60, must-revalidate");
+    assert.ok(home.headers.etag, "у главной должен быть etag");
+    assert.ok(home.headers["last-modified"], "у главной должен быть last-modified");
+
+    const homeConditional = await app.inject({
+      method: "GET",
+      url: "/",
+      headers: { "if-none-match": String(home.headers.etag) },
+    });
+    assert.equal(homeConditional.statusCode, 304);
+    assert.equal(homeConditional.body, "");
+
+    // `/home` — адрес приложения после входа: шаблон без кэша и без валидаторов.
+    const appHome = await app.inject({ method: "GET", url: "/home" });
+    assert.equal(appHome.statusCode, 200);
+    assert.equal(appHome.body, LANDING_PAGE);
+    assert.equal(appHome.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
+    assert.equal(appHome.headers.etag, undefined);
+    assert.equal(appHome.headers["last-modified"], undefined);
+    assert.equal(appHome.headers["x-robots-tag"], "noindex");
   } finally {
     await app.close();
     await panel.cleanup();

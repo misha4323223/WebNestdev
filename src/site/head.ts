@@ -19,6 +19,7 @@ export function escapeHtml(value: string): string {
 
 function metaTags(page: PublicPage): string[] {
   const tags = [
+    ...(page.noindex ? [`<meta name="robots" content="noindex, follow"/>`] : []),
     `<meta name="description" content="${escapeHtml(page.description)}"/>`,
     `<link rel="canonical" href="${escapeHtml(page.canonical)}"/>`,
     `<meta property="og:site_name" content="${escapeHtml(SITE.name)}"/>`,
@@ -85,6 +86,45 @@ function pageGraph(page: PublicPage): Record<string, unknown>[] {
       ...(page.article.section ? { articleSection: page.article.section } : {}),
       author: { "@id": SITE.url + "/#organization" },
       publisher: { "@id": SITE.url + "/#organization" },
+    });
+  }
+  if (page.software) {
+    graph.push({
+      "@type": "SoftwareApplication",
+      "@id": page.canonical + "#app",
+      name: page.software.name,
+      applicationCategory: page.software.category,
+      operatingSystem: "Web",
+      url: page.canonical,
+      description: page.description,
+      inLanguage: "ru-RU",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "RUB" },
+      publisher: { "@id": SITE.url + "/#organization" },
+    });
+  }
+  if (page.itemList && page.itemList.length > 0) {
+    graph.push({
+      "@type": "ItemList",
+      "@id": page.canonical + "#projects",
+      name: page.title,
+      numberOfItems: page.itemList.length,
+      itemListElement: page.itemList.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        url: item.url,
+      })),
+    });
+  }
+  if (page.faq && page.faq.length > 0) {
+    graph.push({
+      "@type": "FAQPage",
+      "@id": page.canonical + "#faq",
+      mainEntity: page.faq.map(item => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: { "@type": "Answer", text: item.answer },
+      })),
     });
   }
   if (page.breadcrumb && page.breadcrumb.length > 1) {

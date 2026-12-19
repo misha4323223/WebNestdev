@@ -49,6 +49,22 @@ test("без HA-файлов проверки не добавляются", asyn
   });
 });
 
+test("кратковременный ESTALE при замене снимка не превращается в потерю статуса", async () => {
+  const stale = Object.assign(new Error("Stale file handle"), { code: "ESTALE" });
+  let primaryReads = 0;
+  const readText = async (file: string) => {
+    if (file.endsWith("ha-status-node-1.json")) {
+      primaryReads += 1;
+      if (primaryReads === 1) throw stale;
+      return JSON.stringify(primary);
+    }
+    return JSON.stringify(standby);
+  };
+  const [first] = await readHaStatuses("/any", readText);
+  assert.equal(primaryReads, 2);
+  assert.equal(first?.role, "primary");
+});
+
 test("свежая пара primary/standby проходит все проверки", async () => {
   await withDir(async dir => {
     await writeStatus(dir, "node-1", primary);
