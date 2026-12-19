@@ -63,7 +63,7 @@ jobs:
       PYTHON: python3
       SA_KEY_FILE: /tmp/pki-kms-sa.json
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
