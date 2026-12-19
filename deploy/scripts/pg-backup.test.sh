@@ -71,6 +71,7 @@ cat > "$WORK/bin/sudo" <<'STUB'
 set -euo pipefail
 printf 'sudo %s\n' "$*" >> "$STUB_LOG"
 case "$*" in
+  *"psql"*"pg_is_in_recovery"*) printf '%s\n' "${STUB_IN_RECOVERY:-f}" ;;
   *"psql"*"SELECT 1 FROM pg_database"*) printf '1\n' ;;
   *"psql"*"pg_database_size"*) printf '4194304\n' ;;
   *"psql"*"CREATE DATABASE"*) exit 0 ;;
@@ -167,6 +168,14 @@ PG_MODE=system run_script system-restore restore-drill
 expect_code 0
 expect_file 'pg_restore -p 5433' "$LOG"
 expect_file 'восстановление проверено: 42 таблиц' "$WORK/system-restore.err"
+
+echo "ok - system PostgreSQL: на standby бэкап и учебное восстановление пропускаются"
+CASE=standby
+: > "$LOG"
+PG_MODE=system run_script standby backup STUB_IN_RECOVERY=t
+expect_code 0
+expect_file 'узел не primary' "$WORK/standby.err"
+expect_no_file 'pg_dump' "$LOG"
 
 echo "ok - проверка свежести: успех и отказ"
 CASE=check

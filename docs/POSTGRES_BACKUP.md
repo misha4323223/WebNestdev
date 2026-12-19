@@ -34,22 +34,34 @@ Actions с новой версией скрипта ещё нужно прове
 | 13:00 каждый день | последнему бэкапу не больше 30 часов, размер совпадает с манифестом | `check` |
 | 1-е число, 07:00 | скачать последний бэкап, восстановить в `restore_check_<время>`, проверить таблицы, удалить | `restore-drill` |
 
-Расписание и запуск — GitHub Actions (`.github/workflows/pg-backup.yml`). Скрипт выполняется на
-ВМ по SSH (или на self-hosted runner), поэтому заходить на сервер руками не нужно. Журнал
-каждого запуска и ошибки видны в Actions.
+Расписание и запуск — **systemd-таймеры на ВМ** (не зависят от GitHub): `MODE=setup` ставит
+`webnestdev-pg-backup.timer` (ежедневно 02:30 UTC), `webnestdev-pg-backup-check.timer` (10:00 UTC)
+и `webnestdev-pg-backup-drill.timer` (1-е число 04:00 UTC). Таймеры стоят на `node-1` и `node-2`,
+а дамп и учебное восстановление идут только на текущей primary (на standby шаг пропускается).
+Пропущенный из-за выключения ВМ запуск выполняется после включения (`Persistent=true`).
+Журнал: `journalctl -u webnestdev-pg-backup.service` (и `-check`, `-drill`).
 
-Почему не cron на ВМ: у владельца нет терминала на сервере, а установка systemd-таймера
-потребовала бы правки выкатки и root-доступа. Отдельный workflow не может сломать деплой, а
-история запусков уже есть. Когда появятся runner-узлы (этап 3), таймер переедет на них.
+Установка и проверка на каждой ноде:
+
+```bash
+sudo /usr/local/sbin/webnestdev-pg-backup setup
+systemctl list-timers 'webnestdev-pg-backup*'
+sudo /usr/local/sbin/webnestdev-pg-backup check
+```
+
+GitHub Actions (`.github/workflows/pg-backup.yml`) больше не снимает бэкап по расписанию: там
+осталась только внешняя проверка свежести в 13:00 МСК и ручной запуск режимов. Так GitHub
+может перестать работать, а бэкап продолжит идти; если локальный таймер сломается, внешняя
+проверка это покажет.
 
 ## 2. Из чего состоит
 
 | Файл | Роль |
 | --- | --- |
-| `deploy/scripts/pg-backup.sh` | оболочка: `pg_dump` контейнера или системного кластера (`PG_MODE`), проверка архива, загрузка, учебное восстановление |
+| `deploy/scripts/pg-backup.sh` | оболочка: `pg_dump` контейнера или системного кластера (`PG_MODE`), проверка архива, загрузка, учебное восстановление, установка systemd-таймеров (`setup`) |
 | `server/src/storage/postgres-backup.ts` | ключи, манифест, контрольная сумма, проверка свежести, чтение для восстановления |
 | `server/src/scripts/postgres-backup.ts` | CLI внутри образа сервера (`put`, `manifest`, `check`, `get`) |
-| `.github/workflows/pg-backup.yml` | расписание, SSH, режимы, журнал |
+| `.github/workflows/pg-backup.yml` | внешняя проверка свежести по расписанию, ручной запуск режимов |
 | `deploy/scripts/pg-backup.test.sh` | проверка оболочки без реальных Docker и базы (заглушки `docker`/`sudo`) |
 
 В режиме `container` дамп снимает **контейнер `postgres:17`**. В режиме `system` используется

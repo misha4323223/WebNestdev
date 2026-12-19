@@ -17,9 +17,16 @@
 #                      совпадает с манифестом (ничего не скачивает)
 #   MODE=restore-drill скачать последний бэкап, восстановить в базу restore_check_<время>,
 #                      проверить таблицы и удалить её (KEEP_RESTORE_DB=1 — оставить для разбора)
+#   MODE=setup         поставить локальные systemd-таймеры (нужен root): ежедневный бэкап,
+#                      ежедневная проверка свежести и учебное восстановление раз в месяц
+#
+# Локальные таймеры не зависят от GitHub Actions: их ставит `MODE=setup` на каждой ноде,
+# а работают они только на текущей primary (на standby шаг пропускается).
 #
 # Переменные:
-#   APP_DIR=~/webnestdev/src       каталог с docker-compose.yml и .env
+#   APP_DIR=~/webnestdev/src       каталог с docker-compose.yml и .env (при запуске не из
+#                                  setup ищется также в /home/Misha/webnestdev/src и
+#                                  /home/ubuntu/webnestdev/src)
 #   COMPOSE_FILE=docker-compose.yml
 #   SERVICE=webnestdev-server      сервис, внутри которого живёт S3-клиент
 #   PG_SERVICE=postgres            сервис базы в container-режиме
@@ -34,8 +41,13 @@
 set -Eeuo pipefail
 umask 077
 
-MODE="${MODE:-backup}"
-APP_DIR="${APP_DIR:-$HOME/webnestdev/src}"
+MODE="${1:-${MODE:-backup}}"
+if [ -z "${APP_DIR:-}" ]; then
+  for dir in "$HOME/webnestdev/src" /home/Misha/webnestdev/src /home/ubuntu/webnestdev/src; do
+    [ -d "$dir" ] && { APP_DIR="$dir"; break; }
+  done
+  APP_DIR="${APP_DIR:-$HOME/webnestdev/src}"
+fi
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
 # Обычно compose сам читает `.env`; на node-2 его нет, а общие значения лежат в двух
 # явных файлах. Их можно передать снаружи, иначе скрипт найдёт их рядом с compose.
@@ -52,6 +64,7 @@ TMP=""
 SCRATCH=""
 PG_DB=""
 PG_USER=""
+SELF=/usr/local/sbin/webnestdev-pg-backup
 DB_IDENT='^[A-Za-z0-9_][A-Za-z0-9_-]{0,62}$'
 
 log() { printf '[pg-backup] %s\n' "$*" >&2; }
@@ -59,6 +72,10 @@ fail() { log "ОШИБКА: $*"; exit 1; }
 
 dc() {
   local args=(-f "$COMPOSE_FILE") file
+  # На node-2 контейнеры подняты с override-файлом; без него compose может не найти сервис.
+  if [ "$COMPOSE_FILE" = docker-compose.yml ] && [ -f docker-compose.override.yml ]; then
+    args+=(-f docker-compose.override.yml)
+  fi
   for file in ${COMPOSE_ENV_FILES:-}; do args+=(--env-file "$file"); done
   docker compose "${args[@]}" "$@"
 }
@@ -142,7 +159,9 @@ log "PostgreSQL mode: $PG_MODE"
 # журналу. Занятая блокировка — это не ошибка: следующий запуск просто не нужен.
 if [ "$MODE" = "backup" ]; then
   command -v flock >/dev/null 2>&1 || fail "flock не найден: без него нельзя гарантировать один бэкап за раз"
-  exec 9>"${TMPDIR:-/tmp}/webnestdev-pg-backup.lock"
+  # Имя с uid: root из systemd и ручной запуск от Misha не должны делить файл в /tmp —
+  # при protected_regular root не может открыть чужой файл в /tmp (проверено 19.12.2026).
+  exec 9>"${TMPDIR:-/tmp}/webnestdev-pg-backup-$(id -u).lock"
   if ! flock -n 9; then
     log "бэкап уже выполняется — этот запуск пропущен"
     exit 0
@@ -179,6 +198,106 @@ database_bytes() {
   raw=$(printf '%s' "$raw" | tr -d '[:space:]')
   [[ "$raw" =~ ^[0-9]+$ ]] || fail "база вернула некорректный размер: $raw"
   printf '%s' "$raw"
+}
+
+# Таймеры стоят на обеих нодах, а дамп и учебное восстановление идут только на текущей
+# primary: на standby нет смысла снимать дамп и нельзя создавать учебную базу. Без этой
+# защиты после switchover обе ноды делали бы бэкап и мешали друг другу.
+require_primary() {
+  local role
+  role=$(sudo -n -u postgres psql -p "$PG_PORT" -Atc 'select pg_is_in_recovery();' 2>/dev/null || echo unknown)
+  if [ "$role" != f ]; then
+    log "узел не primary (in_recovery=$role) — шаг пропущен"
+    exit 0
+  fi
+}
+
+require_root() {
+  [ "$(id -u)" = 0 ] || fail "нужен root: sudo $SELF setup"
+}
+
+setup_timers() {
+  require_root
+  # Установленная копия запускает саму себя из systemd; при первом запуске копируем скрипт.
+  if [ "$(readlink -f "$0")" != "$(readlink -f "$SELF" 2>/dev/null || echo "$SELF")" ]; then
+    install -m 0755 "$0" "$SELF"
+  fi
+  local pg_unit="postgresql@17-main.service"
+  cat > /etc/systemd/system/webnestdev-pg-backup.service <<UNIT
+[Unit]
+Description=WebNestDev PostgreSQL daily logical backup
+After=${pg_unit} docker.service
+Wants=${pg_unit} docker.service
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=${APP_DIR}
+ExecStart=${SELF} backup
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-backup.timer <<UNIT
+[Unit]
+Description=Daily WebNestDev PostgreSQL logical backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=webnestdev-pg-backup.service
+
+[Install]
+WantedBy=timers.target
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-backup-check.service <<UNIT
+[Unit]
+Description=WebNestDev PostgreSQL backup freshness check
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=${APP_DIR}
+ExecStart=${SELF} check
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-backup-check.timer <<UNIT
+[Unit]
+Description=Daily WebNestDev PostgreSQL backup freshness check
+
+[Timer]
+OnCalendar=*-*-* 10:00:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=webnestdev-pg-backup-check.service
+
+[Install]
+WantedBy=timers.target
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-backup-drill.service <<UNIT
+[Unit]
+Description=WebNestDev PostgreSQL backup restore drill
+After=${pg_unit} docker.service
+Wants=${pg_unit} docker.service
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=${APP_DIR}
+ExecStart=${SELF} restore-drill
+UNIT
+  cat > /etc/systemd/system/webnestdev-pg-backup-drill.timer <<UNIT
+[Unit]
+Description=Monthly WebNestDev PostgreSQL backup restore drill
+
+[Timer]
+OnCalendar=*-*-01 04:00:00
+Persistent=true
+RandomizedDelaySec=30m
+Unit=webnestdev-pg-backup-drill.service
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now webnestdev-pg-backup.timer webnestdev-pg-backup-check.timer webnestdev-pg-backup-drill.timer
+  log "таймеры установлены: backup 02:30 UTC, check 10:00 UTC, restore-drill 1-го числа 04:00 UTC; APP_DIR=$APP_DIR"
 }
 
 free_kb() {
@@ -305,16 +424,23 @@ run_restore_drill() {
 }
 
 case "$MODE" in
+  setup) setup_timers ; exit 0 ;;
   backup|check|restore-drill) ;;
   *)
-    log "неизвестный MODE=$MODE (ожидается backup, check или restore-drill)"
+    log "неизвестный MODE=$MODE (ожидается setup, backup, check или restore-drill)"
     exit 2
     ;;
 esac
 
 read_database
 case "$MODE" in
-  backup) run_backup ;;
+  backup)
+    if [ "$PG_MODE" = system ]; then require_primary; fi
+    run_backup
+    ;;
   check) run_check ;;
-  restore-drill) run_restore_drill ;;
+  restore-drill)
+    if [ "$PG_MODE" = system ]; then require_primary; fi
+    run_restore_drill
+    ;;
 esac
