@@ -179,21 +179,23 @@ export function HomeRail(props: HomeRailProps) {
                 : t("home.rail.project.typeFallback");
               return <li key={project.id} className={project.id === activeProjectId ? "active" : ""}>
                 <div className="rail-project-head">
-                  {renaming === project.id
+                  {renaming === project.id && !project.shared
                     ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name, icon) => { void onRename(project, name, icon).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
                     : <>
                       <button className="rail-project-open" onClick={() => onOpen(project)} title={t("home.projects.open", { name: project.name })}>
                         <span className="rail-project-icon"><ProjectIcon icon={project.icon} size={12}/></span>
                         <strong>{project.name}</strong>
+                        {project.shared && <span className="collaboration-home-badge">{t("collaboration.home.shared", { role: t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor") })}</span>}
                       </button>
-                      <div className="rail-project-tools">
+                      {!project.shared && <div className="rail-project-tools">
                         <button className="icon-button" onClick={() => setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed", { name: project.name })}><Pencil size={13}/></button>
                         <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>
                         <button className="icon-button danger" onClick={() => onDelete(project)} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed", { name: project.name })}><Trash2 size={13}/></button>
-                      </div>
+                      </div>}
                     </>}
                 </div>
-                {renaming !== project.id && <dl className="rail-project-info">
+                {!(renaming === project.id && !project.shared) && <dl className="rail-project-info">
+                  {project.shared && <><dt>{t("collaboration.panel.ownerIs", { email: project.ownerEmail ?? "—" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor")}</dd></>}
                   <dt>{t("home.rail.project.type")}</dt>
                   <dd title={typeLabel}>{typeLabel}</dd>
                   <dt>{t("home.rail.project.updated")}</dt>

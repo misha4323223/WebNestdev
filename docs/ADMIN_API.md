@@ -231,6 +231,11 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `POST /api/admin/projects/:id/preview/reset` | `Bearer` | сбросить зависший предпросмотр: контейнеры, состояние и бронь (раздел 7.9.2) |
 | `POST /api/admin/projects/:id/permissions` | `Bearer` | вернуть файлам проекта владельца uid 1000, включая `node_modules` (раздел 7.9.3) |
 | `GET /api/admin/support/stats` | `Bearer` | где болит: очередь, важность, давность (раздел 8.5) |
+| `GET /api/admin/showcase?status=&q=&limit=&offset=` | `Bearer` | карточки витрины: фильтр по статусу, поиск, счётчики (раздел 13) |
+| `GET /api/admin/showcase/settings` | `Bearer` | режим модерации витрины: `post` или `pre` (раздел 13) |
+| `POST /api/admin/showcase/settings` | `Bearer` | переключить режим: `{mode:"post"\|"pre"}` (раздел 13) |
+| `GET /api/admin/showcase/:siteId` | `Bearer` | одна карточка: текст, сайт, проект, владелец (раздел 13) |
+| `POST /api/admin/showcase/:siteId/status` | `Bearer` | `{status:"approved"\|"pending"\|"hidden", reason?}` (раздел 13) |
 
 Ответы не кэшируются (`cache-control: no-store`). Ошибки: `401` — нет или истёк вход / не подошёл
 код, `403` — источник не разрешён, `429` — лимит попыток (заголовок `Retry-After`), `400` —
@@ -2552,3 +2557,207 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
   `incidents`/`nodes` копятся и отправляются одним дайджестом после 08:00.
 - Код: `server/src/push/`, `server/src/routes/admin-push.ts`, миграция
   `server/src/storage/schema/007-admin-push.ts`.
+
+## 13. Витрина: модерация карточек
+
+Карточки сайтов в разделе «Создано в NestDev» на `/showcase`. Владелец включает показ
+переключателем во вкладке «Публикация»: карточка одна на сайт, а на публичной витрине видны
+только одобренные карточки живых сайтов. Все ручки требуют админ-сессию (`Authorization: Bearer`).
+
+Код: `server/src/showcase/` (`admin-routes.ts`, `settings.ts`, `store.ts`), таблица
+`showcase_entries` (миграция `009-showcase-entries`) или JSON `<data>/showcase/entries.json`.
+
+### 13.1. Режимы модерации
+
+| Режим | Что происходит с новой карточкой | Когда включать |
+|---|---|---|
+| `post` (по умолчанию) | сразу `approved` и видна на витрине | пока витрина небольшая и хватает постмодерации |
+| `pre` | `pending` — видна только в админке, пока модератор не одобрит | когда нужна проверка каждой карточки до показа |
+
+Режим хранится в `SHOWCASE_SETTINGS` (шифрованное хранилище платформы) и меняется без
+выкатки. Переключение режима не трогает уже существующие карточки: `approved` остаётся на
+витрине, `hidden` остаётся скрытой, `pending` ждёт решения.
+
+`GET /api/admin/showcase/settings` → `{ settings: { mode }, counts: { all, pending, approved, hidden } }`
+
+`POST /api/admin/showcase/settings` с телом `{ "mode": "pre" }` → тот же ответ; `400` при
+неверном режиме. Действие пишется в журнал как `showcase.settings`.
+
+### 13.2. Статусы карточки
+
+| Статус | На витрине | Что видит владелец в «Публикации» |
+|---|---|---|
+| `approved` | да, если сайт опубликован (`live` с активным релизом) | переключатель включён, «Сайт показывается на витрине» |
+| `pending` | нет | переключатель включён, «На проверке у модератора» |
+| `hidden` | нет | переключатель выключен и заблокирован, причина из `moderationNote` |
+
+- `reason` принимается только для `hidden` (до 300 символов) и сохраняется в `moderationNote`.
+  Владелец видит его как «Карточку скрыл модератор: <причина>». При `approved` и `pending`
+  пояснение стирается.
+- Правка текста владельцем не меняет статус и причину: скрытая карточка остаётся скрытой,
+  ожидающая проверки — ожидает.
+- Выключение показа владельцем удаляет карточку со всеми полями и локальной обложкой; после
+  этого владелец может включить показ заново (в режиме `pre` она снова попадёт в очередь).
+- Сайт не в статусе `live` (снят с публикации, заблокирован, удалён) не показывается на
+  витрине, даже если карточка `approved`; после публикации она возвращается.
+
+### 13.3. Список карточек
+
+```
+GET /api/admin/showcase?status=all|pending|approved|hidden&q=&limit=50&offset=0
+```
+
+- `status` по умолчанию `all`; `q` ищет без учёта регистра по названию, описанию, автору,
+  `siteId` и `projectId`; `limit` 1…100 (по умолчанию 50), `offset` от 0.
+- Ответ:
+
+```json
+{
+  "settings": { "mode": "post" },
+  "counts": { "all": 12, "pending": 2, "approved": 9, "hidden": 1 },
+  "total": 9,
+  "limit": 50,
+  "offset": 0,
+  "entries": [
+    {
+      "siteId": "…", "projectId": "…", "userId": "…",
+      "title": "Кофейня «Утро»", "summary": "Лендинг кофейни", "category": "shop",
+      "authorName": "Аня", "coverUrl": "/api/showcase/cover/…?v=…",
+      "status": "approved", "moderationNote": "",
+      "createdAt": "2026-12-20T09:00:00.000Z", "updatedAt": "2026-12-20T09:05:00.000Z",
+      "site": { "slug": "kofeynya-utro", "status": "live", "live": true, "url": "https://kofeynya-utro.host.nestdev.ru" },
+      "project": { "id": "…", "name": "Кофейня «Утро»" },
+      "owner": { "id": "…", "email": "owner@example.com" }
+    }
+  ]
+}
+```
+
+- `counts` считается по всем карточкам (до 500 последних), `total` — по текущему фильтру `status` и `q`.
+- `site.live` — сайт опубликован и имеет активный релиз; `site.url` есть только у живого сайта.
+- `coverUrl` может быть относительным (`/api/showcase/cover/…`) — его надо открывать от адреса API.
+- Одна карточка: `GET /api/admin/showcase/:siteId` → `{ entry }` в том же виде; `404`, если её нет.
+
+### 13.4. Смена статуса
+
+```bash
+curl -s -X POST https://panel.example.com/api/admin/showcase/<siteId>/status \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{"status":"hidden","reason":"Сайт не открывается"}'
+```
+
+- Тело: `{ "status": "approved" | "pending" | "hidden", "reason"?: string }`. `reason` — до 300
+  символов, используется только при `status: "hidden"`.
+- Ответ: `{ entry }` — карточка с обновлённым `status`, `moderationNote` и данными сайта, проекта
+  и владельца. `400` — неверный статус или длинная причина, `404` — карточки нет.
+- Каждое изменение пишется в журнал безопасности (раздел 10): `showcase.status`, в `details` —
+  `status` и `reason`. В `GET /api/admin/audit` это видно как «Статус карточки витрины изменён».
+- Публичный `GET /api/showcase/sites` всегда отдаёт только `approved` и только живые сайты,
+  поэтому скрытие и премодерация действуют сразу и не требуют перезагрузки.
+
+## 14. Жалобы на нарушения (abuse)
+
+Публичная форма жалобы на `/legal/abuse#complaint` и её приём описаны в
+[`ABUSE_PROTECTION.md`](ABUSE_PROTECTION.md). Здесь — ручки разбора для внешнего
+админ-приложения. Все они требуют админ-сессию (`Authorization: Bearer`) и отвечают с
+`Cache-Control: no-store`. Жалоба сама сайт не снимает: для этого остаётся
+`POST /api/admin/hosting/sites/:siteId/suspend` (раздел хостинга).
+
+Код: `server/src/abuse/` (`admin-routes.ts`, `store.ts`, `types.ts`), таблица
+`abuse_complaints` (миграция `010-abuse-protection`) или JSON `<data>/abuse/complaints.json`.
+
+### 14.1. Поля жалобы
+
+| Поле | Что значит |
+| --- | --- |
+| `id` | Номер жалобы (UUID), его показывает форма после отправки |
+| `targetUrl`, `targetHost` | Нормализованный адрес страницы и имя хоста |
+| `targetKind` | `platform` — поддомен `*.host.nestdev.ru`, `custom` — свой домен из `site_domains`, `unknown` — сайт платформы не найден |
+| `siteId`, `siteSlug`, `siteOwnerId` | Снимок сайта на момент жалобы; пустые строки, если сайт не найден |
+| `category` | `illegal-content`, `fraud-phishing`, `copyright`, `trademark`, `privacy`, `malware`, `spam`, `other` |
+| `description`, `evidence` | Текст жалобы и ссылки на доказательства |
+| `name`, `contactEmail` | Заявитель и почта для ответа (могут быть пустыми: анонимные жалобы принимаются) |
+| `status` | `new`, `reviewing`, `resolved`, `rejected` |
+| `adminNote` | Заметка администратора (до 2000 символов) |
+| `handledBy`, `handledByLabel`, `handledAt` | Кто и когда последним менял статус |
+| `createdAt`, `updatedAt` | Время создания и изменения (ISO 8601) |
+
+### 14.2. Список жалоб
+
+`GET /api/admin/abuse/complaints?status=new&siteId=<id>&limit=50&offset=0`
+
+- `status` — необязательный фильтр по статусу;
+- `siteId` — необязательный фильтр по сайту;
+- `limit` — 1–200, по умолчанию 50; `offset` — от 0, по умолчанию 0.
+- Ответ: `{ complaints: AbuseComplaint[], total, limit, offset }`, новые сверху.
+
+### 14.3. Одна жалоба
+
+`GET /api/admin/abuse/complaints/:id` → `{ complaint }`. `404` — жалобы нет, `400` —
+некорректный номер.
+
+### 14.4. Смена статуса
+
+`PATCH /api/admin/abuse/complaints/:id`
+
+```bash
+curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{"status":"reviewing","note":"Проверяем сайт и владельца."}'
+```
+
+- Тело: `{ "status": "new" | "reviewing" | "resolved" | "rejected", "note"?: string }`, лишние
+  поля запрещены. `note` не передан — прежняя заметка сохраняется; пустая строка очищает.
+- Ответ: `{ complaint }` с новыми `status`, `adminNote`, `handledBy`, `handledByLabel`,
+  `handledAt`, `updatedAt`. `404` — жалобы нет, `400` — неверный статус или длинная заметка.
+- Событие пишется в журнал безопасности (раздел 10): `abuse.complaint.updated`, в `details` —
+  `status` и непустая `note`. Получение жалобы с формы — `abuse.complaint.created`.
+
+## 15. Автопроверка опубликованных сайтов
+
+Автопроверка после публикации (локальные правила, Web Risk, URLhaus, ИИ платформы) и её
+настройки описаны в [`ABUSE_PROTECTION.md`](ABUSE_PROTECTION.md), раздел 4. Здесь — ручки
+для внешнего админ-приложения. Все они требуют админ-сессию (`Authorization: Bearer`) и
+отвечают с `Cache-Control: no-store`.
+
+Код: `server/src/hosting/abuse-check/` (`admin-routes.ts`, `store.ts`, `service.ts`),
+таблица `hosting_abuse_checks` (миграция `011-hosting-abuse-checks`) или JSON
+`<data>/hosting/abuse-checks.json`.
+
+### 15.1. Поля проверки
+
+| Поле | Что значит |
+| --- | --- |
+| `siteId`, `releaseId`, `slug`, `userId`, `host` | Сайт, проверенный релиз, адрес и владелец |
+| `status` | `clean` — находок нет; `suspicious` — есть предупреждения; `blocked` — есть критическая находка; `error` — источник проверки не ответил, находок нет |
+| `findings` | Массив находок `{ source, severity, category, title, evidence }`: `source` — `heuristics`, `web-risk`, `urlhaus`, `ai`; `severity` — `warning` или `critical`; `category` — `phishing`, `malware`, `fraud`, `illegal-content`, `other` |
+| `sources` | Состояние источников `{ heuristics, webRisk, urlhaus, ai }`: `{ state: "ok" \| "skipped" \| "error", detail? }` |
+| `contentSha256` | SHA-256 содержимого релиза |
+| `action` | `none` — ничего не делали; `flagged` — сайт помечен, остался на публикации; `suspended` — сайт снят автопроверкой |
+| `actionNote` | Причина снятия или пояснение (например, «релиз уже не активен») |
+| `checkedAt`, `updatedAt` | Время проверки и записи (ISO 8601) |
+
+### 15.2. Список проверок
+
+`GET /api/admin/hosting/abuse-checks?status=suspicious&limit=50&offset=0`
+
+- `status` — необязательный фильтр по статусу (`clean`, `suspicious`, `blocked`, `error`);
+- `limit` — 1–200, по умолчанию 50; `offset` — от 0, по умолчанию 0;
+- ответ: `{ checks: HostingAbuseCheck[], total, limit, offset }`, новые сверху по `checkedAt`.
+
+### 15.3. Одна проверка
+
+`GET /api/admin/hosting/abuse-checks/:siteId` → `{ check }`. `404` с кодом
+`ABUSE_CHECK_NOT_FOUND` — проверки для сайта ещё нет; `400` — некорректный ID.
+
+### 15.4. Ручной повторный запуск
+
+`POST /api/admin/hosting/abuse-checks/:siteId/run`
+
+- Проверяет активный готовый релиз сайта заново, даже если `HOSTING_ABUSE_CHECK=0`.
+- Ответ: `{ check }`. `404` с кодом `NO_ACTIVE_RELEASE` — у сайта нет активного готового
+  релиза; `500` с кодом `ABUSE_CHECK_FAILED` — внутренняя ошибка проверки.
+- Если найдена критическая угроза и сайт всё ещё жив, сайт снимается; событие в журнале
+  безопасности пишется от имени администратора. Предупреждения только обновляют карточку.
+- Автоматические события журнала: `hosting.abuse_check.flagged` (предупреждения) и
+  `hosting.abuse_check.suspended` (снятие); в `details` — `releaseId` и список находок.

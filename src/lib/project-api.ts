@@ -4,7 +4,8 @@ import { translateFor } from "./i18n/translate";
 import { rememberScreen } from "./screen";
 import type { ChatMessage, FileEntry, PlanState, PreviewState } from "./types";
 
-export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string};
+export type ProjectRole="owner"|"editor"|"viewer";
+export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string;/** Роль текущего пользователя в проекте (совместный доступ). */accessRole?:ProjectRole;/** Проект принадлежит другому аккаунту и открыт по приглашению. */shared?:boolean;ownerId?:string;ownerEmail?:string|null};
 /** Одна точка истории проекта: коммит, к которому можно вернуться. */
 export type ChangeCheckpoint={
   sha:string;
@@ -66,7 +67,7 @@ export const listProjectFiles=(projectId:string,path=".")=>apiJson<{path:string;
  * `binary` — файл не текст: панель показывает «не редактируется», а не портит картинку
  * сохранением строки поверх байтов.
  */
-export type ProjectFile={path:string;content:string;binary?:boolean};
+export type ProjectFile={path:string;content:string;binary?:boolean;/** Хеш содержимого для проверки конфликта при сохранении. */version?:string};
 export const getProjectFile=(projectId:string,path:string)=>apiJson<ProjectFile>("/api/projects/"+projectId+"/file?path="+encodeURIComponent(path));
 /**
  * Адрес картинки проекта: панель «Файлы» показывает её как изображение, а чат — в карточке
@@ -78,8 +79,8 @@ export const projectScreenshotUrl=(projectId:string,path:string)=>apiUrl("/api/p
 /** Ссылка на живую страницу предпросмотра для карточки в чате. */
 export const projectPreviewPageUrl=(projectId:string)=>apiUrl("/api/projects/"+projectId+"/preview/open/");
 /** Прямое редактирование файла из панели: правка уходит в проект без запуска агента. */
-export const saveProjectFile=(projectId:string,path:string,content:string)=>apiJson<{path:string;content:string;bytes:number}>(
-  "/api/projects/"+projectId+"/file",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({path,content})});
+export const saveProjectFile=(projectId:string,path:string,content:string,baseVersion?:string)=>apiJson<{path:string;content:string;bytes:number;version?:string}>(
+  "/api/projects/"+projectId+"/file",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({path,content,...(baseVersion?{baseVersion}:{})})});
 /**
  * Выгрузка проекта архивом. Скачивание идёт через `fetch`, а не ссылкой: так ошибка сервера
  * (нет прав, проект в архиве) показывается в панели, а не белой страницей вместо приложения.

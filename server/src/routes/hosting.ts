@@ -38,6 +38,8 @@ import { hostingProjectView, inspectHostingProject, unknownHostingProject } from
 import { hostingSeoView, runHostingSeoAudit } from "../hosting/seo/view.js";
 import { refreshSeoOverlay, removeSeoOverlay } from "../hosting/seo/overlay.js";
 import { normalizeSeoSettings, readSeoSettings, writeSeoSettings } from "../hosting/seo/settings.js";
+import { accessRefusal, requestNeedsWrite, roleForProject } from "../collaboration/access-core.js";
+import { renameWithinAddressLimit } from "../hosting/address-rate-guard.js";
 
 /**
  * API хостинга. Панель работает только с проектом, а не с внутренним id сайта: у проекта
@@ -76,14 +78,34 @@ function sendHostingError(reply: FastifyReply, error: unknown) {
 }
 
 export async function requireProject(request: unknown, reply: FastifyReply, projectId: string) {
+  const req = request as { method?: string; url?: string };
   const user = await requireUser(request as never, reply as never);
   if (!user) return null;
   const project = await getProject(projectId);
-  if (!project || project.userId !== user.id) {
+  if (!project) {
     reply.code(404).send({ error: "Проект не найден" });
     return null;
   }
-  return { user, project };
+  const role = await roleForProject(project, user.id);
+  if (!role) {
+    reply.code(404).send({ error: "Проект не найден" });
+    return null;
+  }
+  // Чтение логов, релизов и доменов доступно всем участникам; публикация, домены,
+  // SEO-настройки и фоновые задания меняют сайт и доступны только владельцу.
+  const action = requestNeedsWrite(req.method ?? "GET", req.url ?? "") ? "owner" : "read";
+  const refusal = accessRefusal(role, action);
+  if (refusal) {
+    reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
+    return null;
+  }
+  return {
+    user: { ...user, id: project.userId },
+    actor: user,
+    project,
+    role,
+    ownerId: project.userId,
+  };
 }
 
 export async function registerHostingRoutes(app: FastifyInstance) {
@@ -293,32 +315,37 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       return reply.code(503).send({ error: "Сайт закреплён за другим узлом; измените адрес через узел сайта", code: "PROJECT_REMOTE" });
     }
     try {
-      const updated = await withSiteLock(site.id, async () => {
-        const current = await getSite(site.id);
-        if (!current || current.status === "deleted") throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
-        if (current.slug !== site.slug) throw new HostingError("SLUG_TAKEN", "Адрес уже изменился, обновите страницу", 409);
-        if (current.publishingReleaseId) {
-          throw new HostingError("SITE_BUSY", "Дождитесь окончания публикации, затем измените адрес", 409);
-        }
-        let moved = false;
-        try {
-          moved = await renameSiteDirectory(current.slug, desired, config.sitesDir);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-            throw new HostingError("SLUG_TAKEN", "Этот адрес уже занят", 409);
+      const updated = await renameWithinAddressLimit({
+        userId: site.userId,
+        site,
+        desiredSlug: desired,
+        run: () => withSiteLock(site.id, async () => {
+          const current = await getSite(site.id);
+          if (!current || current.status === "deleted") throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
+          if (current.slug !== site.slug) throw new HostingError("SLUG_TAKEN", "Адрес уже изменился, обновите страницу", 409);
+          if (current.publishingReleaseId) {
+            throw new HostingError("SITE_BUSY", "Дождитесь окончания публикации, затем измените адрес", 409);
           }
-          throw new HostingError("PUBLISH_FAILED", "Не удалось переименовать каталог сайта", 500);
-        }
-        try {
-          return await renameSiteSlug({ siteId: current.id, expectedSlug: current.slug, slug: desired });
-        } catch (error) {
-          if (moved) {
-            await renameSiteDirectory(desired, current.slug, config.sitesDir).catch(rollbackError => {
-              console.error("[hosting] не удалось вернуть каталог после смены адреса", rollbackError);
-            });
+          let moved = false;
+          try {
+            moved = await renameSiteDirectory(current.slug, desired, config.sitesDir);
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+              throw new HostingError("SLUG_TAKEN", "Этот адрес уже занят", 409);
+            }
+            throw new HostingError("PUBLISH_FAILED", "Не удалось переименовать каталог сайта", 500);
           }
-          throw error;
-        }
+          try {
+            return await renameSiteSlug({ siteId: current.id, expectedSlug: current.slug, slug: desired });
+          } catch (error) {
+            if (moved) {
+              await renameSiteDirectory(desired, current.slug, config.sitesDir).catch(rollbackError => {
+                console.error("[hosting] не удалось вернуть каталог после смены адреса", rollbackError);
+              });
+            }
+            throw error;
+          }
+        }),
       });
       await refreshSeoOverlay(updated).catch(() => undefined);
       requestCustomDomainCaddyRefresh("site slug changed");

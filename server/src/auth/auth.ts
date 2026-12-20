@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { createSession, deleteSession, getSession, getUser, sessionTtlMs } from "./auth-store.js";
 import { getProject } from "../project-store.js";
 import { isBlocked } from "../account/restriction-store.js";
+import { accessRefusal, actionForMethod, roleForProject } from "../collaboration/access-core.js";
 
 /**
  * Аккаунт временного публичного доступа, открывавшего сайт для проверки Робокассы.
@@ -59,15 +60,45 @@ export async function requireUser(request:FastifyRequest, reply:any){
   }
   return user;
 }
-export async function requireProjectUser(request:FastifyRequest, reply:any, projectId:string):Promise<{id:string;email:string}|null>{
+export type ProjectUser = {
+  /** id владельца проекта: от него считаются тариф, квота, песочница и секреты. */
+  id: string;
+  email: string;
+  /** Роль текущего пользователя в проекте. */
+  role: "owner" | "editor" | "viewer";
+  actorId: string;
+  actorEmail: string;
+};
+
+/**
+ * Доступ к проекту с учётом совместной работы. Возвращает id владельца в `id`,
+ * чтобы внутренние подсистемы (песочница, тариф, секреты, запуски) продолжали
+ * работать от аккаунта владельца, а `actorId`/`actorEmail` хранят настоящего
+ * пользователя для авторства и аудита.
+ *
+ * Наблюдателю разрешены только чтение и «читающие» POST превью (ticket/touch);
+ * остальные не-GET запросы получают 403 VIEWER_READ_ONLY.
+ */
+export async function requireProjectUser(request:FastifyRequest, reply:any, projectId:string):Promise<ProjectUser|null>{
   const user=await requireUser(request,reply);
   if(!user)return null;
   const project=await getProject(projectId);
-  if(!project||project.userId!==user.id){
+  if(!project){
     await reply.code(404).send({error:"Проект не найден"});
     return null;
   }
-  return user;
+  const role=await roleForProject(project,user.id);
+  if(!role){
+    await reply.code(404).send({error:"Проект не найден"});
+    return null;
+  }
+  const action=actionForMethod(request.method,request.url);
+  const refusal=accessRefusal(role,action);
+  if(refusal){
+    await reply.code(refusal.status).send({error:refusal.error,code:refusal.code});
+    return null;
+  }
+  return {id:project.userId,email:user.email,role,actorId:user.id,actorEmail:user.email};
 }
 /**
  * Флаг Secure у cookie сессии — ровно тогда, когда соединение действительно идёт по https.

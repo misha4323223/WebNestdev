@@ -5,6 +5,7 @@ import { agent as agentEn } from "./en/agent";
 import { auth as authEn } from "./en/auth";
 import { billing as billingEn } from "./en/billing";
 import { changes as changesEn } from "./en/changes";
+import { collaboration as collaborationEn } from "./en/collaboration";
 import { common as commonEn } from "./en/common";
 import { database as databaseEn } from "./en/database";
 import { connect as connectEn } from "./en/connect";
@@ -22,6 +23,7 @@ import { hosting as hostingEn } from "./en/hosting";
 import { integrations as integrationsEn } from "./en/integrations";
 import { integrationsCatalog as integrationsCatalogEn } from "./en/integrations-catalog";
 import { landing as landingEn } from "./en/landing";
+import { landingPages as landingPagesEn } from "./en/landing-pages";
 import { layout as layoutEn } from "./en/layout";
 import { legal as legalEn } from "./en/legal";
 import { media as mediaEn } from "./en/media";
@@ -34,12 +36,14 @@ import { secrets as secretsEn } from "./en/secrets";
 import { support as supportEn } from "./en/support";
 import { seo as seoEn } from "./en/seo";
 import { settings as settingsEn } from "./en/settings";
+import { showcase as showcaseEn } from "./en/showcase";
 import { workspace as workspaceEn } from "./en/workspace";
 import { account as accountRu } from "./ru/account";
 import { agent as agentRu } from "./ru/agent";
 import { auth as authRu } from "./ru/auth";
 import { billing as billingRu } from "./ru/billing";
 import { changes as changesRu } from "./ru/changes";
+import { collaboration as collaborationRu } from "./ru/collaboration";
 import { common as commonRu } from "./ru/common";
 import { database as databaseRu } from "./ru/database";
 import { connect as connectRu } from "./ru/connect";
@@ -57,6 +61,7 @@ import { hosting as hostingRu } from "./ru/hosting";
 import { integrations as integrationsRu } from "./ru/integrations";
 import { integrationsCatalog as integrationsCatalogRu } from "./ru/integrations-catalog";
 import { landing as landingRu } from "./ru/landing";
+import { landingPages as landingPagesRu } from "./ru/landing-pages";
 import { layout as layoutRu } from "./ru/layout";
 import { legal as legalRu } from "./ru/legal";
 import { media as mediaRu } from "./ru/media";
@@ -69,6 +74,7 @@ import { secrets as secretsRu } from "./ru/secrets";
 import { support as supportRu } from "./ru/support";
 import { seo as seoRu } from "./ru/seo";
 import { settings as settingsRu } from "./ru/settings";
+import { showcase as showcaseRu } from "./ru/showcase";
 import { workspace as workspaceRu } from "./ru/workspace";
 
 /**
@@ -83,7 +89,9 @@ export const ru = { ...commonRu, ...agentRu, ...authRu,   ...billingRu,
   ...notificationsRu,
   ...cookiesRu,
   ...supportRu,
-  ...legalRu, ...changesRu, ...databaseRu, ...deployRu, ...domainsRu, ...homeRu, ...hostingRu, ...landingRu, ...layoutRu, ...mediaRu, ...onboardingRu, ...integrationsRu, ...integrationsCatalogRu, ...connectRu, ...filesRu, ...footerRu, ...projectIconRu, ...projectRu, ...templateRu, ...terminalRu, ...previewRu, ...seoRu, ...settingsRu, ...workspaceRu };
+  ...collaborationRu,
+  ...showcaseRu,
+  ...legalRu, ...changesRu, ...databaseRu, ...deployRu, ...domainsRu, ...homeRu, ...hostingRu,   ...landingRu, ...landingPagesRu, ...layoutRu, ...mediaRu, ...onboardingRu, ...integrationsRu, ...integrationsCatalogRu, ...connectRu, ...filesRu, ...footerRu, ...projectIconRu, ...projectRu, ...templateRu, ...terminalRu, ...previewRu, ...seoRu, ...settingsRu, ...workspaceRu };
 
 export type MessageKey = keyof typeof ru;
 
@@ -94,7 +102,9 @@ export const en: Partial<Record<MessageKey, string>> = { ...commonEn, ...agentEn
   ...notificationsEn,
   ...cookiesEn,
   ...supportEn,
-  ...legalEn, ...changesEn, ...databaseEn, ...deployEn, ...domainsEn, ...homeEn, ...hostingEn, ...landingEn, ...layoutEn, ...mediaEn, ...onboardingEn, ...integrationsEn, ...integrationsCatalogEn, ...connectEn, ...filesEn, ...footerEn, ...projectIconEn, ...projectEn, ...templateEn, ...terminalEn, ...previewEn, ...seoEn, ...settingsEn, ...workspaceEn };
+  ...collaborationEn,
+  ...showcaseEn,
+  ...legalEn, ...changesEn, ...databaseEn, ...deployEn, ...domainsEn, ...homeEn, ...hostingEn,   ...landingEn, ...landingPagesEn, ...layoutEn, ...mediaEn, ...onboardingEn, ...integrationsEn, ...integrationsCatalogEn, ...connectEn, ...filesEn, ...footerEn, ...projectIconEn, ...projectEn, ...templateEn, ...terminalEn, ...previewEn, ...seoEn, ...settingsEn, ...workspaceEn };
 
 export const catalogs: Record<Locale, Partial<Record<MessageKey, string>>> = { ru, en };
 

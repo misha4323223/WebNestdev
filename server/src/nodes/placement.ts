@@ -83,11 +83,7 @@ export class NoCapacityError extends Error {
     readonly freeMemoryMb: number,
     readonly node: string,
   ) {
-    super(
-      "Нет свободной ёмкости: для проекта нужно " + requiredMemoryMb + " МБ, " +
-        "на самом свободном узле (" + node + ") доступно " + freeMemoryMb + " МБ. " +
-        "Добавьте узел или освободите память на существующих.",
-    );
+    super("Сейчас не хватает ресурсов для нового проекта. Повторите попытку позже.");
     this.name = "NoCapacityError";
   }
 }
@@ -96,7 +92,7 @@ export class NoSandboxNodeError extends Error {
   readonly statusCode = 503;
   readonly code = "NO_SANDBOX_NODE";
 
-  constructor(message = "Нет доступного узла исполнения: все узлы выведены из обслуживания или не отвечают.") {
+  constructor(message = "Сервис временно недоступен: повторите попытку позже.") {
     super(message);
     this.name = "NoSandboxNodeError";
   }
@@ -138,9 +134,7 @@ export async function chooseProjectNode(options: ChooseNodeDeps = {}): Promise<S
     ? ranked.find(item => item.node.id === options.requiredNode)
     : undefined;
   if (options.requiredNode && !required) {
-    throw new NoSandboxNodeError(
-      "Узел " + options.requiredNode + " недоступен для нового проекта: выберите другую ноду или дождитесь её возврата",
-    );
+    throw new NoSandboxNodeError("Этот проект сейчас нельзя создать: повторите попытку позже.");
   }
   const best = required ?? ranked[0];
   // The gate is opt-in through `requiredMemoryMb`, so callers that only rank nodes (tests, the

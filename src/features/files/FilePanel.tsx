@@ -1,5 +1,6 @@
-import { Download, FilePlus2, FolderPlus, Loader2, RefreshCw, Upload } from "lucide-react";
+import { Download, FilePlus2, FolderPlus, Loader2, Lock, RefreshCw, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ApiError } from "../../lib/api";
 import { downloadProjectZip, getProjectFile, listProjectFiles, saveProjectFile } from "../../lib/project-api";
 import {
   createProjectEntry,
@@ -33,11 +34,13 @@ export function FilePanel({
   projectName,
   running,
   onSaved,
+  readOnly,
 }: {
   projectId: string;
   projectName: string;
   running?: boolean;
   onSaved?: () => void;
+  readOnly?: boolean;
 }) {
   const { t } = useI18n();
   const [currentPath, setCurrentPath] = useState(".");
@@ -47,6 +50,9 @@ export function FilePanel({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Конфликт версии: файл изменился, пока он был открыт. Показываем кнопку загрузки
+  // новой версии, а не перезаписываем чужие правки молча.
+  const [conflict, setConflict] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [uploading, setUploading] = useState("");
   const [filter, setFilter] = useState("");
@@ -125,9 +131,10 @@ export function FilePanel({
     setNotice("");
     try {
       const file = await getProjectFile(projectId, entry.path);
-      setOpened({ path: file.path, content: file.content, binary: file.binary === true });
+      setOpened({ path: file.path, content: file.content, binary: file.binary === true, version: file.version });
       setDraft(file.content);
       setSaved(false);
+      setConflict(false);
       setMobileFocus(!file.binary);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("workspace.files.readFileFailed"));
@@ -135,20 +142,42 @@ export function FilePanel({
   }
 
   async function save() {
-    if (!opened || opened.binary || saving) return;
+    if (!opened || opened.binary || saving || readOnly) return;
     setSaving(true);
     setError("");
     try {
-      await saveProjectFile(projectId, opened.path, draft);
-      setOpened({ ...opened, content: draft });
+      const result = await saveProjectFile(projectId, opened.path, draft, opened.version);
+      setOpened({ ...opened, content: draft, version: result.version ?? opened.version });
       setSaved(true);
+      setConflict(false);
       // Сохранение могло совпасть с правками агента: список перечитываем, черновик не трогаем.
       void load(currentPath, { keepOpen: true, silent: true });
       onSaved?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("workspace.files.saveFailed"));
+      if (failure instanceof ApiError && failure.code === "FILE_CHANGED") {
+        setConflict(true);
+        setError(t("collaboration.files.conflict"));
+      } else {
+        setError(failure instanceof Error ? failure.message : t("workspace.files.saveFailed"));
+      }
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** Загрузка свежей версии после конфликта: черновик заменяется содержимым с сервера. */
+  async function reloadConflict() {
+    if (!opened) return;
+    setError("");
+    try {
+      const file = await getProjectFile(projectId, opened.path);
+      setOpened({ path: file.path, content: file.content, binary: file.binary === true, version: file.version });
+      setDraft(file.content);
+      setSaved(false);
+      setConflict(false);
+      setNotice(t("collaboration.files.reload"));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("workspace.files.readFileFailed"));
     }
   }
 
@@ -175,7 +204,7 @@ export function FilePanel({
   }
 
   async function upload(filesToUpload: FileList | null) {
-    if (!filesToUpload?.length) return;
+    if (readOnly || !filesToUpload?.length) return;
     const list = [...filesToUpload];
     const tooBig = list.find(file => file.size > MAX_UPLOAD_BYTES);
     if (tooBig) {
@@ -213,7 +242,7 @@ export function FilePanel({
   }
 
   async function confirmDialog(value: string) {
-    if (!dialog || busy) return;
+    if (readOnly || !dialog || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -223,9 +252,10 @@ export function FilePanel({
         await load(currentPath, { keepOpen: true, silent: true });
         if (created.type === "file") {
           const file = await getProjectFile(projectId, created.path);
-          setOpened({ path: file.path, content: file.content, binary: file.binary === true });
+          setOpened({ path: file.path, content: file.content, binary: file.binary === true, version: file.version });
           setDraft(file.content);
           setSaved(false);
+          setConflict(false);
           setMobileFocus(true);
         }
         setNotice(created.type === "directory" ? t("workspace.files.folderCreated") : t("workspace.files.fileCreated"));
@@ -276,19 +306,20 @@ export function FilePanel({
         <span className="eyebrow">{t("workspace.files.eyebrow")}</span>
         <span className="panel-title-strong">
           <strong>{currentPath === "." ? t("workspace.files.root") : currentPath}</strong>
+          {readOnly && <span className="collaboration-readonly-badge"><Lock size={11}/>{t("collaboration.files.readOnly")}</span>}
           <Hint label={t("workspace.files.hintLabel")}>{t("workspace.files.hint")}</Hint>
         </span>
       </div>
       <div className="files-head-actions">
-        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "file", folder: currentPath })} title={t("workspace.files.newFileTitle")}>
+        {!readOnly && <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "file", folder: currentPath })} title={t("workspace.files.newFileTitle")}>
           <FilePlus2 size={14}/><span>{t("workspace.files.newFile")}</span>
-        </button>
-        <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "directory", folder: currentPath })} title={t("workspace.files.newFolderTitle")}>
+        </button>}
+        {!readOnly && <button className="ghost-button file-tool" onClick={() => setDialog({ kind: "directory", folder: currentPath })} title={t("workspace.files.newFolderTitle")}>
           <FolderPlus size={14}/><span>{t("workspace.files.newFolder")}</span>
-        </button>
-        <button className="ghost-button file-tool" onClick={() => uploadRef.current?.click()} disabled={Boolean(uploading)} title={t("workspace.files.uploadTitle")}>
+        </button>}
+        {!readOnly && <button className="ghost-button file-tool" onClick={() => uploadRef.current?.click()} disabled={Boolean(uploading)} title={t("workspace.files.uploadTitle")}>
           {uploading ? <Loader2 size={14} className="spin"/> : <Upload size={14}/>}<span>{uploading || t("workspace.files.upload")}</span>
-        </button>
+        </button>}
         <button className="ghost-button file-tool" onClick={() => void downloadZip()} disabled={downloading} title={t("workspace.files.zipTitle")} aria-label={t("workspace.files.zipAria")}>
           {downloading ? <Loader2 size={14} className="spin"/> : <Download size={14}/>}<span>{t("workspace.files.zip")}</span>
         </button>
@@ -331,6 +362,7 @@ export function FilePanel({
           onDownload={entry => void downloadFile(entry)}
           loading={loading}
           disabled={busy}
+          readOnly={readOnly}
         />
       </div>
       <div className="file-editor-pane">
@@ -347,6 +379,9 @@ export function FilePanel({
               onRevert={() => { setDraft(opened.content); setSaved(false); }}
               onClose={leaveEditor}
               onSavedChange={setSaved}
+              readOnly={readOnly}
+              conflict={conflict}
+              onReloadConflict={() => void reloadConflict()}
             />
           : <div className="file-placeholder">
               <FilePlus2 size={20}/>

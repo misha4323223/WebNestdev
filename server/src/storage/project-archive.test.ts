@@ -13,6 +13,9 @@ const work = await mkdtemp(path.join(tmpdir(), "project-archive-"));
 process.env.WEBNESTDEV_DATA_DIR = path.join(work, "data");
 process.env.WEBNESTDEV_NODE_ID = "local";
 process.env.WEBNESTDEV_SANDBOX_DIR = path.join(work, "sandboxes");
+process.env.WEBNESTDEV_PREVIEW_CACHE_DIR = path.join(work, "preview-cache");
+process.env.WEBNESTDEV_PREVIEW_CACHE_HOST_DIR = path.join(work, "preview-cache");
+process.env.WEBNESTDEV_PREVIEW_CACHE = "1";
 process.env.WEBNESTDEV_STORAGE = "json";
 delete process.env.PLATFORM_S3_ENDPOINT;
 delete process.env.PLATFORM_S3_BUCKET;
@@ -23,6 +26,7 @@ const { archiveProject, ensureProjectWorkspace, projectArchiveInfo, restoreProje
 const { sandboxRootPath } = await import("../sandbox/config.js");
 const { clearArchiveRecord, readArchiveRecord } = await import("./project-archive-state.js");
 const { cancelProjectRestore, projectRestoreJob, restoreJobActive } = await import("./restore-jobs.js");
+const { dependencyCacheMarkerPath, ensureDependencyCacheLocal } = await import("../preview/dependency-cache.js");
 
 after(async () => {
   await rm(work, { recursive: true, force: true });
@@ -106,6 +110,39 @@ test("архив уезжает в хранилище, локальная пап
   const again = await archiveProject(projectId, userId, { store });
   assert.equal(again.alreadyArchived, true);
   assert.equal(store.objects.size, 1);
+});
+
+test("успешная архивация удаляет локальный кэш зависимостей, сбой загрузки его оставляет", async () => {
+  const { projectId, userId } = await projectWithFiles();
+  const cacheDir = await ensureDependencyCacheLocal(projectId);
+  await writeFile(dependencyCacheMarkerPath(projectId), "hash", "utf8");
+
+  const broken: ObjectStore = {
+    ...memoryStore(),
+    async putFile() {
+      throw new Error("socket hang up");
+    },
+  };
+  await assert.rejects(() => archiveProject(projectId, userId, { store: broken }), /socket hang up/);
+  assert.ok((await stat(cacheDir)).isDirectory(), "при сбое загрузки кэш остаётся");
+
+  await archiveProject(projectId, userId, { store: memoryStore() });
+  assert.equal(await stat(cacheDir).catch(() => null), null, "после архивации кэш проекта удалён");
+});
+
+test("ошибка удаления кэша не отменяет архивацию", async () => {
+  const { projectId, userId, root } = await projectWithFiles();
+  const store = memoryStore();
+  const result = await archiveProject(projectId, userId, {
+    store,
+    removeDependencyCache: async () => {
+      throw new Error("EBUSY: каталог занят");
+    },
+  });
+  assert.equal(result.alreadyArchived, false);
+  await assert.rejects(() => stat(root), /ENOENT/);
+  assert.ok(store.objects.get(result.key));
+  assert.ok(await readArchiveRecord(projectId));
 });
 
 test("в архив не едут node_modules, кеши сборки и снимки, а исходники и dist остаются", async () => {
@@ -247,8 +284,10 @@ test("без настроенного бакета архивация говор
   assert.ok((await stat(root)).isDirectory());
 });
 
-test("хранилище не подтвердило размер: локальная папка и отметка не трогаются", async () => {
+test("хранилище не подтвердило размер: локальная папка, отметка и кэш не трогаются", async () => {
   const { projectId, userId, root } = await projectWithFiles();
+  const cacheDir = await ensureDependencyCacheLocal(projectId);
+  await writeFile(dependencyCacheMarkerPath(projectId), "hash", "utf8");
   const store = memoryStore();
   const unconfirmed: ObjectStore = {
     ...store,
@@ -263,6 +302,7 @@ test("хранилище не подтвердило размер: локаль�
   );
   assert.ok((await stat(root)).isDirectory(), "рабочая папка осталась на диске");
   assert.equal(await readArchiveRecord(projectId), null, "отметка архива не появилась");
+  assert.ok((await stat(cacheDir)).isDirectory(), "кэш зависимостей остался на диске");
 });
 
 test("обрыв загрузки в хранилище: рабочая папка цела, отметки нет, повтор проходит", async () => {

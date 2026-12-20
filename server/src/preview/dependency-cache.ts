@@ -114,6 +114,20 @@ export async function ensureDependencyCacheLocal(projectId: string): Promise<str
   return dir;
 }
 
+/**
+ * Удалить локальный кэш зависимостей проекта на этой ноде.
+ * Вызывается после успешной архивации в бакет: дерево пакетов воспроизводимо, а на диске
+ * занимает 150–400 МБ и вытесняет кэши активных проектов из общего лимита.
+ */
+export async function removeDependencyCacheLocal(projectId: string): Promise<boolean> {
+  if (!dependencyCacheEnabled()) return false;
+  const dir = dependencyCacheProjectDir(projectId);
+  const info = await stat(dir).catch(() => null);
+  if (!info?.isDirectory()) return false;
+  await rm(dir, { recursive: true, force: true });
+  return true;
+}
+
 /** Создать кэш на ноде, где будет выполняться команда (локально или через runner). */
 export async function ensureDependencyCache(host: SandboxHost, projectId: string): Promise<void> {
   if (!dependencyCacheEnabled()) return;

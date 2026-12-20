@@ -26,6 +26,7 @@ import {
   type RestoreJob,
 } from "./restore-jobs.js";
 import { enqueueJob, finishJob } from "../jobs/store.js";
+import { removeDependencyCacheLocal } from "../preview/dependency-cache.js";
 import { restoreStagingPrefix, storageTempDir } from "./temp-paths.js";
 
 /**
@@ -268,7 +269,11 @@ export type RestoreOptions = {
 export async function archiveProject(
   projectId: string,
   userId: string,
-  options: { store?: ObjectStore } = {},
+  options: {
+    store?: ObjectStore;
+    /** Подмена для теста: по умолчанию удаляется локальный кэш зависимостей этой ноды. */
+    removeDependencyCache?: (projectId: string) => Promise<boolean>;
+  } = {},
 ): Promise<ArchiveResult> {
   return withArchiveLock(projectId, async () => {
     const existing = await recoverProjectArchiveRecord(projectId, userId, options);
@@ -306,12 +311,25 @@ export async function archiveProject(
       };
       await writeArchiveRecord(record);
       await rm(root, { recursive: true, force: true });
+      // Кэш зависимостей не едет в бакет, но и лежать после архивации незачем: он занимает
+      // 150–400 МБ на диске и вытесняет кэши активных проектов. Удаляем только после того,
+      // как объект подтверждён и рабочая папка уже убрана; ошибка удаления не отменяет архив.
+      // Стоит до refreshSize: сбой пересчёта квоты не должен оставлять кэш на диске.
+      const removeCache = options.removeDependencyCache ?? removeDependencyCacheLocal;
+      const cacheRemoved = await removeCache(projectId).catch(error => {
+        console.warn(
+          "[preview-cache] проект " + projectId + ": не удалось удалить локальный кэш после архивации: " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+        return false;
+      });
       await refreshSize(projectId, userId);
       // Строчный след на проект: агрегата «освобождено N» не хватало, чтобы разобрать инцидент
       // без шелла на ВМ — по этим строкам видно, что и когда уезжало в бакет.
       console.log(
         "[storage] проект " + projectId + ": архивирован в бакет (" + bytes + " байт, " +
-        Math.round((Date.now() - started) / 1000) + " с)",
+        Math.round((Date.now() - started) / 1000) + " с" +
+        (cacheRemoved ? ", локальный кэш зависимостей удалён" : "") + ")",
       );
       return { archived: true as const, bytes, key, alreadyArchived: false };
     } finally {

@@ -17,6 +17,8 @@ import { archiveFolderName,zipProject } from "../storage/zip.js";
 import { refreshStaticPreview } from "../preview/static-preview.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { recordStorageMutation } from "../account/storage-quota.js";
+import { fileVersion } from "../collaboration/file-version.js";
+import { getProjectOperation, operationBusyMessage, tryAcquireProjectOperation } from "../collaboration/presence.js";
 
 const MAX_FILE_BYTES=Number(process.env.WORKSPACE_MAX_FILE_BYTES??2_000_000);
 const MAX_DIRECTORY_ENTRIES=Number(process.env.WORKSPACE_MAX_DIRECTORY_ENTRIES??2_000);
@@ -86,10 +88,13 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     const info=await stat(file);
     if(info.size>MAX_FILE_BYTES)throw new Error("Файл слишком большой, чтобы открыть его в рабочей области");
     const bytes=await readFile(file);
+    // Версия файла — хеш содержимого: клиент присылает её обратно при сохранении,
+    // чтобы не перезаписать чужую правку (см. docs/PROJECT_COLLABORATION.md).
+    const version=fileVersion(bytes);
     // Двоичный файл панель показывает как «не редактируется», а не как мусор из символов:
     // правка такого файла текстом — это испорченная картинка, а не сохранение.
-    if(looksBinary(bytes))return {path:q.path,content:"",binary:true};
-    return {path:q.path,content:bytes.toString("utf8")};
+    if(looksBinary(bytes))return {path:q.path,content:"",binary:true,version};
+    return {path:q.path,content:bytes.toString("utf8"),version};
   });
 
   /**
@@ -104,7 +109,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     const user=await requireProjectUser(request,reply,p.id);
     if(!user)return;
-    const body=z.object({path:z.string().min(1).max(2000),content:z.string().max(MAX_EDIT_BYTES)}).parse(request.body);
+    const body=z.object({path:z.string().min(1).max(2000),content:z.string().max(MAX_EDIT_BYTES),baseVersion:z.string().max(160).optional()}).parse(request.body);
     // Сообщение — для человека в панели, а не для агента: значения секретов правятся только в
     // разделе «Секреты», а описывает переменные безопасный шаблон `.env.example`.
     if(isSecretProjectPath(body.path))return reply.code(403).send({error:"Файл «"+body.path+"» содержит секреты проекта: значения меняются в разделе «Секреты», а переменные без значений описывает .env.example."});
@@ -123,6 +128,18 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
       return reply.code(missing?404:400).send({error:missing?"Файла «"+body.path+"» больше нет в проекте — обновите список.":message});
     }
     if(looksBinary(current))return reply.code(400).send({error:"Двоичный файл нельзя править как текст"});
+    const currentVersion=fileVersion(current);
+    // Проверка версии включается только когда клиент её прислал: старые клиенты и
+    // прямые запросы без baseVersion работают как раньше. При расхождении файл не
+    // перезаписывается, а клиент получает текущую версию для повторного чтения.
+    if(body.baseVersion!==undefined&&body.baseVersion!==currentVersion){
+      return reply.code(409).send({
+        error:"Файл «"+body.path+"» уже изменился — возможно, его сохранил другой участник или агент. Загрузите новую версию и повторите правку.",
+        code:"FILE_CHANGED",
+        path:body.path,
+        version:currentVersion,
+      });
+    }
 
     const written=await writeFileInside(sandbox.root,path.join(sandbox.root,body.path),body.content);
     // Сервер пишет от root, а команды проекта идут от uid 1000: без этого файл после правки
@@ -132,7 +149,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     await recordStorageMutation(p.id,user.id).catch(error=>console.warn("[storage] не удалось обновить размер после правки",error));
     await refreshStaticPreview(p.id).catch(error=>console.warn("[preview] предпросмотр не пересобран",error));
     applyNoStoreToReply(reply);
-    return {path:body.path,content:body.content,bytes:Buffer.byteLength(body.content)};
+    return {path:body.path,content:body.content,bytes:Buffer.byteLength(body.content),version:fileVersion(body.content)};
   });
 
   /**
@@ -236,6 +253,17 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
       });
     }
     const body=z.object({command:z.string().min(1).max(20000),cwd:z.string().max(2000).optional()}).parse(request.body);
+    // Один терминал на проект: пока команда выполняется, второй участник получает
+    // понятный отказ с кодом PROJECT_OPERATION_BUSY, а не запускает команду параллельно.
+    const lease=tryAcquireProjectOperation(p.id,"terminal",{userId:user.actorId,email:user.email,role:user.role});
+    if(!lease){
+      const current=getProjectOperation(p.id);
+      return reply.code(409).send({
+        error:current?operationBusyMessage(current):"Сейчас в проекте уже выполняется другая операция. Дождитесь её окончания.",
+        code:"PROJECT_OPERATION_BUSY",
+        operation:current,
+      });
+    }
     try{
       const sandbox=await getSandbox(p.id,user.id);
       // Рабочая папка проверяется в том же try: `cd` в несуществующую папку — это ответ для
@@ -252,6 +280,8 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
       const status=typeof carried==="number"&&carried>=400&&carried<600?carried:dockerMissing(error)?503:400;
       const missingFolder=(error as NodeJS.ErrnoException).code==="ENOENT"&&!dockerMissing(error);
       return reply.code(status).send({error:missingFolder?"Папки «"+(body.cwd??".")+"» нет в проекте — проверьте путь.":message});
+    }finally{
+      lease.release();
     }
   });
 }

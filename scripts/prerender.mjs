@@ -29,7 +29,7 @@ const build = spawnSync(
 );
 if (build.status !== 0) process.exit(build.status ?? 1);
 
-const { buildPublicPages, renderPage, renderNotFound, renderSitemap, siteManifest } =
+const { buildPublicPages, renderPage, renderNotFound, renderSitemap, siteManifest, renderLlmsTxt, renderLlmsFullTxt } =
   await import(pathToFileURL(path.join(ssrDir, "entry-server.js")).href);
 
 const template = readFileSync(templatePath, "utf8");
@@ -44,5 +44,7 @@ for (const page of pages) {
 writeFileSync(path.join(dist, "404.html"), renderNotFound(template));
 writeFileSync(path.join(dist, "sitemap.xml"), renderSitemap(pages));
 writeFileSync(path.join(dist, "site-routes.json"), siteManifest());
+writeFileSync(path.join(dist, "llms.txt"), renderLlmsTxt());
+writeFileSync(path.join(dist, "llms-full.txt"), renderLlmsFullTxt());
 
-console.log("[prerender] страниц: " + pages.length + " + 404.html, sitemap.xml, site-routes.json");
+console.log("[prerender] страниц: " + pages.length + " + 404.html, sitemap.xml, site-routes.json, llms.txt, llms-full.txt");

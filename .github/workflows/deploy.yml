@@ -358,6 +358,13 @@ jobs:
           # Свои домены включены по умолчанию: карточка должна быть видна в панели.
           # CUSTOM_DOMAINS_ENABLED=0 в Variable репозитория отключает её без изменения кода.
           CUSTOM_DOMAINS_ENABLED: ${{ vars.CUSTOM_DOMAINS_ENABLED || secrets.CUSTOM_DOMAINS_ENABLED || '1' }}
+          # Автопроверка опубликованных сайтов: ключ URLhaus (Secret или Variable), необязательный
+          # ключ Web Risk и переключатели. Пустые значения не передаются и не стирают .env на ВМ;
+          # ИИ-проверка отдельного ключа не требует — работает через PLATFORM_AI_* выше.
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY || vars.URLHAUS_AUTH_KEY }}
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY || vars.WEB_RISK_API_KEY }}
+          HOSTING_ABUSE_CHECK: ${{ secrets.HOSTING_ABUSE_CHECK || vars.HOSTING_ABUSE_CHECK }}
+          HOSTING_ABUSE_AI: ${{ secrets.HOSTING_ABUSE_AI || vars.HOSTING_ABUSE_AI }}
           # runsc — gVisor для контейнеров команд и превью; в production это обязательный режим.
           # Пустое значение тоже означает runsc по умолчанию, а docker и неизвестное значение
           # останавливают выкатку. Ручной запуск может закрепить runsc на один запуск.
@@ -562,6 +569,10 @@ jobs:
           add_platform_env HOSTING_S3_ENABLED "$HOSTING_S3_ENABLED"
           add_platform_env HOSTING_S3_PREFIX "$HOSTING_S3_PREFIX"
           add_platform_env CUSTOM_DOMAINS_ENABLED "$CUSTOM_DOMAINS_ENABLED"
+          add_platform_env URLHAUS_AUTH_KEY "$URLHAUS_AUTH_KEY"
+          add_platform_env WEB_RISK_API_KEY "$WEB_RISK_API_KEY"
+          add_platform_env HOSTING_ABUSE_CHECK "$HOSTING_ABUSE_CHECK"
+          add_platform_env HOSTING_ABUSE_AI "$HOSTING_ABUSE_AI"
           # Этап 4 (роутер моделей и мульти-исполнитель) закреплён выкаткой, а не ручной
           # правкой .env: переустановленная ВМ иначе теряла его молча.
           add_platform_env AGENT_MODEL_ROUTER 1
@@ -637,6 +648,7 @@ jobs:
           echo "[deploy] Веб-поиск: Yandex Search API key=$(has "${YANDEX_SEARCH_API_KEY:-}"), folder=$(has "${YANDEX_SEARCH_FOLDER_ID:-}"), Tavily=$(has "${TAVILY_API_KEY:-}")"
           echo "[deploy] Холодный ярус: endpoint=$(has "${PLATFORM_S3_ENDPOINT:-}"), бакет=${PLATFORM_S3_BUCKET:-—}, ключ=$(has "${PLATFORM_S3_ACCESS_KEY_ID:-}"), включён=${PROJECT_ARCHIVE_ENABLED:-0}"
           echo "[deploy] Статический хостинг: enabled=${HOSTING_ENABLED:-0}, домен=${HOSTING_PUBLIC_DOMAIN:-—}, каталог=${HOSTING_SITES_DIR:-—}"
+          echo "[deploy] Автопроверка сайтов: URLhaus=$(has "${URLHAUS_AUTH_KEY:-}"), Web Risk=$(has "${WEB_RISK_API_KEY:-}"), проверка=${HOSTING_ABUSE_CHECK:-1}, ИИ=${HOSTING_ABUSE_AI:-1}"
           echo "[deploy] Цены расхода: таблица моделей=$(has "${PLATFORM_AI_MODEL_PRICES:-}"), общая ставка=$(has "${PLATFORM_AI_PRICE_INPUT_PER_MILLION:-}"), инфраструктура=$(has "${PLATFORM_INFRA_COST_PER_MONTH:-}"), валюта=${PLATFORM_AI_PRICE_CURRENCY:-USD}"
           echo "[deploy] Поддержка: почта=${SUPPORT_EMAIL_TO:-—}, SMTP=$(has "${SUPPORT_SMTP_PASSWORD:-}")"
           echo "[deploy] Почта платформы: MAIL_SMTP=$(has "${MAIL_SMTP_HOST:-}"), Postbox SMTP=$(has "${POSTBOX_KEY_ID:-}${POSTBOX_SECRET:-}"), отправитель=${MAIL_FROM:-${POSTBOX_SENDER:-—}}"
@@ -880,6 +892,13 @@ jobs:
           # Свои домены включены по умолчанию: карточка должна быть видна в панели.
           # CUSTOM_DOMAINS_ENABLED=0 в Variable репозитория отключает её без изменения кода.
           CUSTOM_DOMAINS_ENABLED: ${{ vars.CUSTOM_DOMAINS_ENABLED || secrets.CUSTOM_DOMAINS_ENABLED || '1' }}
+          # Автопроверка опубликованных сайтов: ключ URLhaus (Secret или Variable), необязательный
+          # ключ Web Risk и переключатели. Пустые значения не передаются и не стирают .env на ВМ;
+          # ИИ-проверка отдельного ключа не требует — работает через PLATFORM_AI_* выше.
+          URLHAUS_AUTH_KEY: ${{ secrets.URLHAUS_AUTH_KEY || vars.URLHAUS_AUTH_KEY }}
+          WEB_RISK_API_KEY: ${{ secrets.WEB_RISK_API_KEY || vars.WEB_RISK_API_KEY }}
+          HOSTING_ABUSE_CHECK: ${{ secrets.HOSTING_ABUSE_CHECK || vars.HOSTING_ABUSE_CHECK }}
+          HOSTING_ABUSE_AI: ${{ secrets.HOSTING_ABUSE_AI || vars.HOSTING_ABUSE_AI }}
           # runsc — gVisor для контейнеров команд и превью; в production это обязательный режим.
           # Пустое значение тоже означает runsc по умолчанию, а docker и неизвестное значение
           # останавливают выкатку. Ручной запуск может закрепить runsc на один запуск.
@@ -1039,6 +1058,10 @@ jobs:
           add_platform_env HOSTING_S3_ENABLED "$HOSTING_S3_ENABLED"
           add_platform_env HOSTING_S3_PREFIX "$HOSTING_S3_PREFIX"
           add_platform_env CUSTOM_DOMAINS_ENABLED "$CUSTOM_DOMAINS_ENABLED"
+          add_platform_env URLHAUS_AUTH_KEY "$URLHAUS_AUTH_KEY"
+          add_platform_env WEB_RISK_API_KEY "$WEB_RISK_API_KEY"
+          add_platform_env HOSTING_ABUSE_CHECK "$HOSTING_ABUSE_CHECK"
+          add_platform_env HOSTING_ABUSE_AI "$HOSTING_ABUSE_AI"
           # Этап 4 (роутер моделей и мульти-исполнитель) закреплён выкаткой, а не ручной
           # правкой .env: переустановленная ВМ иначе теряла его молча.
           add_platform_env AGENT_MODEL_ROUTER 1

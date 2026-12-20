@@ -56,6 +56,7 @@ import { cleanupAbandonedTemp } from "./storage/temp-cleanup.js";
 import { registerHealthRoutes } from "./routes/health.js";
 import { registerPanelFiles } from "./routes/panel-static.js";
 import { registerProjectRoutes } from "./routes/projects.js";
+import { registerCollaborationRoutes } from "./collaboration/routes.js";
 import { registerPreviewRoutes } from "./routes/preview.js";
 import { registerPreviewDoorRoutes } from "./routes/preview-door.js";
 import { registerEgressRoutes } from "./routes/egress.js";
@@ -118,6 +119,10 @@ import { registerInternalWorkspaceRoutes } from "./routes/internal-workspace.js"
 import { registerAdminPreviewResetRoutes } from "./routes/admin-preview.js";
 import { registerAdminProjectPermissionsRoutes } from "./routes/admin-project-permissions.js";
 import { registerHostingRoutes } from "./routes/hosting.js";
+import { registerShowcaseRoutes } from "./showcase/routes.js";
+import { registerAbuseRoutes } from "./abuse/routes.js";
+import { registerAbuseAdminRoutes } from "./abuse/admin-routes.js";
+import { registerHostingAbuseCheckAdminRoutes } from "./hosting/abuse-check/admin-routes.js";
 import { registerHostingJobRoutes } from "./routes/hosting-jobs.js";
 import { registerCustomDomainRoutes } from "./routes/custom-domains.js";
 import { registerAccountHostRoutes } from "./routes/account-hosts.js";
@@ -552,7 +557,16 @@ await registerReferralRoutes(app);
 await registerSupportRoutes(app);
 await registerDonationRoutes(app);
 await registerProjectRoutes(app);
+// Совместный доступ: участники, приглашения, присутствие и блокировка операций.
+await registerCollaborationRoutes(app);
 await registerHostingRoutes(app);
+// Витрина: показ опубликованных сайтов пользователей отдельным модулем.
+await registerShowcaseRoutes(app);
+// Жалобы на нарушения: публичная форма и разбор во внешней админке.
+await registerAbuseRoutes(app);
+await registerAbuseAdminRoutes(app);
+// Автопроверка опубликованных сайтов: результаты и ручной повторный запуск.
+await registerHostingAbuseCheckAdminRoutes(app);
 await registerAccountHostRoutes(app);
 await registerHostingJobRoutes(app);
 await registerCustomDomainRoutes(app);

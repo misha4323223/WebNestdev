@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
 import { getProject } from "../project-store.js";
 import { findPendingQuestion, resolvePendingQuestion, type PendingQuestion, type QuestionResolution } from "../questions/pending-questions.js";
+import { accessRefusal, roleForProject } from "../collaboration/access-core.js";
 
 const paramsSchema = z.object({ id: z.string().min(1).max(200), requestId: z.string().min(1).max(100) });
 const answerSchema = z.object({
@@ -42,15 +43,20 @@ const defaultDeps: QuestionRouteDeps = {
 export async function registerQuestionRoutes(app: FastifyInstance, overrides: Partial<QuestionRouteDeps> = {}) {
   const deps: QuestionRouteDeps = { ...defaultDeps, ...overrides };
 
-  /** Общая проверка: проект принадлежит пользователю, а вопрос — этому проекту. */
+  /** Общая проверка: пользователь — участник проекта с правом редактирования, а вопрос — этому проекту. */
   async function pendingFor(request: FastifyRequest, reply: FastifyReply) {
     const user = await deps.authorize(request, reply); if (!user) return null;
     const params = paramsSchema.parse(request.params);
     const project = await deps.getProject(params.id);
-    if (!project || project.userId !== user.id) { reply.code(404).send({ error: "Проект не найден" }); return null; }
+    if (!project) { reply.code(404).send({ error: "Проект не найден" }); return null; }
+    const role = await roleForProject(project, user.id);
+    if (!role) { reply.code(404).send({ error: "Проект не найден" }); return null; }
+    const refusal = accessRefusal(role, "edit");
+    if (refusal) { reply.code(refusal.status).send({ error: refusal.error, code: refusal.code }); return null; }
     const pending = deps.findQuestion(params.requestId);
-    // Чужой вопрос не отличается от истёкшего: и то и другое — «окно устарело».
-    if (!pending || pending.projectId !== project.id || pending.userId !== user.id) {
+    // Вопрос создан запуском от аккаунта владельца; для совместимости принимаем и id текущего
+    // пользователя. Чужой вопрос не отличается от истёкшего: и то и другое — «окно устарело».
+    if (!pending || pending.projectId !== project.id || (pending.userId !== project.userId && pending.userId !== user.id)) {
       reply.code(404).send({ error: "Вопрос устарел — агент уже не ждёт ответа" });
       return null;
     }

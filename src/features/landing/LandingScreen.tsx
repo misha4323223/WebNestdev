@@ -343,8 +343,6 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
         <div className="wrap">
           <div className="workspace">
             <div>
-              <span className="eyebrow">{t("landing.workspace.eyebrow")}</span>
-              <h2>{t("landing.workspace.title")}</h2>
               <p>{t("landing.workspace.lead")}</p>
               <div className="checks">
                 <span>{t("landing.workspace.check1")}</span>
@@ -353,6 +351,13 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
               </div>
             </div>
             <img alt={t("landing.workspace.artAlt")} src="/landing/workspace.webp"/>
+          </div>
+          <div className="workspace-more">
+            <a className="workspace-pill" href="/blog">
+              <span className="workspace-pill-dot" aria-hidden="true"/>
+              <span>{t("landing.workspace.more")}</span>
+              <span className="workspace-pill-arrow" aria-hidden="true">→</span>
+            </a>
           </div>
         </div>
       </section>

@@ -1,0 +1,31 @@
+import type { MessageKey } from "../index";
+
+/** Shared UI labels of the landing pages. */
+export const landingPages: Partial<Record<MessageKey, string>> = {
+  "landingPage.tagline": "AI FOR BUILDING WEBSITES AND APPS",
+  "landingPage.nav.home": "Home",
+  "landingPage.nav.showcase": "Showcase",
+  "landingPage.nav.blog": "Blog",
+  "landingPage.nav.legal": "Documents",
+  "landingPage.nav.login": "Sign in",
+  "landingPage.nav.create": "Create a project",
+  "landingPage.nav.start": "Start",
+  "landingPage.benefits.eyebrow": "Capabilities",
+  "landingPage.benefits.title": "What NestDev gives you",
+  "landingPage.benefits.lead": "Platform tools for your task — from the first version to publishing.",
+  "landingPage.how.eyebrow": "How it works",
+  "landingPage.how.title": "Three steps to the result",
+  "landingPage.faq.eyebrow": "Questions and answers",
+  "landingPage.faq.title": "Frequently asked questions",
+  "landingPage.related.eyebrow": "More on the platform",
+  "landingPage.related.title": "Related pages",
+  "landingPage.final.eyebrow": "Try it now",
+  "landingPage.final.title": "Describe your idea — the agent will get to work",
+  "landingPage.final.text": "Signing up takes a minute. You can sign in with Yandex ID or VK ID.",
+  "landingPage.final.cta": "Create a project",
+  "landingPage.try.aria": "Describe what you want to build",
+  "landingPage.try.placeholder": "Describe what you want to build: a website, an app, a game…",
+  "landingPage.try.hint": "Sign in with Yandex ID or VK ID",
+  "landingPage.try.examples": "Example prompts",
+  "landingPage.try.submit": "Generate",
+};

@@ -1,29 +1,37 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { LocaleSwitch } from "../../components/LocaleSwitch";
+import { applyLanguage } from "../../lib/preferences";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
 import { clearLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 import {
-  SHOWCASE_IDEAS,
   SHOWCASE_PATH,
-  SHOWCASE_PROJECTS,
   showcaseCategoryLabel,
+  showcaseIdeas,
+  showcaseProjects,
   type ShowcaseProject,
 } from "./showcase";
 import { SpeakerModel } from "./SpeakerModel";
+import { CommunityShowcase } from "./CommunityShowcase";
 import "./showcase.css";
 
 /**
  * Витрина: примеры проектов, которые собирает ИИ-агент NestDev.
  *
- * Страница статичная и открывается без входа. Карточки берут данные из `showcase.ts`,
- * «Создать похожий проект» подставляет запрос в поле внизу, а отправка формы сохраняет запрос
- * в `landing-kickoff` и ведёт на регистрацию: после входа агент сразу начинает проект.
+ * Страница статичная и открывается без входа. Карточки берут данные из `showcase.ts`
+ * (английские тексты — в `showcase.en.ts`), «Создать похожий проект» подставляет запрос
+ * в поле внизу, а отправка формы сохраняет запрос в `landing-kickoff` и ведёт на регистрацию:
+ * после входа агент сразу начинает проект.
  */
 export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
+  const { t, locale } = useI18n();
   const pathname = typeof initialPath === "string" ? initialPath : window.location.pathname;
   const [idea, setIdea] = useState("");
   const ideaRef = useRef<HTMLTextAreaElement>(null);
   const finalRef = useRef<HTMLElement>(null);
+  const projects = showcaseProjects("all", locale);
+  const ideas = showcaseIdeas(locale);
 
   useEffect(() => {
     const meta = pageMeta(pathname);
@@ -55,17 +63,21 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
       <div className="wrap head">
         <a className="brand" href="/">
           <img className="brand-logo" src="/landing/nestdev-logo.webp" alt="NestDev"/>
-          <small>Пространство для ваших идей и проектов</small>
+          <small>{t("showcase.page.tagline")}</small>
         </a>
         <nav className="nav">
-          <a href="/">Главная</a>
-          <a className="active" href={SHOWCASE_PATH} aria-current="page">Витрина</a>
-          <a href="/blog">Блог</a>
-          <a href="/legal">Документы</a>
-          <a href="/login">Войти</a>
-          <a className="btn" href="/register">Создать проект ↗</a>
+          <a href="/">{t("showcase.page.nav.home")}</a>
+          <a className="active" href={SHOWCASE_PATH} aria-current="page">{t("showcase.page.nav.showcase")}</a>
+          <a href="/blog">{t("showcase.page.nav.blog")}</a>
+          <a href="/legal">{t("showcase.page.nav.legal")}</a>
+          <span className="locale-desktop"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
+          <a href="/login">{t("showcase.page.nav.login")}</a>
+          <a className="btn" href="/register">{t("showcase.page.nav.create")} ↗</a>
         </nav>
-        <a className="btn mobile-start" href="/register">Начать ↗</a>
+        <div className="mobile-tools">
+          <LocaleSwitch value={locale} onChange={applyLanguage}/>
+          <a className="btn mobile-start" href="/register">{t("showcase.page.nav.start")} ↗</a>
+        </div>
       </div>
     </header>
 
@@ -73,15 +85,15 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
       <section className="hero">
         <div className="wrap hero-grid">
           <div>
-            <h1>Всё для реализации <em>ваших идей</em></h1>
-            <p className="lead">Сайт, интернет-магазин, веб-приложение или игра — опишите задачу обычными словами, а ИИ-агент NestDev поможет собрать первую версию. Посмотрите примеры и возьмите готовый запрос за основу.</p>
+            <h1>{t("showcase.page.hero.titleBefore")}<em>{t("showcase.page.hero.titleEm")}</em>{t("showcase.page.hero.titleAfter")}</h1>
+            <p className="lead">{t("showcase.page.hero.lead")}</p>
             <div className="hero-actions">
-              <a className="btn" href="#works">Смотреть проекты <span>↓</span></a>
-              <a className="btn ghost" href="/register">Создать с ИИ ↗</a>
+              <a className="btn" href="#works">{t("showcase.page.hero.watch")} <span>↓</span></a>
+              <a className="btn ghost" href="/register">{t("showcase.page.hero.createAi")} ↗</a>
             </div>
-            <p className="hero-note">Демонстрационные концепты показывают внешний вид и сценарии проектов. Состав функций зависит от задачи и выбранного тарифа.</p>
+            <p className="hero-note">{t("showcase.page.hero.note")}</p>
           </div>
-          <div className="hero-art" aria-label="Визуальная композиция проекта NestDev">
+          <div className="hero-art" aria-label={t("showcase.page.hero.artAria")}>
             <div className="art-glow" aria-hidden="true"/>
             <div className="art-grid" aria-hidden="true"/>
             <div className="art-orbit" aria-hidden="true"/>
@@ -90,11 +102,11 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
             <span className="art-dot dot-b" aria-hidden="true"/>
             <span className="art-dot dot-c" aria-hidden="true"/>
             <span className="art-dot dot-d" aria-hidden="true"/>
-            <div className="art-core"><img src="/landing/workspace.webp" alt="Золотой знак NestDev с символом кода"/></div>
-            <div className="float-chip chip-a">Описание задачи</div>
-            <div className="float-chip chip-b">ИИ собирает проект</div>
-            <div className="float-chip chip-c">Проверка результата</div>
-            <div className="float-chip chip-d">Публикация</div>
+            <div className="art-core"><img src="/landing/workspace.webp" alt={t("showcase.page.hero.artAlt")}/></div>
+            <div className="float-chip chip-a">{t("showcase.page.hero.chipTask")}</div>
+            <div className="float-chip chip-b">{t("showcase.page.hero.chipBuild")}</div>
+            <div className="float-chip chip-c">{t("showcase.page.hero.chipCheck")}</div>
+            <div className="float-chip chip-d">{t("showcase.page.hero.chipPublish")}</div>
           </div>
         </div>
       </section>
@@ -103,13 +115,13 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
         <div className="wrap">
           <div className="section-head">
             <div>
-              <h2>Примеры проектов,<br/>с которых можно начать</h2>
+              <h2>{t("showcase.page.works.titleLine1")}<br/>{t("showcase.page.works.titleLine2")}</h2>
             </div>
-            <p>Не просто красивые макеты — идеи с понятной задачей, ключевыми функциями и готовым запросом для старта.</p>
+            <p>{t("showcase.page.works.lead")}</p>
           </div>
 
           <div className="grid">
-            {SHOWCASE_PROJECTS.map(project => <ProjectCard
+            {projects.map(project => <ProjectCard
               key={project.slug}
               project={project}
               onTry={makeSimilar}/>)}
@@ -117,30 +129,31 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
         </div>
       </section>
 
+      <CommunityShowcase/>
 
       <section className="final" ref={finalRef}>
         <div className="wrap">
           <div className="final-box">
             <div>
-              <h2>Что хотите создать?</h2>
-              <p>Начните с описания. Не нужно заранее выбирать шаблон или формулировать техническое задание идеально.</p>
+              <h2>{t("showcase.page.final.title")}</h2>
+              <p>{t("showcase.page.final.lead")}</p>
             </div>
             <div>
               <form className="prompt-form" id="ideaForm" onSubmit={submit}>
                 <textarea
                   ref={ideaRef}
                   id="ideaInput"
-                  placeholder="Например: сайт студии дизайна с портфолио, услугами и формой заявки…"
-                  aria-label="Опишите идею проекта"
+                  placeholder={t("showcase.page.final.placeholder")}
+                  aria-label={t("showcase.page.final.aria")}
                   value={idea}
                   onChange={event => setIdea(event.target.value)}/>
                 <div className="form-foot">
-                  <span className="hint">Запрос можно изменить перед запуском</span>
-                  <button className="send" id="ideaSend" type="submit" disabled={!idea.trim()} aria-label="Создать проект">→</button>
+                  <span className="hint">{t("showcase.page.final.hint")}</span>
+                  <button className="send" id="ideaSend" type="submit" disabled={!idea.trim()} aria-label={t("showcase.page.final.send")}>→</button>
                 </div>
               </form>
               <div className="example-chips">
-                {SHOWCASE_IDEAS.map(item => <button
+                {ideas.map(item => <button
                   key={item.label}
                   type="button"
                   onClick={() => chooseExample(item.prompt)}>
@@ -157,14 +170,14 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
       <div className="wrap foot">
         <a className="brand" href="/">
           <img className="brand-logo" src="/landing/nestdev-logo.webp" alt="NestDev"/>
-          <small>ИИ ДЛЯ СОЗДАНИЯ ПРОЕКТОВ</small>
+          <small>{t("showcase.page.footer.tagline")}</small>
         </a>
         <div className="footlinks">
-          <a href="/">Главная</a>
-          <a href={SHOWCASE_PATH}>Витрина</a>
-          <a href="/blog">Блог</a>
-          <a href="/legal">Документы</a>
-          <a href="/login">Войти</a>
+          <a href="/">{t("showcase.page.nav.home")}</a>
+          <a href={SHOWCASE_PATH}>{t("showcase.page.nav.showcase")}</a>
+          <a href="/blog">{t("showcase.page.nav.blog")}</a>
+          <a href="/legal">{t("showcase.page.nav.legal")}</a>
+          <a href="/login">{t("showcase.page.nav.login")}</a>
         </div>
         <span>© 2026 NestDev</span>
       </div>
@@ -176,6 +189,7 @@ function ProjectCard({ project, onTry }: {
   project: ShowcaseProject;
   onTry: (prompt: string) => void;
 }) {
+  const { t, locale } = useI18n();
   const isModel = project.slug === "forma";
   return <article className="card" id={project.slug} data-cat={project.category}>
     <div className={"scene" + (isModel ? " model-scene" : "")}>
@@ -189,19 +203,19 @@ function ProjectCard({ project, onTry }: {
     <div className="card-body">
       <div className="card-top">
         <span className="tag">{project.tag}</span>
-        <span className="category">{showcaseCategoryLabel(project.category)}</span>
+        <span className="category">{showcaseCategoryLabel(project.category, locale)}</span>
       </div>
       <h3>{project.title}</h3>
       <p className="summary">{project.summary}</p>
       <div className="prompt">
-        <label>Запрос для ИИ-агента</label>
+        <label>{t("showcase.page.card.promptLabel")}</label>
         <p>«{project.prompt}»</p>
       </div>
       <div className="features">
         {project.result.map(item => <span key={item}>{item}</span>)}
       </div>
       <div className="card-actions">
-        <button type="button" className="try" onClick={() => onTry(project.launchPrompt)}>Создать похожий проект ↗</button>
+        <button type="button" className="try" onClick={() => onTry(project.launchPrompt)}>{t("showcase.page.card.try")}</button>
         <a className="more" href={project.landing}>{project.landingLabel} →</a>
       </div>
     </div>
@@ -210,13 +224,14 @@ function ProjectCard({ project, onTry }: {
 
 /** Интерактивная 3D-модель умной колонки: WebGL-сцена, вращение мышью или пальцем. */
 function ModelScene() {
+  const { t } = useI18n();
   return <>
     <div className="model-stage">
       <div className="model-orbit"/>
       <div className="model-shadow"/>
       <SpeakerModel/>
     </div>
-    <div className="model-controls">Потяните мышью или пальцем — <b>вращайте модель</b></div>
-    <div className="model-label">3D-МОДЕЛЬ</div>
+    <div className="model-controls">{t("showcase.page.model.controls")}<b>{t("showcase.page.model.controlsBold")}</b></div>
+    <div className="model-label">{t("showcase.page.model.label")}</div>
   </>;
 }

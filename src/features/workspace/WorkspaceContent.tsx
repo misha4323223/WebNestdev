@@ -5,6 +5,8 @@ import { MediaPanel } from "../media/MediaPanel";
 import { TerminalPanel } from "../terminal/TerminalPanel";
 import { TasksPanel } from "../tasks/TasksPanel";
 import { HostingPanel } from "../hosting/HostingPanel";
+import { CollaborationPanel } from "../collaboration/CollaborationPanel";
+import type { CollaborationController } from "../collaboration/useCollaboration";
 import type { WorkspaceView } from "./WorkspaceNav";
 
 /**
@@ -13,16 +15,24 @@ import type { WorkspaceView } from "./WorkspaceNav";
  * а возвращение на «Агент» показывает уже дописанный ход. Остальные панели монтируются
  * только когда видны — у них нет фоновой работы, зато есть запросы к проекту.
  */
-export function WorkspaceContent({view,canUseTerminal,projectId,projectName,conversationId,onRunFinished,onFileSaved,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,taskReload,agentRunning}:{view:WorkspaceView;canUseTerminal?:boolean;projectId:string;projectName:string;conversationId:string;onRunFinished:()=>void;onFileSaved?:()=>void;onOpenModelSettings:()=>void;onOpenAccountSettings:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;taskReload?:number;agentRunning?:boolean}){
+export function WorkspaceContent({view,canUseTerminal,projectId,projectName,conversationId,onRunFinished,onFileSaved,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,taskReload,agentRunning,readOnly,collaboration,onLeft}:{view:WorkspaceView;canUseTerminal?:boolean;projectId:string;projectName:string;conversationId:string;onRunFinished:()=>void;onFileSaved?:()=>void;onOpenModelSettings:()=>void;onOpenAccountSettings:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;taskReload?:number;agentRunning?:boolean;readOnly?:boolean;collaboration?:CollaborationController;onLeft?:()=>void}){
   return <>
     <div className="workspace-view" hidden={view!=="agent"}>
-      <AgentPanel projectId={projectId} conversationId={conversationId} onChanged={onRunFinished} onOpenModelSettings={onOpenModelSettings} onOpenAccountSettings={onOpenAccountSettings} onRunningChange={onRunningChange} onOpenChanges={onOpenChanges} onPreviewStarted={onPreviewStarted} scrollSignal={scrollSignal} onChatEndChange={onChatEndChange} onScrollBottom={onScrollBottom} showScroll={showScroll} writing={writing}/>
+      <AgentPanel projectId={projectId} conversationId={conversationId} onChanged={onRunFinished} onOpenModelSettings={onOpenModelSettings} onOpenAccountSettings={onOpenAccountSettings} onRunningChange={onRunningChange} onOpenChanges={onOpenChanges} onPreviewStarted={onPreviewStarted} scrollSignal={scrollSignal} onChatEndChange={onChatEndChange} onScrollBottom={onScrollBottom} showScroll={showScroll} writing={writing}
+        readOnly={readOnly}
+        operation={collaboration?.operation??null}
+        meUserId={collaboration?.state?.me.userId}
+        showAuthors={(collaboration?.membersCount??1)>1}
+        onCollaborationRefresh={()=>void collaboration?.refresh()}
+        operationBlocked={Boolean(collaboration?.operationBusyForMe)}
+      />
     </div>
     {view==="tasks"&&<TasksPanel projectId={projectId} reloadToken={taskReload}/>}
-    {view==="files"&&<FilePanel projectId={projectId} projectName={projectName} running={agentRunning} onSaved={onFileSaved}/>}
+    {view==="files"&&<FilePanel projectId={projectId} projectName={projectName} running={agentRunning} onSaved={onFileSaved} readOnly={readOnly}/>}
     {view==="media"&&<MediaPanel projectId={projectId} onChanged={onFileSaved}/>}
     {view==="changes"&&<ChangesPanel projectId={projectId} projectName={projectName} onRolledBack={onRunFinished}/>}
-    {view==="terminal"&&canUseTerminal&&<TerminalPanel projectId={projectId}/>}
+    {view==="terminal"&&canUseTerminal&&<TerminalPanel projectId={projectId} readOnly={readOnly} busyByOther={Boolean(collaboration?.operationBusyForMe)} onOperationChange={()=>void collaboration?.refresh()}/>}
     {view==="hosting"&&<HostingPanel projectId={projectId}/>}
+    {view==="members"&&collaboration&&<CollaborationPanel projectId={projectId} projectName={projectName} collaboration={collaboration} onLeft={()=>onLeft?.()}/>}
   </>;
 }

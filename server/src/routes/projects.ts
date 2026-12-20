@@ -1,7 +1,7 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
-import { findUserByEmail } from "../auth/auth-store.js";
+import { findUserByEmail, getUser } from "../auth/auth-store.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
 import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { isProjectIcon } from "../project-icon.js";
@@ -18,6 +18,10 @@ import { hydratePreview } from "../preview/preview-store.js";
 import { stopPreview } from "../preview-manager.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { deleteProjectMedia, mediaConfigFromEnv } from "../media/media-store.js";
+import { requireProjectAccess, accessRefusal, listAccessibleProjects, roleForProject, type ProjectRole } from "../collaboration/access.js";
+import { clearProjectRuntimeState } from "../collaboration/presence.js";
+import { removeProjectCollaboration } from "../collaboration/store.js";
+
 /** How many chats the picker shows. Older sessions stay stored and reachable by id. */
 const CONVERSATION_LIST_LIMIT = 50;
 
@@ -51,14 +55,74 @@ export function conversationSummaries(conversations:Conversation[],limit=CONVERS
   });
 }
 
+type MembershipFields = { accessRole: ProjectRole; shared: boolean; ownerId: string; ownerEmail: string | null };
+
+async function projectView(projectId: string, ownerId: string, role: ProjectRole, archived = false): Promise<(Record<string, unknown> & MembershipFields & { archived?: boolean }) | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const owner = role === "owner" ? null : await getUser(ownerId).catch(() => null);
+  const base: Record<string, unknown> & MembershipFields = {
+    ...project,
+    accessRole: role,
+    shared: role !== "owner",
+    ownerId,
+    ownerEmail: owner?.email ?? null,
+  };
+  return archived ? { ...base, archived } : base;
+}
+
+type ConversationAccess = {
+  user: { id: string; email: string };
+  conversation: Conversation;
+  project: { id: string; userId: string };
+  role: ProjectRole;
+  ownerId: string;
+};
+
+/** Доступ к разговору через его проект: чтение — всем участникам, изменение — редактору. */
+async function requireConversationAccess(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  conversationId: string,
+  action: "read" | "edit",
+): Promise<ConversationAccess | null> {
+  const user = await requireUser(request, reply);
+  if (!user) return null;
+  const conversation = await getConversation(conversationId);
+  if (!conversation) {
+    void reply.code(404).send({ error: "Сессия не найдена" });
+    return null;
+  }
+  const project = await getProject(conversation.projectId);
+  if (!project) {
+    void reply.code(404).send({ error: "Сессия не найдена" });
+    return null;
+  }
+  const role = await roleForProject(project, user.id);
+  if (!role) {
+    void reply.code(404).send({ error: "Сессия не найдена" });
+    return null;
+  }
+  const refusal = accessRefusal(role, action);
+  if (refusal) {
+    void reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
+    return null;
+  }
+  return { user, conversation, project: { id: project.id, userId: project.userId }, role, ownerId: project.userId };
+}
+
 export async function registerProjectRoutes(app:FastifyInstance){
-  app.get("/api/projects",async(request,reply)=>{const user=await requireUser(request,reply);if(!user)return;return {projects:await listProjects(user.id)};});
+  app.get("/api/projects",async(request,reply)=>{
+    const user=await requireUser(request,reply);if(!user)return;
+    return {projects:await listAccessibleProjects(user.id)};
+  });
   app.get("/api/projects/:id",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
-    return {...project,archived:Boolean(await projectArchiveInfo(p.id,project.userId))};
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
+    const project=access.project;
+    const view=await projectView(project.id,access.ownerId,access.role,Boolean(await projectArchiveInfo(p.id,project.userId)));
+    if(!view)return reply.code(404).send({error:"Проект не найден"});
+    return view;
   });
   app.post("/api/projects",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;
@@ -75,7 +139,6 @@ export async function registerProjectRoutes(app:FastifyInstance){
     }
   });
   app.patch("/api/projects/:id",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     // Иконка меняется тем же запросом, что и название: в интерфейсе это одна форма.
     const body=z.object({
@@ -83,9 +146,11 @@ export async function registerProjectRoutes(app:FastifyInstance){
       icon:z.string().trim().max(40).optional(),
     }).refine(value=>value.name!==undefined||value.icon!==undefined,{message:"Нечего сохранять"}).parse(request.body);
     if(body.icon&&!isProjectIcon(body.icon))return reply.code(400).send({error:"Неизвестная иконка проекта"});
-    const project=await updateProject(p.id,user.id,body);
+    const access=await requireProjectAccess(request,reply,p.id,"edit"); if(!access)return;
+    const project=await updateProject(p.id,access.ownerId,body);
     if(!project)return reply.code(404).send({error:"Проект не найден"});
-    return project;
+    const owner = access.role === "owner" ? null : await getUser(access.ownerId).catch(() => null);
+    return {...project,accessRole:access.role,shared:access.role!=="owner",ownerId:access.ownerId,ownerEmail:owner?.email??null};
   });
   /**
    * Перенос проекта другому аккаунту по почте получателя. Меняется только владелец:
@@ -101,22 +166,25 @@ export async function registerProjectRoutes(app:FastifyInstance){
       confirm:z.literal(true),
     }).strict().safeParse(request.body);
     if(!parsed.success)return reply.code(400).send({error:parsed.error.issues[0]?.message??"Нужно подтверждение: { email, confirm: true }"});
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
+    const project=access.project;
     const target=await findUserByEmail(parsed.data.email);
     if(!target)return reply.code(404).send({error:"Аккаунт с такой почтой не найден",code:"USER_NOT_FOUND"});
-    if(target.id===user.id)return reply.code(400).send({error:"Проект уже принадлежит этому аккаунту",code:"SAME_USER"});
+    if(target.id===access.ownerId)return reply.code(400).send({error:"Проект уже принадлежит этому аккаунту",code:"SAME_USER"});
     const plan=await accountPlanFor(target.id);
     const targetProjects=await listProjects(target.id);
     if(targetProjects.length>=limitsForPlan(plan).projects){
       return reply.code(409).send({error:"У аккаунта-получателя нет свободного места для проекта",code:"TARGET_PROJECT_LIMIT"});
     }
     try{
-      await transferProjects({fromUserId:user.id,toUserId:target.id,projectIds:[project.id]});
+      await transferProjects({fromUserId:access.ownerId,toUserId:target.id,projectIds:[project.id]});
     }catch(error){
       if(error instanceof ProjectTransferError)return reply.code(error.statusCode).send({error:error.message,code:error.code});
       throw error;
     }
+    // Старые участники и приглашения не должны перейти новому владельцу.
+    await removeProjectCollaboration(project.id).catch(error=>console.warn("[collaboration] не удалось очистить доступ после переноса",error));
+    clearProjectRuntimeState(project.id);
     await recordAudit({
       action:"project.transferred",
       actorType:"user",
@@ -125,16 +193,15 @@ export async function registerProjectRoutes(app:FastifyInstance){
       target:project.id,
       targetLabel:project.name,
       ip:request.ip,
-      details:{fromUserId:user.id,toUserId:target.id,toEmail:target.email},
+      details:{fromUserId:access.ownerId,toUserId:target.id,toEmail:target.email},
     });
     return {transferred:true,project:{id:project.id,name:project.name},to:{id:target.id,email:target.email}};
   });
   app.delete("/api/projects/:id",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    // Имя нужно журналу после удаления: в записи останется и id, и человекочитаемое название.
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
+    const project=access.project;
     // Агент может дописать файлы уже после удаления каталога — тогда удалённый проект
     // вернулся бы на диск и снова занял место. Удаление начинается только после остановки.
     if(await isRunActiveAnywhere(p.id))return reply.code(409).send({error:"Агент ещё работает в проекте — дождитесь окончания запуска или остановите его",code:"PROJECT_BUSY"});
@@ -142,7 +209,9 @@ export async function registerProjectRoutes(app:FastifyInstance){
     // контейнер предпросмотра могли вернуть каталог уже после удаления.
     cancelProjectRestore(p.id);
     await stopPreview(p.id).catch(error=>console.warn("[preview] не удалось остановить предпросмотр удаляемого проекта",error));
-    if(!await deleteProject(p.id,user.id))return reply.code(404).send({error:"Проект не найден"});
+    if(!await deleteProject(p.id,access.ownerId))return reply.code(404).send({error:"Проект не найден"});
+    await removeProjectCollaboration(p.id).catch(error=>console.warn("[collaboration] не удалось очистить доступ удалённого проекта",error));
+    clearProjectRuntimeState(p.id);
     await recordAudit({
       action:"project.deleted",
       actorType:"user",
@@ -155,10 +224,10 @@ export async function registerProjectRoutes(app:FastifyInstance){
     // Размер удалённого проекта больше не существует: без этого квота помнила бы его
     // навсегда, а список проектов показывал бы место, которого нет. Проект уже удалён,
     // поэтому сбой учёта не должен превращать успешное удаление в ошибку.
-    await forgetProjectStorage(p.id,user.id)
+    await forgetProjectStorage(p.id,access.ownerId)
       .catch(error=>console.warn("[storage] не удалось очистить размер удалённого проекта",error));
     // Архив в бакете пережил бы удаление проекта и оплачивался бы дальше.
-    await deleteProjectArchive(p.id,user.id)
+    await deleteProjectArchive(p.id,access.ownerId)
       .catch(error=>console.warn("[storage] не удалось удалить архив проекта из хранилища",error));
     // Медиа из чата лежат в отдельном публичном бакете и не входят в архив проекта. Без этой
     // очистки после удаления проекта оставались бы оплачиваемые объекты, на которые больше
@@ -168,7 +237,7 @@ export async function registerProjectRoutes(app:FastifyInstance){
     try{
       const config=mediaConfigFromEnv();
       if(config){
-        const result=await deleteProjectMedia(config,user.id,p.id);
+        const result=await deleteProjectMedia(config,access.ownerId,p.id);
         mediaDeleted=result.deleted;
         mediaFailed=result.failed;
       }
@@ -184,14 +253,12 @@ export async function registerProjectRoutes(app:FastifyInstance){
    * а не обычному пути пользователя.
    */
   app.post("/api/projects/:id/archive",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
     if(await isRunActiveAnywhere(p.id))return reply.code(409).send({error:"Агент ещё работает в проекте — дождитесь окончания запуска",code:"PROJECT_BUSY"});
     if(await hydratePreview(p.id))return reply.code(409).send({error:"Остановите предпросмотр: он держит файлы проекта открытыми",code:"PREVIEW_RUNNING"});
     try{
-      const result=await archiveProject(p.id,user.id);
+      const result=await archiveProject(p.id,access.ownerId);
       return {archived:true,bytes:result.bytes,alreadyArchived:result.alreadyArchived};
     }catch(error){
       recordArchiveFailure();
@@ -205,12 +272,10 @@ export async function registerProjectRoutes(app:FastifyInstance){
    * `GET .../archive` — там же `restoring`, `bytesDone` и `bytesTotal`.
    */
   app.post("/api/projects/:id/restore",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
     try{
-      const job=await startProjectRestore(p.id,user.id);
+      const job=await startProjectRestore(p.id,access.ownerId);
       // Архива нет — восстанавливать нечего; это не ошибка и не задание.
       if(!job)return {archived:false,restored:false,restoring:false,jobId:null,bytesDone:0,bytesTotal:0,phase:null};
       return reply.code(202).send({
@@ -228,11 +293,9 @@ export async function registerProjectRoutes(app:FastifyInstance){
     }
   });
   app.get("/api/projects/:id/archive",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
-    const record=await projectArchiveInfo(p.id,project.userId);
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
+    const record=await projectArchiveInfo(p.id,access.ownerId);
     // `job` живёт на этой машине: после перезапуска сервера панель увидит только отметку архива,
     // и первый же доступ к песочнице поставит восстановление заново.
     const job=projectRestoreJob(p.id);
@@ -251,59 +314,45 @@ export async function registerProjectRoutes(app:FastifyInstance){
   });
   /** Проектный маршрут чата: он попадает к ноде-владельцу проекта, где и живёт запуск. */
   app.get("/api/projects/:id/conversations/:conversationId",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
     const conversation=await getConversation(p.conversationId);
-    if(!conversation||conversation.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    if(!conversation||conversation.projectId!==access.project.id)return reply.code(404).send({error:"Сессия не найдена"});
     return {...conversation,running:isConversationRunning(conversation.id)};
   });
   /** Только признак работы запуска: панель опрашивает его часто, не читая всю переписку. */
   app.get("/api/projects/:id/conversations/:conversationId/status",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
     const meta=await conversationMeta(p.conversationId);
-    if(!meta||meta.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    if(!meta||meta.projectId!==access.project.id)return reply.code(404).send({error:"Сессия не найдена"});
     const running=isConversationRunning(meta.id);
     // Вкладка вернулась в чат и смотрит за работой: пока она опрашивает статус, запуск
-    // не обрывается по пятиминутному таймеру после ухода. Пропал опрос — таймер снова идёт.
-    if(running)touchConversationRun(meta.id);
+    // не обрывается по пятиминутному таймеру после ухода. Наблюдатель не продлевает запуск.
+    if(running&&access.role!=="viewer")touchConversationRun(meta.id);
     return {running};
   });
   app.post("/api/projects/:id/conversations/:conversationId/stop",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"edit"); if(!access)return;
     const conversation=await getConversation(p.conversationId);
-    if(!conversation||conversation.projectId!==project.id)return reply.code(404).send({error:"Сессия не найдена"});
+    if(!conversation||conversation.projectId!==access.project.id)return reply.code(404).send({error:"Сессия не найдена"});
     return {stopped:abortConversationRun(conversation.id)};
   });
   app.get("/api/projects/:id/conversations",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
     return {conversations:conversationSummaries(await listConversations(p.id))};
   });
   app.post("/api/projects/:id/conversations",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     const body=z.object({title:z.string().max(120).optional()}).parse(request.body);
-    const project=await getProject(p.id);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Проект не найден"});
+    const access=await requireProjectAccess(request,reply,p.id,"edit"); if(!access)return;
     return reply.code(201).send(await createConversation(p.id,body.title));
   });
   app.delete("/api/conversations/:id",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const conversation=await getConversation(p.id);
-    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
-    const project=await getProject(conversation.projectId);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    const access=await requireConversationAccess(request,reply,p.id,"edit"); if(!access)return;
     // Удалить чат, в который агент прямо сейчас пишет, значит выдернуть сессию из-под запуска.
     // Остальные чаты проекта удаляются свободно — блокируется именно этот, а не весь проект.
     if(isConversationRunning(p.id))return reply.code(409).send({error:"Агент ещё работает в этом чате — дождитесь окончания запуска",code:"CONVERSATION_BUSY"});
@@ -316,17 +365,13 @@ export async function registerProjectRoutes(app:FastifyInstance){
    * с другого устройства; кнопка «Переключиться на разработчика» отправляет этот же список.
    */
   app.patch("/api/conversations/:id/plan",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     const body=z.object({items:z.array(z.object({
       title:z.string().trim().min(1).max(200),
       note:z.string().trim().max(1000).optional(),
       status:z.enum(["pending","in_progress","done"]).optional(),
     })).min(1).max(24)}).parse(request.body);
-    const conversation=await getConversation(p.id);
-    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
-    const project=await getProject(conversation.projectId);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    const access=await requireConversationAccess(request,reply,p.id,"edit"); if(!access)return;
     // Работающий агент публикует свой план через plan.update: чужая правка под ним пропадёт.
     if(isConversationRunning(p.id))return reply.code(409).send({error:"Агент ещё работает в этом чате",code:"CONVERSATION_BUSY"});
     return saveConversationPlan(p.id,{
@@ -335,24 +380,16 @@ export async function registerProjectRoutes(app:FastifyInstance){
     });
   });
   app.get("/api/conversations/:id",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const conversation=await getConversation(p.id);
-    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
-    const project=await getProject(conversation.projectId);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    const access=await requireConversationAccess(request,reply,p.id,"read"); if(!access)return;
     // Панель по этому флагу понимает, что запуск продолжает работать в фоне после закрытия
     // вкладки или ухода со страницы, и ждёт готовый ответ вместо кнопки «Продолжить».
-    return {...conversation,running:isConversationRunning(conversation.id)};
+    return {...access.conversation,running:isConversationRunning(access.conversation.id)};
   });
   /** Остановка запуска этого чата без открытого сокета: кнопка «Стоп» после возврата в чат. */
   app.post("/api/conversations/:id/stop",async(request,reply)=>{
-    const user=await requireUser(request,reply); if(!user)return;
     const p=z.object({id:z.string().min(1)}).parse(request.params);
-    const conversation=await getConversation(p.id);
-    if(!conversation)return reply.code(404).send({error:"Сессия не найдена"});
-    const project=await getProject(conversation.projectId);
-    if(!project||project.userId!==user.id)return reply.code(404).send({error:"Сессия не найдена"});
+    const access=await requireConversationAccess(request,reply,p.id,"edit"); if(!access)return;
     return {stopped:abortConversationRun(p.id)};
   });
 }

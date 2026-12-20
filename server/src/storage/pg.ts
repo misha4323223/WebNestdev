@@ -136,6 +136,8 @@ const PK_BY_TABLE: Record<string, string[]> = {
   sessions: ["id"],
   nodes: ["id"],
   projects: ["id"],
+  project_members: ["project_id", "user_id"],
+  project_invites: ["id"],
   conversations: ["id"],
   conversation_messages: ["conversation_id", "created_at", "message_id"],
   providers: ["project_id"],

@@ -26,6 +26,7 @@ import {
   writeProjectSecret,
   type ProjectSecret,
 } from "../secrets/project-secrets.js";
+import { accessRefusal, roleForProject } from "../collaboration/access-core.js";
 
 const paramsSchema = z.object({ id: z.string().min(1).max(200) });
 const valueSchema = z.object({
@@ -128,15 +129,40 @@ async function audit(
 export async function registerSecretRoutes(app: FastifyInstance, overrides: Partial<SecretRouteDeps> = {}) {
   const deps: SecretRouteDeps = { ...defaultDeps, ...overrides };
 
+  /**
+   * Секреты — не «чтение для наблюдателя»: даже список имён раскрывает устройство проекта.
+   * Доступ есть у владельца и редактора; песочница, хранилище и аудит считаются от
+   * аккаунта владельца, а роль проверяется по текущему пользователю.
+   */
+  async function authorizeSecrets(request: FastifyRequest, reply: FastifyReply, id: string) {
+    const user = await deps.authorize(request, reply);
+    if (!user) return null;
+    const project = await deps.getProject(id);
+    if (!project) {
+      projectNotFound(reply);
+      return null;
+    }
+    const role = await roleForProject(project, user.id);
+    if (!role) {
+      projectNotFound(reply);
+      return null;
+    }
+    const refusal = accessRefusal(role, "edit");
+    if (refusal) {
+      void reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
+      return null;
+    }
+    return { user, project, role, ownerId: project.userId };
+  }
+
   /** Список переменных проекта: только имена и форма значения, сам секрет в браузер не уходит. */
   app.get("/api/projects/:id/secrets", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id } = paramsSchema.parse(request.params);
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return projectNotFound(reply);
-    const root = await deps.getSandboxRoot(project.id, user.id);
-    return { file: PROJECT_SECRETS_FILE, variables: await deps.listSecrets(project.id, root) };
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
+    const root = await deps.getSandboxRoot(access.project.id, access.ownerId);
+    return { file: PROJECT_SECRETS_FILE, variables: await deps.listSecrets(access.project.id, root) };
   });
 
   /**
@@ -146,15 +172,14 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
    */
   app.get("/api/projects/:id/secrets/pending", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id } = paramsSchema.parse(request.params);
     const { conversationId } = pendingQuerySchema.parse(request.query ?? {});
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return projectNotFound(reply);
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
     return {
       requests: deps.listRequests({
-        projectId: project.id,
-        userId: user.id,
+        projectId: access.project.id,
+        userId: access.ownerId,
         ...(conversationId ? { conversationId } : {}),
       }).map(item => ({
         id: item.id,
@@ -171,18 +196,17 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
   /** Добавление, замена и массовый импорт .env. Значение пишется в хранилище и не возвращается. */
   app.put("/api/projects/:id/secrets", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id } = paramsSchema.parse(request.params);
     const body = saveProjectSecretsSchema.parse(request.body ?? {});
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return projectNotFound(reply);
-    const root = await deps.getSandboxRoot(project.id, user.id);
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
+    const root = await deps.getSandboxRoot(access.project.id, access.ownerId);
     const file = body.file ?? PROJECT_SECRETS_FILE;
     try {
       let variables: ProjectSecret[] | undefined;
-      if (body.env?.trim()) variables = await deps.importSecrets(project.id, root, body.env, file);
+      if (body.env?.trim()) variables = await deps.importSecrets(access.project.id, root, body.env, file);
       // Поля применяются после файла: осознанная правка конкретной переменной побеждает импорт.
-      if (body.variables && Object.keys(body.variables).length) variables = await deps.saveSecrets(project.id, root, body.variables, file);
+      if (body.variables && Object.keys(body.variables).length) variables = await deps.saveSecrets(access.project.id, root, body.variables, file);
 
       // В журнал — только имена. Значения уже записаны в файл и сюда не передаются.
       let importedNames: string[] = [];
@@ -192,13 +216,13 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
       const explicitNames = Object.keys(body.variables ?? {});
       await audit(
         request,
-        project.id,
-        user.id,
+        access.project.id,
+        access.ownerId,
         importedNames.length && !explicitNames.length ? "import" : "write",
         [...importedNames, ...explicitNames],
         file,
       );
-      return { file, variables: variables ?? await deps.listSecrets(project.id, root) };
+      return { file, variables: variables ?? await deps.listSecrets(access.project.id, root) };
     } catch (error) {
       return reply.code(400).send({ error: error instanceof Error ? error.message : "Не удалось сохранить секрет" });
     }
@@ -206,15 +230,14 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
 
   app.delete("/api/projects/:id/secrets/:name", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id, name } = projectSecretSchema.parse(request.params);
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return projectNotFound(reply);
-    const root = await deps.getSandboxRoot(project.id, user.id);
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
+    const root = await deps.getSandboxRoot(access.project.id, access.ownerId);
     const file = deleteQuerySchema.parse(request.query ?? {}).file ?? PROJECT_SECRETS_FILE;
     try {
-      const removed = await deps.removeSecret(project.id, root, name, file);
-      await audit(request, project.id, user.id, "delete", [name], file);
+      const removed = await deps.removeSecret(access.project.id, root, name, file);
+      await audit(request, access.project.id, access.ownerId, "delete", [name], file);
       return { file, ...removed };
     } catch (error) {
       return reply.code(400).send({ error: error instanceof Error ? error.message : "Не удалось удалить секрет" });
@@ -223,22 +246,21 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
 
   app.post("/api/projects/:id/secrets", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id } = paramsSchema.parse(request.params);
     const body = valueSchema.parse(request.body ?? {});
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return reply.code(404).send({ error: "Проект не найден" });
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
 
     const pending = deps.findRequest(body.requestId);
     // Чужой запрос не отличается от истёкшего: и то и другое — «окно устарело», без подсказок о том,
     // существует ли запрос у другого аккаунта.
-    if (!pending || pending.projectId !== project.id || pending.userId !== user.id) {
+    if (!pending || pending.projectId !== access.project.id || pending.userId !== access.ownerId) {
       return reply.code(404).send({ error: "Запрос ключа устарел — попросите агента запросить его снова" });
     }
 
-    const root = await deps.getSandboxRoot(project.id, user.id);
-    await deps.writeSecret(project.id, root, pending.file, pending.variable, body.value);
-    await audit(request, project.id, user.id, "request", [pending.variable], pending.file);
+    const root = await deps.getSandboxRoot(access.project.id, access.ownerId);
+    await deps.writeSecret(access.project.id, root, pending.file, pending.variable, body.value);
+    await audit(request, access.project.id, access.ownerId, "request", [pending.variable], pending.file);
 
     // Инструмент продолжает работу только после этой строки: пока файл не записан, агент ждёт.
     const delivered = deps.resolveRequest(pending.id, { ok: true, variable: pending.variable, file: pending.file });
@@ -247,16 +269,15 @@ export async function registerSecretRoutes(app: FastifyInstance, overrides: Part
 
   app.post("/api/projects/:id/secrets/:requestId/cancel", async (request, reply) => {
     if (!guardSecretRequest(request, reply)) return;
-    const user = await deps.authorize(request, reply); if (!user) return;
     const { id, requestId } = cancelSchema.parse(request.params);
-    const project = await deps.getProject(id);
-    if (!project || project.userId !== user.id) return reply.code(404).send({ error: "Проект не найден" });
+    const access = await authorizeSecrets(request, reply, id);
+    if (!access) return;
     const pending = deps.findRequest(requestId);
-    if (!pending || pending.projectId !== project.id || pending.userId !== user.id) {
+    if (!pending || pending.projectId !== access.project.id || pending.userId !== access.ownerId) {
       return reply.code(404).send({ error: "Запрос ключа уже неактуален" });
     }
     deps.resolveRequest(pending.id, { ok: false, cancelled: true });
-    await audit(request, project.id, user.id, "cancel", [pending.variable], pending.file);
+    await audit(request, access.project.id, access.ownerId, "cancel", [pending.variable], pending.file);
     return { cancelled: true };
   });
 }

@@ -292,7 +292,7 @@ export function registerOwnerRouting(app: FastifyInstance): void {
         "owner proxy failed",
       );
       if (!reply.raw.headersSent) {
-        respond(reply, 502, "Не удалось переслать запрос ноде-владельцу " + owner, "OWNER_PROXY");
+        respond(reply, 502, "Сервис временно недоступен. Повторите запрос позже.", "OWNER_PROXY");
       } else {
         reply.raw.destroy();
       }

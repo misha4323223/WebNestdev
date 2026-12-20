@@ -5,6 +5,10 @@ import { addConversationMemory, dropConversationMemory } from "./004-conversatio
 import { addReferrals, dropReferrals } from "./005-referrals.js";
 import { addBillingPeriod, dropBillingPeriod } from "./006-billing-period.js";
 import { addAdminPush, dropAdminPush } from "./007-admin-push.js";
+import { addProjectCollaboration, dropProjectCollaboration } from "./008-project-collaboration.js";
+import { addShowcaseEntries, dropShowcaseEntries } from "./009-showcase-entries.js";
+import { addAbuseProtection, dropAbuseProtection } from "./010-abuse-protection.js";
+import { addHostingAbuseChecks, dropHostingAbuseChecks } from "./011-hosting-abuse-checks.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -21,6 +25,10 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 5, name: "referrals", up: addReferrals, down: dropReferrals },
   { version: 6, name: "billing-period", up: addBillingPeriod, down: dropBillingPeriod },
   { version: 7, name: "admin-push", up: addAdminPush, down: dropAdminPush },
+  { version: 8, name: "project-collaboration", up: addProjectCollaboration, down: dropProjectCollaboration },
+  { version: 9, name: "showcase-entries", up: addShowcaseEntries, down: dropShowcaseEntries },
+  { version: 10, name: "abuse-protection", up: addAbuseProtection, down: dropAbuseProtection },
+  { version: 11, name: "hosting-abuse-checks", up: addHostingAbuseChecks, down: dropHostingAbuseChecks },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

@@ -1,6 +1,7 @@
 /* Общие стили посадочных страниц и блока направлений на главной.
    Цвета, шрифты и поле промпта наследуются от .landing-page (landing.css). */
 .landing-page .lp-header{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.landing-page .lp-mobile-tools{display:none}
 .landing-page .lp-mobile-cta{display:none}
 .landing-page .lp-hero{min-height:0;padding:150px 0 60px}
 .landing-page .lp-hero-copy{position:relative;max-width:900px}
@@ -39,7 +40,10 @@
 .landing-page .lp-foot-links{display:flex;gap:18px;font-size:11px;color:#a6a4a0}
 .landing-page .lp-foot-links a:hover{color:#f2d5a5}
 @media(max-width:800px){
+.landing-page .lp-header{gap:10px}
 .landing-page .lp-header nav{display:none}
+.landing-page .lp-mobile-tools{display:flex;align-items:center;gap:8px}
+.landing-page .lp-mobile-tools .locale-switch button{min-width:32px;padding:0 7px}
 .landing-page .lp-mobile-cta{display:inline-flex;min-height:36px;padding:0 16px;font-size:12px}
 .landing-page .lp-hero{padding:100px 0 46px}
 .landing-page .lp-hero h1{font-size:clamp(30px,8.4vw,42px)}

@@ -32,7 +32,7 @@ export type ReasoningBlock={
  */
 export type MessageImage={contentType:string;data:string;name?:string;/** `tool` — временный снимок инструмента, а не вложение пользователя. */source?:"user"|"tool"};
 export type ChatMessage=
-  | {role:"user";content:string;/** Только на время запуска: см. MessageImage. */images?:MessageImage[]}
+  | {role:"user";content:string;/** Автор реплики в совместном проекте; у старых сообщений поля нет. */author?:{id:string;email:string};/** Только на время запуска: см. MessageImage. */images?:MessageImage[]}
   | {role:"system";content:string}
   /**
    * `reasoning` is what the model thought before answering. It is shown to the user and kept in the

@@ -105,7 +105,7 @@ test("a node without room for the project is a refusal, not a silent overfill", 
       assert.equal(error.statusCode, 503);
       assert.equal(error.code, "NO_CAPACITY");
       assert.equal(error.freeMemoryMb, 248);
-      assert.match(error.message, /Нет свободной ёмкости/);
+      assert.match(error.message, /не хватает ресурсов/);
       return true;
     },
   );
@@ -143,7 +143,7 @@ test("import can require the node that handles the request", async () => {
       now: () => NOW,
       requiredNode: "node-1",
     }),
-    (error: unknown) => error instanceof NoSandboxNodeError && /node-1/.test(error.message),
+    (error: unknown) => error instanceof NoSandboxNodeError && /повторите попытку позже/i.test(error.message),
   );
 });
 

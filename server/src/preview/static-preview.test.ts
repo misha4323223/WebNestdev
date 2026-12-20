@@ -166,7 +166,7 @@ test("static status marks a remote preview when its owner door is down", async (
     assert.equal(status.ownerUnavailable, true);
     assert.equal(status.ready, false);
     assert.equal(status.settled, false);
-    assert.match(status.hint ?? "", /нода-владелец/i);
+    assert.match(status.hint ?? "", /предпросмотр временно недоступен/i);
   } finally {
     resetPreviewOwnerHealthForTests();
     removePreview(PROJECT_ID);

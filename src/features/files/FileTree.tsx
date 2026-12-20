@@ -22,6 +22,7 @@ export function FileTree({
   onDownload,
   loading,
   disabled,
+  readOnly,
 }: {
   currentPath: string;
   entries: TreeEntry[];
@@ -39,6 +40,7 @@ export function FileTree({
   onDownload: (entry: TreeEntry) => void;
   loading: boolean;
   disabled?: boolean;
+  readOnly?: boolean;
 }) {
   const { t } = useI18n();
   const query = filter.trim().toLowerCase();
@@ -106,21 +108,21 @@ export function FileTree({
               title={t("files.download", { name: entry.name })}
               aria-label={t("files.downloadAria", { name: entry.name })}
             ><Download size={12}/></button>}
-            <button
+            {!readOnly && <button
               type="button"
               onClick={() => onRename(entry)}
               disabled={disabled}
               title={t("files.rename", { name: baseName(entry.name) })}
               aria-label={t("files.renameAria", { name: entry.name })}
-            ><Pencil size={12}/></button>
-            <button
+            ><Pencil size={12}/></button>}
+            {!readOnly && <button
               type="button"
               className="danger"
               onClick={() => onDelete(entry)}
               disabled={disabled}
               title={t("files.delete", { name: entry.name })}
               aria-label={t("files.deleteAria", { name: entry.name })}
-            ><Trash2 size={12}/></button>
+            ><Trash2 size={12}/></button>}
           </div>
         </div>;
       })}

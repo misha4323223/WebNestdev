@@ -1,4 +1,7 @@
 import { useEffect } from "react";
+import { LocaleSwitch } from "../../components/LocaleSwitch";
+import { applyLanguage } from "../../lib/preferences";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
 import { landingPage, type LandingPageData } from "./landing-pages";
@@ -8,13 +11,15 @@ import "./landing-pages.css";
 
 /**
  * Общий экран посадочных страниц: шапка, H1, выгоды, шаги, вопросы, смежные ссылки и призыв
- * к действию. Тексты приходят из `landing-pages.ts`, поэтому новый адрес не требует нового
- * компонента. Страница пререндерится в готовый HTML и открывается без входа.
+ * к действию. Тексты приходят из `landing-pages.ts` (английские — из `landing-pages.en.ts`),
+ * поэтому новый адрес не требует нового компонента. Страница пререндерится в готовый HTML
+ * и открывается без входа.
  */
 export function LandingPageScreen({ path: initialPath }: { path?: string } = {}) {
+  const { t, locale } = useI18n();
   // `path` передаёт серверный рендер сборки: в Node нет `window`, а данные страницы те же.
   const pathname = typeof initialPath === "string" ? initialPath : window.location.pathname;
-  const page = landingPage(pathname);
+  const page = landingPage(pathname, locale);
 
   useEffect(() => {
     const meta = pageMeta(pathname);
@@ -23,7 +28,7 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
 
   if (!page) return null;
   const related = page.related
-    .map(path => landingPage(path))
+    .map(path => landingPage(path, locale))
     .filter((item): item is LandingPageData => Boolean(item));
 
   return <div className="landing-page lp-page" id="top">
@@ -31,19 +36,23 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
       <div className="wrap lp-header">
         <a className="brand" href="/">
           <img alt="NESTDEV" className="brand-logo" src="/landing/nestdev-logo.webp"/>
-          <span className="tagline">НЕЙРОСЕТЬ ДЛЯ СОЗДАНИЯ САЙТОВ И ПРИЛОЖЕНИЙ</span>
+          <span className="tagline">{t("landingPage.tagline")}</span>
         </a>
         <nav>
-          <a href="/">Главная</a>
-          <a href="/showcase">Витрина</a>
-          <a href="/blog">Блог</a>
-          <a href="/legal">Документы</a>
+          <a href="/">{t("landingPage.nav.home")}</a>
+          <a href="/showcase">{t("landingPage.nav.showcase")}</a>
+          <a href="/blog">{t("landingPage.nav.blog")}</a>
+          <a href="/legal">{t("landingPage.nav.legal")}</a>
+          <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
           <span className="nav-auth">
-            <a className="btn-login" href="/login">Войти</a>
-            <a className="cta" href="/register">Создать проект</a>
+            <a className="btn-login" href="/login">{t("landingPage.nav.login")}</a>
+            <a className="cta" href="/register">{t("landingPage.nav.create")}</a>
           </span>
         </nav>
-        <a className="cta lp-mobile-cta" href="/register">Начать</a>
+        <div className="lp-mobile-tools">
+          <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
+          <a className="cta lp-mobile-cta" href="/register">{t("landingPage.nav.start")}</a>
+        </div>
       </div>
     </header>
     <main>
@@ -59,10 +68,10 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <div className="wrap">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Возможности</span>
-              <h2>Что даёт NestDev</h2>
+              <span className="eyebrow">{t("landingPage.benefits.eyebrow")}</span>
+              <h2>{t("landingPage.benefits.title")}</h2>
             </div>
-            <p>Инструменты платформы для вашей задачи — от первой версии до публикации.</p>
+            <p>{t("landingPage.benefits.lead")}</p>
           </div>
           <div className="lp-benefits">
             {page.benefits.map(item => <article className="lp-benefit" key={item.title}>
@@ -76,8 +85,8 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <div className="wrap">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Как это работает</span>
-              <h2>Три шага до результата</h2>
+              <span className="eyebrow">{t("landingPage.how.eyebrow")}</span>
+              <h2>{t("landingPage.how.title")}</h2>
             </div>
           </div>
           <div className="steps">
@@ -93,8 +102,8 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <div className="wrap">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Вопросы и ответы</span>
-              <h2>Частые вопросы</h2>
+              <span className="eyebrow">{t("landingPage.faq.eyebrow")}</span>
+              <h2>{t("landingPage.faq.title")}</h2>
             </div>
           </div>
           <div className="lp-faq">
@@ -109,8 +118,8 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <div className="wrap">
           <div className="section-head">
             <div>
-              <span className="eyebrow">Ещё на платформе</span>
-              <h2 id="lp-related-title">Похожие страницы</h2>
+              <span className="eyebrow">{t("landingPage.related.eyebrow")}</span>
+              <h2 id="lp-related-title">{t("landingPage.related.title")}</h2>
             </div>
           </div>
           <div className="lp-related">
@@ -125,11 +134,11 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <div className="wrap">
           <div className="final-inner">
             <div>
-              <span className="eyebrow">Попробуйте сейчас</span>
-              <h2>Опишите идею — агент начнёт работу</h2>
-              <p>Регистрация занимает минуту. Войти можно через Яндекс ID или VK ID.</p>
+              <span className="eyebrow">{t("landingPage.final.eyebrow")}</span>
+              <h2>{t("landingPage.final.title")}</h2>
+              <p>{t("landingPage.final.text")}</p>
             </div>
-            <a className="cta" href="/register">Создать проект <span>→</span></a>
+            <a className="cta" href="/register">{t("landingPage.final.cta")} <span>→</span></a>
           </div>
         </div>
       </section>
@@ -140,11 +149,11 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
           <img alt="NESTDEV" className="brand-logo footer-logo" src="/landing/nestdev-logo.webp"/>
         </a>
         <nav className="lp-foot-links">
-          <a href="/">Главная</a>
-          <a href="/showcase">Витрина</a>
-          <a href="/blog">Блог</a>
-          <a href="/legal">Документы</a>
-          <a href="/login">Войти</a>
+          <a href="/">{t("landingPage.nav.home")}</a>
+          <a href="/showcase">{t("landingPage.nav.showcase")}</a>
+          <a href="/blog">{t("landingPage.nav.blog")}</a>
+          <a href="/legal">{t("landingPage.nav.legal")}</a>
+          <a href="/login">{t("landingPage.nav.login")}</a>
         </nav>
         <span>© 2026 NestDev</span>
       </div>

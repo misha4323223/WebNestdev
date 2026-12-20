@@ -19,6 +19,17 @@ import { secretEnvMaskMounts } from "../sandbox/secret-mask.js";
 import { loadProjectSecretFiles } from "../secrets/project-secrets.js";
 import { hostingApiBase, hostingConfig, hostingLimits } from "./config.js";
 import { installApiBridge } from "./api-bridge.js";
+import { installAbuseReportWidget } from "./abuse-report-widget.js";
+import { scheduleAbuseCheck } from "./abuse-check/service.js";
+import {
+  assertNewAddressAllowed,
+  cancelReservedAddress,
+  linkReservedAddressToRelease,
+  releaseFailedFirstPublish,
+  reserveNewAddress,
+  withAddressRateLock,
+  type ReservedAddress,
+} from "./address-rate-guard.js";
 import { copyArtifact, inspectArtifact, removeStaging } from "./artifact.js";
 import { refreshCustomDomainsCaddy } from "./caddy-refresh.js";
 import { refreshSeoOverlay } from "./seo/overlay.js";
@@ -142,7 +153,9 @@ function logLine(level: "info" | "warn" | "error", message: string, details: Rec
  * старта попадают в релиз и `site.last_error`, а не в уже закрытый HTTP-ответ.
  */
 export async function startPublish(siteId: string, userId: string): Promise<{ site: HostingSite; release: HostingRelease }> {
-  return withSiteLock(siteId, () => startPublishLocked(siteId, userId));
+  // Очередь аккаунта снаружи блокировки сайта: тот же порядок, что у смены адреса
+  // (`renameWithinAddressLimit`), иначе публикация и переименование могли бы взаимно ждать.
+  return withAddressRateLock(userId, () => withSiteLock(siteId, () => startPublishLocked(siteId, userId)));
 }
 
 async function startPublishLocked(siteId: string, userId: string): Promise<{ site: HostingSite; release: HostingRelease }> {
@@ -164,6 +177,11 @@ async function startPublishLocked(siteId: string, userId: string): Promise<{ sit
   if (!project || project.userId !== userId) throw new HostingError("PROJECT_NOT_FOUND", "Проект не найден", 404);
   projectOnThisNode(project);
 
+  // Первая публикация сайта — это новый публичный адрес. Обновления уже публиковавшегося
+  // сайта лимит не расходуют. Проверяем до осмотра проекта, чтобы отказ был быстрым.
+  const firstPublish = site.publishedAt === null;
+  if (firstPublish) await assertNewAddressAllowed(userId);
+
   const shape = await hostingKind(project);
   const plan = await accountPlanFor(userId);
   if (shape.kind === "static-functions" && !planAllows(plan, "serverlessFunctions")) {
@@ -184,7 +202,18 @@ async function startPublishLocked(siteId: string, userId: string): Promise<{ sit
     shape.functions > functionLimitFor(plan)) {
     throw new HostingError("FUNCTIONS_PLAN_LIMIT", functionLimitMessage(plan, shape.functions), 403);
   }
-  const started = await beginPublish({ siteId: site.id, userId, kind: shape.kind, nodeId: config.nodeId });
+  let reservation: ReservedAddress | null = null;
+  if (firstPublish) {
+    reservation = await reserveNewAddress({ userId, siteId: site.id, slug: site.slug, kind: "first-publish" });
+  }
+  let started: { site: HostingSite; release: HostingRelease };
+  try {
+    started = await beginPublish({ siteId: site.id, userId, kind: shape.kind, nodeId: config.nodeId });
+  } catch (error) {
+    await cancelReservedAddress(reservation);
+    throw error;
+  }
+  if (reservation) await linkReservedAddressToRelease(reservation.id, started.release.id);
   // Публикация выполняется в фоне: HTTP не должен держать запрос 10 минут. Ошибка уже
   // записана в release/site, поэтому дополнительно её только логируем.
   void runPublish(started.site, started.release, project, shape.kind).catch(error => {
@@ -430,12 +459,15 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
       });
 
       // Сайт с функциями получает мост на отдельный API-хост: CDN не пропускает POST.
-      // Мост ставится в staging, а не в проект, и после него манифест считается заново:
-      // иначе sha256 index.html и размер релиза разошлись бы с файлами на диске.
+      // Ссылка «Пожаловаться» ставится в каждый релиз и сама показывает себя только на
+      // поддомене публикации. Оба скрипта ставятся в staging, а не в проект, и после них
+      // манифест считается заново: иначе sha256 index.html и размер релиза разошлись бы с
+      // файлами на диске.
       let artifact = inspected;
       const apiBase = kind === "static-functions" ? hostingApiBase(site.slug) : null;
-      if (apiBase) {
-        await installApiBridge(staging, apiBase);
+      const widgetChanged = await installAbuseReportWidget(staging, { publicDomain: config.publicDomain });
+      const bridgeChanged = apiBase ? await installApiBridge(staging, apiBase) : false;
+      if (widgetChanged || bridgeChanged) {
         artifact = await inspectArtifact(staging, {
           limits,
           secretValues,
@@ -605,6 +637,8 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
       files: release.files,
       ms: Date.now() - startedAt,
     });
+    // Автопроверка идёт в фоне после успешной публикации и не задерживает ответ панели.
+    scheduleAbuseCheck(site.id, release.id);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!buildLog && error && typeof error === "object" && typeof (error as { hostingBuildLog?: string }).hostingBuildLog === "string") {
@@ -662,6 +696,8 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
         error: message.slice(0, 1_000),
         buildLog: redactSecretText(buildLog, secretValues),
       }).catch(failError => logLine("error", "failPublish failed", { site: site.slug, error: failError instanceof Error ? failError.message : String(failError) }));
+      // Неудачная первая сборка не сделала адрес публичным — резерв лимита возвращаем.
+      await releaseFailedFirstPublish(release.id);
       logLine("error", "publish failed", { site: site.slug, release: release.id, error: message.slice(0, 240) });
     } else {
       // Публикация уже зафиксирована; ошибка после неё (например, очистка старых релизов)

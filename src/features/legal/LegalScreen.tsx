@@ -15,6 +15,7 @@ import {
   type LegalDocId,
 } from "../../lib/legal";
 import { LEGAL_CONTENT, type LegalBlock } from "./legal-docs";
+import { AbuseComplaintForm } from "./AbuseComplaintForm";
 import { openCookieSettings } from "./CookieConsent";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
@@ -197,6 +198,8 @@ function LegalDocumentView({ docId, linkProps, onCookieSettings }: {
           {section.blocks.map((block, blockIndex) => <LegalBlockView key={blockIndex} block={block} onCookieSettings={onCookieSettings}/>)}
         </section>)}
       </div>
+
+      {docId === "abuse" && <AbuseComplaintForm/>}
 
       <div className="legal-doc-foot">
         <div>

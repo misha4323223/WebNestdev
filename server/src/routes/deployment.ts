@@ -26,7 +26,7 @@ import { FREE_CONNECTOR_MESSAGE, connectorAllowedForPlan } from "../account/conn
  */
 
 export type DeploymentOptionsRouteDeps = {
-  authorize: (request: unknown, reply: unknown, projectId: string) => Promise<{ id: string } | null>;
+  authorize: (request: unknown, reply: unknown, projectId: string) => Promise<{ id: string; role?: string } | null>;
   getSandbox: (projectId: string, userId: string) => Promise<{ root: string }>;
 };
 
@@ -42,6 +42,11 @@ export async function registerDeploymentRoutes(app: FastifyInstance, deps: Deplo
     const { id } = params.parse(request.params);
     const user = await deps.authorize(request, reply, id);
     if (!user) return;
+    // Профиль развёртывания показывает подключения владельца (облака, домены, базы),
+    // поэтому наблюдателю он закрыт.
+    if (user.role === "viewer") {
+      return reply.code(403).send({ error: "У вас роль «Наблюдатель»: проект доступен только для чтения.", code: "VIEWER_READ_ONLY" });
+    }
     const project = await getProject(id);
     if (!project || project.userId !== user.id) return reply.code(404).send({ error: "Проект не найден" });
 

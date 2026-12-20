@@ -85,10 +85,15 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
   const [featured, ...rest] = posts;
 
   return <>
+    <header className="blog-hero">
+      <span className="eyebrow">{t("blog.hub.eyebrow")}</span>
+      <h1>{t("blog.hub.title")}</h1>
+      <p>{t("blog.hub.lead")}</p>
+    </header>
+
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
       <img src={featured.cover} width="1392" height="752" alt="" loading="eager" />
       <div className="blog-featured-body">
-        <span className="blog-tag">{featured.tag} · {t("blog.minutes", { minutes: featured.minutes })}</span>
         <h2>{featured.title}</h2>
         <p>{featured.summary}</p>
         <span className="blog-more">{t("blog.read")} <ArrowUpRight size={12}/></span>
@@ -99,9 +104,9 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
       {rest.map(item => <a className="blog-card" key={item.slug} {...linkProps(blogPath(item.slug))}>
         <img src={item.cover} width="1392" height="752" alt="" loading="lazy" />
         <div className="blog-card-body">
-          <span className="blog-tag">{item.tag} · {t("blog.minutes", { minutes: item.minutes })}</span>
           <h3>{item.title}</h3>
           <p>{item.summary}</p>
+          <span className="blog-more">{t("blog.read")} <ArrowUpRight size={12}/></span>
         </div>
       </a>)}
     </div>
@@ -156,7 +161,6 @@ function BlogArticle({ post, posts, linkProps }: {
         {related.map(item => <a key={item.slug} className="blog-related-card" {...linkProps(blogPath(item.slug))}>
           <img src={item.cover} width="1392" height="752" alt="" loading="lazy"/>
           <span className="blog-related-body">
-            <span className="blog-related-tag">{item.tag} · {t("blog.minutes", { minutes: item.minutes })}</span>
             <strong>{item.title}</strong>
             <span className="blog-related-more">{t("blog.read")} <ArrowUpRight size={11}/></span>
           </span>

@@ -5,7 +5,7 @@ import { projectAssetUrl } from "../../lib/project-api";
 import { baseName, isImageFile, isJsonFile } from "./file-types";
 import { formatJsonText, nextEditorValue } from "./editor-aids";
 
-export type OpenedFile = { path: string; content: string; binary: boolean };
+export type OpenedFile = { path: string; content: string; binary: boolean; version?: string };
 
 /**
  * Редактор панели «Файлы». Он остаётся обычным textarea с номерами строк, но получает
@@ -24,6 +24,9 @@ export function FileEditor({
   onRevert,
   onClose,
   onSavedChange,
+  readOnly,
+  conflict,
+  onReloadConflict,
 }: {
   projectId: string;
   opened: OpenedFile;
@@ -36,6 +39,9 @@ export function FileEditor({
   onRevert: () => void;
   onClose: () => void;
   onSavedChange: (saved: boolean) => void;
+  readOnly?: boolean;
+  conflict?: boolean;
+  onReloadConflict?: () => void;
 }) {
   const { t, tp } = useI18n();
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
@@ -72,6 +78,7 @@ export function FileEditor({
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (readOnly) return;
     const element = event.currentTarget;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
@@ -101,7 +108,8 @@ export function FileEditor({
       <button className="editor-back" onClick={onClose} title={t("files.editor.backToList")} aria-label={t("files.editor.backToList")}><ArrowLeft size={13}/></button>
       <span className="editor-mode" title={t("files.editor.modeTitle")}><Pencil size={11}/> {t("files.editor.mode")}</span>
       <span className="editor-path" title={opened.path}>{baseName(opened.path)}</span>
-      {!opened.binary && <div className="editor-actions">
+      {readOnly && <span className="collaboration-readonly-badge">{t("collaboration.files.readOnly")}</span>}
+      {!opened.binary && !readOnly && <div className="editor-actions">
         {dirty ? <span className="editor-dirty">{t("files.editor.unsaved")}</span>
           : saved ? <span className="editor-saved"><Check size={11}/> {t("files.editor.saved")}</span> : null}
         {isJsonFile(opened.path) && <button
@@ -116,6 +124,10 @@ export function FileEditor({
         </button>
       </div>}
     </div>
+    {!readOnly && conflict && <div className="file-conflict" role="alert">
+      <span>{t("collaboration.files.conflict")}</span>
+      {onReloadConflict && <button type="button" className="send-button" onClick={onReloadConflict}>{t("collaboration.files.reload")}</button>}
+    </div>}
     {opened.binary
       ? isImageFile(opened.path)
         ? <div className="file-image">
@@ -137,7 +149,8 @@ export function FileEditor({
               wrap="off"
               spellCheck={false}
               autoComplete="off"
-              onChange={event => { onDraft(event.target.value); onSavedChange(false); updateCursor(event.target); }}
+              readOnly={readOnly}
+              onChange={event => { if (readOnly) return; onDraft(event.target.value); onSavedChange(false); updateCursor(event.target); }}
               onKeyDown={handleKeyDown}
               onKeyUp={event => updateCursor(event.currentTarget)}
               onClick={event => updateCursor(event.currentTarget)}
@@ -149,7 +162,7 @@ export function FileEditor({
             <span>{t("files.editor.cursor", { line: cursor.line, column: cursor.column })}</span>
             <span>{tp("files.lines", lines)}</span>
             {formatError && <span className="file-format-error" title={formatError}>{t("files.editor.jsonBroken")}</span>}
-            <span className="file-status-note">{t("files.editor.hint")}</span>
+            <span className="file-status-note">{readOnly ? t("collaboration.files.readOnlyHint") : t("files.editor.hint")}</span>
           </div>
         </>}
   </div>;

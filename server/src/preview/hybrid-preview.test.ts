@@ -342,7 +342,7 @@ test("manager status marks a remote hybrid preview when its owner door is down",
     assert.equal(status.ownerUnavailable, true);
     assert.equal(status.ready, false);
     assert.equal(status.settled, false);
-    assert.match(status.hint ?? "", /нода-владелец/i);
+    assert.match(status.hint ?? "", /предпросмотр временно недоступен/i);
   } finally {
     removePreview("hybrid-owner-down");
     await flushPreviewWritesForTests();

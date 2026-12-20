@@ -42,20 +42,20 @@ export type PublicPage = {
 const HOME_PAGE: PublicPage = {
   path: "/",
   title: "NestDev — создать сайт с помощью нейросети или ИИ за 5 минут",
-  description: "Создайте сайт с помощью нейросети или ИИ-агента NestDev за 5 минут: веб-приложение, мобильное приложение или игру. Опишите задачу, получите готовый проект, предпросмотр, домен и публикацию.",
+  description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию. Работайте над проектом вместе с командой.",
   canonical: SITE.url + "/",
   type: "website",
-  lastmod: "2026-12-16",
+  lastmod: "2026-12-20",
   image: SITE.url + "/landing/hero.webp",
 };
 
 const SHOWCASE_PAGE: PublicPage = {
   path: SHOWCASE_PATH,
-  title: "Примеры проектов, созданных ИИ — NestDev",
-  description: "Посмотрите, какие сайты, интернет-магазины, приложения и игры можно создать с ИИ-агентом NestDev. Изучите примеры и запустите собственный проект по описанию.",
+  title: "Витрина NestDev — примеры сайтов и приложений, созданных с ИИ",
+  description: "Примеры сайтов, интернет-магазинов, приложений и игр, созданных с ИИ-агентом NestDev, и проекты пользователей в разделе «Создано в NestDev». Запустите свой проект по описанию.",
   canonical: SITE.url + SHOWCASE_PATH,
   type: "website",
-  lastmod: "2026-12-19",
+  lastmod: "2026-12-20",
   image: SITE.url + "/landing/card-sites.webp",
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Витрина", path: SHOWCASE_PATH }],
   itemList: SHOWCASE_PROJECTS.map(project => ({ name: project.title, url: SITE.url + SHOWCASE_PATH + "#" + project.slug })),
@@ -85,7 +85,7 @@ const LOGIN_PAGE: PublicPage = {
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
-const BLOG_DESCRIPTION = "Материалы о платформе NestDev: что на ней собирается, как выходит публикация, какие лимиты у тарифов и что агент проверяет перед сдачей.";
+const BLOG_DESCRIPTION = "Материалы о платформе NestDev: совместная работа над проектом, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
 const LEGAL_DESCRIPTION = "Правила и документы NestDev: договор, правила использования, обработка данных, оплата и возврат. Документы открываются без входа и доступны по прямой ссылке.";
 
 const BLOG_HUB: PublicPage = {
@@ -94,7 +94,7 @@ const BLOG_HUB: PublicPage = {
   description: BLOG_DESCRIPTION,
   canonical: SITE.url + "/blog",
   type: "website",
-  lastmod: "2026-11-29",
+  lastmod: "2026-12-20",
 };
 
 const LEGAL_HUB: PublicPage = {

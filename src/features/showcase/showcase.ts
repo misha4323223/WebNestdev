@@ -5,6 +5,9 @@
  * карточки, фильтр, хлебные крошки и JSON-LD `ItemList`, поэтому тексты не расходятся.
  * Сравнений с другими платформами здесь нет — только возможности NestDev.
  */
+import type { Locale } from "../../lib/i18n/locale";
+import { SHOWCASE_IDEAS_EN, SHOWCASE_PROJECTS_EN } from "./showcase.en";
+
 export type ShowcaseCategory = "site" | "shop" | "app" | "game";
 
 /** Адрес страницы и слаги примеров: по ним же выбирается картинка и якорь карточки. */
@@ -146,6 +149,13 @@ export const SHOWCASE_IDEAS: { label: string; prompt: string }[] = [
 
 export const SHOWCASE_PROMPTS: string[] = SHOWCASE_IDEAS.map(idea => idea.prompt);
 
+const CATEGORY_LABELS_EN: Record<ShowcaseCategory, string> = {
+  site: "Website",
+  shop: "Online store",
+  app: "Web app",
+  game: "Game",
+};
+
 function normalize(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
 }
@@ -154,11 +164,18 @@ export function isShowcasePath(pathname: string): boolean {
   return normalize(pathname) === SHOWCASE_PATH;
 }
 
-export function showcaseCategoryLabel(category: ShowcaseCategory): string {
+export function showcaseCategoryLabel(category: ShowcaseCategory, locale: Locale = "ru"): string {
+  if (locale === "en") return CATEGORY_LABELS_EN[category];
   return SHOWCASE_CATEGORIES.find(item => item.id === category)?.label ?? "";
 }
 
 /** Примеры для фильтра: «all» возвращает все, остальные — только выбранную категорию. */
-export function showcaseProjects(category: ShowcaseCategory | "all"): ShowcaseProject[] {
-  return category === "all" ? SHOWCASE_PROJECTS : SHOWCASE_PROJECTS.filter(project => project.category === category);
+export function showcaseProjects(category: ShowcaseCategory | "all", locale: Locale = "ru"): ShowcaseProject[] {
+  const projects = locale === "en" ? SHOWCASE_PROJECTS_EN : SHOWCASE_PROJECTS;
+  return category === "all" ? projects : projects.filter(project => project.category === category);
+}
+
+/** Готовые идеи под полем промпта на языке интерфейса. */
+export function showcaseIdeas(locale: Locale = "ru"): { label: string; prompt: string }[] {
+  return locale === "en" ? SHOWCASE_IDEAS_EN : SHOWCASE_IDEAS;
 }

@@ -419,6 +419,18 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
   } catch (error) {
     console.warn("[hosting] не удалось удалить сайт проекта", error);
   }
+  // Совместный доступ живёт отдельно от проекта: без очистки старые участники и
+  // приглашения пережили бы удаление и могли бы открыть новый проект с тем же id.
+  try {
+    const [{ removeProjectCollaboration }, { clearProjectRuntimeState }] = await Promise.all([
+      import("./collaboration/store.js"),
+      import("./collaboration/presence.js"),
+    ]);
+    await removeProjectCollaboration(projectId);
+    clearProjectRuntimeState(projectId);
+  } catch (error) {
+    console.warn("[collaboration] не удалось очистить доступ удалённого проекта", error);
+  }
   return true;
 }
 
@@ -655,7 +667,7 @@ function parseReasoningBlocks(value:string|undefined):ReasoningBlock[]|undefined
     return blocks.length?blocks:undefined;
   }catch{return undefined}
 }
-function messageFromRow(row:{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning?:string;reasoning_blocks?:string}):ChatMessage{
+function messageFromRow(row:{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning?:string;reasoning_blocks?:string;author_json?:string}):ChatMessage{
   const base={role:row.role as ChatMessage["role"],content:row.content};
   if(row.role==="assistant"){
     const reasoningBlocks=parseReasoningBlocks(row.reasoning_blocks);
@@ -667,6 +679,12 @@ function messageFromRow(row:{created_at:string;message_id:string;role:string;con
     } as ChatMessage;
   }
   if(row.role==="tool")return {...base,role:"tool",tool_call_id:row.tool_call_id};
+  if(row.role==="user"&&row.author_json){
+    try{
+      const author=JSON.parse(row.author_json) as {id?:unknown;email?:unknown};
+      if(typeof author.id==="string"&&typeof author.email==="string")return {...base,role:"user",author:{id:author.id,email:author.email}};
+    }catch{/* повреждённый автор не должен ломать чтение чата */}
+  }
   return {...base,role:row.role as "user"|"system"};
 }
 /**
@@ -725,6 +743,7 @@ function messageRow(projectId:string,conversationId:string,message:ChatMessage,c
     toolCallsJson:message.role==="assistant"&&message.tool_calls ? JSON.stringify(message.tool_calls):"",
     reasoningJson:message.role==="assistant"&&message.reasoning ? message.reasoning:"",
     reasoningBlocksJson:message.role==="assistant"&&message.reasoningBlocks?.length ? JSON.stringify(message.reasoningBlocks):"",
+    authorJson:message.role==="user"&&message.author ? JSON.stringify(message.author):"",
     toolCallId:message.role==="tool" ? message.tool_call_id:""
   };
 }
@@ -755,8 +774,8 @@ export async function getConversation(id:string):Promise<Conversation|null>{
     `;
     const row=rows?.[0];
     if(!row)return null;
-    const [messageRows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
-      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+    const [messageRows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string;author_json?:string}>>`
+      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks,author_json
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
       WHERE conversation_id = ${id}
       ORDER BY created_at,message_id
@@ -777,8 +796,8 @@ export async function listConversations(projectId:string){
       ORDER BY updated_at DESC
     `;
     const result=rows.map(row=>({id:row.id,projectId:row.project_id,title:row.title,messages:[] as ChatMessage[],createdAt:row.created_at,updatedAt:row.updated_at}));
-    const [messageRows]=await ydbQuery()<Array<{conversation_id:string;created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
-      SELECT conversation_id,created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+    const [messageRows]=await ydbQuery()<Array<{conversation_id:string;created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string;author_json?:string}>>`
+      SELECT conversation_id,created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks,author_json
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
       WHERE project_id = ${projectId}
       ORDER BY created_at,message_id
@@ -858,8 +877,8 @@ export async function conversationMeta(id:string):Promise<{id:string;projectId:s
  */
 export async function loadConversationUserMessages(id:string):Promise<ChatMessage[]>{
   if(isPostgresEnabled()){
-    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
-      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string;author_json?:string}>>`
+      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks,author_json
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
       WHERE conversation_id = ${id} AND role = 'user'
       ORDER BY created_at,message_id
@@ -885,8 +904,8 @@ export async function appendConversationMessages(id:string,messages:ChatMessage[
       const row=messageRow(meta.projectId,id,bounded[index],new Date(now+index).toISOString());
       await ydbQuery()`
         UPSERT INTO ${ydbQuery().identifier(getTable("conversation_messages"))}
-          (conversation_id,created_at,message_id,project_id,role,content,tool_calls_json,reasoning,reasoning_blocks,tool_call_id)
-        VALUES (${row.conversationId},${row.createdAt},${row.messageId},${row.projectId},${row.role},${row.content},${row.toolCallsJson},${row.reasoningJson},${row.reasoningBlocksJson},${row.toolCallId})
+          (conversation_id,created_at,message_id,project_id,role,content,tool_calls_json,reasoning,reasoning_blocks,tool_call_id,author_json)
+        VALUES (${row.conversationId},${row.createdAt},${row.messageId},${row.projectId},${row.role},${row.content},${row.toolCallsJson},${row.reasoningJson},${row.reasoningBlocksJson},${row.toolCallId},${row.authorJson})
       `;
     }
     await ydbQuery()`
@@ -1002,8 +1021,8 @@ export async function loadConversationTail(id:string,limit:number):Promise<{mess
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
       WHERE conversation_id = ${id}
     `;
-    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string}>>`
-      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks
+    const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string;author_json?:string}>>`
+      SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks,author_json
       FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
       WHERE conversation_id = ${id}
       ORDER BY created_at DESC, message_id DESC

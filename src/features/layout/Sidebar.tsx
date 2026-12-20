@@ -145,7 +145,7 @@ export type SidebarChats={
  * Закрепление поднимает чат над датами: у долгой работы бывает один главный разговор, к
  * которому возвращаются чаще остальных.
  */
-export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSettings,onSecrets,onRenameProject}:{open:boolean;projectName:string;projectIcon?:string;projectRunning?:boolean;chats:SidebarChats;onSettings:()=>void;onSecrets:()=>void;onRenameProject:(name:string,icon:string)=>Promise<unknown>}){
+export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSettings,onSecrets,onRenameProject,readOnly}:{open:boolean;projectName:string;projectIcon?:string;projectRunning?:boolean;chats:SidebarChats;onSettings:()=>void;onSecrets:()=>void;onRenameProject:(name:string,icon:string)=>Promise<unknown>;readOnly?:boolean}){
   const { t } = useI18n();
   const plan=usePlanInfo();
   const [pinned,setPinned]=useState<string[]>(()=>readPinnedChats(chats.projectId));
@@ -166,7 +166,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
   }
 
   async function startChat(){
-    if(busy)return;
+    if(busy||readOnly)return;
     setBusy(true);
     setActionError("");
     try{await chats.onNew()}
@@ -190,7 +190,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
    * открыть вместо удалённого, решает рабочая область — колонка только спрашивает подтверждение.
    */
   async function removeChat(session:ConversationSummary){
-    if(deleting)return;
+    if(deleting||readOnly)return;
     const label=publicUserMessage(session.label||session.title).text;
     if(!window.confirm(t("layout.sidebar.deleteConfirm",{label})))return;
     setDeleting(session.id);
@@ -212,16 +212,22 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
   return <aside id="workspace-sidebar" className={"sidebar chats-sidebar"+(open?" open":"")}>
     <div className="chat-side-top">
       <SidebarRuns plan={plan}/>
-      <button className="chat-side-new" onClick={()=>void startChat()} disabled={busy} title={t("layout.sidebar.newChatTitle")}>
+      {!readOnly&&<button className="chat-side-new" onClick={()=>void startChat()} disabled={busy} title={t("layout.sidebar.newChatTitle")}>
         {busy?<NestLoader size={14}/>:<Plus size={14}/>}
         <span>{t("layout.sidebar.newChat")}</span>
-      </button>
+      </button>}
       {/* Название проекта под кнопкой: в шапке оно делит место с действиями и на телефоне
           обрезается, а в колонке видно, в каком проекте открыт чат. Клик открывает
           переименование на месте — уходить для этого на главную больше не нужно. */}
       <div className="chat-side-project">
         <small>{t("layout.sidebar.project")}</small>
-        {renaming
+        {readOnly
+          ? <div className="chat-side-project-static">
+              <span className="chat-side-project-icon" aria-hidden="true"><ProjectIcon icon={projectIcon} size={11}/></span>
+              <strong>{projectName}</strong>
+              <span className={"chat-side-project-dot"+(projectRunning?" is-live":"")} aria-hidden="true"/>
+            </div>
+          : renaming
           ? <div className="chat-side-rename">
               <ProjectRenameForm initial={projectName} initialIcon={projectIcon} onSubmit={(name,icon)=>void submitRename(name,icon)} onCancel={()=>{setRenaming(false);setRenameError("")}}/>
               {renameError&&<span className="chat-side-rename-error" role="alert">{renameError}</span>}
@@ -269,13 +275,13 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
                 aria-pressed={isPinned}
                 aria-label={isPinned?t("layout.sidebar.unpinNamed",{label}):t("layout.sidebar.pinNamed",{label})}
               ><Pin size={11}/></button>
-              <button
+              {!readOnly&&<button
                 className="chat-side-tool danger"
                 onClick={()=>void removeChat(session)}
                 disabled={Boolean(deleting)}
                 title={t("layout.sidebar.deleteChat")}
                 aria-label={t("layout.sidebar.deleteChatNamed",{label})}
-              >{deleting===session.id?<NestLoader size={11}/>:<Trash2 size={11}/>}</button>
+              >{deleting===session.id?<NestLoader size={11}/>:<Trash2 size={11}/>}</button>}
             </div>
           </div>;
         })}

@@ -18,6 +18,7 @@ import { appendDelta,DELTA_FLUSH_MS,type PendingDelta } from "./delta-buffer";
 import { composerKeyAction,isCoarsePointer } from "./composer-keys";
 import { checkpointCardsByMessage,type CheckpointNotice } from "./checkpoint-cards";
 import type { AgentAction,AgentMode,ChatMessage,PlatformModelOption,PlanItem,PlanState,ReasoningBlock,ReasoningMode,ReasoningSupport } from "../../lib/types";
+import type { ProjectOperation } from "../../lib/collaboration-api";
 import { QuestionSheet,type AgentQuestion } from "./QuestionSheet";
 import { PlanningRoom } from "./PlanningRoom";
 import { AgentModeControl } from "./AgentModeControl";
@@ -347,7 +348,7 @@ function lastAssistantIndex(messages:ChatMessage[]){
   return -1;
 }
 
-export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing}:{projectId:string;conversationId:string;onChanged:()=>void;onOpenModelSettings?:()=>void;onOpenAccountSettings?:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean}){
+export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,readOnly,operation,meUserId,meEmail,showAuthors,onCollaborationRefresh,operationBlocked}:{projectId:string;conversationId:string;onChanged:()=>void;onOpenModelSettings?:()=>void;onOpenAccountSettings?:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;readOnly?:boolean;operation?:ProjectOperation|null;meUserId?:string;meEmail?:string;showAuthors?:boolean;onCollaborationRefresh?:()=>void;operationBlocked?:boolean}){
   const { t } = useI18n();
   const [messages,setMessages]=useState<ChatMessage[]>([]);
   const [prompt,setPrompt]=useState<string>(()=>readDraft(conversationId));
@@ -1251,6 +1252,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     const content=item
       ? withAttachments(item.text,item.attachments)+(looksLikeProjectUpload(item.attachments)?PROJECT_ANALYSIS_TAIL:"")
       : "";
+    const myAuthor=meUserId&&meEmail?{id:meUserId,email:meEmail}:undefined;
     const history=resuming
       ?toUserTurns(messagesRef.current)
       :[...toUserTurns(messagesRef.current),{role:"user" as const,content}];
@@ -1262,10 +1264,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       ?[...messagesRef.current]
       :resuming
         ?[...messagesRef.current,{role:"assistant",content:""}]
-        :[...messagesRef.current,{role:"user",content},{role:"assistant",content:""}]);
+        :[...messagesRef.current,{role:"user",content,...(myAuthor?{author:myAuthor}:{})},{role:"assistant",content:""}]);
     setResume(null);
     setRunning(true);
     setNotice("");
+    onCollaborationRefresh?.();
     // Прошлая карточка остаётся под своим ответом: точка истории не должна исчезать от
     // того, что человек начал следующую задачу.
     // Интерфейс прошлого запуска не должен выглядеть частью нового ответа.
@@ -1586,14 +1589,18 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // Сервер снял зависший запуск: это не ошибка проекта и не занятость аккаунта, а
         // защита от вечного ожидания. Продолжение доступно с того же шага.
         const isIdleTimeout = event.code === "RUN_IDLE_TIMEOUT";
+        // Проект уже занят агентом или терминалом: это не ошибка запуска, а блокировка
+        // совместной работы. Обновляем состояние, чтобы панель сразу показала занятость.
+        const isProjectBusy = event.code === "PROJECT_OPERATION_BUSY";
+        if(isProjectBusy)onCollaborationRefresh?.();
         const quotaKind = isStorageLimit ? "storage" : isCreditBudget ? "credits" : isDailyQuota ? "daily" : null;
         updateMessages(current=>[...current,{role:"assistant",content:(quotaKind==="storage"?tr("agent.notice.storagePrefix"):quotaKind==="credits"?tr("agent.notice.creditsPrefix"):quotaKind==="daily"?tr("agent.notice.dailyPrefix"):isAccountBusy?tr("agent.notice.accountBusyPrefix"):isIdleTimeout?tr("agent.notice.idlePrefix"):isBusy?"":tr("agent.notice.errorPrefix"))+errorMsg}]);
         if(quotaKind)setQuotaNotice(quotaKind);
         // Тариф и очередь аккаунта требуют не «Продолжить», а действия с тарифом или ожидания: у этих
         // отказов запуск даже не начался, и кнопка продолжения только запутала бы. Зависший запуск,
         // наоборот, можно продолжить с сохранённого шага.
-        const resumable=!quotaKind&&!isAccountBusy&&!isBusy;
-        endRun(socket,{drain:false,notice:quotaKind==="storage"?tr("agent.notice.storageLine"):quotaKind==="credits"?tr("agent.notice.creditsLine"):quotaKind==="daily"?tr("agent.notice.dailyLine"):isAccountBusy?tr("agent.notice.accountBusyLine"):isIdleTimeout?tr("agent.notice.idleLine"):isBusy?tr("agent.notice.busyLine"):tr("agent.notice.stopped"),...(resumable?{resume:{reason:"запуск был отклонён сервером: "+errorMsg.slice(0,160),label:tr("agent.notice.serverRejected")}}:{})});
+        const resumable=!quotaKind&&!isAccountBusy&&!isBusy&&!isProjectBusy;
+        endRun(socket,{drain:false,notice:quotaKind==="storage"?tr("agent.notice.storageLine"):quotaKind==="credits"?tr("agent.notice.creditsLine"):quotaKind==="daily"?tr("agent.notice.dailyLine"):isAccountBusy?tr("agent.notice.accountBusyLine"):isIdleTimeout?tr("agent.notice.idleLine"):isBusy?tr("agent.notice.busyLine"):isProjectBusy?tr("collaboration.agent.busy"):tr("agent.notice.stopped"),...(resumable?{resume:{reason:"запуск был отклонён сервером: "+errorMsg.slice(0,160),label:tr("agent.notice.serverRejected")}}:{})});
       }
     },()=>drop());
       socketRef.current=socket;
@@ -1700,6 +1707,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(socket&&socketRef.current===socket)socketRef.current=null;
     if(socket)try{socket.close()}catch{}
     setRunning(false);
+    onCollaborationRefresh?.();
     // Запуск кончился — окна ключа, доступа и вопроса закрываются вместе с ним: запросы уже неактуальны.
     clearSecretPrompt();
     clearAccessPrompt();
@@ -1850,6 +1858,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
 
   async function send(){
     const draft=prompt.trim();
+    if(readOnly||operationBlocked){onCollaborationRefresh?.();return}
     if(!draft||!loaded||uploading)return;
     let text=draft;
     let pending=attachments;
@@ -2260,6 +2269,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         liveImages={liveImages}
         projectId={projectId}
         running={running}
+        showAuthor={showAuthors}
         handlers={rowHandlersRef}
       />)}
       {liveUiBlocks.length>0&&<div className="message-row assistant ui-live-row">
@@ -2413,7 +2423,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     </div>}
 
     <div className="composer-wrap">
-      {resume&&!running&&<div className="resume-bar" role="status">
+      {readOnly&&<div className="composer-notice collaboration-readonly" role="status">{t("collaboration.agent.readOnly")}</div>}
+      {!readOnly&&operationBlocked&&<div className="composer-notice collaboration-busy" role="status">{t("collaboration.agent.busy")}{operation?.email?" ("+operation.email+")":""}</div>}
+      {resume&&!running&&!readOnly&&!operationBlocked&&<div className="resume-bar" role="status">
         <span className="resume-text"><RotateCcw size={13}/> {resume.label}</span>
         <button className="send-button resume-button" onClick={continueRun} title={t("agent.resume.title")} aria-label={t("agent.resume.aria")}><Play size={13}/> {t("agent.resume.button")}</button>
       </div>}
@@ -2422,7 +2434,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         onDragOver={event=>{if(!event.dataTransfer?.types.includes("Files"))return;event.preventDefault();if(loaded&&!uploading)setDragActive(true)}}
         onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragActive(false)}}
         onDrop={dropFiles}>
-        <textarea ref={promptBoxRef} disabled={!loaded} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(composerKeyAction(e,isCoarsePointer())==="send"){e.preventDefault();send()}}} placeholder={t(loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
+        <textarea ref={promptBoxRef} disabled={!loaded||Boolean(readOnly)||Boolean(operationBlocked)} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(composerKeyAction(e,isCoarsePointer())==="send"){e.preventDefault();send()}}} placeholder={t(readOnly?"collaboration.agent.readOnly":operationBlocked?"collaboration.agent.busy":loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
 
         {attachments.length>0&&<div className="composer-attachments">
           {attachments.map(attachment=>{
@@ -2445,7 +2457,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
 
         <div className="composer-footer">
           <div className="composer-tools">
-            <button className="icon-button" onClick={()=>fileRef.current?.click()} disabled={!loaded||uploading} title={t("agent.attach.add")} aria-label={t("agent.attach.add")}><Paperclip size={14}/></button>
+            <button className="icon-button" onClick={()=>fileRef.current?.click()} disabled={!loaded||uploading||readOnly||operationBlocked} title={t("agent.attach.add")} aria-label={t("agent.attach.add")}><Paperclip size={14}/></button>
             <input ref={fileRef} type="file" multiple hidden onChange={e=>void pickFiles(e.target.files)}/>
             {/* Режим, глубина размышления, поиск и браузерная проверка — один компактный контрол. */}
             <AgentModeControl
@@ -2474,7 +2486,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             {/* Поддержка стоит рядом с отправкой — там, где человек уже пишет, и её не нужно искать в меню. */}
             <SupportButton variant="composer" projectId={projectId}/>
             {running&&<button className="send-button stop-button" onClick={stop} title={t("agent.stop")} aria-label={t("agent.stop")}><Square size={14}/></button>}
-            <button className="send-button" disabled={!loaded||!prompt.trim()} onClick={send} title={t(running?"agent.queue.button":"agent.send")} aria-label={t(running?"agent.queue.button":"agent.send")}>{running?<ListPlus size={15}/>:<Send size={15}/>}</button>
+            <button className="send-button" disabled={!loaded||!prompt.trim()||readOnly||operationBlocked} onClick={send} title={t(running?"agent.queue.button":"agent.send")} aria-label={t(running?"agent.queue.button":"agent.send")}>{running?<ListPlus size={15}/>:<Send size={15}/>}</button>
           </div>
         </div>
         {(dragActive||uploading||mode==="planner")&&<div className="composer-hint">{t(dragActive?"agent.hint.drop":uploading?"agent.hint.uploading":"agent.hint.planner")}</div>}

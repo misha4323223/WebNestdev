@@ -11,7 +11,7 @@ import { previewOwnerTarget } from "./preview-owner.js";
  */
 
 export const PREVIEW_OWNER_UNAVAILABLE_HINT =
-  "Нода-владелец предпросмотра недоступна. Дождитесь её восстановления и обновите статус.";
+  "Предпросмотр временно недоступен. Дождитесь, пока он снова станет доступен, и обновите статус.";
 
 const DEFAULT_TIMEOUT_MS = 800;
 const DEFAULT_TTL_MS = 3_000;

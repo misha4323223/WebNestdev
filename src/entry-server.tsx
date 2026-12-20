@@ -11,6 +11,7 @@ import { AuthScreen } from "./features/auth/AuthScreen";
 import { renderHead, renderNotFoundHead } from "./site/head";
 import { buildPublicPages, type PublicPage } from "./site/routes";
 import { renderSitemap } from "./site/sitemap";
+import { renderLlmsFullTxt, renderLlmsTxt } from "./site/llms";
 
 /**
  * Точка входа сборки: превращает `dist/index.html` в готовые документы для каждого адреса из
@@ -20,7 +21,7 @@ import { renderSitemap } from "./site/sitemap";
  * описания и тексты. Один общий документ дал бы те же одинаковые title, что и раньше, только
  * внутри HTML. Здесь каждый адрес получает свою шапку и свой текст без выполнения JavaScript.
  */
-export { buildPublicPages, renderSitemap };
+export { buildPublicPages, renderSitemap, renderLlmsTxt, renderLlmsFullTxt };
 
 /** Блок главной в шаблоне: его заменяет шапка конкретной страницы. */
 const HOME_HEAD = /<!-- home-head -->[\s\S]*?<!-- \/home-head -->/;

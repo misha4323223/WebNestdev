@@ -11,6 +11,7 @@ import {
 } from "../../lib/hosting-api";
 import { CustomDomainCard } from "./CustomDomainCard";
 import { SeoCard } from "./SeoCard";
+import { HostingShowcaseCard } from "../showcase/HostingShowcaseCard";
 
 type SiteStatus = "draft" | "live" | "unpublished" | "suspended" | "deleted";
 
@@ -305,6 +306,8 @@ export function HostingPanel({ projectId }: { projectId: string }) {
             <button className="ghost-button danger" onClick={remove} disabled={Boolean(busy)}><Trash2 size={13}/> {t("hosting.delete")}</button>
           </div>
         </div>
+
+        {site.status === "live" && site.activeReleaseId ? <HostingShowcaseCard projectId={projectId}/> : null}
 
         {state?.customDomains?.enabled ? <CustomDomainCard
           projectId={projectId}

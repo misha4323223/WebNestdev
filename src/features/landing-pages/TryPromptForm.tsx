@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useI18n } from "../../lib/i18n/use-i18n";
 import { clearLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 
 /**
@@ -9,6 +10,7 @@ import { clearLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff"
  * AuthGate сам читает запрос и запускает создание проекта — текст не теряется.
  */
 export function TryPromptForm({ prompts }: { prompts: string[] }) {
+  const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -41,8 +43,8 @@ export function TryPromptForm({ prompts }: { prompts: string[] }) {
         className="agent-input"
         name="prompt"
         rows={2}
-        aria-label="Опишите, что нужно создать"
-        placeholder="Опишите, что нужно создать: сайт, приложение, игру…"
+        aria-label={t("landingPage.try.aria")}
+        placeholder={t("landingPage.try.placeholder")}
         autoComplete="off"
         value={prompt}
         onChange={event => setPrompt(event.target.value)}
@@ -53,13 +55,13 @@ export function TryPromptForm({ prompts }: { prompts: string[] }) {
           }
         }}/>
       <div className="agent-prompt-foot">
-        <span className="lp-try-hint">Вход через Яндекс ID или VK ID</span>
+        <span className="lp-try-hint">{t("landingPage.try.hint")}</span>
         <button className={"agent-send" + (prompt.trim() ? " is-start" : "")} type="submit" disabled={!prompt.trim()}>
-          {prompt.trim() ? "Сгенерировать" : "→"}
+          {prompt.trim() ? t("landingPage.try.submit") : "→"}
         </button>
       </div>
     </form>
-    <div className="lp-try-examples" aria-label="Примеры запросов">
+    <div className="lp-try-examples" aria-label={t("landingPage.try.examples")}>
       {prompts.map(example => <button key={example} type="button" className="lp-try-chip" onClick={() => choose(example)}>
         {example}
       </button>)}

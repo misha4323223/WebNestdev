@@ -19,7 +19,7 @@ import { useI18n } from "../../lib/i18n/use-i18n";
  * Кнопка колонки слева — PanelLeft, а не «бургер»: панель выезжает сбоку, а не раскрывается
  * списком, и иконка должна говорить об этом же.
  */
-export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDeploy,previewOpen,previewRunning,onPreviewToggle}:{projectId:string;sidebarOpen:boolean;onMenu:()=>void;onHome:()=>void;onOpenChanges:()=>void;onDeploy:()=>void;previewOpen:boolean;previewRunning:boolean;onPreviewToggle:()=>void}){
+export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDeploy,previewOpen,previewRunning,onPreviewToggle,readOnly}:{projectId:string;sidebarOpen:boolean;onMenu:()=>void;onHome:()=>void;onOpenChanges:()=>void;onDeploy:()=>void;previewOpen:boolean;previewRunning:boolean;onPreviewToggle:()=>void;readOnly?:boolean}){
   const { t, tp } = useI18n();
   const [changes,setChanges]=useState<ProjectChanges|null>(null);
   const [githubConnected,setGithubConnected]=useState(false);
@@ -88,7 +88,7 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
       <NotificationsBell variant="topbar"/>
       {/* Развёртывание — главное действие в шапке: квиз открывается поверх рабочей области.
           Ключи переехали в строку вкладок, где у них есть подпись. */}
-      <button className="icon-button topbar-deploy" onClick={onDeploy} title={t("layout.topbar.deployTitle")} aria-label={t("layout.topbar.deploy")}><Rocket size={15}/></button>
+      {!readOnly&&<button className="icon-button topbar-deploy" onClick={onDeploy} title={t("layout.topbar.deployTitle")} aria-label={t("layout.topbar.deploy")}><Rocket size={15}/></button>}
     </div>
   </header>;
 }

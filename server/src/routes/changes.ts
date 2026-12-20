@@ -22,6 +22,15 @@ import {
  * весь код проекта, а не только название.
  */
 export async function registerChangesRoutes(app: FastifyInstance) {
+  /** Отправка и создание репозитория — действия владельца: они меняют внешний репозиторий. */
+  function ownerOnly(reply: import("fastify").FastifyReply, user: { role?: string }): boolean {
+    if (user.role === "owner" || user.role === undefined) return false;
+    void reply.code(403).send({
+      error: "Создание репозитория и отправка изменений доступны только владельцу проекта.",
+      code: "OWNER_ONLY",
+    });
+    return true;
+  }
   app.get("/api/projects/:id/changes", async (request, reply) => {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
@@ -37,6 +46,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    if (ownerOnly(reply, user)) return;
     const body = z.object({ name: z.string().trim().max(100).optional() }).parse(request.body ?? {});
     try {
       return reply.code(201).send(await createRepositoryForProject(params.id, user.id, body.name));
@@ -73,6 +83,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    if (ownerOnly(reply, user)) return;
     try {
       const outcome = await pushCurrentBranch(params.id, user.id);
       if (!outcome.pushed) {
@@ -93,6 +104,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    if (ownerOnly(reply, user)) return;
     try {
       return await pullFromGithub(params.id, user.id);
     } catch (error) {
@@ -137,6 +149,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
       paths: z.array(z.string().min(1).max(2000)).max(500).optional(),
       push: z.boolean().optional(),
     }).parse(request.body ?? {});
+    if (body.push && ownerOnly(reply, user)) return;
     try {
       return await commitWorktreeChanges(params.id, user.id, body);
     } catch (error) {

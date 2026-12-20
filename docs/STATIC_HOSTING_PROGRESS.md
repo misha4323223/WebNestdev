@@ -213,7 +213,7 @@ static — после **15 минут** (`PREVIEW_STATIC_IDLE_MS=900000`). Пр�
 | Квоты аккаунта | сделано | `hosting/usage.ts` включён в `storage-quota` |
 | Диск/глобальный лимит | код есть | `limits.ts`; на реальном диске не проверялся |
 | Admin suspend/restore | сделано | API + audit |
-| Abuse/жалобы/rate limit публикаций | **не сделано** | suspend только вручную администратором |
+| Abuse/жалобы/rate limit публикаций | **частично сделано** | лимит новых адресов (1 за 30 мин, до 3 за сутки), форма жалобы `/legal/abuse#complaint` и ссылка «Пожаловаться» на `*.host.nestdev.ru` (на своих доменах — нет); автопроверка после публикации: локальные правила (формы, майнеры, запрещённые фразы), Web Risk и URLhaus по ключам, ИИ платформы; критическая находка снимает сайт, предупреждение помечает; ручное снятие и разбор жалоб остались; премодерации, карантина `noindex` и экрана в админке нет — см. [`ABUSE_PROTECTION.md`](ABUSE_PROTECTION.md) |
 | Очистка старых релизов | сделано | `pruneOldReleases`, `reconcile`; `markReleaseDeleted` сначала атомарно «занимает» строку и не трогает активный релиз, только потом удаляет файлы |
 | Health-метрики хостинга | сделано | внутренний `/api/health` → `hosting`: enabled/domain/nodeId/sharedStorage, sites/live/releases/bytes, diskFreeBytes, lastPublishAt, failures24h; публичный ответ поле не получает. JSON-ветка `hostingHealth()` проверена unit-тестом; PostgreSQL-агрегат **не проверялся** без живой БД |
 

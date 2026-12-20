@@ -17,6 +17,7 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 const HomeScreen = lazy(() => import("../home/HomeScreen").then(module => ({ default: module.HomeScreen })));
 const WorkspaceShell = lazy(() => import("../workspace/WorkspaceShell").then(module => ({ default: module.WorkspaceShell })));
 const OnboardingFlow = lazy(() => import("../onboarding/OnboardingFlow").then(module => ({ default: module.OnboardingFlow })));
+const InviteScreen = lazy(() => import("../collaboration/InviteScreen").then(module => ({ default: module.InviteScreen })));
 
 function PaneFallback({label}:{label:string}){
   return <div className="app-loading"><HeartbeatLine width={400}/><span>{label}…</span></div>;
@@ -51,6 +52,12 @@ function restoreScreen():"workspace"|"home"{
 }
 
 function isHomePath(pathname:string){return (pathname.replace(/\/+$/,"")||"/")==="/home"}
+/** Ссылка-приглашение в проект: `/invite/<token>`. */
+function inviteTokenFromPath(){
+  const match=window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
+  if(!match)return null;
+  try{return decodeURIComponent(match[1])}catch{return null}
+}
 
 /** Прямые адреса `/register`, `/login` и `/?auth=register|login` открывают отдельную страницу входа —
  * она остаётся для SEO. Кнопки на лендинге открывают модальное окно и адрес не меняют. */
@@ -66,6 +73,7 @@ export function AuthGate(){
   const { t } = useI18n();
   const [state,setState]=useState<"loading"|"authenticated"|"guest">("loading");
   const [route,setRoute]=useState<"landing"|"home">(()=>isHomePath(window.location.pathname)?"home":"landing");
+  const [inviteToken,setInviteToken]=useState<string|null>(()=>inviteTokenFromPath());
   const [authMode,setAuthMode]=useState<"login"|"register"|null>(()=>authModeFromUrl());
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
@@ -94,6 +102,20 @@ export function AuthGate(){
   const openWorkspace=useCallback((projectId:string)=>{
     setWorkspaceProject(projectId);setHome(false);rememberScreen("workspace");
   },[]);
+  /** Принятое приглашение: проект становится активным, адрес меняется на `/home`. */
+  const inviteAccepted=useCallback((projectId:string,projectName:string)=>{
+    try{
+      localStorage.setItem("webnestdev.projectId",projectId);
+      if(projectName)localStorage.setItem("webnestdev.projectName",projectName);
+      else localStorage.removeItem("webnestdev.projectName");
+      localStorage.removeItem("webnestdev.conversationId");
+    }catch{}
+    window.history.replaceState(null,"","/home");
+    setInviteToken(null);
+    setRoute("home");
+    setOnboardingOpen(false);
+    openWorkspace(projectId);
+  },[openWorkspace]);
   /** Уход на главную запоминается так же, как вход в проект: F5 не должен менять место. */
   const goHome=useCallback(()=>{
     setHome(true);rememberScreen("home");setRoute("home");
@@ -101,6 +123,11 @@ export function AuthGate(){
     // Если знакомство ещё не пройдено, после выхода из рабочей комнаты оно откроется на главной.
     if(!onboardingDone)setOnboardingOpen(true);
   },[onboardingDone]);
+  const inviteHome=useCallback(()=>{
+    setInviteToken(null);
+    window.history.replaceState(null,"","/home");
+    goHome();
+  },[goHome]);
   // Account preferences are fetched only after the session is confirmed: the caller is a guest
   // on this screen often enough that asking first would answer 401 in the browser console.
   /** Запускает проект с запросом, который гость написал на главной до входа. */
@@ -156,6 +183,7 @@ export function AuthGate(){
   useEffect(()=>{
     const onPop=()=>{
       setAuthMode(authModeFromUrl());
+      setInviteToken(inviteTokenFromPath());
       setRoute(isHomePath(window.location.pathname)?"home":"landing");
     };
     window.addEventListener("popstate",onPop);
@@ -170,6 +198,8 @@ export function AuthGate(){
   // После входа домашняя живёт на `/home`: лендинг остаётся на `/`, а параметр `auth` больше не нужен.
   useEffect(()=>{
     if(state!=="authenticated")return;
+    // Ссылку-приглашение обрабатывает InviteScreen: до принятия адрес `/invite/<token>` не трогаем.
+    if(inviteToken||inviteTokenFromPath())return;
     setRoute("home");
     const path=window.location.pathname.replace(/\/+$/,"")||"/";
     const params=new URLSearchParams(window.location.search);
@@ -179,7 +209,7 @@ export function AuthGate(){
     if(path!=="/home"||hadAuth){
       window.history.replaceState(null,"","/home"+(query?"?"+query:"")+window.location.hash);
     }
-  },[state]);
+  },[state,inviteToken]);
   // A successful OAuth sign-in never mounts AuthScreen, so its query parameter is
   // cleaned here; a failed one is left for the sign-in screen to explain and remove.
   useEffect(()=>{
@@ -244,12 +274,18 @@ export function AuthGate(){
     <span>{t("common.bootNote")}</span>
   </div>;
   if(state==="guest"){
+    // Гость по ссылке-приглашению сначала входит (или регистрируется), затем InviteScreen
+    // принимает приглашение под его аккаунтом.
+    if(inviteToken) return <AuthScreen onAuthenticated={refresh} initialMode="login"/>;
     if(authMode) return <AuthScreen onAuthenticated={refresh} initialMode={authMode} onBack={closeAuth}/>;
     if(route==="home") return <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
       <HomeScreen activeRun={null} onOpenWorkspace={()=>{}}/>
     </Suspense>;
     return <LandingScreen onAuthenticated={refresh}/>;
   }
+  if(inviteToken) return <Suspense fallback={<PaneFallback label={t("collaboration.inviteScreen.title")}/>}>
+    <InviteScreen token={inviteToken} onAccepted={inviteAccepted} onHome={inviteHome}/>
+  </Suspense>;
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.
   return <>

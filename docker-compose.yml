@@ -313,6 +313,14 @@ services:
       # CUSTOM_DOMAINS_CADDY_DIR; Caddy читает тот же каталог только на чтение.
       CUSTOM_DOMAINS_CADDY_DIR: /srv/caddy-custom
       CUSTOM_DOMAINS_ENABLED: ${CUSTOM_DOMAINS_ENABLED:-0}
+      # Автопроверка опубликованных сайтов после публикации. Compose передаёт в контейнер только
+      # перечисленные переменные, поэтому ключ URLhaus и переключатели, пришедшие из GitHub или
+      # панели в .env, без этих строк не дошли бы до сервера. Пустые значения включают проверку
+      # по умолчанию (HOSTING_ABUSE_CHECK/AI) или пропускают источник (URLHAUS/WEB_RISK).
+      URLHAUS_AUTH_KEY: ${URLHAUS_AUTH_KEY:-}
+      WEB_RISK_API_KEY: ${WEB_RISK_API_KEY:-}
+      HOSTING_ABUSE_CHECK: ${HOSTING_ABUSE_CHECK:-}
+      HOSTING_ABUSE_AI: ${HOSTING_ABUSE_AI:-}
       # Кому доверять X-Forwarded-For. Адрес Caddy задан статически выше; контейнер предпросмотра
       # в эту сеть не входит, поэтому подменить адрес клиента он не может.
       WEBNESTDEV_TRUSTED_PROXIES: ${WEBNESTDEV_TRUSTED_PROXIES:-172.30.0.0/24}

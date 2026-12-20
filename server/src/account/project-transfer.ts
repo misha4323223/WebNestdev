@@ -183,6 +183,21 @@ export async function transferProjects(input: ProjectTransferInput): Promise<Pro
     moved.archives = await transferArchiveOwners(ids, fromUserId, toUserId);
   }
 
+  // Участники и приглашения принадлежат старому владельцу: после переноса они не должны
+  // сохранять доступ к проекту. Ошибка очистки не отменяет уже выполненный перенос.
+  try {
+    const [{ removeProjectCollaboration }, { clearProjectRuntimeState }] = await Promise.all([
+      import("../collaboration/store.js"),
+      import("../collaboration/presence.js"),
+    ]);
+    for (const project of selected) {
+      await removeProjectCollaboration(project.id);
+      clearProjectRuntimeState(project.id);
+    }
+  } catch (error) {
+    console.warn("[collaboration] не удалось очистить доступ после переноса проектов", error);
+  }
+
   const [fromProjects, toProjects] = await Promise.all([listProjects(fromUserId), listProjects(toUserId)]);
   return {
     from: { id: source.id, email: source.email },

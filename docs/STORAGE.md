@@ -157,7 +157,12 @@ What happens:
    `.next/cache`, `.turbo`, `coverage`, `*.tsbuildinfo` and `.webnestdev/screenshots` — they are
    rebuilt or retaken on demand, while costing tens to hundreds of megabytes and thousands of files.
 2. The server checks the stored object's size with `HEAD` and only then deletes the local directory.
-   A failed upload or a short object leaves the project untouched.
+   A failed upload or a short object leaves the project untouched. After the project folder is
+   removed, the archiving node also deletes the project's local dependency cache
+   (`preview/dependency-cache.ts`): it is not part of `workspace.tar.gz` and would otherwise keep
+   150–400 MB per archived project on disk and displace caches of active projects. A failure to
+   delete the cache is logged but does not undo or fail the archive; the next preview start after
+   restore installs dependencies on demand.
 3. The marker remembers the key, the byte size, the owner and the node that packed the project.
    With PostgreSQL it is a row in `project_archives`, so every replica sees it and it survives the
    loss of a host volume. With `WEBNESTDEV_STORAGE=json` (local development) it stays a

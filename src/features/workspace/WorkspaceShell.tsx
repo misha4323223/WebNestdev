@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
+import { useCollaboration } from "../collaboration/useCollaboration";
 import { LayoutShell } from "../layout/LayoutShell";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { readPreviewCollapsed, usePreviewDrawer, writePreviewCollapsed } from "../preview/preview-panel-state";
@@ -23,6 +25,9 @@ const DeploymentWizard = lazy(() => import("../deployment/DeploymentWizard").the
 export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>void;onAgentState?:(state:{running:boolean;projectName:string}|null)=>void;active?:boolean}){
   const { t } = useI18n();
   const {projectId,conversationId,projectName,projectIcon,loading,error,retry,openConversation,renameCurrentProject}=useWorkspace();
+  // Совместная работа: роль, присутствие и занятая операция. Heartbeat идёт, пока рабочая
+  // область активна; на главной он молчит, а сервер убирает участника из онлайна по TTL.
+  const collaboration=useCollaboration(projectId,active);
   const [view,setView]=useState<WorkspaceView>("agent");
   // Право на терминал — серверное, здесь только подсказка интерфейсу. Пока ответ не пришёл,
   // вкладку не показываем: иначе на Плюсе она мигнёт и исчезнет после загрузки.
@@ -56,16 +61,18 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   const {sessions,sessionsError,reload:sessionsReload}=useChatSessions(projectId,conversationId);
   /** Новый чат проекта: пустая сессия сразу открывается, колонка перечитывает список. */
   const newChat=useCallback(async()=>{
+    if(collaboration.readOnly)return;
     const created=await createConversation(projectId);
     openConversation(created.id);
     await sessionsReload();
-  },[projectId,openConversation,sessionsReload]);
+  },[projectId,openConversation,sessionsReload,collaboration.readOnly]);
   /**
    * Удаление чата не трогает проект. Если удалён открытый чат, рабочая область переходит к
    * следующему, а когда других нет — сразу создаёт новый, иначе панель осталась бы с
    * идентификатором несуществующей сессии.
    */
   const deleteChat=useCallback(async(session:ConversationSummary)=>{
+    if(collaboration.readOnly)return;
     await deleteConversation(session.id);
     try{
       localStorage.removeItem("webnestdev.pendingStart."+session.id);
@@ -79,7 +86,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
       openConversation(remaining[0]?.id??(await createConversation(projectId)).id);
     }
     await sessionsReload();
-  },[conversationId,projectId,sessions,openConversation,sessionsReload]);
+  },[conversationId,projectId,sessions,openConversation,sessionsReload,collaboration.readOnly]);
   // Incremented when the sidebar asks for a specific settings tab while the overlay is already
   // open: the hub reads its one-shot tab flag on mount, so it has to be remounted to react.
   const [settingsKey,setSettingsKey]=useState(0);
@@ -222,6 +229,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   const openSettings=()=>{closePreview();setSettingsOpen(true)};
   // The sidebar opens the same settings overlay, but on the project secrets tab.
   const openSecrets=()=>{
+    if(collaboration.readOnly)return;
     try{localStorage.setItem("webnestdev.openSecretsTab","1")}catch{}
     if(settingsOpen)setSettingsKey(value=>value+1);
     else openSettings();
@@ -240,14 +248,15 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
 
   // Пока проект просыпается, панели не монтируются: файлы, терминал и предпросмотр всё равно
   // получили бы 409, а панель агента открыла бы сокет на полупустой каталог.
-  return <LayoutShell projectId={projectId} projectName={projectName} projectIcon={projectIcon} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>setDeployOpen(true)} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewDrawer?previewOpen:!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
+  return <LayoutShell projectId={projectId} projectName={projectName} projectIcon={projectIcon} onRenameProject={renameCurrentProject} onSettings={openSettings} onSecrets={openSecrets} onDeploy={()=>{if(!collaboration.readOnly)setDeployOpen(true)}} onHome={onHome} onOpenChanges={openChanges} agentRunning={agentRunning} previewOpen={previewDrawer?previewOpen:!previewCollapsed} previewRunning={previewRunning} onPreviewToggle={togglePreview} sidebarHidden={settingsOpen} readOnly={collaboration.readOnly} chats={{projectId,activeId:conversationId,sessions,error:sessionsError,onNew:newChat,onOpen:openConversation,onDelete:deleteChat}}>
     <main className={"main"+(previewCollapsed?" preview-collapsed":"")}>
       <div className="workspace-main">
+        {collaboration.readOnly&&<div className="collaboration-viewer-banner" role="status"><Lock size={13}/><span>{t("collaboration.banner.viewer")}</span></div>}
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">
           <Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingSettings")}/></div>}>
             <SettingsHub key={settingsKey} projectId={projectId} projectName={projectName} onClose={()=>setSettingsOpen(false)} canUseOwnProvider={entitlements?.ownAiProvider===true}/>
           </Suspense>
-        </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning}/></>}
+        </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={collaboration.readOnly?undefined:openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true} onlineCount={collaboration.onlineCount}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning} readOnly={collaboration.readOnly} collaboration={collaboration} onLeft={onHome}/></>}
       </div>
       {!waking&&<PreviewPanel projectId={projectId} reloadToken={previewReload} open={previewOpen} onClose={closePreview} onHide={hidePreview} onRunningChange={setPreviewRunning}/>}
       {deployOpen&&<Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingDeploy")}/></div>}>

@@ -1,5 +1,6 @@
 import { useEffect,useRef,useState } from "react";
-import { CornerDownLeft,FolderGit2,LoaderCircle,Trash2 } from "lucide-react";
+import { CornerDownLeft,FolderGit2,LoaderCircle,Lock,Trash2 } from "lucide-react";
+import { ApiError } from "../../lib/api";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { runProjectTerminal } from "../../lib/project-api";
 
@@ -27,7 +28,7 @@ function resolveCwd(parent:string,input:string){
  * рабочую папку для следующих команд (каждая команда на сервере — отдельный процесс, поэтому
  * папка запоминается здесь, а не в оболочке). История команд — стрелками вверх и вниз.
  */
-export function TerminalPanel({projectId}:{projectId:string}){
+export function TerminalPanel({projectId,readOnly,busyByOther,onOperationChange}:{projectId:string;readOnly?:boolean;busyByOther?:boolean;onOperationChange?:()=>void}){
   const { t } = useI18n();
   const [cwd,setCwd]=useState(".");
   const [entries,setEntries]=useState<Entry[]>([]);
@@ -51,7 +52,7 @@ export function TerminalPanel({projectId}:{projectId:string}){
 
   async function run(){
     const text=command.trim();
-    if(!text||running)return;
+    if(readOnly||busyByOther||!text||running)return;
     setCommand("");
     setHistoryIndex(null);
     setHistory(list=>[...list.filter(item=>item!==text),text].slice(-60));
@@ -68,6 +69,7 @@ export function TerminalPanel({projectId}:{projectId:string}){
         setCwd(target);
         append("note",t("terminal.folder",{path:promptPath(target)}));
       }catch(error){
+        if(error instanceof ApiError&&error.code==="PROJECT_OPERATION_BUSY")onOperationChange?.();
         append("error",error instanceof Error?error.message:String(error));
       }finally{setRunning(false)}
       return;
@@ -81,6 +83,7 @@ export function TerminalPanel({projectId}:{projectId:string}){
       if(data.stderr)append("error",data.stderr.replace(/\s+$/,""));
       if(!data.stdout&&!data.stderr)append("note",data.ok?t("terminal.noOutput"):t("terminal.noOutputError"));
     }catch(error){
+      if(error instanceof ApiError&&error.code==="PROJECT_OPERATION_BUSY")onOperationChange?.();
       append("error",error instanceof Error?error.message:String(error));
     }finally{setRunning(false)}
   }
@@ -113,6 +116,8 @@ export function TerminalPanel({projectId}:{projectId:string}){
         <button className="ghost-button" onClick={()=>setEntries([])} title={t("terminal.clearTitle")}><Trash2 size={13}/> {t("terminal.clear")}</button>
       </div>
     </div>
+    {readOnly&&<div className="file-notice collaboration-readonly" role="status"><Lock size={12}/>{t("collaboration.terminal.readOnly")}</div>}
+    {!readOnly&&busyByOther&&<div className="file-error collaboration-busy" role="status">{t("collaboration.terminal.busy")}</div>}
 
     <div className="terminal-screen" onMouseDown={()=>inputRef.current?.focus()}>
       <div className="terminal-log" ref={logRef} role="log" aria-live="polite">
@@ -125,16 +130,17 @@ export function TerminalPanel({projectId}:{projectId:string}){
           ref={inputRef}
           className="terminal-command"
           value={command}
+          disabled={readOnly||busyByOther}
           onChange={event=>setCommand(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="ls"
+          placeholder={readOnly?t("collaboration.files.readOnly"):busyByOther?t("collaboration.terminal.busy"):"ls"}
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="off"
           aria-label={t("terminal.commandAria")}
           title={t("terminal.commandTitle")}
         />
-        <button className="terminal-run" type="submit" disabled={running||!command.trim()} title={t("terminal.runTitle")} aria-label={t("terminal.runTitle")}><CornerDownLeft size={14}/></button>
+        <button className="terminal-run" type="submit" disabled={running||readOnly||busyByOther||!command.trim()} title={t("terminal.runTitle")} aria-label={t("terminal.runTitle")}><CornerDownLeft size={14}/></button>
       </form>
     </div>
   </section>;

@@ -6,6 +6,7 @@ import { checkDatabaseReachable, databaseStatus, disconnectDatabase, saveDatabas
 import { accountPlanFor } from "../billing/store.js";
 import { getProject } from "../project-store.js";
 import { getSandbox } from "../sandbox-manager.js";
+import { accessRefusal, requestNeedsWrite, roleForProject } from "../collaboration/access-core.js";
 import {
   ClientDatabaseError,
   accountClientDatabaseStatus,
@@ -111,13 +112,26 @@ async function projectScope(request: FastifyRequest, reply: FastifyReply) {
   const user = await requireUser(request, reply); if (!user) return null;
   const { id } = z.object({ id: z.string().min(1).max(120) }).parse(request.params);
   const project = await getProject(id);
-  if (!project || project.userId !== user.id) {
+  if (!project) {
     reply.code(404).send({ error: "Проект не найден" });
     return null;
   }
-  const sandbox = await getSandbox(id, user.id);
-  const plan = await accountPlanFor(user.id).catch(() => "free" as const);
-  return { userId: user.id, projectId: id, root: sandbox.root, plan };
+  const role = await roleForProject(project, user.id);
+  if (!role) {
+    reply.code(404).send({ error: "Проект не найден" });
+    return null;
+  }
+  const action = requestNeedsWrite(request.method, request.url) ? "edit" : "read";
+  const refusal = accessRefusal(role, action);
+  if (refusal) {
+    reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
+    return null;
+  }
+  // Встроенная база принадлежит владельцу: тариф, песочница и схема — его аккаунта.
+  const ownerId = project.userId;
+  const sandbox = await getSandbox(id, ownerId);
+  const plan = await accountPlanFor(ownerId).catch(() => "free" as const);
+  return { userId: ownerId, projectId: id, root: sandbox.root, plan };
 }
 
 function replyClientDatabaseError(reply: FastifyReply, error: unknown) {

@@ -100,5 +100,5 @@ test("реальный probe различает закрытый и открыт
 
 test("TTL и подсказка доступны снаружи", () => {
   assert.equal(previewOwnerHealthTtlMs("2000"), 2_000);
-  assert.match(PREVIEW_OWNER_UNAVAILABLE_HINT, /нода-владелец/i);
+  assert.match(PREVIEW_OWNER_UNAVAILABLE_HINT, /предпросмотр временно недоступен/i);
 });

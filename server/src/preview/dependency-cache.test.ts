@@ -13,6 +13,7 @@ import {
   dependencyLockHash,
   dependencyMarkerCommand,
   ensureDependencyCacheLocal,
+  removeDependencyCacheLocal,
 } from "./dependency-cache.js";
 
 const root = await mkdtemp(path.join(tmpdir(), "webnestdev-dependency-cache-"));
@@ -79,6 +80,35 @@ test("the lock hash changes with package.json and is absent without it", async (
   const empty = path.join(root, "no-package");
   await ensureDependencyCacheLocal("no-package");
   assert.equal(await dependencyLockHash(empty), null);
+});
+
+test("удаление кэша архивированного проекта убирает только его каталог", async () => {
+  const removedId = "archived-project";
+  const keptId = "active-project";
+  await ensureDependencyCacheLocal(removedId);
+  await ensureDependencyCacheLocal(keptId);
+  await writeFile(dependencyCacheMarkerPath(removedId), "hash", "utf8");
+  await writeFile(dependencyCacheMarkerPath(keptId), "hash", "utf8");
+
+  assert.equal(await removeDependencyCacheLocal(removedId), true);
+  assert.equal(await stat(path.join(root, removedId)).catch(() => null), null);
+  assert.equal((await stat(path.join(root, keptId))).isDirectory(), true);
+  assert.equal(await readFile(dependencyCacheMarkerPath(keptId), "utf8"), "hash");
+  assert.equal(await removeDependencyCacheLocal(removedId), false, "повторное удаление — не ошибка");
+});
+
+test("при выключенном кэше удаление ничего не трогает", async () => {
+  const project = "disabled-cache-project";
+  await ensureDependencyCacheLocal(project);
+  const previous = process.env.WEBNESTDEV_PREVIEW_CACHE;
+  process.env.WEBNESTDEV_PREVIEW_CACHE = "0";
+  try {
+    assert.equal(await removeDependencyCacheLocal(project), false);
+    assert.equal((await stat(path.join(root, project))).isDirectory(), true);
+  } finally {
+    if (previous === undefined) delete process.env.WEBNESTDEV_PREVIEW_CACHE;
+    else process.env.WEBNESTDEV_PREVIEW_CACHE = previous;
+  }
 });
 
 test("cleanup removes caches idle for more than 30 days and keeps recent ones", async () => {

@@ -70,6 +70,8 @@ describe("карта публичных страниц", () => {
     expect(page?.breadcrumb?.length).toBe(2);
     expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(page?.image?.startsWith(SITE.url + "/")).toBe(true);
+    expect(page?.description).toContain("Создано в NestDev");
+    expect(page?.lastmod).toBe("2026-12-20");
     expect(page?.itemList?.length).toBe(6);
     for (const item of page?.itemList ?? []) {
       expect(item.url.startsWith(SITE.url + "/showcase#")).toBe(true);

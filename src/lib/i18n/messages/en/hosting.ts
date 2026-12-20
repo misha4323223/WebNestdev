@@ -46,7 +46,7 @@ export const hosting: Partial<Record<MessageKey, string>> = {
   "hosting.none": "none",
   "hosting.errorSlug": "Enter a site name",
   "hosting.confirmRollback": "Switch the site to release {id}? The current version stays in the history.",
-  "hosting.confirmUnpublish": "Unpublish the site? Old releases stay on disk until cleanup.",
+  "hosting.confirmUnpublish": "Unpublish the site? Old releases are kept until cleanup.",
   "hosting.confirmDelete": "Delete the site and all its releases? The address will stop opening and this cannot be undone.",
   "hosting.copyFailed": "Could not copy the address",
   "hosting.footnoteFunctions": "Static files are served directly, functions run in isolated containers on demand. No long-running server or PHP is started. Project secrets are not passed into the public build; `.env`, `.git` and symbolic links never reach a release.",

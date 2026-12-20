@@ -14,7 +14,7 @@ import { parseAuthorizedKeyJson, parseServiceAccountKey } from "../yandex/yandex
  * a deployment that never opens the panel behaves exactly as before.
  */
 export type PlatformEnvKind = "secret" | "json-key" | "value" | "url" | "path" | "flag";
-export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support";
+export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support" | "showcase" | "abuse";
 
 export type PlatformEnvEntry = {
   name: string;
@@ -100,6 +100,11 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   // Витрина тарифов: название, описание, базовая цена и скидка. Редактируется в отдельном
   // разделе «Тарифы и скидки», а не в форме ключей; здесь ключ нужен только хранилищу.
   { name: "PLAN_SETTINGS", group: "plans", label: "Настройки витрины тарифов", hint: "Названия, описания, базовые цены и скидки тарифов. Редактируются через API админки.", kind: "value" },
+
+  // Модерация витрины: какие карточки попадают на витрину сразу (post), а какие ждут проверки
+  // (pre). Меняется из внешней админки через /api/admin/showcase/settings; в форме ключей не
+  // показывается, ключ нужен только хранилищу.
+  { name: "SHOWCASE_SETTINGS", group: "showcase", label: "Настройки модерации витрины", hint: "Режим показа карточек: post — карточка видна сразу, pre — после проверки модератором. Меняется через API админки.", kind: "value", hidden: true },
 
   // Почта платформы: письма покупателям об оплате, предупреждения о списании и письма поддержки.
   // Основной путь — Yandex Cloud Postbox: логин и пароль это API-ключ сервисного аккаунта, а
@@ -198,6 +203,11 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   // и шлёт письмо на него же, без отдельного сервиса. Без почтовых ключей обращения остаются
   // на сервере и в API.
   { name: "SUPPORT_EMAIL_TO", group: "support", label: "Куда присылать обращения", hint: "Адрес ящика поддержки, например support@example.ru. На него придет письмо с обращением.", kind: "value" },
+  // Автопроверка опубликованных сайтов: правила, внешние списки угроз и модель платформы.
+  { name: "HOSTING_ABUSE_CHECK", group: "abuse", label: "Автопроверка после публикации", hint: "1 или пусто — проверять каждый опубликованный сайт (по умолчанию). 0 — выключить автопроверку.", kind: "flag" },
+  { name: "HOSTING_ABUSE_AI", group: "abuse", label: "ИИ-проверка текста", hint: "1 или пусто — проверять текст страниц моделью платформы (PLATFORM_AI_*). 0 — только правила и списки угроз.", kind: "flag" },
+  { name: "WEB_RISK_API_KEY", group: "abuse", label: "Google Web Risk: API-ключ", hint: "Ключ Google Cloud Web Risk API (нужен проект с включённым Web Risk API и биллингом). Проверяет адреса сайтов на фишинг и вредоносные программы.", kind: "secret" },
+  { name: "URLHAUS_AUTH_KEY", group: "abuse", label: "URLhaus Auth-Key", hint: "Ключ abuse.ch URLhaus (бесплатно на auth.abuse.ch). Проверяет адреса сайтов в базе вредоносных ссылок.", kind: "secret" },
   { name: "SUPPORT_REPLY_TO", group: "support", label: "Куда отвечает человек", hint: "Необязательно: адрес в Reply-To писем-ответов, по умолчанию support@nestdev.ru. На него уйдёт ответ, если человек нажмёт «Ответить» в письме поддержки.", kind: "value" },
   { name: "SUPPORT_EMAIL_FROM", group: "support", label: "Адрес отправителя", hint: "Необязательно: по умолчанию совпадает с логином SMTP. У Яндекса и Mail.ru это должен быть тот же ящик. Не нужен, если настроена почта платформы выше.", kind: "value" },
   { name: "SUPPORT_SMTP_HOST", group: "support", label: "SMTP-сервер", hint: "Необязательно, если настроена почта платформы («Почта (Yandex Cloud Postbox)»): она важнее. Свой вариант — smtp.yandex.ru, smtp.mail.ru или smtp.gmail.com.", kind: "value" },
@@ -235,7 +245,7 @@ export type PlatformEnvStatus = {
 type StoredEntry = { value: string; preview: string; updatedAt: string };
 type StoreFile = { version: 1; values: Record<string, StoredEntry> };
 
-const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка" };
+const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка", showcase: "Витрина", abuse: "Защита хостинга" };
 
 export function platformEnvGroupLabel(group: PlatformEnvGroup) {
   return GROUP_LABEL[group];

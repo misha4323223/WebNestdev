@@ -84,6 +84,8 @@ export type MessageRowProps = {
   liveImages: Array<{ messageIndex: number; image: ChatImage }>;
   projectId: string;
   running: boolean;
+  /** Показывать автора реплики: в совместном проекте важно, кто написал сообщение. */
+  showAuthor?: boolean;
   handlers: RefObject<MessageRowHandlers>;
 };
 
@@ -107,6 +109,7 @@ export const MessageRow = memo(function MessageRow({
   liveImages,
   projectId,
   running,
+  showAuthor,
   handlers,
 }: MessageRowProps) {
   const { t } = useI18n();
@@ -177,7 +180,12 @@ export const MessageRow = memo(function MessageRow({
           : <div className="message-text markdown" onClick={openMarkdownLink}>{message.content
               ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown>
               : ""}</div>
-        : userText ? <div className="message-text">{userText}</div> : null}
+        : userText ? <>
+            {message.role === "user" && showAuthor && message.author && <div className="message-author" title={message.author.email}>
+              <span>{t("collaboration.agent.author")}</span> {message.author.email.split("@")[0] || message.author.email}
+            </div>}
+            <div className="message-text">{userText}</div>
+          </> : null}
       {/* Вложение пользователя — картинкой, а не именем файла. */}
       {uploadedImages.length > 0 && <div className="message-images message-uploads">
         {uploadedImages.map((image, position) => <figure className="message-image message-upload-image" key={image.url + "-" + position}>

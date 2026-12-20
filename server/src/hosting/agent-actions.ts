@@ -19,6 +19,7 @@ import { renameSiteDirectory } from "./paths.js";
 import { startPublish } from "./publisher.js";
 import { hostingProjectView, inspectHostingProject, unknownHostingProject, type HostingProjectView } from "./project-mode.js";
 import { refreshSeoOverlay } from "./seo/overlay.js";
+import { renameWithinAddressLimit } from "./address-rate-guard.js";
 import { withSiteLock } from "./site-lock.js";
 import { assertHostingSiteSlot } from "./site-quota.js";
 import { createSite, getRelease, getSite, getSiteByProject, listReleases, renameSiteSlug } from "./site-store.js";
@@ -97,30 +98,35 @@ async function renameSiteSlugSafely(site: HostingSite, desired: string, config: 
   if (site.nodeId && site.nodeId !== config.nodeId && !config.sharedStorage) {
     throw new HostingError("PROJECT_REMOTE", "Сайт закреплён за другим узлом; измените адрес через узел сайта", 503);
   }
-  return withSiteLock(site.id, async () => {
-    const current = await getSite(site.id);
-    if (!current || current.status === "deleted") throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
-    if (current.slug !== site.slug) throw new HostingError("SLUG_TAKEN", "Адрес уже изменился, попробуйте ещё раз", 409);
-    if (current.publishingReleaseId) {
-      throw new HostingError("SITE_BUSY", "Дождитесь окончания текущей публикации, затем повторите смену адреса", 409);
-    }
-    let moved = false;
-    try {
-      moved = await renameSiteDirectory(current.slug, desired, config.sitesDir);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-        throw new HostingError("SLUG_TAKEN", "Этот адрес сайта уже занят", 409);
+  return renameWithinAddressLimit({
+    userId: site.userId,
+    site,
+    desiredSlug: desired,
+    run: () => withSiteLock(site.id, async () => {
+      const current = await getSite(site.id);
+      if (!current || current.status === "deleted") throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
+      if (current.slug !== site.slug) throw new HostingError("SLUG_TAKEN", "Адрес уже изменился, попробуйте ещё раз", 409);
+      if (current.publishingReleaseId) {
+        throw new HostingError("SITE_BUSY", "Дождитесь окончания текущей публикации, затем повторите смену адреса", 409);
       }
-      throw new HostingError("PUBLISH_FAILED", "Не удалось переименовать каталог сайта", 500);
-    }
-    try {
-      return await renameSiteSlug({ siteId: current.id, expectedSlug: current.slug, slug: desired });
-    } catch (error) {
-      if (moved) {
-        await renameSiteDirectory(desired, current.slug, config.sitesDir).catch(() => undefined);
+      let moved = false;
+      try {
+        moved = await renameSiteDirectory(current.slug, desired, config.sitesDir);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+          throw new HostingError("SLUG_TAKEN", "Этот адрес сайта уже занят", 409);
+        }
+        throw new HostingError("PUBLISH_FAILED", "Не удалось переименовать каталог сайта", 500);
       }
-      throw error;
-    }
+      try {
+        return await renameSiteSlug({ siteId: current.id, expectedSlug: current.slug, slug: desired });
+      } catch (error) {
+        if (moved) {
+          await renameSiteDirectory(desired, current.slug, config.sitesDir).catch(() => undefined);
+        }
+        throw error;
+      }
+    }),
   });
 }
 

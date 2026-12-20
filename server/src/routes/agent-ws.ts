@@ -16,6 +16,8 @@ import { conversationRunTouchedAt, registerConversationRunAbort } from "../agent
 import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
 import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";
+import { roleForProject } from "../collaboration/access-core.js";
+import { getProjectOperation, operationBusyMessage, tryAcquireProjectOperation, type OperationLease } from "../collaboration/presence.js";
 
 const messageSchema=z.discriminatedUnion("role",[
   z.object({role:z.literal("user"),content:z.string().max(100000)}),
@@ -142,6 +144,7 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
       return;
     }
     let running=false,closed=false; let controller:AbortController|null=null; let idleAborted=false; let leaseAborted=false; let runUserId="";
+    let operationLease:OperationLease|null=null;
     let runConversationId="";
     let unregisterRunAbort:(()=>void)|null=null;
     let disconnectTimer:ReturnType<typeof setTimeout>|null=null;
@@ -209,13 +212,31 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         const payloadSize=Buffer.byteLength(JSON.stringify(parsed),"utf8");
         if(payloadSize>2_000_000)throw new Error("Запрос агента слишком большой");
         const project=await getProject(parsed.projectId);
-        if(!project||project.userId!==user.id)throw new Error("Проект не найден");
+        if(!project)throw new Error("Проект не найден");
+        const role=await roleForProject(project,user.id);
+        if(!role)throw new Error("Проект не найден");
+        if(role==="viewer")throw Object.assign(new Error("У вас роль «Наблюдатель»: запускать агента нельзя, проект доступен только для чтения."),{statusCode:403,code:"VIEWER_READ_ONLY"});
+        // Один агент на проект: слот занимается до записи сообщений и освобождается в finally.
+        // Аренда аккаунта (run-lease) ограничивает запуски аккаунта, но не проект, поэтому
+        // для совместной работы нужна отдельная блокировка проекта.
+        const acquired=tryAcquireProjectOperation(project.id,"agent",{userId:user.id,email:user.email,role});
+        if(!acquired){
+          const current=getProjectOperation(project.id);
+          throw Object.assign(
+            new Error(current?operationBusyMessage(current):"Сейчас в проекте уже выполняется другая операция. Дождитесь её окончания."),
+            {statusCode:409,code:"PROJECT_OPERATION_BUSY",...(current?{operation:current}:{})},
+          );
+        }
+        operationLease=acquired;
+        // Внутренние подсистемы работают от аккаунта владельца: тариф, квота, песочница,
+        // провайдер проекта и аренда запуска не должны зависеть от того, кто из участников нажал «Запустить».
+        const ownerId=project.userId;
         // Тариф нужен всегда: по нему выбирается модель платформы и, главное, права preview и
         // хостинга, о которых агент узнаёт до первого шага. Свой AI-провайдер отменяет только
         // расход кредитов, но не тарифные ограничения проекта.
         // Если биллинг временно недоступен, права сужаются до «Старта»: это безопаснее, чем
         // выдать контейнерный preview и функции по ошибке чтения подписки.
-        const plan=await accountPlanFor(user.id).catch(()=>"free" as const);
+        const plan=await accountPlanFor(ownerId).catch(()=>"free" as const);
         // Свой AI-провайдер проекта доступен только на платных тарифах. Даже если в хранилище
         // осталась старая запись, на «Старте» запуск идёт через бесплатную модель платформы и
         // расходует дневной лимит.
@@ -246,7 +267,8 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
             // Дедупликация новых реплик не требует результатов инструментов: хватает сообщений
             // пользователя, они же и есть весь объём присланных клиентом сообщений.
             const storedUser=await loadConversationUserMessages(parsed.conversationId);
-            const newMessages=newUserMessages(storedUser,parsed.messages);
+            const author={id:user.id,email:user.email};
+            const newMessages=newUserMessages(storedUser,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
             if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
             const size=historyWindowSize();
             const tail=await loadConversationTail(parsed.conversationId,size);
@@ -259,7 +281,8 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
           }else{
             const conversation=await getConversation(parsed.conversationId);
             if(!conversation||conversation.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
-            const newMessages=newUserMessages(conversation.messages,parsed.messages);
+            const author={id:user.id,email:user.email};
+            const newMessages=newUserMessages(conversation.messages,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
             if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
             // Ровно то, что лежит в сессии сейчас: сохранённые ходы плюс только что добавленные.
             const stored=[...conversation.messages,...newMessages];
@@ -314,12 +337,12 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
               safeSend({type:"error",error:SERVER_RESTARTING_ERROR,code:"SERVER_RESTARTING"});
               return;
             }
-            const usage = await consumeAgentRun(user.id,{ownProvider});
+            const usage = await consumeAgentRun(ownerId,{ownProvider});
             safeSend({type:"usage.updated",usage});
-            await runtime.run({...parsed,userId:user.id,...(plan?{plan}:{}),...(history?{history}:{})},emitRunEvent,runController.signal);
+            await runtime.run({...parsed,userId:ownerId,...(plan?{plan}:{}),...(history?{history}:{})},emitRunEvent,runController.signal);
           },{
             signal:runController.signal,
-            userId:user.id,
+            userId:ownerId,
             projectId:parsed.projectId,
             onQueued:()=>{
               // Позиция в очереди не отправляется: панель получает только нейтральные состояния
@@ -368,11 +391,13 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         // Anything that carries its own code ("this account is already running an agent") is
         // passed straight through, so the panel can say what happened instead of "Ошибка".
         const ownCode = error && typeof error === "object" && "code" in error && typeof (error as {code?:unknown}).code === "string" ? (error as {code:string}).code : undefined;
+        const ownOperation = ownCode === "PROJECT_OPERATION_BUSY" && error && typeof error === "object" && "operation" in error ? (error as {operation?:unknown}).operation : undefined;
         const quotaCode = isStorage ? "STORAGE_LIMIT_REACHED" : isCreditBudget ? "CREDIT_BUDGET_EXHAUSTED" : "DAILY_QUOTA_EXCEEDED";
         if(error instanceof AccountBusyError)console.warn("[agent] запуск отклонён: аккаунт ещё занят (user="+runUserId+", project="+(request.url??"")+")");
-        safeSend({type:"error",error:isBusy?PLATFORM_BUSY_MESSAGE:message,...(isQuota?{code:quotaCode}:isBusy?{code:PLATFORM_BUSY_CODE}:ownCode?{code:ownCode}:{})});
+        safeSend({type:"error",error:isBusy?PLATFORM_BUSY_MESSAGE:message,...(isQuota?{code:quotaCode}:isBusy?{code:PLATFORM_BUSY_CODE}:ownCode?{code:ownCode}:{}),...(ownOperation?{operation:ownOperation}:{})});
       }
       finally{
+        operationLease?.release();operationLease=null;
         if(disconnectTimer){clearTimeout(disconnectTimer);disconnectTimer=null;}
         unregisterRunAbort?.();unregisterRunAbort=null;
         controller=null;running=false;
