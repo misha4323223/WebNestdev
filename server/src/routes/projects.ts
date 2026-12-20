@@ -68,7 +68,7 @@ async function projectView(projectId: string, ownerId: string, role: ProjectRole
     ownerId,
     ownerEmail: owner?.email ?? null,
   };
-  return archived ? { ...base, archived } : base;
+  return { ...base, archived: Boolean(archived) };
 }
 
 type ConversationAccess = {
