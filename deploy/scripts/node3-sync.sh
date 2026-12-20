@@ -370,6 +370,26 @@ pin_image(){
   fi
 }
 pin_image
+
+# Ключи автопроверки сайтов приходят из GitHub в .env node-1, а node-3 читает свой
+# runtime.env. Секрет передаётся только через stdin, в лог пишется лишь имя ключа.
+sync_autocheck_env(){
+  local name value file_list first_file
+  [ "$DRY_RUN" = "1" ] && return 0
+  [ -f "$APP_DIR/.env" ] || return 0
+  file_list="$NODE3_ENV_FILES"
+  first_file="${NODE3_ENV_FILES%% *}"
+  for name in URLHAUS_AUTH_KEY WEB_RISK_API_KEY HOSTING_ABUSE_CHECK HOSTING_ABUSE_AI; do
+    value=$(grep -m1 "^${name}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)
+    [ -n "$value" ] || continue
+    if printf '%s\n' "$value" | ssh3_stdin "umask 077; IFS= read -r value || true; found=0; for file in $file_list; do target='$NODE3_APP_DIR/'\$file; if [ -f \"\$target\" ] && grep -q '^${name}=' \"\$target\" 2>/dev/null; then found=1; current=\$(grep -m1 '^${name}=' \"\$target\" | cut -d= -f2- || true); [ \"\$current\" = \"\$value\" ] && continue; tmp=\"\$target.new.\$\$\"; grep -v '^${name}=' \"\$target\" > \"\$tmp\" || true; printf '%s=%s\n' '${name}' \"\$value\" >> \"\$tmp\"; chmod 600 \"\$tmp\"; mv \"\$tmp\" \"\$target\"; fi; done; if [ \"\$found\" = \"0\" ]; then target='$NODE3_APP_DIR/$first_file'; printf '%s=%s\n' '${name}' \"\$value\" >> \"\$target\"; chmod 600 \"\$target\"; fi"; then
+      log "$name синхронизирован на node-3"
+    else
+      log "$name не удалось синхронизировать на node-3"
+    fi
+  done
+}
+sync_autocheck_env
 harden_env_files
 install_sandbox_slice_node3 || { log "slice песочниц на node-3 не установлен — выкатка не принята"; exit 1; }
 sync_storage_guard

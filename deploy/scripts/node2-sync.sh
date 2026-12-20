@@ -475,6 +475,28 @@ pin_platform_flag AGENT_MULTI_WRITER "${AGENT_MULTI_WRITER:-1}"
 # на середине. Выключить можно значением 0.
 pin_platform_flag AGENT_RUN_TOKEN_BUDGET "${AGENT_RUN_TOKEN_BUDGET:-8000000}"
 
+# Ключи автопроверки сайтов приходят из GitHub в .env node-1 (apply_platform_env), а node-2
+# читает свой runtime.env. Переносим только непустые значения и только через stdin: в
+# аргументах ssh секрета нет, в лог пишется лишь имя ключа. Пустое значение не стирает
+# уже настроенное на ноде.
+sync_autocheck_env(){
+  local name value file_list first_file
+  [ "$DRY_RUN" = "1" ] && return 0
+  [ -f "$APP_DIR/.env" ] || return 0
+  file_list="$NODE2_ENV_FILES"
+  first_file="${NODE2_ENV_FILES%% *}"
+  for name in URLHAUS_AUTH_KEY WEB_RISK_API_KEY HOSTING_ABUSE_CHECK HOSTING_ABUSE_AI; do
+    value=$(grep -m1 "^${name}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)
+    [ -n "$value" ] || continue
+    if printf '%s\n' "$value" | ssh2_stdin "umask 077; IFS= read -r value || true; found=0; for file in $file_list; do target='$NODE2_APP_DIR/'\$file; if [ -f \"\$target\" ] && grep -q '^${name}=' \"\$target\" 2>/dev/null; then found=1; current=\$(grep -m1 '^${name}=' \"\$target\" | cut -d= -f2- || true); [ \"\$current\" = \"\$value\" ] && continue; tmp=\"\$target.new.\$\$\"; grep -v '^${name}=' \"\$target\" > \"\$tmp\" || true; printf '%s=%s\n' '${name}' \"\$value\" >> \"\$tmp\"; chmod 600 \"\$tmp\"; mv \"\$tmp\" \"\$target\"; fi; done; if [ \"\$found\" = \"0\" ]; then target='$NODE2_APP_DIR/$first_file'; printf '%s=%s\n' '${name}' \"\$value\" >> \"\$target\"; chmod 600 \"\$target\"; fi"; then
+      log "$name синхронизирован на node-2"
+    else
+      log "$name не удалось синхронизировать на node-2"
+    fi
+  done
+}
+sync_autocheck_env
+
 # pin_platform_flag тоже пишет env-файлы; повторить chmod после последней правки.
 harden_env_files
 
