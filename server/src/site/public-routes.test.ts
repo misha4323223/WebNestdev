@@ -41,6 +41,10 @@ test("главная — пререндеренная страница, /home �
   assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "page", file: "index.html" });
   assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/home?tab=projects"), { kind: "shell" });
+  // Отдельная вкладка канваса — страница приложения, а не публичная страница и не 404.
+  assert.deepEqual(decidePublicRequest(SITE, "/canvas/6f1f0b5e-0000-4000-8000-000000000000"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/canvas/6f1f0b5e-0000-4000-8000-000000000000/"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/canvas/"), { kind: "notFound" });
   assert.deepEqual(decidePublicRequest(SITE, "/favicon.ico"), {
     kind: "redirect",
     location: "/brand/nestdev-icon-64.png",

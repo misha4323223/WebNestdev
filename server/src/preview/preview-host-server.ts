@@ -9,6 +9,7 @@ import { previewHostTarget, previewPublicDomain, previewPublicUrl } from "./prev
 import { proxyPreviewRequest, withoutPreviewTicketCookie, type PreviewDoor } from "./preview-proxy.js";
 import { PREVIEW_SESSION_PATH, PREVIEW_TICKET_COOKIE, PREVIEW_TICKET_PARAM, previewTicketProject, previewTicketTtlMs } from "./preview-ticket.js";
 import { PICK_BRIDGE_PATH, canInjectPickBridge, injectPickBridge, pickBridgeResponse } from "./pick-bridge.js";
+import { CANVAS_BRIDGE_PATH, canInjectCanvasBridge, canvasBridgeResponse, injectCanvasBridge } from "./canvas-bridge.js";
 import { setPreviewExecOnly, unsettlePreview } from "./preview-store.js";
 import { isLocalPreviewOwner } from "./preview-owner.js";
 import { forwardPreviewHttp, forwardPreviewUpgrade } from "./peer-door.js";
@@ -350,7 +351,10 @@ async function writeProxyResponse(response: ServerResponse, upstream: Response) 
   // страница живёт на своём домене. Скрипт ничего не делает без команды панели (см. pick-bridge.ts).
   if (canInjectPickBridge(upstream.headers.get("content-type"), upstream.headers.get("content-encoding"))) {
     const html = body.toString("utf8");
-    const injected = injectPickBridge(html);
+    let injected = injectPickBridge(html);
+    if (canInjectCanvasBridge(upstream.headers.get("content-type"), upstream.headers.get("content-encoding"))) {
+      injected = injectCanvasBridge(injected);
+    }
     if (injected !== html) {
       body = Buffer.from(injected, "utf8");
       // Длина изменилась: старый `content-length` обрезал бы документ на клиенте.
@@ -464,6 +468,13 @@ export function createPreviewHostServer(deps: PreviewHostDeps = defaultDeps, lim
     // и он нужен даже приложению, которое не отдаёт статику вообще.
     if (url.pathname === PICK_BRIDGE_PATH) {
       const script = pickBridgeResponse();
+      response.writeHead(200, script.headers);
+      response.end(script.body);
+      return;
+    }
+    // Мост канваса: выделение элемента или области на публичном адресе предпросмотра.
+    if (url.pathname === CANVAS_BRIDGE_PATH) {
+      const script = canvasBridgeResponse();
       response.writeHead(200, script.headers);
       response.end(script.body);
       return;

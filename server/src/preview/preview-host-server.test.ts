@@ -5,6 +5,7 @@ import { connect, createServer as createTcpServer } from "node:net";
 import { createPreviewHostServer, describePreviewHostServer, previewAccess, requestCookies, forwardableHeaders, startPreviewHostServer, stopPreviewHostServer, type PreviewHostDeps } from "./preview-host-server.js";
 import { previewHostTarget } from "./preview-host.js";
 import { PICK_BRIDGE_PATH, PICK_BRIDGE_TAG, PICK_COMMAND } from "./pick-bridge.js";
+import { CANVAS_BRIDGE_PATH, CANVAS_BRIDGE_TAG, CANVAS_COMMAND } from "./canvas-bridge.js";
 import { mintPreviewTicket, previewTicketProject, PREVIEW_SESSION_PATH, PREVIEW_TICKET_COOKIE } from "./preview-ticket.js";
 import { PREVIEW_LOGS_DOOR_PATH } from "./owner-logs.js";
 import { previewDoorToken } from "./door-token.js";
@@ -270,6 +271,8 @@ test("страница приложения получает мост выбор
     assert.equal(page.status, 200);
     // Мост — единственный способ дать панели выбор элемента на чужом origin.
     assert.ok(page.body.includes(PICK_BRIDGE_TAG), page.body);
+    // Мост канваса едет тем же документом: выделение элемента или области на публичном адресе.
+    assert.ok(page.body.includes(CANVAS_BRIDGE_TAG), page.body);
     // Документ приложения при этом не переписан: ссылки остаются какими были.
     assert.match(page.body, /src="\/@vite\/client"/);
     assert.equal(page.headers["content-length"], undefined, "длина тела пересчитана после вставки");
@@ -281,6 +284,11 @@ test("страница приложения получает мост выбор
     assert.match(String(script.headers["content-type"]), /application\/javascript/);
     assert.ok(script.body.includes(PICK_COMMAND), "скрипт отдаётся целиком");
     assert.equal(site.hits.length, hitsBefore, "запрос моста не доходит до приложения");
+
+    const canvasScript = await ask(door.port, CANVAS_BRIDGE_PATH, { cookie: PREVIEW_TICKET_COOKIE + "=ticket:" + PROJECT });
+    assert.equal(canvasScript.status, 200);
+    assert.ok(canvasScript.body.includes(CANVAS_COMMAND), "скрипт канваса отдаётся целиком");
+    assert.equal(site.hits.length, hitsBefore, "запрос моста канваса не доходит до приложения");
   } finally {
     await door.close();
     await site.close();

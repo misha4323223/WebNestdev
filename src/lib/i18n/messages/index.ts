@@ -4,6 +4,7 @@ import { account as accountEn } from "./en/account";
 import { agent as agentEn } from "./en/agent";
 import { auth as authEn } from "./en/auth";
 import { billing as billingEn } from "./en/billing";
+import { canvas as canvasEn } from "./en/canvas";
 import { changes as changesEn } from "./en/changes";
 import { collaboration as collaborationEn } from "./en/collaboration";
 import { common as commonEn } from "./en/common";
@@ -42,6 +43,7 @@ import { account as accountRu } from "./ru/account";
 import { agent as agentRu } from "./ru/agent";
 import { auth as authRu } from "./ru/auth";
 import { billing as billingRu } from "./ru/billing";
+import { canvas as canvasRu } from "./ru/canvas";
 import { changes as changesRu } from "./ru/changes";
 import { collaboration as collaborationRu } from "./ru/collaboration";
 import { common as commonRu } from "./ru/common";
@@ -82,7 +84,7 @@ import { workspace as workspaceRu } from "./ru/workspace";
  * ломает сборку, а не показывает `layout.sidebar.newChat` в интерфейсе. Английский словарь
  * покрывает его частично (`Partial`): участок без перевода показывает русский текст.
  */
-export const ru = { ...commonRu, ...agentRu, ...authRu,   ...billingRu,
+export const ru = { ...commonRu, ...agentRu, ...authRu,   ...billingRu, ...canvasRu,
   ...accountRu,
   ...providerRu,
   ...secretsRu,
@@ -95,7 +97,7 @@ export const ru = { ...commonRu, ...agentRu, ...authRu,   ...billingRu,
 
 export type MessageKey = keyof typeof ru;
 
-export const en: Partial<Record<MessageKey, string>> = { ...commonEn, ...agentEn, ...authEn,   ...billingEn,
+export const en: Partial<Record<MessageKey, string>> = { ...commonEn, ...agentEn, ...authEn,   ...billingEn, ...canvasEn,
   ...accountEn,
   ...providerEn,
   ...secretsEn,

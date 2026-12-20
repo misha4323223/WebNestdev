@@ -431,6 +431,13 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
   } catch (error) {
     console.warn("[collaboration] не удалось очистить доступ удалённого проекта", error);
   }
+  // Задачи канваса переживают вкладку, поэтому после удаления проекта не должны оставаться.
+  try {
+    const { removeProjectCanvasTasks } = await import("./canvas/store.js");
+    await removeProjectCanvasTasks(projectId);
+  } catch (error) {
+    console.warn("[canvas] не удалось удалить задачи канваса удалённого проекта", error);
+  }
   return true;
 }
 

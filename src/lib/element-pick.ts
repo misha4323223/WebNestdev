@@ -31,8 +31,8 @@ function escapeIdent(value: string) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
 }
 
-/** Класс служебной подсветки: в селектор он попадать не должен. */
-const INTERNAL_CLASS = "__nest-pick";
+/** Служебные классы подсветки и канваса: в селектор они попадать не должны. */
+const INTERNAL_CLASS = "__nest-";
 
 export function elementSelector(element: Element, depth = MAX_SELECTOR_DEPTH) {
   const parts: string[] = [];

@@ -71,6 +71,9 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   if (canonical) return { kind: "page", file: canonical === "/" ? "index.html" : canonical.slice(1) + "/index.html" };
   // `/home` — адрес приложения после входа, а не публичная страница: отдаём шаблон панели.
   // Главная без записи в манифесте (старая сборка) тоже остаётся шаблоном.
-  if (pathname === "/" || pathname === "/home") return { kind: "shell" };
+  // `/canvas/<id>` — отдельная вкладка канваса предпросмотра, тоже страница приложения.
+  if (pathname === "/" || pathname === "/home" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
+    return { kind: "shell" };
+  }
   return { kind: "notFound" };
 }

@@ -1,14 +1,14 @@
-import { Check, Copy, ExternalLink, Loader2, Monitor, MousePointerClick, Palette, RefreshCw, ScrollText, Smartphone, Square, Tablet, Terminal, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, Copy, ExternalLink, Eye, Loader2, Monitor, Pencil, RefreshCw, ScrollText, Smartphone, Square, Tablet, Terminal, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { getPreviewLogs,getPreviewStatus,requestPreviewTicket,startPreview,stopPreview,touchPreview } from "../../lib/project-api";
 import type { PreviewStartProgress, PreviewState } from "../../lib/types";
-import { composeAgentDraft } from "../../lib/agent-compose";
-import { elementPickPrompt, type PickedElement } from "../../lib/element-pick";
+import { canvasEditorPath, type CanvasSelection } from "../../lib/canvas-types";
+import { createCanvasTask } from "../../lib/canvas-api";
 import { Hint } from "../../components/Hint";
 import { NestLoader } from "../../components/NestLoader";
-import { ThemePanel } from "./ThemePanel";
-import { useElementPicker } from "./use-element-picker";
-import { useRemoteElementPicker } from "./use-remote-picker";
+import { CanvasDraftPanel } from "../canvas/CanvasDraftPanel";
+import { useCanvasSelection } from "../canvas/useCanvasSelection";
+import { crossOriginAddress, previewAddress, previewUrl } from "./preview-urls";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 
@@ -34,30 +34,6 @@ const START_PERCENT:Record<PreviewStartProgress["phase"],number> = {
   waiting:96,
 };
 
-/**
- * Адрес живого превью. Слэш в конце обязателен: без него относительные ссылки приложения
- * ("style.css", "app.js") разрешаются на уровень выше — в платформенный 404 с JSON, и браузер
- * отказывается применять стили и скрипты ("MIME type application/json"). Сервер так же
- * перенаправляет вход без слэша на этот адрес.
- */
-function previewUrl(projectId:string){return "/api/projects/"+encodeURIComponent(projectId)+"/preview/open/";}
-
-/**
- * Адрес для кадра и для кнопки «Открыть». Когда на сервере настроен публичный домен предпросмотра,
- * приложение открывается по своему адресу (`<проект>.preview.домен`): там оно стоит в корне, поэтому
- * его абсолютные ссылки и живая перезагрузка работают так же, как при обычном запуске, и ссылку
- * можно отдать другому человеку. Путь в панели остаётся запасным.
- */
-function previewAddress(projectId:string,publicTicket:string){return publicTicket||previewUrl(projectId);}
-
-/**
- * Кадр чужого origin: публичный адрес предпросмотра открывается на своём домене, и документ
- * приложения из панели не читается. Выбор элемента там недоступен — это проверяется до кнопки.
- */
-function crossOriginAddress(address:string){
-  try{return new URL(address,window.location.origin).origin!==window.location.origin}catch{return false}
-}
-
 export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,onRunningChange}:{projectId:string;reloadToken?:number;open?:boolean;onClose?:()=>void;onHide?:()=>void;onRunningChange?:(running:boolean)=>void}){
   const { t } = useI18n();
   const [preview,setPreview]=useState<PreviewState>({running:false});
@@ -69,17 +45,19 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
   const [starting,setStarting]=useState(false);
   const [logsError,setLogsError]=useState("");
   const [loadingLogs,setLoadingLogs]=useState(false);
-  // Панель темы — слой поверх кадра: палитра открывается из строки устройств и закрывается
-  // крестиком или Escape, не уводя из предпросмотра.
-  const [themeOpen,setThemeOpen]=useState(false);
   // Выбор устройства переживает закрытие панели: обычно его ставят один раз под проверку вёрстки.
   const [device,setDevice]=useState<Device>(()=>{try{const stored=localStorage.getItem(deviceKey);return stored==="tablet"||stored==="phone"?stored:"desktop"}catch{return "desktop"}});
   const canvasRef=useRef<HTMLDivElement|null>(null);
   const [canvas,setCanvas]=useState({width:0,height:0});
-  // Выбор элемента: режим включается кнопкой, клик по кадру описывает элемент, и только кнопка
-  // «Изменить в чате» передаёт описание агенту. Сам клик в приложение не проходит (см. хук).
-  const [picking,setPicking]=useState(false);
-  const [picked,setPicked]=useState<PickedElement|null>(null);
+  // Живой канвас: режим редактирования по умолчанию выключен, страница работает как обычно.
+  // Включили — клик выделяет элемент, протяжка мышью выделяет область; карточка с комментарием
+  // уходит задачей агенту. «Просмотр» или Esc возвращают обычные клики.
+  const [editing,setEditing]=useState(false);
+  const [selection,setSelection]=useState<CanvasSelection|null>(null);
+  const [canvasComment,setCanvasComment]=useState("");
+  const [canvasSending,setCanvasSending]=useState(false);
+  const [canvasError,setCanvasError]=useState("");
+  const [canvasSent,setCanvasSent]=useState(false);
   const [frameEl,setFrameEl]=useState<HTMLIFrameElement|null>(null);
   const frameRef=useCallback((node:HTMLIFrameElement|null)=>setFrameEl(node),[]);
 
@@ -261,13 +239,18 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
     if(!open)return;
     const onKey=(event:KeyboardEvent)=>{
       if(event.key!=="Escape")return;
-      // Сначала закрывается тема: это слой внутри панели, и Escape не должен уводить из предпросмотра целиком.
-      if(themeOpen){setThemeOpen(false);return}
+      // Сначала снимается выделение канваса, потом выключается режим редактирования:
+      // Escape не должен сразу уводить из предпросмотра целиком.
+      if(editing){
+        if(selection){setSelection(null);setCanvasComment("");setCanvasError("")}
+        else setEditing(false);
+        return;
+      }
       onClose?.();
     };
     window.addEventListener("keydown",onKey);
     return ()=>window.removeEventListener("keydown",onKey);
-  },[open,onClose,themeOpen]);
+  },[open,onClose,editing,selection]);
 
   // Whether the preview is live is shown on the top-bar button that opens this drawer.
   useEffect(()=>{onRunningChange?.(Boolean(preview.running&&!preview.ownerUnavailable))},[preview.running,preview.ownerUnavailable,onRunningChange]);
@@ -295,36 +278,82 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
     catch(e){setError(e instanceof Error?e.message:t("preview.stopFailed"))}
   }
 
-  // Описание элемента уходит в поле ввода агента, а не отправляется: что именно сделать —
-  // «крупнее», «в акцентный цвет» — знает только человек.
-  function changeInChat(){
-    if(!picked)return;
-    composeAgentDraft(elementPickPrompt(picked));
-    setPicked(null);
-    setPicking(false);
-    // На телефоне панель — шторка поверх чата: без закрытия человек не увидит, куда попал текст.
-    onClose?.();
+  const canvasActive=editing&&preview.running&&!ownerUnavailable&&!runtimeMode&&face==="preview";
+
+  const clearCanvasSelection=()=>{
+    setSelection(null);
+    setCanvasComment("");
+    setCanvasError("");
+  };
+
+  // Escape внутри кадра приходит сюда из хука или моста: снимаем выделение, а без него выходим
+  // из редактирования.
+  const onCanvasCancel=()=>{
+    if(selection){clearCanvasSelection();return;}
+    setEditing(false);
+  };
+
+  useCanvasSelection({
+    frame:frameEl,
+    active:canvasActive,
+    crossOrigin,
+    targetOrigin:previewOrigin,
+    projectId,
+    onSelect:next=>{
+      setSelection(next);
+      setCanvasComment("");
+      setCanvasError("");
+      setCanvasSent(false);
+    },
+    onCancel:onCanvasCancel,
+  });
+
+  function toggleEditing(){
+    if(editing){
+      setEditing(false);
+      clearCanvasSelection();
+      return;
+    }
+    setCanvasSent(false);
+    setEditing(true);
   }
 
-  useElementPicker({
-    frame:frameEl,
-    active:picking&&preview.running&&!ownerUnavailable&&!runtimeMode&&face==="preview"&&!crossOrigin,
-    onPick:element=>{setPicking(false);setPicked(element)},
-    onCancel:()=>setPicking(false),
-  });
-  // Публичный адрес: подсветку и клик делает мост внутри приложения, панель присылает команду.
-  useRemoteElementPicker({
-    frame:frameEl,
-    active:picking&&preview.running&&!ownerUnavailable&&!runtimeMode&&face==="preview"&&crossOrigin,
-    targetOrigin:previewOrigin,
-    onPick:element=>{setPicking(false);setPicked(element)},
-    onCancel:()=>setPicking(false),
-  });
-  // Кадр остановили, ушли в логи или открыли runtime-ссылку — выбранного элемента больше нет.
+  async function sendCanvasTask(){
+    if(!selection||canvasSending)return;
+    setCanvasSending(true);
+    setCanvasError("");
+    setCanvasSent(false);
+    try{
+      await createCanvasTask(projectId,{comment:canvasComment,selection});
+      clearCanvasSelection();
+      setCanvasSent(true);
+      window.setTimeout(()=>setCanvasSent(false),6000);
+    }catch(e){
+      setCanvasError(e instanceof Error?e.message:t("canvas.sendFailed"));
+    }finally{
+      setCanvasSending(false);
+    }
+  }
+
+  // Кадр остановили, ушли в логи или открылся runtime — режим редактирования и выделение сбрасываем.
   useEffect(()=>{
-    if(!preview.running||ownerUnavailable||face!=="preview"||runtimeMode){setPicking(false);setPicked(null)}
-    if(runtimeMode||ownerUnavailable)setThemeOpen(false);
+    if(!preview.running||ownerUnavailable||face!=="preview"||runtimeMode){
+      setEditing(false);
+      setSelection(null);
+      setCanvasComment("");
+      setCanvasError("");
+      setCanvasSent(false);
+    }
   },[preview.running,ownerUnavailable,face,runtimeMode]);
+
+  // Перезагрузка кадра, смена устройства или публичной ссылки делают выделение устаревшим.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: frameToken, reloadToken, publicLink and device are triggers: a new frame invalidates the selection
+  useEffect(()=>{
+    setSelection(null);
+    setCanvasComment("");
+    setCanvasError("");
+    setCanvasSent(false);
+  },[frameToken,reloadToken,publicLink,device]);
 
   return <>
   {/* Затемнение и панель — одна выезжающая поверх рабочей области пара: на широком экране
@@ -351,10 +380,9 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
         </div>
         {face==="preview"
           ? <>
-              {preview.running&&!ownerUnavailable&&!runtimeMode&&<button className={"icon-button preview-pick-btn"+(picking?" active":"")} onClick={()=>{setPicked(null);setPicking(value=>!value);setThemeOpen(false)}} aria-pressed={picking} title={crossOrigin?t("preview.pickTitleCross"):t("preview.pickTitle")} aria-label={t("preview.pickAria")}><MousePointerClick size={14}/></button>}
               {preview.running&&!ownerUnavailable?<button className="icon-button" onClick={()=>void stop()} title={t("preview.stop")}><Square size={14}/></button>:<button className="icon-button" onClick={()=>void start()} disabled={startingNow||ownerUnavailable} title={ownerUnavailable?t("preview.startOwner"):startingNow?t("preview.startingShort"):t("preview.start")}>{startingNow?<Loader2 className="preview-spin" size={14}/>:<Terminal size={14}/>}</button>}
               <button className="icon-button" onClick={()=>void refresh()} title={t("preview.refresh")}><RefreshCw size={14}/></button>
-              {preview.running&&!ownerUnavailable&&externalAddress&&<a className="icon-button" href={externalAddress} target="_blank" rel="noreferrer" title={t("preview.openExternal")}><ExternalLink size={14}/></a>}
+              {preview.running&&!ownerUnavailable&&!(import.meta.env.PROD&&!preview.publicUrl)&&<a className="icon-button" href={canvasEditorPath(projectId)} target="_blank" rel="noreferrer" title={t("canvas.openTab")} aria-label={t("canvas.openTab")}><ExternalLink size={14}/></a>}
             </>
           : <button className="icon-button" onClick={()=>void loadLogs()} disabled={loadingLogs} title={t("preview.refreshLogs")}><RefreshCw size={14}/></button>}
       </div>
@@ -393,22 +421,23 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
           <button className={"preview-zoom-value"+(Math.abs(zoom-1)<0.001?" fit":"")} onClick={()=>setZoom(1)} title={t("preview.zoomFit")}>{scale>0?Math.round(scale*100)+"%":"—"}</button>
           <button className="preview-zoom-btn" onClick={()=>zoomBy(0.25)} disabled={zoom>=4} title={t("preview.zoomIn")} aria-label={t("preview.zoomIn")}><ZoomIn size={12}/></button>
         </div>
-        <button className={"preview-theme-btn"+(themeOpen?" active":"")} onClick={()=>setThemeOpen(value=>!value)} aria-pressed={themeOpen} title={t("preview.themeTitle")}>
-          <Palette size={12}/> {t("theme.tabTheme")}
-        </button>
+        {preview.running&&!ownerUnavailable&&!runtimeMode&&<button className={"preview-theme-btn preview-edit-btn"+(editing?" active":"")} onClick={toggleEditing} aria-pressed={editing} title={editing?t("canvas.mode.exit"):t("canvas.mode.enter")}>
+          {editing?<Eye size={12}/>:<Pencil size={12}/>} {editing?t("canvas.mode.view"):t("canvas.mode.edit")}
+        </button>}
       </div>
     </div>}
-    {/* Режим выбора: подсказка сверху, а после выбора — карточка с тем, что именно попало в
-        селектор. Задача уходит в чат только кнопкой «Изменить в чате». */}
-    {picking&&<div className="preview-pick-hint" role="status"><MousePointerClick size={12}/> {t("preview.pickHint")}</div>}
-    {picked&&<div className="preview-pick">
-      <div className="preview-pick-meta">
-        <span className="preview-pick-label">{picked.label}</span>
-        <code className="preview-pick-selector">{picked.selector}</code>
-      </div>
-      <button className="preview-pick-send" onClick={changeInChat}>{t("preview.changeInChat")}</button>
-      <button className="icon-button" onClick={()=>setPicked(null)} title={t("preview.resetPick")} aria-label={t("preview.resetPick")}><X size={13}/></button>
-    </div>}
+    {/* Канвас: подсказка в режиме редактирования и карточка выделения с комментарием. */}
+    {canvasActive&&!selection&&<div className="preview-pick-hint" role="status"><Pencil size={12}/> {t("canvas.hint")}</div>}
+    {canvasSent&&!selection&&<div className="preview-pick-hint canvas-sent" role="status"><Check size={12}/> {t("canvas.sent")}</div>}
+    {selection&&<CanvasDraftPanel
+      selection={selection}
+      comment={canvasComment}
+      onComment={setCanvasComment}
+      sending={canvasSending}
+      error={canvasError}
+      onSend={()=>void sendCanvasTask()}
+      onCancel={clearCanvasSelection}
+    />}
     <div className="preview-body">
       <div className={"preview-stage"+(face==="logs"?" flipped":"")}>
         <div className="preview-face preview-front">
@@ -429,9 +458,7 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
                 <div className="preview-icon"><ExternalLink size={20}/></div>
                 <strong>{runtimeLabel}</strong>
                 <span>{t("preview.opensInNewWindow")}</span>
-                {externalAddress
-                  ? <a className="ghost-button" href={externalAddress} target="_blank" rel="noreferrer">{t("preview.openNewWindow")}</a>
-                  : <span>{t("preview.preparingLink")}</span>}
+                <a className="ghost-button" href={canvasEditorPath(projectId)} target="_blank" rel="noreferrer">{t("preview.openNewWindow")}</a>
                 <span className="preview-external-note">{t("preview.externalNote")}</span>
               </div>
               : publicLinkPending&&!publicLink
@@ -457,9 +484,6 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
         </div>
       </div>
     </div>
-    {/* Пауза перед перезагрузкой кадра: dev-сервер успевает пересобрать CSS, а HMR-сборка не
-        мигает дважды — сначала своим обновлением, затем полной загрузкой. */}
-    {themeOpen&&<ThemePanel projectId={projectId} onClose={()=>setThemeOpen(false)} onApplied={()=>window.setTimeout(()=>setFrameToken(value=>value+1),260)}/>}
   </aside>
   </>;
 }

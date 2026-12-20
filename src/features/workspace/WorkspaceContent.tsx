@@ -15,7 +15,7 @@ import type { WorkspaceView } from "./WorkspaceNav";
  * а возвращение на «Агент» показывает уже дописанный ход. Остальные панели монтируются
  * только когда видны — у них нет фоновой работы, зато есть запросы к проекту.
  */
-export function WorkspaceContent({view,canUseTerminal,projectId,projectName,conversationId,onRunFinished,onFileSaved,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,taskReload,agentRunning,readOnly,collaboration,onLeft}:{view:WorkspaceView;canUseTerminal?:boolean;projectId:string;projectName:string;conversationId:string;onRunFinished:()=>void;onFileSaved?:()=>void;onOpenModelSettings:()=>void;onOpenAccountSettings:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;taskReload?:number;agentRunning?:boolean;readOnly?:boolean;collaboration?:CollaborationController;onLeft?:()=>void}){
+export function WorkspaceContent({view,canUseTerminal,projectId,projectName,conversationId,onRunFinished,onFileSaved,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,taskReload,agentRunning,readOnly,collaboration,onLeft,remoteRevision,canvasTaskRevision}:{view:WorkspaceView;canUseTerminal?:boolean;projectId:string;projectName:string;conversationId:string;onRunFinished:()=>void;onFileSaved?:()=>void;onOpenModelSettings:()=>void;onOpenAccountSettings:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;taskReload?:number;agentRunning?:boolean;readOnly?:boolean;collaboration?:CollaborationController;onLeft?:()=>void;remoteRevision?:number;canvasTaskRevision?:number}){
   return <>
     <div className="workspace-view" hidden={view!=="agent"}>
       <AgentPanel projectId={projectId} conversationId={conversationId} onChanged={onRunFinished} onOpenModelSettings={onOpenModelSettings} onOpenAccountSettings={onOpenAccountSettings} onRunningChange={onRunningChange} onOpenChanges={onOpenChanges} onPreviewStarted={onPreviewStarted} scrollSignal={scrollSignal} onChatEndChange={onChatEndChange} onScrollBottom={onScrollBottom} showScroll={showScroll} writing={writing}
@@ -25,6 +25,8 @@ export function WorkspaceContent({view,canUseTerminal,projectId,projectName,conv
         showAuthors={(collaboration?.membersCount??1)>1}
         onCollaborationRefresh={()=>void collaboration?.refresh()}
         operationBlocked={Boolean(collaboration?.operationBusyForMe)}
+        remoteRevision={remoteRevision}
+        canvasTaskRevision={canvasTaskRevision}
       />
     </div>
     {view==="tasks"&&<TasksPanel projectId={projectId} reloadToken={taskReload}/>}

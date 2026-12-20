@@ -17,6 +17,7 @@ import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
 import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";
 import { roleForProject } from "../collaboration/access-core.js";
+import { publishProjectEvent, subscribeProjectEvents } from "../collaboration/events.js";
 import { getProjectOperation, operationBusyMessage, tryAcquireProjectOperation, type OperationLease } from "../collaboration/presence.js";
 
 const messageSchema=z.discriminatedUnion("role",[
@@ -146,6 +147,8 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
     let running=false,closed=false; let controller:AbortController|null=null; let idleAborted=false; let leaseAborted=false; let runUserId="";
     let operationLease:OperationLease|null=null;
     let runConversationId="";
+    let collabProjectId="",collabConversationId="";
+    let unsubscribeProjectEvents:(()=>void)|null=null;
     let unregisterRunAbort:(()=>void)|null=null;
     let disconnectTimer:ReturnType<typeof setTimeout>|null=null;
     const safeSend=(payload:unknown)=>{if(!closed)try{socket.send(JSON.stringify(payload))}catch{closed=true}};
@@ -173,6 +176,7 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
     };
     socket.on("close",(_code:number,reason:Buffer)=>{
       closed=true;
+      unsubscribeProjectEvents?.();unsubscribeProjectEvents=null;
       if(!controller)return;
       if(String(reason??"")==="cancel"){abortOnClose();return;}
       if(disconnectTimer)return;
@@ -180,11 +184,36 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
     });
     socket.on("message",async (raw:RawData)=>{
       if(closed)return;
-      let early:{type?:string;request?:unknown;hidden?:unknown}|null=null;
-      try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown}}catch{}
+      let early:{type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown}|null=null;
+      try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown}}catch{}
       // Старый клиент мог присылать видимость вкладки: запуск теперь переживает любой обрыв
       // сокета, поэтому сообщение не занимает запуск и просто пропускается.
       if(early?.type==="agent.visibility")return;
+      // Живое обновление совместной работы: участник подписывается на события проекта по тому же
+      // сокету. Права проверяются здесь, как и для запуска агента; сокет не занимает запуск.
+      if(early?.type==="collab.ping"){safeSend({type:"collab.pong"});return;}
+      if(early?.type==="collab.subscribe"){
+        const projectId=typeof early.projectId==="string"?early.projectId.trim():"";
+        const routedProject=new URL(request.url??"/","http://local").searchParams.get("projectId")?.trim();
+        try{
+          if(!projectId||(routedProject&&routedProject!==projectId))throw Object.assign(new Error("projectId в сокете не совпадает с запросом"),{code:"PROJECT_MISMATCH"});
+          const user=await getCurrentUser(request);
+          if(!user)throw Object.assign(new Error("Требуется вход в аккаунт"),{code:"UNAUTHENTICATED"});
+          const project=await getProject(projectId);
+          if(!project)throw Object.assign(new Error("Проект не найден"),{code:"NOT_FOUND"});
+          const role=await roleForProject(project,user.id);
+          if(!role)throw Object.assign(new Error("Проект не найден"),{code:"NOT_FOUND"});
+          unsubscribeProjectEvents?.();
+          unsubscribeProjectEvents=subscribeProjectEvents(project.id,event=>safeSend(event));
+          safeSend({type:"collab.subscribed",projectId:project.id,conversationId:typeof early.conversationId==="string"?early.conversationId:undefined});
+        }catch(error){
+          const code=error&&typeof error==="object"&&"code" in error&&typeof (error as {code?:unknown}).code==="string"?(error as {code:string}).code:"SUBSCRIBE_FAILED";
+          safeSend({type:"collab.error",error:error instanceof Error?error.message:"Не удалось подписаться на события проекта",code});
+          try{socket.close(1008,code)}catch{}
+          closed=true;
+        }
+        return;
+      }
       if(running){safeSend({type:"error",error:"Агент уже выполняется в этом соединении"});return}
       running=true;
       idleAborted=false;
@@ -202,6 +231,8 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         if(message.type!=="agent.run")throw new Error("Неизвестный тип сообщения");
         const parsed=runSchema.parse(message.request);
         runConversationId=parsed.conversationId??"";
+        collabProjectId=parsed.projectId;
+        collabConversationId=parsed.conversationId??"";
         // Кнопка «Стоп» может прийти HTTP-запросом, когда сокет уже закрыт: регистрируем
         // остановку на весь запуск, включая ожидание свободного места.
         if(parsed.conversationId)unregisterRunAbort=registerConversationRunAbort(parsed.conversationId,()=>runController.abort());
@@ -228,6 +259,7 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
           );
         }
         operationLease=acquired;
+        publishProjectEvent(project.id,{type:"collaboration.changed"});
         // Внутренние подсистемы работают от аккаунта владельца: тариф, квота, песочница,
         // провайдер проекта и аренда запуска не должны зависеть от того, кто из участников нажал «Запустить».
         const ownerId=project.userId;
@@ -269,7 +301,10 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
             const storedUser=await loadConversationUserMessages(parsed.conversationId);
             const author={id:user.id,email:user.email};
             const newMessages=newUserMessages(storedUser,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
-            if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
+            if(newMessages.length){
+              await appendConversationMessages(parsed.conversationId,newMessages);
+              publishProjectEvent(project.id,{type:"conversation.changed",conversationId:parsed.conversationId,reason:"user",actor:{id:user.id,email:user.email},running:true});
+            }
             const size=historyWindowSize();
             const tail=await loadConversationTail(parsed.conversationId,size);
             const window=windowHistory(tail.messages,size);
@@ -283,7 +318,10 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
             if(!conversation||conversation.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
             const author={id:user.id,email:user.email};
             const newMessages=newUserMessages(conversation.messages,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
-            if(newMessages.length)await appendConversationMessages(parsed.conversationId,newMessages);
+            if(newMessages.length){
+              await appendConversationMessages(parsed.conversationId,newMessages);
+              publishProjectEvent(project.id,{type:"conversation.changed",conversationId:parsed.conversationId,reason:"user",actor:{id:user.id,email:user.email},running:true});
+            }
             // Ровно то, что лежит в сессии сейчас: сохранённые ходы плюс только что добавленные.
             const stored=[...conversation.messages,...newMessages];
             if(stored.length)history=stored;
@@ -314,6 +352,8 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
           safeSend({type:"error",error:"Запуск остановлен: агент слишком долго не подавал признаков работы. Повторите задачу — история и проект сохранены.",code:"RUN_IDLE_TIMEOUT"});
           runController.abort();
         },Math.min(30_000,Math.max(5_000,Math.floor(runIdleTimeoutMs()/4))));
+        let lastCollabPublishAt=0;
+        const collabProgressEvents=new Set(["run.started","tool.started","tool.finished","plan.updated","question.asked","secret.requested","access.requested","changes.created"]);
         const emitRunEvent=(event:{type:string})=>{
           lastRuntimeEvent=Date.now();
           // Первый признак настоящей работы снимает состояние подготовки: оно не должно пережить
@@ -322,6 +362,15 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
           if(event.type==="question.asked")waitingForAnswer=true;
           else if(event.type!=="run.heartbeat")waitingForAnswer=false;
           safeSend(event);
+          // Остальные участники не видят чужой сокет: сообщаем им, что чат изменился, и
+          // ограничиваем частоту (поток текста не сохраняется до конца шага, а действия и
+          // финальный ответ сохраняются). Каждый участник сам перечитает сессию.
+          const final=event.type==="run.completed"||event.type==="run.failed";
+          const progress=collabProgressEvents.has(event.type);
+          if(collabProjectId&&collabConversationId&&(final||(progress&&Date.now()-lastCollabPublishAt>=500))){
+            lastCollabPublishAt=Date.now();
+            publishProjectEvent(collabProjectId,{type:"conversation.changed",conversationId:collabConversationId,reason:final?"run-finished":"run-progress",running:!final});
+          }
         };
         try{
           // Выкатка: сервер уже не принимает новые запуски, но сокет ещё открыт. Честная
@@ -397,10 +446,14 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         safeSend({type:"error",error:isBusy?PLATFORM_BUSY_MESSAGE:message,...(isQuota?{code:quotaCode}:isBusy?{code:PLATFORM_BUSY_CODE}:ownCode?{code:ownCode}:{}),...(ownOperation?{operation:ownOperation}:{})});
       }
       finally{
+        const released=Boolean(operationLease);
         operationLease?.release();operationLease=null;
+        if(released&&collabProjectId)publishProjectEvent(collabProjectId,{type:"collaboration.changed"});
+        if(collabProjectId&&collabConversationId)publishProjectEvent(collabProjectId,{type:"conversation.changed",conversationId:collabConversationId,reason:"run-finished",running:false});
         if(disconnectTimer){clearTimeout(disconnectTimer);disconnectTimer=null;}
         unregisterRunAbort?.();unregisterRunAbort=null;
         controller=null;running=false;
+        collabProjectId="";collabConversationId="";
       }
     });
   });

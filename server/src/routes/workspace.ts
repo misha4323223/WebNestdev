@@ -18,6 +18,7 @@ import { refreshStaticPreview } from "../preview/static-preview.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { recordStorageMutation } from "../account/storage-quota.js";
 import { fileVersion } from "../collaboration/file-version.js";
+import { publishProjectEvent } from "../collaboration/events.js";
 import { getProjectOperation, operationBusyMessage, tryAcquireProjectOperation } from "../collaboration/presence.js";
 
 const MAX_FILE_BYTES=Number(process.env.WORKSPACE_MAX_FILE_BYTES??2_000_000);
@@ -256,6 +257,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     // Один терминал на проект: пока команда выполняется, второй участник получает
     // понятный отказ с кодом PROJECT_OPERATION_BUSY, а не запускает команду параллельно.
     const lease=tryAcquireProjectOperation(p.id,"terminal",{userId:user.actorId,email:user.email,role:user.role});
+    if(lease)publishProjectEvent(p.id,{type:"collaboration.changed"});
     if(!lease){
       const current=getProjectOperation(p.id);
       return reply.code(409).send({
@@ -282,6 +284,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
       return reply.code(status).send({error:missingFolder?"Папки «"+(body.cwd??".")+"» нет в проекте — проверьте путь.":message});
     }finally{
       lease.release();
+      publishProjectEvent(p.id,{type:"collaboration.changed"});
     }
   });
 }

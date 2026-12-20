@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { useCollaboration } from "../collaboration/useCollaboration";
+import { useProjectEvents, type ProjectEvent } from "../collaboration/useProjectEvents";
 import { LayoutShell } from "../layout/LayoutShell";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { readPreviewCollapsed, usePreviewDrawer, writePreviewCollapsed } from "../preview/preview-panel-state";
@@ -59,6 +60,25 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   // Список чатов принадлежит рабочей области, а показывает его колонка слева: она видна и в
   // «Агенте», и в «Файлах», поэтому вкладка остаётся там, где человек работает.
   const {sessions,sessionsError,reload:sessionsReload}=useChatSessions(projectId,conversationId);
+  // Живые события проекта: чужое сообщение или шаг агента сразу обновляет открытый чат,
+  // список чатов и состояние совместной работы — без перезагрузки страницы.
+  const [conversationRevision,setConversationRevision]=useState(0);
+  // Задача из канваса предпросмотра: панель агента забирает ожидающие задачи в поле ввода.
+  // Счётчик, а не сама задача: если чат ещё не открыт, задача ждёт на сервере до его открытия.
+  const [canvasTaskRevision,setCanvasTaskRevision]=useState(0);
+  const refreshCollaboration=collaboration.refresh;
+  const onProjectEvent=useCallback((event:ProjectEvent)=>{
+    if(event.type==="conversation.changed"){
+      if(event.conversationId&&event.conversationId===conversationId)setConversationRevision(value=>value+1);
+      if(event.reason==="user"||event.reason==="run-finished")void sessionsReload();
+      void refreshCollaboration();
+    }else if(event.type==="collaboration.changed"){
+      void refreshCollaboration();
+    }else if(event.type==="canvas.task"){
+      setCanvasTaskRevision(value=>value+1);
+    }
+  },[conversationId,sessionsReload,refreshCollaboration]);
+  useProjectEvents(projectId,active,onProjectEvent);
   /** Новый чат проекта: пустая сессия сразу открывается, колонка перечитывает список. */
   const newChat=useCallback(async()=>{
     if(collaboration.readOnly)return;
@@ -256,7 +276,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
           <Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingSettings")}/></div>}>
             <SettingsHub key={settingsKey} projectId={projectId} projectName={projectName} onClose={()=>setSettingsOpen(false)} canUseOwnProvider={entitlements?.ownAiProvider===true}/>
           </Suspense>
-        </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={collaboration.readOnly?undefined:openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true} onlineCount={collaboration.onlineCount}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning} readOnly={collaboration.readOnly} collaboration={collaboration} onLeft={onHome}/></>}
+        </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={collaboration.readOnly?undefined:openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true} onlineCount={collaboration.onlineCount}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} remoteRevision={conversationRevision} canvasTaskRevision={canvasTaskRevision} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning} readOnly={collaboration.readOnly} collaboration={collaboration} onLeft={onHome}/></>}
       </div>
       {!waking&&<PreviewPanel projectId={projectId} reloadToken={previewReload} open={previewOpen} onClose={closePreview} onHide={hidePreview} onRunningChange={setPreviewRunning}/>}
       {deployOpen&&<Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingDeploy")}/></div>}>

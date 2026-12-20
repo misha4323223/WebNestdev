@@ -18,6 +18,8 @@ const HomeScreen = lazy(() => import("../home/HomeScreen").then(module => ({ def
 const WorkspaceShell = lazy(() => import("../workspace/WorkspaceShell").then(module => ({ default: module.WorkspaceShell })));
 const OnboardingFlow = lazy(() => import("../onboarding/OnboardingFlow").then(module => ({ default: module.OnboardingFlow })));
 const InviteScreen = lazy(() => import("../collaboration/InviteScreen").then(module => ({ default: module.InviteScreen })));
+// Отдельная вкладка канваса предпросмотра: тянется своим чанком только по своему адресу.
+const CanvasEditorPage = lazy(() => import("../canvas/CanvasEditorPage").then(module => ({ default: module.CanvasEditorPage })));
 
 function PaneFallback({label}:{label:string}){
   return <div className="app-loading"><HeartbeatLine width={400}/><span>{label}…</span></div>;
@@ -52,6 +54,11 @@ function restoreScreen():"workspace"|"home"{
 }
 
 function isHomePath(pathname:string){return (pathname.replace(/\/+$/,"")||"/")==="/home"}
+/** Отдельная вкладка канваса: `/canvas/<projectId>`. */
+function canvasProjectFromPath(pathname:string){
+  const match=pathname.match(/^\/canvas\/([a-z0-9][a-z0-9-]{0,62})\/?$/i);
+  return match?match[1]:null;
+}
 /** Ссылка-приглашение в проект: `/invite/<token>`. */
 function inviteTokenFromPath(){
   const match=window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
@@ -74,6 +81,7 @@ export function AuthGate(){
   const [state,setState]=useState<"loading"|"authenticated"|"guest">("loading");
   const [route,setRoute]=useState<"landing"|"home">(()=>isHomePath(window.location.pathname)?"home":"landing");
   const [inviteToken,setInviteToken]=useState<string|null>(()=>inviteTokenFromPath());
+  const [canvasProject,setCanvasProject]=useState<string|null>(()=>canvasProjectFromPath(window.location.pathname));
   const [authMode,setAuthMode]=useState<"login"|"register"|null>(()=>authModeFromUrl());
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
@@ -184,6 +192,7 @@ export function AuthGate(){
     const onPop=()=>{
       setAuthMode(authModeFromUrl());
       setInviteToken(inviteTokenFromPath());
+      setCanvasProject(canvasProjectFromPath(window.location.pathname));
       setRoute(isHomePath(window.location.pathname)?"home":"landing");
     };
     window.addEventListener("popstate",onPop);
@@ -200,6 +209,8 @@ export function AuthGate(){
     if(state!=="authenticated")return;
     // Ссылку-приглашение обрабатывает InviteScreen: до принятия адрес `/invite/<token>` не трогаем.
     if(inviteToken||inviteTokenFromPath())return;
+    // Вкладка канваса остаётся на своём адресе `/canvas/<projectId>`.
+    if(canvasProject||canvasProjectFromPath(window.location.pathname))return;
     setRoute("home");
     const path=window.location.pathname.replace(/\/+$/,"")||"/";
     const params=new URLSearchParams(window.location.search);
@@ -209,7 +220,7 @@ export function AuthGate(){
     if(path!=="/home"||hadAuth){
       window.history.replaceState(null,"","/home"+(query?"?"+query:"")+window.location.hash);
     }
-  },[state,inviteToken]);
+    }, [state,inviteToken,canvasProject]);
   // A successful OAuth sign-in never mounts AuthScreen, so its query parameter is
   // cleaned here; a failed one is left for the sign-in screen to explain and remove.
   useEffect(()=>{
@@ -276,7 +287,7 @@ export function AuthGate(){
   if(state==="guest"){
     // Гость по ссылке-приглашению сначала входит (или регистрируется), затем InviteScreen
     // принимает приглашение под его аккаунтом.
-    if(inviteToken) return <AuthScreen onAuthenticated={refresh} initialMode="login"/>;
+    if(inviteToken||canvasProject) return <AuthScreen onAuthenticated={refresh} initialMode="login"/>;
     if(authMode) return <AuthScreen onAuthenticated={refresh} initialMode={authMode} onBack={closeAuth}/>;
     if(route==="home") return <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
       <HomeScreen activeRun={null} onOpenWorkspace={()=>{}}/>
@@ -285,6 +296,10 @@ export function AuthGate(){
   }
   if(inviteToken) return <Suspense fallback={<PaneFallback label={t("collaboration.inviteScreen.title")}/>}>
     <InviteScreen token={inviteToken} onAccepted={inviteAccepted} onHome={inviteHome}/>
+  </Suspense>;
+  // Вкладка канваса — самостоятельная поверхность: рабочая область и главная рядом не монтируются.
+  if(canvasProject) return <Suspense fallback={<PaneFallback label={t("canvas.editor.loading")}/>}>
+    <CanvasEditorPage projectId={canvasProject}/>
   </Suspense>;
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.

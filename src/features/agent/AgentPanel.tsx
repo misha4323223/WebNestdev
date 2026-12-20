@@ -28,6 +28,7 @@ import { ChatBookmarks } from "./ChatBookmarks";
 import { SupportButton } from "../support/SupportDialog";
 import { takeAgentStart } from "../../lib/agent-start";
 import { AGENT_COMPOSE_EVENT,AGENT_DRAFT_EVENT } from "../../lib/agent-compose";
+import { claimCanvasTask,listPendingCanvasTasks } from "../../lib/canvas-api";
 import { looksLikeProjectUpload,PROJECT_ANALYSIS_TAIL,publicUserMessage,transcriptMessages } from "../../lib/agent-kickoff";
 import { copyText } from "../../lib/clipboard";
 import { parseTaskList } from "../../lib/task-parse";
@@ -348,7 +349,7 @@ function lastAssistantIndex(messages:ChatMessage[]){
   return -1;
 }
 
-export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,readOnly,operation,meUserId,meEmail,showAuthors,onCollaborationRefresh,operationBlocked}:{projectId:string;conversationId:string;onChanged:()=>void;onOpenModelSettings?:()=>void;onOpenAccountSettings?:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;readOnly?:boolean;operation?:ProjectOperation|null;meUserId?:string;meEmail?:string;showAuthors?:boolean;onCollaborationRefresh?:()=>void;operationBlocked?:boolean}){
+export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettings,onOpenAccountSettings,onRunningChange,onOpenChanges,onPreviewStarted,scrollSignal,onChatEndChange,onScrollBottom,showScroll,writing,readOnly,operation,meUserId,meEmail,showAuthors,onCollaborationRefresh,operationBlocked,remoteRevision,canvasTaskRevision}:{projectId:string;conversationId:string;onChanged:()=>void;onOpenModelSettings?:()=>void;onOpenAccountSettings?:()=>void;onRunningChange?:(running:boolean)=>void;onOpenChanges?:()=>void;onPreviewStarted?:()=>void;scrollSignal?:number;onChatEndChange?:(atEnd:boolean)=>void;onScrollBottom?:()=>void;showScroll?:boolean;writing?:boolean;readOnly?:boolean;operation?:ProjectOperation|null;meUserId?:string;meEmail?:string;showAuthors?:boolean;onCollaborationRefresh?:()=>void;operationBlocked?:boolean;remoteRevision?:number;canvasTaskRevision?:number}){
   const { t } = useI18n();
   const [messages,setMessages]=useState<ChatMessage[]>([]);
   const [prompt,setPrompt]=useState<string>(()=>readDraft(conversationId));
@@ -846,6 +847,32 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   }
 
   /**
+   * Живое обновление совместной работы: другой участник отправил сообщение или агент сделал
+   * шаг — сервер прислал событие, панель перечитывает сохранённую сессию. Свой запуск сюда не
+   * попадает: его ведёт собственный сокет, а перечитывание не должно затирать живой поток.
+   */
+  const remoteRevisionRef=useRef(remoteRevision??0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: remoteRevision is the trigger; the snapshot helpers only call setters and refs
+  useEffect(()=>{
+    const next=remoteRevision??0;
+    if(next===remoteRevisionRef.current)return;
+    // Пока история ещё грузится, событие не отмечаем обработанным: после загрузки эффект
+    // повторится и подтянет свежий снимок. Свой запуск ведёт сокет, его события не трогаем.
+    if(!loaded){return;}
+    if(running||socketRef.current){remoteRevisionRef.current=next;return;}
+    remoteRevisionRef.current=next;
+    let cancelled=false;
+    void Promise.all([
+      getConversation(conversationId,projectId),
+      getProjectChanges(projectId).catch(()=>null),
+    ]).then(([conversation,overview])=>{
+      if(cancelled||socketRef.current||running)return;
+      applyStoredConversation(conversation,overview);
+    }).catch(()=>{});
+    return()=>{cancelled=true};
+  },[remoteRevision,loaded,running,conversationId,projectId]);
+
+  /**
    * Ждёт запуск, который продолжает работать на сервере без сокета этой вкладки: после ухода
    * со страницы, сворачивания браузера или возврата в открытый чат. Пока сервер отвечает
    * `running`, панель держит состояние работы и подтягивает сохранённые шаги; когда запуск
@@ -1180,6 +1207,37 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     window.addEventListener(AGENT_DRAFT_EVENT,onDraft);
     return ()=>window.removeEventListener(AGENT_DRAFT_EVENT,onDraft);
   },[]);
+
+  /**
+   * Задачи из канваса предпросмотра. Сервер хранит их до открытия чата, а живое событие
+   * `canvas.task` приходит счётчиком. Забираем ожидающие задачи по одной (`claim`), чтобы
+   * задача не вставилась в два открытых чата, и дописываем текст в поле ввода — человек
+   * дополняет его или отправляет сам. Если чат ещё не открыт, задача ждёт на сервере.
+   */
+  const draftOwnerRefForCanvas=draftOwnerRef;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: canvasTaskRevision, loaded and conversationId are triggers; helpers write the composer through refs
+  useEffect(()=>{
+    if(!loaded||readOnly||!projectId)return;
+    const targetConversation=conversationId;
+    let live=true;
+    const insertPrompt=(prompt:string)=>{
+      const existing=readDraft(targetConversation).trim();
+      writeDraft(targetConversation,existing?existing+"\n\n"+prompt:prompt);
+      if(draftOwnerRefForCanvas.current===targetConversation)draftRef.current(prompt);
+    };
+    void listPendingCanvasTasks(projectId)
+      .then(async ({tasks})=>{
+        for(const task of tasks){
+          if(!live&&draftOwnerRefForCanvas.current!==targetConversation)return;
+          try{
+            const claimed=await claimCanvasTask(projectId,task.id);
+            insertPrompt(claimed.task.prompt);
+          }catch{/* задачу уже забрал другой чат или она исчезла */}
+        }
+      })
+      .catch(()=>undefined);
+    return ()=>{live=false};
+  },[loaded,readOnly,projectId,conversationId,canvasTaskRevision]);
 
   // The model is a project setting, so the composer reads it instead of assuming one;
   // it shows the same model the runtime picks: the project one, or the platform default.

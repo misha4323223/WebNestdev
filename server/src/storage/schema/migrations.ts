@@ -9,6 +9,7 @@ import { addProjectCollaboration, dropProjectCollaboration } from "./008-project
 import { addShowcaseEntries, dropShowcaseEntries } from "./009-showcase-entries.js";
 import { addAbuseProtection, dropAbuseProtection } from "./010-abuse-protection.js";
 import { addHostingAbuseChecks, dropHostingAbuseChecks } from "./011-hosting-abuse-checks.js";
+import { addCanvasTasks, dropCanvasTasks } from "./012-canvas-tasks.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -29,6 +30,7 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 9, name: "showcase-entries", up: addShowcaseEntries, down: dropShowcaseEntries },
   { version: 10, name: "abuse-protection", up: addAbuseProtection, down: dropAbuseProtection },
   { version: 11, name: "hosting-abuse-checks", up: addHostingAbuseChecks, down: dropHostingAbuseChecks },
+  { version: 12, name: "canvas-tasks", up: addCanvasTasks, down: dropCanvasTasks },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */
