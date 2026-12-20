@@ -94,6 +94,25 @@ test("a container preview keeps its dev-server command shape without hybrid labe
   assert.deepEqual(args.slice(-4), ["sandbox-image", "/bin/sh", "-lc", "npm run dev -- --host 0.0.0.0 --port 3000"]);
 });
 
+test("a preview container can get its own memory limit instead of the sandbox default", () => {
+  const args = previewProcessArgs({
+    config: runtimeConfig,
+    options: {
+      command: "npm run dev",
+      mode: "container",
+      persistState: true,
+      ensureDependencies: true,
+      memoryMb: 2048,
+    },
+    image: "sandbox-image",
+    network: "preview-net",
+    secretMounts: [],
+  });
+  const index = args.indexOf("--memory");
+  assert.ok(index > 0);
+  assert.equal(args[index + 1], "2048m");
+});
+
 test("the runtime mounts the node-local node_modules over the shared workspace", () => {
   process.env.WEBNESTDEV_PREVIEW_CACHE_DIR = "/var/lib/webnestdev/preview-cache";
   process.env.WEBNESTDEV_PREVIEW_CACHE_HOST_DIR = "/var/lib/webnestdev/preview-cache";

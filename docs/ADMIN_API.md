@@ -2540,8 +2540,8 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
 | `POST /api/admin/push/unsubscribe` | `{token}` | `{ok:true}` |
 
 - `token` обязан начинаться с `ExponentPushToken[`, иначе 400. `topics` — массив из
-  `signups`, `payments`, `incidents`, `nodes`, `support`; неизвестные темы отбрасываются,
-  пустой массив значит «не слать ничего».
+  `signups`, `payments`, `incidents`, `nodes`, `support`, `hosting`, `showcase`, `abuse`;
+  неизвестные темы отбрасываются, пустой массив значит «не слать ничего».
 - Подписка привязывается к `adminId` из сессии и обновляется по `deviceId` (смена токена меняет
   ту же строку). Хранение: таблица `admin_push_subscriptions` (миграция `007-admin-push`) или
   JSON `admin/push-subscriptions.json`.
@@ -2549,10 +2549,17 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
   `data.route` — только внутренние пути админки, `channelId` — `admin-alerts`.
   `DeviceNotRegistered` удаляет токен сразу; после 5 ошибок подряд подписка помечается
   `disabled` и не удаляется.
-- События: новый пользователь → `signups`/`/clients`; оплата и истечение подписки за 24 ч →
-  `payments`/`/money`; здоровье платформы в опасном состоянии → `incidents`/`/failures`;
+- События: новый пользователь → `signups`/`/clients`; заполненное знакомство (шаг с идеей
+  проекта) → `signups`/`/onboarding`; оплата (подписка, кредиты, донат) и истечение подписки за
+  24 ч → `payments`/`/money`; здоровье платформы в опасном состоянии → `incidents`/`/failures`;
   память узла < 10 % или диск > 90 %, исчерпание квоты → `nodes`/`/nodes` и `/quotas`;
-  новое обращение и ответ клиента → `support`/`/support/<id>`.
+  новое обращение и ответ клиента → `support`/`/support/<id>`; публикация или обновление сайта
+  → `hosting`/`/hosting`; карточка витрины добавлена, изменена или снята → `showcase`/
+  `/showcase/<siteId>` и `/showcase`; новая жалоба → `abuse`/`/abuse/<id>`; автопроверка нашла
+  нарушение или сняла сайт → `abuse`/`/hosting`.
+- `data.route` — только внутренние пути админки; для новых экранов (`/hosting`, `/showcase`,
+  `/abuse`, `/onboarding`) клиент должен знать эти маршруты. Неизвестный маршрут заменяется
+  базовым путём темы.
 - Дебаунс — одно событие не чаще раза в 10 минут на админа. Ночью 23:00–08:00 МСК события
   `incidents`/`nodes` копятся и отправляются одним дайджестом после 08:00.
 - Код: `server/src/push/`, `server/src/routes/admin-push.ts`, миграция
@@ -2654,6 +2661,8 @@ curl -s -X POST https://panel.example.com/api/admin/showcase/<siteId>/status \
   `status` и `reason`. В `GET /api/admin/audit` это видно как «Статус карточки витрины изменён».
 - Публичный `GET /api/showcase/sites` всегда отдаёт только `approved` и только живые сайты,
   поэтому скрытие и премодерация действуют сразу и не требуют перезагрузки.
+- Владелец добавил, изменил или снял карточку — в удалённую админку уходит push темы
+  `showcase` (`showcase.entry.created`, `showcase.entry.updated`, `showcase.entry.removed`).
 
 ## 14. Жалобы на нарушения (abuse)
 
@@ -2712,6 +2721,9 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   `handledAt`, `updatedAt`. `404` — жалобы нет, `400` — неверный статус или длинная заметка.
 - Событие пишется в журнал безопасности (раздел 10): `abuse.complaint.updated`, в `details` —
   `status` и непустая `note`. Получение жалобы с формы — `abuse.complaint.created`.
+- О новой жалобе с формы уходит push темы `abuse` (`abuse.complaint.created`, маршрут
+  `/abuse/<id>`); автопроверка сайта сообщает туда же (`hosting.abuse_check.flagged`,
+  `hosting.abuse_check.suspended`, маршрут `/hosting`).
 
 ## 15. Автопроверка опубликованных сайтов
 

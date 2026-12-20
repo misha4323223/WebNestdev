@@ -117,7 +117,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-20",
     image: "/landing/workspace.webp",
     benefits: [
-      { title: "Live preview", text: "Every change is visible in the app right away. Errors and edits appear in the same window." },
+      { title: "Live preview", text: "Every change is visible in the app right away. In Edit mode, select an element or area and describe the fix — it goes straight to the agent." },
       { title: "Working with files", text: "The agent reads and changes project files, and you can open any file and edit it by hand." },
       { title: "Secrets and env", text: "Keys and tokens are stored separately from code. The agent uses connections without exposing values in chat." },
       { title: "Databases", text: "Connect databases to the project: the agent helps with the schema, queries and server logic." },
@@ -135,6 +135,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
       { question: "How are keys and secrets stored?", answer: "Secrets are entered in a separate connections section and do not appear in chat or project files." },
       { question: "Can I deploy the project to my own cloud?", answer: "Yes, the agent helps set up deployment in containers and on virtual machines in an external cloud." },
       { question: "Can I work on a project with other people?", answer: "Yes. The owner invites members by email or with a one-time link and chooses a role: an editor works with files, the agent and the terminal, while a viewer can only look. The chat with the agent is shared, and the server checks permissions on every action." },
+      { question: "Can I ask the agent to fix a specific element on the page?", answer: "Yes. Open the preview, click Edit, select an element or area, write a comment and send the task to the agent. The task appears in the chat input." },
     ],
     related: ["/vibe-coding", "/internet-magazin-ai", "/sozdat-sajt-besplatno"],
     prompts: ["API + database", "User account with login", "Dashboard with charts", "2D breakout game", "Mortgage calculator"],

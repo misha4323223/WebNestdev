@@ -13,6 +13,7 @@ import { checkUrlReputation } from "./reputation.js";
 import { checkContentWithAi } from "./ai.js";
 import { saveHostingAbuseCheck } from "./store.js";
 import { notifyAbuseCheck } from "./notify.js";
+import { notifyHostingAbuseCheck } from "../../push/moderation-events.js";
 import type {
   HostingAbuseCheck,
   HostingAbuseCheckAction,
@@ -234,6 +235,7 @@ export async function runAbuseCheckForSite(
     await notifyAbuseCheck(check, site).catch(error => {
       console.warn("[hosting] уведомление автопроверки не отправлено", shortMessage(error));
     });
+    void notifyHostingAbuseCheck(check);
   }
   console.log(
     "[hosting] abuse check site=" + site.slug + " release=" + release.id + " status=" + status +

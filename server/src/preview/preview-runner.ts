@@ -40,6 +40,8 @@ export type StartPreviewProcessOptions = {
   port?: number;
   /** Save the intermediate container state and flush it to the shared registry. */
   persistState: boolean;
+  /** Потолок памяти контейнера; по умолчанию `config.memoryMb`. */
+  memoryMb?: number;
   /** Install dependencies before docker run. Hybrid usually does this before its build. */
   ensureDependencies: boolean;
   /** Non-secret environment values for hybrid backend. */
@@ -79,13 +81,14 @@ export function previewProcessArgs(input: {
   const { config, options, image, network, secretMounts } = input;
   const appPort = options.port ?? PREVIEW_APP_PORT;
   const backendEnv = options.mode === "hybrid" ? options.env ?? {} : {};
+  const memoryMb = options.memoryMb ?? config.memoryMb;
   return [
     "run", "-d", "--init",
     // Предпросмотр — тоже код проекта. Рантайм тот же, что у команд агента; в production это
     // обязательный runsc, а docker остаётся только режимом разработки.
     ...sandboxRuntimeArgs(),
     "--cpus", String(config.cpuLimit),
-    "--memory", String(config.memoryMb) + "m",
+    "--memory", String(memoryMb) + "m",
     "--pids-limit", "128",
     // Предпросмотр — тоже пользовательский код: capabilities и setuid ему не нужны, а
     // отсутствие обоих флагов делало контейнер более мягкой целью, чем контейнер команд.
@@ -274,13 +277,14 @@ export async function startPreviewProcess(config: SandboxConfig, options: StartP
   };
 }
 
-export async function startPreviewContainer(config: SandboxConfig) {
+export async function startPreviewContainer(config: SandboxConfig, memoryMb?: number) {
   const command = await resolvePreviewCommand(config);
   const started = await startPreviewProcess(config, {
     command,
     mode: "container",
     persistState: true,
     ensureDependencies: true,
+    ...(memoryMb !== undefined ? { memoryMb } : {}),
   });
   return {
     ...started.state,

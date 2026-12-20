@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { recordAudit } from "../security/audit-journal.js";
 import { notifyAbuseComplaint } from "./notify.js";
+import { notifyAbuseComplaintCreated } from "../push/moderation-events.js";
 import { complaintRateLimiter } from "./rate-limit.js";
 import { createAbuseComplaint } from "./store.js";
 import { resolveComplaintTarget } from "./target.js";
@@ -94,8 +95,9 @@ export async function registerAbuseRoutes(app: FastifyInstance): Promise<void> {
         siteId: complaint.siteId,
       },
     }).catch(() => undefined);
-    // Письмо уходит в фоне и не задерживает ответ формы.
+    // Письмо и push уходят в фоне и не задерживают ответ формы.
     void notifyAbuseComplaint(complaint);
+    void notifyAbuseComplaintCreated(complaint);
     request.log.info(
       { complaintId: complaint.id, targetKind: complaint.targetKind, targetHost: complaint.targetHost },
       "abuse complaint accepted",

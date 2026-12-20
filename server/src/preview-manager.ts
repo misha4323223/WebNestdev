@@ -24,6 +24,8 @@ import { recordPreviewStart } from "./preview/preview-metrics.js";
 import { notePreviewStart } from "./preview/preview-start-journal.js";
 import { clearIdleStop } from "./preview/idle-stop-marker.js";
 import { ContainerPreviewPlanError, PREVIEW_LABEL, type PreviewStatus } from "./preview/types.js";
+import { previewMemoryMb } from "./preview/preview-memory.js";
+import { accountPlanFor } from "./billing/store.js";
 import { clearPreviewSecrets } from "./secrets/preview-secrets.js";
 import { redactPreviewError, redactPreviewLog } from "./preview/log-redaction.js";
 import { recordStorageMutation } from "./account/storage-quota.js";
@@ -43,7 +45,9 @@ export type PreviewStartDeps = {
   detectHybrid: typeof detectAndSaveHybridProfile;
   startHybrid: typeof startHybridPreview;
   startStatic: typeof startStaticPreview;
-  startContainer: (config: SandboxConfig, staticReason?: string) => Promise<PreviewStatus>;
+  startContainer: (config: SandboxConfig, staticReason?: string, memoryMb?: number) => Promise<PreviewStatus>;
+  /** Тариф владельца проекта: от него зависит потолок памяти контейнера предпросмотра. */
+  planForUser: (userId: string) => Promise<"free" | "pro" | "team">;
 };
 
 const defaultPreviewStartDeps: PreviewStartDeps = {
@@ -52,6 +56,7 @@ const defaultPreviewStartDeps: PreviewStartDeps = {
   startHybrid: startHybridPreview,
   startStatic: startStaticPreview,
   startContainer: startContainerPreview,
+  planForUser: accountPlanFor,
 };
 
 let previewStartDeps: PreviewStartDeps = defaultPreviewStartDeps;
@@ -162,12 +167,13 @@ export async function startPreviewWithFallback(config: SandboxConfig, options: P
   // на «Старте» и «Плюсе» preview обязан остаться статическим. Иначе тариф превращался бы в
   // ошибку «нужен Премиум» вместо работающей статики.
   const setting = allowContainer ? previewModeSetting() : "static";
-  const startContainer = (reason?: string) => {
+  const startContainer = async (reason?: string) => {
     if (!allowContainer) throw new ContainerPreviewPlanError();
     setPreviewStartMode(config.projectId, "container");
+    const memoryMb = await containerMemoryLimit(config);
     return reason === undefined
-      ? previewStartDeps.startContainer(config)
-      : previewStartDeps.startContainer(config, reason);
+      ? previewStartDeps.startContainer(config, undefined, memoryMb)
+      : previewStartDeps.startContainer(config, reason, memoryMb);
   };
   let hybrid = await previewStartDeps.readHybridConfig(config.root);
 
@@ -191,7 +197,8 @@ export async function startPreviewWithFallback(config: SandboxConfig, options: P
   if (hybrid.kind === "invalid" && setting === "hybrid") throw new Error(hybrid.reason);
   if (allowContainer && hybrid.kind === "configured" && setting !== "static" && setting !== "container") {
     setPreviewStartMode(config.projectId, "hybrid");
-    const result = await previewStartDeps.startHybrid(config);
+    const memoryMb = await containerMemoryLimit(config);
+    const result = await previewStartDeps.startHybrid(config, { memoryMb });
     if (result.ok) return result.status;
     // Never downgrade a transient failure (network, npm install, Docker daemon): a dev container
     // cannot repair it and would hide the real reason. Only an incompatibility may use the safe
@@ -228,6 +235,21 @@ export async function startPreviewWithFallback(config: SandboxConfig, options: P
 
 function describeError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Потолок памяти runtime-контейнера предпросмотра. «Премиум» получает 2 ГБ, остальные —
+ * базовый лимит. Ошибка чтения тарифа не должна поднимать лимит: тогда остаётся базовый.
+ */
+async function containerMemoryLimit(config: SandboxConfig): Promise<number> {
+  if (!config.userId) return config.memoryMb;
+  try {
+    const plan = await previewStartDeps.planForUser(config.userId);
+    return previewMemoryMb(config.memoryMb, plan);
+  } catch (error) {
+    console.warn("[preview] не удалось определить тариф для лимита памяти: " + describeError(error));
+    return config.memoryMb;
+  }
 }
 
 /**
@@ -268,7 +290,7 @@ function addressRetryMs(){
  * The dev-server preview. A running one is reused instead of restarted: the dev server
  * watches the project files itself, so the agent's edits appear without another start.
  */
-async function startContainerPreview(config: SandboxConfig, staticReason?: string) {
+async function startContainerPreview(config: SandboxConfig, staticReason?: string, memoryMb?: number) {
   let current = await hydratePreview(config.projectId);
   if (current?.mode === "static") {
     // The mode changed, or the static start fell back: a listener must not be left behind.
@@ -347,7 +369,7 @@ async function startContainerPreview(config: SandboxConfig, staticReason?: strin
 
   try {
     for (const projectId of stopProjectIds) await stopPreview(projectId);
-    const status = await startPreviewContainer(config);
+    const status = await startPreviewContainer(config, memoryMb);
     // Снимаем бронь только после того, как строка preview действительно ушла в общий реестр:
     // иначе следующая реплика в это окно увидит пустой реестр и запустит второй контейнер.
     if (reserved.kind === "acquired") await flushPreviewWrites(config.projectId);

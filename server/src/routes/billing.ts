@@ -377,6 +377,12 @@ export async function registerBillingRoutes(app: FastifyInstance) {
     if (donation) {
       await markDonationPaid(invId);
       request.log.info({ invId, userId: donation.userId, amount: donation.amount }, "donation paid");
+      void notifyPaymentSucceeded({
+        userId: donation.userId,
+        planName: "Поддержка проекта",
+        amountRub: donation.amount,
+        invId,
+      });
       return "OK" + invId;
     }
     if (creditPurchase) {

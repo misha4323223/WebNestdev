@@ -6,6 +6,47 @@ import type { BlogPost } from "./blog-posts";
  */
 export const BLOG_POSTS_EN: BlogPost[] = [
   {
+    slug: "live-editor",
+    title: "Editor over the site: select an element and say what to fix",
+    summary: "How to turn on edit mode in the preview, select an element or area and send the agent a task without long descriptions.",
+    cover: "/blog/editor.webp",
+    tag: "Editor",
+    minutes: 5,
+    date: "December 20, 2026",
+    blocks: [
+      { p: "Now you can show the agent exactly what to fix on the page: open the preview, click “Edit” and select an element or area. You do not have to explain in words where the block is — the selection and your comment become a task for the agent." },
+      { p: "The editor works over the live page. By default the preview opens in “View” mode: links, buttons and forms work as usual. “Edit” mode turns on selection, and “View” or the Esc key brings back the normal page behaviour." },
+      { h2: "How to select an element or area" },
+      { list: [
+        "Click an element to select one item: a heading, a button, a card or a whole block.",
+        "Drag to select a rectangular area, even when it contains several elements.",
+        "After selection a card appears: check what is selected, write a comment and send the task to the agent.",
+      ] },
+      { p: "Along with your comment, the agent gets a description of the selection: the selector, HTML, styles, text, coordinates of the area and the elements inside it. If a browser is available on the server, it also takes a screenshot of the selected area. So the comment can be short: “make this block lighter” or “align the buttons in a row”." },
+      { h2: "Where the editor works" },
+      { list: [
+        "In the preview panel — for a static site: the “Edit” button sits in the preview panel.",
+        "At the public preview address — the same button turns on the mode, and the selection reaches the panel through a bridge inside the page.",
+        "In a separate canvas tab — at /canvas/<project id>. It is used for heavy previews (server containers and hybrid modes on Premium) that open separately from the panel.",
+      ] },
+      { p: "The canvas tab is part of the panel, not a public page: it needs a signed-in session. The project owner and editors can edit, while a viewer can look at the preview without sending tasks." },
+      { h2: "What happens after you send" },
+      { list: [
+        "The task is saved on the server and appears in the agent input in the open workspace.",
+        "If the chat with the agent is closed, the task waits on the server and appears when the workspace opens.",
+        "You can add to or change the task text before sending it, then send it to the agent like a normal message.",
+      ] },
+      { p: "Sending from the editor does not change files by itself: it prepares a request for the agent. Then the agent carries it out in the chat, and the result is visible in the preview right away." },
+      { h2: "Good to know" },
+      { list: [
+        "In “View” mode, normal clicks and link navigation stay the same.",
+        "Preview limits and timers stay as before: a closed canvas tab stops extending the preview, and it stops on the usual idle timer.",
+        "The editor does not replace manual file edits: the text with the selection and comment is a hint for the agent, not an instant code change.",
+      ] },
+      { note: "Try it on your next fix: open the preview, click “Edit”, select the block you need and write a few words. That makes it easier to explain what to fix, especially when the page has many elements." },
+    ],
+  },
+  {
     slug: "collaboration",
     title: "Working together on one project",
     summary: "How to invite teammates, what owners, editors and viewers can do, and how NestDev prevents conflicts when saving files.",

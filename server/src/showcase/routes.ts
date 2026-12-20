@@ -9,6 +9,7 @@ import { recordAudit } from "../security/audit-journal.js";
 import { registerShowcaseAdminRoutes } from "./admin-routes.js";
 import { removeShowcaseCoverFile, scheduleShowcaseCover, showcaseCoverFile } from "./cover.js";
 import { newShowcaseEntryStatus } from "./settings.js";
+import { notifyShowcaseRemoved, notifyShowcaseSubmitted } from "../push/moderation-events.js";
 import {
   deleteShowcaseEntry,
   getShowcaseEntryBySite,
@@ -132,7 +133,8 @@ export async function registerShowcaseRoutes(app: FastifyInstance): Promise<void
     if (!site || site.userId !== auth.ownerId || !isLive(site)) {
       return reply.code(409).send({ error: "Сначала опубликуйте сайт", code: "SITE_NOT_LIVE" });
     }
-    await upsertShowcaseEntry({
+    const existingEntry = await getShowcaseEntryBySite(site.id);
+    const savedEntry = await upsertShowcaseEntry({
       siteId: site.id,
       projectId: site.projectId,
       userId: auth.ownerId,
@@ -142,6 +144,14 @@ export async function registerShowcaseRoutes(app: FastifyInstance): Promise<void
       authorName: parsed.data.authorName,
       // В режиме премодерации новая карточка ждёт одобрения; статус существующей upsert сохраняет.
       status: newShowcaseEntryStatus(),
+    });
+    void notifyShowcaseSubmitted({
+      siteId: site.id,
+      title: parsed.data.title,
+      ownerUserId: auth.ownerId,
+      ownerEmail: auth.actor.email,
+      status: savedEntry.status,
+      created: existingEntry === null,
     });
     scheduleShowcaseCover({ siteId: site.id, userId: auth.ownerId, projectId: site.projectId, slug: site.slug });
     await recordAudit({
@@ -165,8 +175,17 @@ export async function registerShowcaseRoutes(app: FastifyInstance): Promise<void
     }
     const site = await getSiteByProject(params.id);
     if (site) {
+      const existingEntry = await getShowcaseEntryBySite(site.id);
       await deleteShowcaseEntry(site.id);
       await removeShowcaseCoverFile(site.id);
+      if (existingEntry) {
+        void notifyShowcaseRemoved({
+          siteId: site.id,
+          title: existingEntry.title,
+          ownerUserId: auth.ownerId,
+          ownerEmail: auth.actor.email,
+        });
+      }
       await recordAudit({
         action: "showcase.disabled",
         actorType: "user",

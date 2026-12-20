@@ -45,6 +45,12 @@ type HybridRun = {
   startedAt: number;
   node?: string;
   config: SandboxConfig;
+  memoryMb?: number;
+};
+
+export type HybridStartOptions = {
+  /** Потолок памяти backend-контейнера; по умолчанию `config.memoryMb`. */
+  memoryMb?: number;
 };
 
 const runs = new Map<string, HybridRun>();
@@ -162,7 +168,7 @@ async function stopProjectIds(ids: string[]) {
   for (const projectId of ids) await stopOtherPreview(projectId);
 }
 
-export async function startHybridPreview(config: SandboxConfig): Promise<HybridStartResult> {
+export async function startHybridPreview(config: SandboxConfig, options: HybridStartOptions = {}): Promise<HybridStartResult> {
   const current = await hydratePreview(config.projectId);
   const existing = runs.get(config.projectId);
   if (current?.mode === "hybrid" && existing?.listener.app.server.listening) {
@@ -278,6 +284,7 @@ export async function startHybridPreview(config: SandboxConfig): Promise<HybridS
         persistState: false,
         ensureDependencies: false,
         env: plan.config.backendEnv,
+        ...(options.memoryMb !== undefined ? { memoryMb: options.memoryMb } : {}),
       });
     } catch (error) {
       const reason = "Сервер приложения не запустился: " + describeError(error);
@@ -307,6 +314,7 @@ export async function startHybridPreview(config: SandboxConfig): Promise<HybridS
       startedAt: now,
       ...(config.node ? { node: config.node } : {}),
       config,
+      ...(options.memoryMb !== undefined ? { memoryMb: options.memoryMb } : {}),
     };
     runs.set(config.projectId, run);
     const ownerAddress = localPreviewOwnerAddress();
@@ -386,8 +394,9 @@ export async function refreshHybridPreview(projectId: string): Promise<boolean> 
   const run = runs.get(projectId);
   if (!run) return false;
   const config = run.config;
+  const memoryMb = run.memoryMb;
   await stopHybridPreview(projectId);
-  const result = await startHybridPreview(config);
+  const result = await startHybridPreview(config, memoryMb !== undefined ? { memoryMb } : {});
   return result.ok;
 }
 

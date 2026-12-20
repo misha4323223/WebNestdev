@@ -21,6 +21,7 @@ import { hostingApiBase, hostingConfig, hostingLimits } from "./config.js";
 import { installApiBridge } from "./api-bridge.js";
 import { installAbuseReportWidget } from "./abuse-report-widget.js";
 import { scheduleAbuseCheck } from "./abuse-check/service.js";
+import { notifySitePublished } from "../push/moderation-events.js";
 import {
   assertNewAddressAllowed,
   cancelReservedAddress,
@@ -216,7 +217,7 @@ async function startPublishLocked(siteId: string, userId: string): Promise<{ sit
   if (reservation) await linkReservedAddressToRelease(reservation.id, started.release.id);
   // Публикация выполняется в фоне: HTTP не должен держать запрос 10 минут. Ошибка уже
   // записана в release/site, поэтому дополнительно её только логируем.
-  void runPublish(started.site, started.release, project, shape.kind).catch(error => {
+  void runPublish(started.site, started.release, project, shape.kind, firstPublish).catch(error => {
     logLine("error", "publish crashed", { site: site.slug, error: error instanceof Error ? error.message : String(error) });
   });
   return started;
@@ -395,7 +396,7 @@ async function buildStatic(
   }
 }
 
-async function runPublish(site: HostingSite, release: HostingRelease, project: Project, kind: HostingProjectKind) {
+async function runPublish(site: HostingSite, release: HostingRelease, project: Project, kind: HostingProjectKind, firstPublish: boolean) {
   const config = hostingConfig();
   const limits = config.limits;
   const startedAt = Date.now();
@@ -636,6 +637,14 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
       bytes: publishedBytes,
       files: release.files,
       ms: Date.now() - startedAt,
+    });
+    void notifySitePublished({
+      siteId: site.id,
+      slug: site.slug,
+      releaseId: release.id,
+      ownerUserId: project.userId,
+      firstPublish,
+      kind,
     });
     // Автопроверка идёт в фоне после успешной публикации и не задерживает ответ панели.
     scheduleAbuseCheck(site.id, release.id);

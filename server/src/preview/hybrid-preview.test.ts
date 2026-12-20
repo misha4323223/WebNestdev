@@ -60,6 +60,7 @@ test("hybrid starts a listener after its backend and stops both on request", asy
     lastUsedAt: Date.now(),
   };
   let listenerOptions: { dir: string; backendHost: string; backendPort: number; backendPaths: string[] } | undefined;
+  let backendMemoryMb: number | undefined;
 
   setHybridDepsForTests({
     plan: async () => ({
@@ -74,6 +75,7 @@ test("hybrid starts a listener after its backend and stops both on request", asy
     build: async () => { throw new Error("build must not run for a fresh output"); },
     startProcess: async (_config, options) => {
       events.push("backend:" + options.mode);
+      backendMemoryMb = options.memoryMb;
       return {
         containerId: "backend-1",
         host: "127.0.0.1",
@@ -98,8 +100,9 @@ test("hybrid starts a listener after its backend and stops both on request", asy
   });
 
   try {
-    const started = await startHybridPreview(config(root));
+    const started = await startHybridPreview(config(root), { memoryMb: 2048 });
     assert.equal(started.ok, true);
+    assert.equal(backendMemoryMb, 2048);
     if (!started.ok) return;
     assert.equal(started.status.running, true);
     if (!started.status.running) return;

@@ -18,6 +18,7 @@ import { publicCreditTopUp } from "../billing/credit-settings.js";
 import { listCreditPurchases } from "../billing/credit-store.js";
 import { planAnnualPriceLabel, planAnnualPriceRub, planPriceLabel, planPriceRub, publicPlans, robokassaConfig } from "../billing/robokassa.js";
 import { planDisplayName } from "../billing/plan-settings.js";
+import { notifyOnboardingCompleted } from "../push/moderation-events.js";
 
 export { FREE_PLAN, PLAN_CATALOG } from "../account/plans.js";
 const preferencesSchema = z.object({
@@ -133,7 +134,18 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     if (!Object.keys(body).length) {
       return reply.code(400).send({ error: "Нет ответов для сохранения" });
     }
-    return { answers: await saveOnboardingAnswers(user.id, body) };
+    const before = body.idea ? await getOnboardingAnswers(user.id).catch(() => null) : null;
+    const answers = await saveOnboardingAnswers(user.id, body);
+    if (body.idea && !before?.idea) {
+      void notifyOnboardingCompleted({
+        userId: user.id,
+        email: user.email,
+        role: answers.role,
+        idea: answers.idea,
+        source: answers.source,
+      });
+    }
+    return { answers };
   });
   app.get("/api/account/onboarding-answers", async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;

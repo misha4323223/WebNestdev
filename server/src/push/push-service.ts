@@ -26,7 +26,7 @@ const MSK_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DIGEST_MAX_BODY = 280;
 
 const ROUTE_PATTERNS = [
-  /^\/(?:clients|money|failures|nodes|quotas|support)(?:\/[A-Za-z0-9_-]{1,64})?$/,
+  /^\/(?:clients|money|failures|nodes|quotas|support|hosting|showcase|abuse|onboarding)(?:\/[A-Za-z0-9_-]{1,64})?$/,
   /^\/user\/[A-Za-z0-9_-]{1,64}$/,
 ];
 
@@ -36,6 +36,9 @@ const FALLBACK_ROUTE: Record<PushTopic, string> = {
   incidents: "/failures",
   nodes: "/nodes",
   support: "/support",
+  hosting: "/hosting",
+  showcase: "/showcase",
+  abuse: "/abuse",
 };
 
 export type AdminPushInput = {

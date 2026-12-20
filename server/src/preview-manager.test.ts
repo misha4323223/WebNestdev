@@ -386,3 +386,38 @@ test("startPreview без явного права не запускает кон
   assert.deepEqual(status, running);
   assert.deepEqual(calls, ["static"]);
 });
+
+test("контейнер предпросмотра получает 2 ГБ только на тарифе Премиум", async () => {
+  const limits: Array<number | undefined> = [];
+  let plan: "pro" | "team" = "team";
+  process.env.PREVIEW_MODE = "container";
+  setPreviewStartDepsForTests({
+    readHybridConfig: async () => ({ kind: "absent" }),
+    planForUser: async () => plan,
+    startContainer: async (_config, _reason, memoryMb) => { limits.push(memoryMb); return running; },
+  });
+
+  await startPreviewWithFallback({ ...startConfig, userId: "premium-user" }, { allowContainer: true });
+  plan = "pro";
+  await startPreviewWithFallback({ ...startConfig, userId: "plus-user" }, { allowContainer: true });
+  assert.deepEqual(limits, [2048, 512]);
+});
+
+test("backend hybrid-предпросмотра получает 2 ГБ только на тарифе Премиум", async () => {
+  const limits: Array<number | undefined> = [];
+  let plan: "pro" | "team" = "team";
+  process.env.PREVIEW_MODE = "auto";
+  setPreviewStartDepsForTests({
+    readHybridConfig: async () => ({ kind: "configured", config: hybridConfig }),
+    planForUser: async () => plan,
+    startHybrid: async (_config, options) => {
+      limits.push(options?.memoryMb);
+      return { ok: true, status: running };
+    },
+  });
+
+  await startPreviewWithFallback({ ...startConfig, userId: "premium-user" }, { allowContainer: true });
+  plan = "pro";
+  await startPreviewWithFallback({ ...startConfig, userId: "plus-user" }, { allowContainer: true });
+  assert.deepEqual(limits, [2048, 512]);
+});

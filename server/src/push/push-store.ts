@@ -12,7 +12,16 @@ import { discardTempFile } from "../storage/temp-file.js";
  * В бою данные лежат в PostgreSQL, локально — в JSON рядом с остальными админ-разделами.
  */
 
-export const PUSH_TOPICS = ["signups", "payments", "incidents", "nodes", "support"] as const;
+export const PUSH_TOPICS = [
+  "signups",
+  "payments",
+  "incidents",
+  "nodes",
+  "support",
+  "hosting",
+  "showcase",
+  "abuse",
+] as const;
 export type PushTopic = (typeof PUSH_TOPICS)[number];
 
 const TOPIC_IDS = new Set<string>(PUSH_TOPICS);
