@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SITE } from "../lib/legal";
+import { LEGAL_DOCS, SITE } from "../lib/legal";
 import { buildPublicPages, pageMeta } from "./routes";
 
 const pages = buildPublicPages();
@@ -39,7 +39,8 @@ describe("карта публичных страниц", () => {
 
   it("документы включены все, включая те, которых не было в старом sitemap", () => {
     expect(pages.some(page => page.path === "/legal/security")).toBe(true);
-    expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(10);
+    expect(pages.some(page => page.path === "/legal/subprocessors")).toBe(true);
+    expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(LEGAL_DOCS.length);
   });
 
   it("пять посадочных страниц на месте, страницы входа исключены из sitemap", () => {

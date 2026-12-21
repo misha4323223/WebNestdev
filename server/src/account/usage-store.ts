@@ -11,22 +11,22 @@ import { creditBalance, recordCreditConsumption } from "../billing/credit-store.
 import { notifyQuotaExhausted } from "../push/events.js";
 
 /**
- * Дневные границы для остальных видов расхода. Запуски агента сюда не входят: у бесплатного тарифа
- * они считаются календарной неделей, а у платного ограничены кредитами.
+ * Дневные границы для всех видов расхода: запуски агента на бесплатном тарифе считаются
+ * календарным днём по Москве, как и остальные счётчики; на платном запуски ограничены кредитами.
  */
-const DAILY_LIMIT_KEY: Record<Exclude<UsageKind, "agentRuns">, "browserChecksPerDay" | "webSearchesPerDay" | "imagesPerDay"> = {
+const DAILY_LIMIT_KEY: Record<UsageKind, "agentRunsPerDay" | "browserChecksPerDay" | "webSearchesPerDay" | "imagesPerDay"> = {
+  agentRuns: "agentRunsPerDay",
   browserChecks: "browserChecksPerDay",
   webSearches: "webSearchesPerDay",
   images: "imagesPerDay",
 };
 
-/** Вид дневного счётчика и недельной квоты в той же таблице usage_counters. */
+/** Вид дневного счётчика запусков агента в таблице usage_counters. */
 const AGENT_RUNS_KIND = "agentRuns";
-const WEEKLY_AGENT_RUNS_KIND = "agentRunsWeek";
 
 /** Что именно закончилось — эти фразы видит человек, когда лимит исчерпан. */
 const LIMIT_MESSAGE: Record<UsageKind, string> = {
-  agentRuns: "Достигнут недельный лимит запусков агента",
+  agentRuns: "Достигнут дневной лимит запусков агента",
   browserChecks: "Достигнут дневной лимит браузерных проверок",
   webSearches: "Достигнут дневной лимит поисков в интернете",
   images: "Достигнут дневной лимит генерации изображений",
@@ -78,15 +78,9 @@ async function jsonWeeklyAgentRuns(userId: string, now = new Date()): Promise<nu
   return total;
 }
 
-/** Недельный счётчик из YDB; если его ещё нет, считаем по дневным строкам этой недели. */
+/** Запуски с понедельника по дневным строкам: по ним строится история и поле `agentRunsWeek`. */
 async function ydbWeeklyAgentRuns(userId: string, weekStart: string, date: string): Promise<number> {
   const table = ydbQuery().identifier(getTable("usage_counters"));
-  const [weekly] = await ydbQuery()<Array<{used:number|string|bigint}>>`
-    SELECT used FROM ${table}
-    WHERE user_id = ${userId} AND usage_date = ${weekStart} AND kind = ${WEEKLY_AGENT_RUNS_KIND}
-    LIMIT 1
-  `;
-  if (weekly.length) return Math.max(0, Number(weekly[0]?.used ?? 0));
   const [daily] = await ydbQuery()<Array<{used:number|string|bigint}>>`
     SELECT used FROM ${table}
     WHERE user_id = ${userId} AND kind = ${AGENT_RUNS_KIND} AND usage_date >= ${weekStart} AND usage_date <= ${date}
@@ -126,87 +120,11 @@ export async function getUsageSnapshot(userId: string, now = new Date()): Promis
 }
 
 /**
- * Запуск агента: на бесплатном тарифе — 10 записей на календарную неделю по Москве, на платном —
- * без недельного предела (расход ограничен кредитами). Дневные события всё равно пишутся: по ним
- * строится история и график, но квота считается по недельному счётчику, а не по сегодняшнему дню.
+ * Списание использования: запуск агента на бесплатном тарифе — 10 записей на календарный день
+ * по Москве, на платном — без дневного предела (расход ограничен кредитами); остальные виды
+ * считаются днём на всех тарифах. События пишутся в общий дневной журнал и счётчик.
  */
-async function consumeAgentRunUsage(userId: string, plan: PlanId, now = new Date()): Promise<UsageSnapshot> {
-  const date = platformDay(now);
-  const weekStart = platformWeekStart(now);
-  const limit = limitsForPlan(plan).agentRunsPerWeek;
-  const event: UsageEvent = { id: randomUUID(), userId, date, kind: "agentRuns", createdAt: now.toISOString() };
-  // Недельный ключ сериализует запуски разных дней одной недели: дневной замок здесь не подходит.
-  // В JSON-режиме он всё равно остаётся на пользователя, а не на всю платформу.
-  const lockKey = isPostgresEnabled() ? userId + ":week:" + weekStart : "json:" + userId + ":week:" + weekStart;
-  return withLock(lockKey, async () => {
-    if (isPostgresEnabled()) {
-      const sql = ydbQuery();
-      const usageCountersTable = sql.identifier(getTable("usage_counters"));
-      const usageEventsTable = sql.identifier(getTable("usage_events"));
-      await sql.transaction({ idempotent: true }, async tx => {
-        const [weeklyRows] = await tx<Array<{used:number|string|bigint}>>`
-          SELECT used FROM ${usageCountersTable}
-          WHERE user_id = ${userId} AND usage_date = ${weekStart} AND kind = ${WEEKLY_AGENT_RUNS_KIND}
-          LIMIT 1
-        `;
-        let weeklyUsed: number;
-        if (weeklyRows.length) {
-          weeklyUsed = Number(weeklyRows[0]?.used ?? 0);
-        } else {
-          // Первый запуск после выкатки: начинаем с дневных строк этой недели, чтобы не выдать
-          // лишние запуски тем, кто уже израсходовал часть квоты до появления недельного счётчика.
-          const [dailyRows] = await tx<Array<{used:number|string|bigint}>>`
-            SELECT used FROM ${usageCountersTable}
-            WHERE user_id = ${userId} AND kind = ${AGENT_RUNS_KIND} AND usage_date >= ${weekStart} AND usage_date <= ${date}
-          `;
-          weeklyUsed = dailyRows.reduce((sum, row) => sum + Math.max(0, Number(row.used ?? 0)), 0);
-        }
-        if (limit !== null && weeklyUsed >= limit) {
-          noteQuota(userId, "agentRuns:week", LIMIT_MESSAGE.agentRuns);
-          throw new UsageLimitError("agentRuns", limit, weeklyUsed);
-        }
-        const [todayRows] = await tx<Array<{used:number|string|bigint}>>`
-          SELECT used FROM ${usageCountersTable}
-          WHERE user_id = ${userId} AND usage_date = ${date} AND kind = ${AGENT_RUNS_KIND}
-          LIMIT 1
-        `;
-        const todayUsed = Number(todayRows[0]?.used ?? 0);
-        await tx`
-          UPSERT INTO ${usageCountersTable}
-            (user_id, usage_date, kind, used)
-          VALUES (${userId}, ${weekStart}, ${WEEKLY_AGENT_RUNS_KIND}, ${weeklyUsed + 1})
-        `;
-        await tx`
-          UPSERT INTO ${usageCountersTable}
-            (user_id, usage_date, kind, used)
-          VALUES (${userId}, ${date}, ${AGENT_RUNS_KIND}, ${todayUsed + 1})
-        `;
-        await tx`
-          INSERT INTO ${usageEventsTable}
-            (user_id, usage_date, event_id, kind, created_at)
-          VALUES (${userId}, ${date}, ${event.id}, ${AGENT_RUNS_KIND}, ${event.createdAt})
-        `;
-      });
-      return getUsageSnapshot(userId, now);
-    }
-    const weeklyUsed = await jsonWeeklyAgentRuns(userId, now);
-    if (limit !== null && weeklyUsed >= limit) {
-      noteQuota(userId, "agentRuns:week", LIMIT_MESSAGE.agentRuns);
-      throw new UsageLimitError("agentRuns", limit, weeklyUsed);
-    }
-    // Дневной файл общий с остальными видами расхода: его запись сериализуется отдельным замком.
-    await withLock("json:" + date, async () => {
-      const file = path.join(root, "account", "usage", date + ".json");
-      const events = await readJson<UsageEvent[]>(file, []);
-      events.push(event);
-      await writeJsonAtomic(file, events);
-    });
-    return getUsageSnapshot(userId, now);
-  });
-}
-
 export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId, now = new Date()): Promise<UsageSnapshot> {
-  if (kind === "agentRuns") return consumeAgentRunUsage(userId, plan, now);
   const date = platformDay(now);
   // JSON mode shares a daily file, so serialize all writers. YDB mode serializes per account in this process.
   const lockKey = isPostgresEnabled() ? userId + ":" + date : "json:" + date;
@@ -380,7 +298,7 @@ async function monthlyCreditsUsed(userId: string, now = new Date()): Promise<{ m
 
 /**
  * Месячный бюджет кредитов. `limit: 0` — кредитов у тарифа нет (бесплатный тариф живёт
- * недельным лимитом запусков). Надбавка администратора приходит в токенах; 10 000 токенов = 1
+ * дневным лимитом запусков). Надбавка администратора приходит в токенах; 10 000 токенов = 1
  * кредит, поэтому старые подарки продолжают работать и после перехода на кредиты.
  */
 export type CreditBudget = {
@@ -452,8 +370,8 @@ export class TokenBudgetError extends Error {
 
 /**
  * Запуск агента. На бесплатном тарифе считаются запуски встроенной модели: она отвечает за счёт
- * платформы, а кредитов на нём нет. Лимит — 10 запусков на календарную неделю по Москве. На платном —
- * сначала проверяется месячный бюджет кредитов; недельного лимита запусков там нет, но счётчик
+ * платформы, а кредитов на нём нет. Лимит — 10 запусков на календарный день по Москве. На платном —
+ * сначала проверяется месячный бюджет кредитов; дневного лимита запусков там нет, но счётчик
  * всё равно пишется для истории и аналитики.
  * Проект со своим AI-провайдером тратит свои токены и свой ключ, поэтому его запуски не
  * считаются и не блокируются — вместо ошибки возвращается текущий снимок использования, чтобы

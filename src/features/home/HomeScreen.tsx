@@ -546,12 +546,12 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
               </FooterGroup>
               <FooterGroup id="home-footer-documents" title={t("home.footer.documents")}>
-                {(["offer", "terms", "privacy", "cookies"] as const).map(id => (
+                {(["offer", "terms", "privacy", "subprocessors", "cookies"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
               </FooterGroup>
               <FooterGroup id="home-footer-support" title={t("home.footer.support")}>
-                {(["abuse", "security"] as const).map(id => (
+                {(["abuse", "vulnerability", "security"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
               </FooterGroup>

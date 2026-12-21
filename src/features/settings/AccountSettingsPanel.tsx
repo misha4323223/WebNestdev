@@ -447,7 +447,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
                 <strong>{billing ? (creditChart ? creditsLabel(todayCredits) : billing.usage.agentRuns) : "—"}</strong>
                 <small>{billing ? (creditChart
                   ? t("account.runsMonth", { runs: billing.cost.runs, used: creditsLabel(billing.credits?.used ?? 0), limit: creditsLabel(billing.credits?.limit ?? 0) })
-                  : t("account.runsWeek", { used: billing.usage.agentRunsWeek, limit: billing.limits.agentRunsPerWeek ?? 10 })) : "—"}</small>
+                  : t("account.runsDay", { used: billing.usage.agentRuns, limit: billing.limits.agentRunsPerDay ?? 10 })) : "—"}</small>
               </article>
             </div>
 

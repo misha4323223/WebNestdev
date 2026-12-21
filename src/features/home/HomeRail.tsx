@@ -257,8 +257,8 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
   const paid = Boolean(subscription?.renewsAt) && (subscription?.plan ?? "free") !== "free";
   const storageLimit = billing?.limits.storageBytes ?? 0;
   const storageUsed = billing?.storage?.usedBytes ?? 0;
-  const runsLimit = billing?.limits.agentRunsPerWeek ?? null;
-  const runsUsed = billing?.usage.agentRunsWeek ?? 0;
+  const runsLimit = billing?.limits.agentRunsPerDay ?? null;
+  const runsUsed = billing?.usage.agentRuns ?? 0;
   const creditPlan = Boolean(billing?.credits && billing.credits.limit > 0);
   const todayCredits = billing?.history?.days?.[billing.history.days.length - 1]?.credits ?? 0;
   // The plan the user selected is what they want to move to, so it is written next
@@ -343,7 +343,7 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
       <p className="account-muted">{paymentNotice(billing)}</p>
       <div className="rail-usage">
         {runsLimit != null && <>
-          <div><span>{t("home.billing.runsWeek")}</span><strong>{runsUsed} / {runsLimit}</strong></div>
+          <div><span>{t("home.billing.runsDay")}</span><strong>{runsUsed} / {runsLimit}</strong></div>
           <div className="usage-meter-track"><span style={{ width: `${Math.min(100, runsUsed / Math.max(1, runsLimit) * 100)}%` }}/></div>
         </>}
         {billing.credits && billing.credits.limit > 0 && <>

@@ -11,8 +11,8 @@ publishing or team roles, because those features do not exist.
 | | Старт (free) | Плюс (pro, 1 500 ₽/mo, сейчас 990 ₽) | Премиум (team, 2 500 ₽/mo, сейчас 2 000 ₽) |
 |---|---|---|---|
 | Projects | 3 | 6 | 9 |
-| Agent credits per agent/month | — (weekly run limit) | 8 000 | 16 000 |
-| Agent runs/week | 10 | no limit | no limit |
+| Agent credits per agent/month | — (daily run limit) | 8 000 | 16 000 |
+| Agent runs/day | 10 | no limit | no limit |
 | Web searches/day | 25 | 200 | 500 |
 | Generated images/day | 5 | 20 (10 credits each) | 20 (10 credits each) |
 | HTTP functions per site | — | 5 | 25 |
@@ -132,18 +132,18 @@ credits = max(credits, minimum_per_run)
   credit accounting are estimated at 10 000 tokens = 1 credit; rows of the free `free-model` are not
   converted.
 - Plan budgets are `limits.agentCreditsPerMonth`: 8 000 on Pro, 16 000 on Team. `limit: 0` means
-  “this plan has no credit pool”: the free plan counts weekly runs instead, and the UI draws no credit
+  “this plan has no credit pool”: the free plan counts daily runs instead, and the UI draws no credit
   bar for it.
 - `consumeAgentRun` checks the credit pool for a paid plan before counting the run and throws
   `CreditBudgetError` (`code: "CREDIT_BUDGET_EXHAUSTED"`, HTTP 429) when it is used up. The agent
-  panel turns that into «Кредиты исчерпаны» with the reset date instead of the weekly-quota text, and
+  panel turns that into «Кредиты исчерпаны» with the reset date instead of the daily-quota text, and
   does not offer «Продолжить».
 - The monthly pool does not roll over: unused plan credits are not carried into the next month.
   Purchased credits are different — they have their own ledger and do not expire; see below.
 - On a paid plan, a project with its own AI provider spends the user's key and the user's tokens,
-  so those runs neither count nor are blocked — neither by credits nor by the weekly run limit.
+  so those runs neither count nor are blocked — neither by credits nor by the daily run limit.
   `routes/agent-ws.ts` checks the plan and passes the answer to `consumeAgentRun`; the free plan
-  always uses the built-in model and its weekly limit, even if an old provider is still stored.
+  always uses the built-in model and its daily limit, even if an old provider is still stored.
 - Administrator token grants still work for compatibility: 10 000 granted tokens become 1 credit in
   `getCreditBudget`. The admin route also returns the new `credits` budget next to the legacy token
   budget.
@@ -224,7 +224,7 @@ one bucket would punish unrelated customers behind the same carrier NAT; the acc
 remain.
 
 Project creation is not limited per IP address: the plan's project count is per account, and a
-shared address (CGNAT, office, family) must not stop a legitimate project. Weekly runs are the
+shared address (CGNAT, office, family) must not stop a legitimate project. Daily runs are the
 anti-farm limit.
 
 A container of one project above `ABUSE_CPU_PERCENT` (95% by default) for `ABUSE_SUSTAINED_MS`
@@ -237,10 +237,11 @@ unknown workloads are. `ABUSE_WATCH=0` disables the watchdog.
 ## Enforcement and usage
 
 - Project creation checks the authenticated user's current plan and project count.
-- Agent runs consume one weekly unit at the authenticated WebSocket run boundary on the free plan;
-  the week is the UTC calendar week starting Monday 00:00. Paid plans have no weekly run cap and
-  check the monthly credit pool instead. The daily counter is still recorded for history and
-  analytics, but `agentRunsPerDay: null` and `agentRunsPerWeek: null` mean it does not block.
+- Agent runs consume one daily unit at the authenticated WebSocket run boundary on the free plan;
+  the day is the platform day (00:00 Moscow time, `platformDay`), the same boundary as images and
+  web searches. Paid plans have no daily run cap and check the monthly credit pool instead:
+  `agentRunsPerDay: null` means the daily counter does not block. `agentRunsPerWeek` is always
+  `null`; it stays in the catalog only for old clients.
 - `browser.runtime`, `browser.scenario` and `browser.screenshot` are available only while the
   «Браузерная проверка» switch is on for the run; the switch is off by default. An off run skips
   both explicit Chromium tools and automatic browser QA. The usage counter remains for analytics,
@@ -248,17 +249,19 @@ unknown workloads are. `ABUSE_WATCH=0` disables the watchdog.
 - The plan catalog and saved `PLAN_SETTINGS` no longer promise daily browser checks, daily paid runs
   or support. The saved plan features are migrated on read, so a deploy does not bring the old
   wording back.
-- `GET /api/billing` returns the plan catalog, the limits of the account's plan, today's usage,
-  the current UTC week and weekly agent-run counter, the monthly credit pool, the account's storage
-  usage and the model cost snapshot. The settings screen shows usage, the per-project storage
-  breakdown and the 80%/100% state.
+- `GET /api/billing` returns the plan catalog, the limits of the account's plan, today's usage
+  (including today's agent-run counter, which the free plan checks), the current week and weekly
+  agent-run counter kept for history, the monthly credit pool, the account's storage usage and the
+  model cost snapshot. The settings screen shows usage, the per-project storage breakdown and the
+  80%/100% state.
 - Storage sizes are reconciled after startup and once a day (one replica at a time), and the account
   can refresh them from settings. The schedule, thresholds and known gaps are in [STORAGE.md](STORAGE.md).
 - Usage is stored as append-only daily events plus per-user/day/kind counters in YDB. The free
-  agent-run limit also keeps a per-user/week counter (`agentRunsWeek`) in the same table, so the
-  Monday reset needs no cleanup job. Counter updates and usage-event inserts are committed in one
-  serializable read-write transaction; retryable transaction conflicts are retried by the YDB query
-  SDK. JSON mode derives the week from daily events.
+  agent-run limit uses the daily `agentRuns` counter in the same table, so the midnight reset needs
+  no cleanup job; `agentRunsWeek` in the snapshot is derived from the daily rows for history. Counter
+  updates and usage-event inserts are committed in one serializable read-write transaction; retryable
+  transaction conflicts are retried by the YDB query SDK. JSON mode derives the week from daily
+  events.
 - YDB project creation reserves a per-user project counter and inserts the project in one
   serializable transaction. Existing projects are counted when the per-user counter is first
   initialized.

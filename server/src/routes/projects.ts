@@ -128,7 +128,7 @@ export async function registerProjectRoutes(app:FastifyInstance){
     const user=await requireUser(request,reply); if(!user)return;
     const body=z.object({name:z.string().max(120).optional()}).parse(request.body);
     // IP не ограничивает число проектов: счётчик по адресу бил бы по общим сетям, а от фермы
-    // аккаунтов защищает недельная квота запусков и обычный rate limit регистрации.
+    // аккаунтов защищает дневная квота запусков и обычный rate limit регистрации.
     const plan = await accountPlanFor(user.id);
     const limit=limitsForPlan(plan).projects;
     try{

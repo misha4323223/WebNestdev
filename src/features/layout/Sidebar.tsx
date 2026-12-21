@@ -30,7 +30,7 @@ type SidebarPlanInfo={name:string;chosen:string|null;planId:string;used:number;l
 
 /**
  * Бесплатный лимит в колонке. Считать «шаги» человеку неудобно: внутри одного запуска агент делает
- * много шагов, а ограничение — 10 запусков на встроенной модели за календарную неделю. Поэтому
+ * много шагов, а ограничение — 10 запусков на встроенной модели за календарный день. Поэтому
  * показывается доля израсходованного: 4 из 10 — это 40 %, без токенов и без арифметики в голове.
  * Цвет шкалы — не украшение: к концу лимита он плавно уходит от хаки к красному.
  */
@@ -66,8 +66,8 @@ function usePlanInfo(){
           name:current?.name??"Старт",
           chosen:isPendingChoice(planChoice,data)?planName(data,chosenPlanId(planChoice)):null,
           planId:activePlanId(data),
-          used:data.usage.agentRunsWeek ?? 0,
-          limit:data.limits.agentRunsPerWeek ?? null,
+          used:data.usage.agentRuns ?? 0,
+          limit:data.limits.agentRunsPerDay ?? null,
           storageUsed:data.storage?.usedBytes ?? 0,
           storageLimit:data.limits.storageBytes ?? 0,
         });

@@ -381,8 +381,8 @@ All three limits are printed at startup (`[agent] …`, `[sandbox] …`).
 - `AGENT_MAX_CONCURRENT_RUNS` (default `150`) — conversations running at once. A run that arrives
   while the limit is reached waits in a queue (`AGENT_MAX_QUEUE`, default `200`) and the panel says
   so instead of looking stuck; `AGENT_QUEUE_TIMEOUT_MS` (default `300000`) bounds the wait, and a
-  closed tab or a pressed stop releases the place at once. The weekly run quota is consumed only
-  once the run really starts, so a full queue never spends one of the user's weekly runs; a request
+  closed tab or a pressed stop releases the place at once. The daily run quota is consumed only
+  once the run really starts, so a full queue never spends one of the user's daily runs; a request
   that finds no place at all is answered with `SERVER_BUSY`. Raise this with the provider's rate
   limit (and the budget), not with the host's memory.
 - `SANDBOX_MAX_CONCURRENT` (default `2`) — **the memory limit of the platform**. Every command

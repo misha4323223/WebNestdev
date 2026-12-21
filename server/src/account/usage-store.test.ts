@@ -15,7 +15,7 @@ const { consumeAgentRun, consumeUsage, getBillingHistory, getCreditBudget, getTo
 const { grantSubscription } = await import("../billing/store.js");
 const { createCreditPurchase, creditBalance, markCreditPurchasePaid } = await import("../billing/credit-store.js");
 
-test("weekly free quota blocks the next run and usage is isolated per account", async () => {
+test("daily free quota blocks the next run and usage is isolated per account", async () => {
   const userId = "quota-test-" + randomUUID();
   const otherUserId = "quota-test-" + randomUUID();
   for (let index = 0; index < 10; index++) await consumeUsage(userId, "agentRuns", "free");
@@ -33,27 +33,30 @@ test("weekly free quota blocks the next run and usage is isolated per account", 
 });
 
 /**
- * Недельная квота обнуляется в понедельник 00:00 по Москве, а не в полночь каждого дня. Проверяем
- * переход через границу недели: в воскресенье лимит ещё исчерпан, в понедельник снова доступен.
+ * Дневная квота обнуляется в 00:00 по Москве. Проверяем обе стороны границы: в полночь по
+ * Москве (21:30 UTC) дня ещё тот же — лимит исчерпан; в 00:30 по Москве (21:30 UTC) уже новый
+ * день — запуск снова доступен, хотя неделя не закончилась.
  */
-test("free agent quota resets on the next calendar week, not on the next day", async () => {
-  const userId = "quota-week-reset-" + randomUUID();
-  const monday = new Date("2026-01-05T12:00:00.000Z");
-  const tuesday = new Date("2026-01-06T12:00:00.000Z");
-  const nextMonday = new Date("2026-01-12T12:00:00.000Z");
-  for (let index = 0; index < 10; index++) await consumeUsage(userId, "agentRuns", "free", monday);
-  await assert.rejects(() => consumeUsage(userId, "agentRuns", "free", tuesday), UsageLimitError);
-  const nextWeek = await consumeUsage(userId, "agentRuns", "free", nextMonday);
-  assert.equal(nextWeek.agentRuns, 1, "понедельничный запуск попадает в новый день");
-  assert.equal(nextWeek.agentRunsWeek, 1, "и в новую неделю");
-  assert.equal(nextWeek.weekStart, "2026-01-12");
+test("free agent quota resets on the next platform day, not on the next week", async () => {
+  const userId = "quota-day-reset-" + randomUUID();
+  const morning = new Date("2026-01-05T12:00:00.000Z");
+  const lateEvening = new Date("2026-01-05T20:30:00.000Z"); // 23:30 по Москве — тот же день
+  const afterMidnight = new Date("2026-01-05T21:30:00.000Z"); // 00:30 по Москве — уже вторник
+  for (let index = 0; index < 10; index++) await consumeUsage(userId, "agentRuns", "free", morning);
+  await assert.rejects(() => consumeUsage(userId, "agentRuns", "free", lateEvening), UsageLimitError);
+  const nextDay = await consumeUsage(userId, "agentRuns", "free", afterMidnight);
+  assert.equal(nextDay.date, "2026-01-06");
+  assert.equal(nextDay.agentRuns, 1, "во второй день запуск снова доступен");
+  const nextSnapshot = await getUsageSnapshot(userId, afterMidnight);
+  assert.equal(nextSnapshot.agentRunsWeek, 11, "недельный счётчик для истории складывает оба дня");
+  assert.equal(nextSnapshot.weekStart, "2026-01-05");
 });
 
 /**
- * На платном тарифе недельного лимита нет: расход ограничивают кредиты, а счётчик запусков остаётся
+ * На платном тарифе дневного лимита нет: расход ограничивают кредиты, а счётчик запусков остаётся
  * только для истории. Проверяем больше прежнего потолка в 100 запусков.
  */
-test("paid plans do not stop runs at a weekly cap: credits are the limit", async () => {
+test("paid plans do not stop runs at a daily cap: credits are the limit", async () => {
   const userId = "quota-paid-" + randomUUID();
   for (let index = 0; index < 120; index++) await consumeUsage(userId, "agentRuns", "pro");
   assert.equal((await getUsageSnapshot(userId)).agentRuns, 120);
@@ -90,7 +93,7 @@ test("a run on the project's own provider does not spend the platform quota", as
   const userId = "quota-own-provider-" + randomUUID();
   for (let index = 0; index < 15; index++) await consumeAgentRun(userId, { ownProvider: true });
   assert.equal((await getUsageSnapshot(userId)).agentRuns, 0, "запуски за свой счёт не считаются");
-  // Квота платформы осталась целой: на встроенной модели доступны все 10 запусков недели.
+  // Квота платформы осталась целой: на встроенной модели доступны все 10 запусков дня.
   for (let index = 0; index < 10; index++) await consumeAgentRun(userId, { ownProvider: false });
   assert.equal((await getUsageSnapshot(userId)).agentRuns, 10);
   assert.equal((await getUsageSnapshot(userId)).agentRunsWeek, 10);
@@ -242,7 +245,7 @@ test("billing history returns a zero-filled week with today's usage in the last 
   assert.equal(yesterday.agentRuns + yesterday.browserChecks + yesterday.webSearches, 0);
 });
 
-test("concurrent reservations never exceed the weekly quota", async () => {
+test("concurrent reservations never exceed the daily quota", async () => {
   const userId = "quota-concurrency-" + randomUUID();
   const results = await Promise.allSettled(
     Array.from({ length: 20 }, () => consumeUsage(userId, "agentRuns", "free")),

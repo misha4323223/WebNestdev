@@ -29,8 +29,8 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
   const creditState = creditLimit > 0
     ? (creditRemaining <= 0 ? "full" : creditUsed >= creditLimit * 0.8 ? "warning" : "ok")
     : "ok";
-  const runsLimit = billing.limits.agentRunsPerWeek ?? null;
-  const runsUsed = billing.usage.agentRunsWeek ?? 0;
+  const runsLimit = billing.limits.agentRunsPerDay ?? null;
+  const runsUsed = billing.usage.agentRuns ?? 0;
 
   const storageLimit = billing.limits.storageBytes ?? 0;
   const storageUsed = billing.storage?.usedBytes ?? 0;
@@ -92,13 +92,13 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
         <span className="eyebrow">{t("billing.usage.eyebrow")}</span>
         <h2>{t("billing.usage.title")}</h2>
       </div>
-      <small>{t("billing.usage.today", { date: billing.usage.date, week: billing.usage.weekStart })}</small>
+      <small>{t("billing.usage.today", { date: billing.usage.date })}</small>
     </div>
 
     <div className="usage-overview-grid">
       <article className={"usage-resource" + (creditState === "ok" ? "" : " is-" + creditState)}>
         <header>
-          <span>{creditLimit > 0 ? t("billing.usage.agentCredits") : t("billing.usage.weekRuns")}</span>
+          <span>{creditLimit > 0 ? t("billing.usage.agentCredits") : t("billing.usage.dayRuns")}</span>
           <strong>{creditLimit > 0
             ? creditsLabel(creditUsed) + " / " + creditsLabel(creditLimit)
             : runsLimit != null
@@ -119,14 +119,14 @@ export function UsageOverview({ billing, paid, onTopUp, onRefreshStorage, refres
             : runsLimit != null
               ? <>
                   <span><em>{t("billing.usage.left")}</em><b>{Math.max(0, runsLimit - runsUsed)}</b></span>
-                  <span><em>{t("billing.usage.limit")}</em><b>{t("billing.usage.perWeek", { count: runsLimit })}</b></span>
+                  <span><em>{t("billing.usage.limit")}</em><b>{t("billing.usage.perDay", { count: runsLimit })}</b></span>
                 </>
               : <span><em>{t("billing.usage.credits")}</em><b>{t("billing.usage.notConnected")}</b></span>}
         </div>
         <p className="usage-resource-note">{creditLimit > 0
           ? t("billing.usage.monthReset")
           : runsLimit != null
-            ? t("billing.usage.weekReset")
+            ? t("billing.usage.dayReset")
             : t("billing.usage.noCredits")}</p>
         {paid && onTopUp && <button type="button" className="ghost-button usage-resource-action" onClick={onTopUp}>
           <Plus size={12}/> {t("billing.page.topUp")}

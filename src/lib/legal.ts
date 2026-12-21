@@ -11,7 +11,9 @@ export type LegalDocId =
   | "offer"
   | "terms"
   | "abuse"
+  | "vulnerability"
   | "privacy"
+  | "subprocessors"
   | "consent"
   | "cookies"
   | "payments"
@@ -34,8 +36,8 @@ export const SITE = {
   domain: "nestdev.ru",
   url: "https://nestdev.ru",
   /** Редакция документов: одна дата на все страницы, чтобы не расходились версии. */
-  updated: "24 ноября 2026 г.",
-  version: "2.2",
+  updated: "22 декабря 2026 г.",
+  version: "2.9",
 };
 
 /**
@@ -89,7 +91,7 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     short: "Соглашение",
     summary: "Правила работы с аккаунтом, проектами, ИИ-функциями и допустимое использование сервиса.",
     group: "Договор",
-    updated: "27 октября 2026 г.",
+    updated: "22 декабря 2026 г.",
   },
   {
     id: "abuse",
@@ -100,12 +102,28 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     updated: "22 ноября 2026 г.",
   },
   {
+    id: "vulnerability",
+    title: "Раскрытие уязвимостей",
+    short: "Уязвимости",
+    summary: "Как сообщить о проблеме безопасности и почему добросовестное исследование не считается нарушением.",
+    group: "Правила",
+    updated: "22 декабря 2026 г.",
+  },
+  {
     id: "privacy",
     title: "Политика обработки персональных данных",
     short: "Персональные данные",
     summary: "Какие данные собираем, зачем, кому передаём, сколько храним и как отозвать согласие.",
     group: "Данные",
-    updated: "27 октября 2026 г.",
+    updated: "22 декабря 2026 г.",
+  },
+  {
+    id: "subprocessors",
+    title: "Третьи лица и субпроцессоры",
+    short: "Субпроцессоры",
+    summary: "Кто помогает работе Сервиса: платежи, облако, почта, вход и модель ИИ, — и какие документы действуют.",
+    group: "Данные",
+    updated: "22 декабря 2026 г.",
   },
   {
     id: "consent",
@@ -143,11 +161,11 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
   },
   {
     id: "security",
-    title: "Безопасность ключей и проектов",
+    title: "Безопасность платформы",
     short: "Безопасность",
-    summary: "Как хранятся ключи и токены, что видит агент и какие меры защищают данные.",
+    summary: "Как защищены аккаунт, данные, ключи и проекты.",
     group: "Сведения",
-    updated: "22 ноября 2026 г.",
+    updated: "22 декабря 2026 г.",
   },
   {
     id: "contacts",
@@ -182,7 +200,9 @@ export const LEGAL_FOOTER_LINKS: LegalDocId[] = [
   "offer",
   "terms",
   "abuse",
+  "vulnerability",
   "privacy",
+  "subprocessors",
   "security",
   "payments",
   "cookies",

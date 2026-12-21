@@ -61,14 +61,14 @@ describe("UsageOverview", () => {
     expect(onTopUp).not.toHaveBeenCalled();
   });
 
-  it("на бесплатном тарифе показывает недельный лимит запусков вместо кредитов", () => {
+  it("на бесплатном тарифе показывает дневной лимит запусков вместо кредитов", () => {
     const data = billing({
       plan: "free",
       credits: undefined,
       limits: {
         projects: 3,
-        agentRunsPerDay: null,
-        agentRunsPerWeek: 10,
+        agentRunsPerDay: 10,
+        agentRunsPerWeek: null,
         browserChecksPerDay: null,
         webSearchesPerDay: 0,
         storageBytes: 1000,
@@ -86,9 +86,9 @@ describe("UsageOverview", () => {
 
     render(<UsageOverview billing={data} paid={false} />);
 
-    expect(screen.getByText(/Запуски на неделе/)).toBeTruthy();
+    expect(screen.getByText(/Запуски за сегодня/)).toBeTruthy();
     expect(screen.getByText("4 / 10")).toBeTruthy();
-    expect(screen.getByText(/10 запусков в неделю/)).toBeTruthy();
+    expect(screen.getByText(/10 запусков в день/)).toBeTruthy();
   });
 
   it("не показывает токены и таблицу моделей", () => {

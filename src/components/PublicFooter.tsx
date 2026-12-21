@@ -18,8 +18,8 @@ export function PublicFooter({ linkTo, onCookieSettings }: {
 }) {
   const { t } = useI18n();
   const to = (path: string) => linkTo?.(path) ?? { href: path };
-  const documents: LegalDocId[] = ["offer", "terms", "privacy", "cookies"];
-  const support: LegalDocId[] = ["abuse", "security"];
+  const documents: LegalDocId[] = ["offer", "terms", "privacy", "subprocessors", "cookies"];
+  const support: LegalDocId[] = ["abuse", "vulnerability", "security"];
 
   return <div className="public-footer">
     <div className="home-footer-groups">
