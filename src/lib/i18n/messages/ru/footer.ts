@@ -4,6 +4,7 @@ export const footer = {
   "footer.blog": "О платформе",
   "footer.documents": "Документы",
   "footer.support": "Поддержка",
+  "footer.status": "Статус сервиса",
   "footer.contacts": "Контакты",
   "footer.cookie": "Cookie-настройки",
   "footer.revision": "Редакция {version} · {updated}",

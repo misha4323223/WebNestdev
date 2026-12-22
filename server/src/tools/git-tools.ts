@@ -6,6 +6,7 @@ import { registerTool } from "../tool-registry.js";
 import { isSecretProjectPath } from "../secrets/secret-paths.js";
 import { findSecretEnvFiles } from "../sandbox/secret-mask.js";
 import { approveMutation } from "./mutation-approval.js";
+import { logOrgProjectAction } from "../organizations/project-audit.js";
 
 /**
  * Отсутствие git в образе песочницы — не состояние репозитория, а ответ оболочки
@@ -307,12 +308,23 @@ registerTool({
     // автором через isomorphic-git, а CLI без него отвечает «Author identity unknown». Тот же
     // автор, что у контрольных точек, — только для коммита агента, настройки проекта не трогаются.
     const identity = "-c user.name='" + GIT_AUTHOR.name + "' -c user.email='" + GIT_AUTHOR.email + "'";
-    return assertGitAvailable(await runInSandbox(
+    const result = assertGitAvailable(await runInSandbox(
       sandbox,
       "git " + identity + " commit -m '" + quoted + "'",
       sandbox.root,
       { signal: context.signal, maskSecretEnvFiles: true },
     ));
+    if (result.ok) {
+      const head = await runInSandbox(sandbox, "git rev-parse --short HEAD", sandbox.root, { signal: context.signal, maskSecretEnvFiles: true }).catch(() => null);
+      const sha = head?.ok ? head.stdout.trim() : "";
+      await logOrgProjectAction({
+        projectId: context.projectId,
+        action: "project.committed",
+        actor: { id: context.userId },
+        details: { message, ...(sha ? { sha } : {}) },
+      });
+    }
+    return result;
   },
 });
 

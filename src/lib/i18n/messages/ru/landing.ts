@@ -52,7 +52,7 @@ export const landing = {
   "landing.features.lead": "Начните с идеи, выберите направление и развивайте проект вместе с нашим Агентом.",
   "landing.feature.sites.title": "Сайты",
   "landing.feature.sites.text": "Создавайте страницы, продумывайте структуру и публикуйте готовый сайт.",
-  "landing.feature.games.title": "Игры",
+  "landing.feature.games.title": "3D и 2D игры",
   "landing.feature.games.text": "Разрабатывайте игровые механики, уровни и собственные игровые миры.",
   "landing.feature.models.title": "3D-модели",
   "landing.feature.models.text": "Создавайте и дорабатывайте объекты и визуальные сцены в 3D.",

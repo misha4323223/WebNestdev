@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -81,6 +81,11 @@ function open(value: string, key: Buffer): string {
   const decipher = createDecipheriv("aes-256-gcm", key, iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+}
+
+/** Ключ для HMAC-подписи короткоживущих токенов (например, челленджа 2FA), производный от ключа шифрования. */
+export function hmacSecret(purpose: string): Buffer {
+  return createHmac("sha256", encryptionKey()).update(purpose, "utf8").digest();
 }
 
 export function encryptSecret(value: string): string {

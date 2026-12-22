@@ -29,6 +29,19 @@ export type TemplateGroup = { id: string; nameKey: MessageKey; shortKey: Message
  */
 export const templateGroups: TemplateGroup[] = [
   {
+    id: "business", nameKey: "home.group.business.name", shortKey: "home.group.business.short", blurbKey: "home.group.business.blurb",
+    templates: [
+      { id: "repair", nameKey: "home.template.repair.name", noteKey: "home.template.repair.note", promptKey: "home.template.repair.prompt", preview: "repair", featured: true },
+      { id: "salon", nameKey: "home.template.salon.name", noteKey: "home.template.salon.note", promptKey: "home.template.salon.prompt", preview: "salon", featured: true },
+      { id: "food", nameKey: "home.template.food.name", noteKey: "home.template.food.note", promptKey: "home.template.food.prompt", preview: "food", featured: true },
+      { id: "workshop", nameKey: "home.template.workshop.name", noteKey: "home.template.workshop.note", promptKey: "home.template.workshop.prompt", preview: "workshop", featured: true },
+      { id: "coffee", nameKey: "home.template.coffee.name", noteKey: "home.template.coffee.note", promptKey: "home.template.coffee.prompt", preview: "coffee" },
+      { id: "ceramics", nameKey: "home.template.ceramics.name", noteKey: "home.template.ceramics.note", promptKey: "home.template.ceramics.prompt", preview: "ceramics" },
+      { id: "fitness", nameKey: "home.template.fitness.name", noteKey: "home.template.fitness.note", promptKey: "home.template.fitness.prompt", preview: "fitness" },
+      { id: "photo", nameKey: "home.template.photo.name", noteKey: "home.template.photo.note", promptKey: "home.template.photo.prompt", preview: "photo" },
+    ],
+  },
+  {
     id: "sites", nameKey: "home.group.sites.name", shortKey: "home.group.sites.short", blurbKey: "home.group.sites.blurb",
     templates: [
       { id: "landing", nameKey: "home.template.landing.name", noteKey: "home.template.landing.note", promptKey: "home.template.landing.prompt", preview: "landing", featured: true },
@@ -80,18 +93,14 @@ export function templateTier(template: Template): TemplateTier {
   return template.tier ?? "free";
 }
 
-/** Фильтры над полкой: «для вас» — отобранное, «все» и по одному на каждое направление. */
+/** Фильтры над полкой: «все» и по одному на каждое направление. */
 export const starterFilters: Array<{ id: string; labelKey: MessageKey }> = [
-  { id: "featured", labelKey: "home.filter.featured" },
   { id: "all", labelKey: "home.filter.all" },
   ...templateGroups.map(group => ({ id: group.id, labelKey: group.shortKey })),
 ];
 
-/** Карточки выбранного фильтра. «Для вас» смешивает направления, но остаётся одной строкой. */
+/** Карточки выбранного фильтра: «все» или одно направление. */
 export function starterItemsFor(filter: string) {
-  if (filter === "featured") {
-    return templateGroups.flatMap(group => group.templates.filter(template => template.featured).map(template => ({ group, template })));
-  }
   const groups = filter === "all" ? templateGroups : templateGroups.filter(group => group.id === filter);
   return groups.flatMap(group => group.templates.map(template => ({ group, template })));
 }

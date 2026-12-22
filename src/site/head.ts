@@ -17,7 +17,11 @@ export function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+/** Картинка для превью ссылок у страниц без своей обложки: документы, блог, статус. */
+const DEFAULT_OG_IMAGE = SITE.url + "/landing/hero.webp";
+
 function metaTags(page: PublicPage): string[] {
+  const image = page.image ?? DEFAULT_OG_IMAGE;
   const tags = [
     ...(page.noindex ? [`<meta name="robots" content="noindex, follow"/>`] : []),
     `<meta name="description" content="${escapeHtml(page.description)}"/>`,
@@ -28,15 +32,11 @@ function metaTags(page: PublicPage): string[] {
     `<meta property="og:title" content="${escapeHtml(page.title)}"/>`,
     `<meta property="og:description" content="${escapeHtml(page.description)}"/>`,
     `<meta property="og:url" content="${escapeHtml(page.canonical)}"/>`,
+    `<meta property="og:image" content="${escapeHtml(image)}"/>`,
+    `<meta name="twitter:card" content="summary_large_image"/>`,
+    `<meta name="twitter:title" content="${escapeHtml(page.title)}"/>`,
+    `<meta name="twitter:description" content="${escapeHtml(page.description)}"/>`,
   ];
-  if (page.image) {
-    tags.push(`<meta property="og:image" content="${escapeHtml(page.image)}"/>`);
-    tags.push(`<meta name="twitter:card" content="summary_large_image"/>`);
-  } else {
-    tags.push(`<meta name="twitter:card" content="summary"/>`);
-  }
-  tags.push(`<meta name="twitter:title" content="${escapeHtml(page.title)}"/>`);
-  tags.push(`<meta name="twitter:description" content="${escapeHtml(page.description)}"/>`);
   return tags;
 }
 
@@ -85,12 +85,12 @@ function pageGraph(page: PublicPage): Record<string, unknown>[] {
     graph.push({
       "@type": "Article",
       "@id": page.canonical + "#article",
-      headline: page.title,
+      headline: page.article.headline ?? page.title,
       description: page.description,
       url: page.canonical,
       mainEntityOfPage: { "@id": page.canonical },
       inLanguage: "ru-RU",
-      ...(page.image ? { image: [page.image] } : {}),
+      image: [page.image ?? DEFAULT_OG_IMAGE],
       ...(page.article.published ? { datePublished: page.article.published } : {}),
       ...(page.lastmod ? { dateModified: page.lastmod } : {}),
       ...(page.article.section ? { articleSection: page.article.section } : {}),

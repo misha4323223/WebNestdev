@@ -17,6 +17,7 @@ import { TransferProjectDialog } from "./TransferProjectDialog";
 import { ProjectIcon } from "../../components/ProjectIcon";
 import { PlanPickerModal } from "../billing/PlanPickerModal";
 import { SubscriptionPage } from "../billing/SubscriptionPage";
+import { OrganizationsHub } from "../organizations/OrganizationsHub";
 import { conversationMemoryKey } from "../workspace/useWorkspace";
 import { SELLER, legalDoc, legalPath } from "../../lib/legal";
 import { ideaKickoff } from "../../lib/agent-kickoff";
@@ -55,7 +56,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   const [transferring,setTransferring]=useState<Project|null>(null);
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
-  const [page,setPage]=useState<"home"|"subscription">("home");
+  const [page,setPage]=useState<"home"|"subscription"|"organizations">("home");
   // Какая карточка открыта на странице тарифов: обзор и описание — один маршрут,
   // поэтому переход из окна выбора не теряет загруженный биллинг и работает без перезагрузки.
   const [planDetail,setPlanDetail]=useState<PlanId|null>(null);
@@ -65,9 +66,9 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   const [tab,setTab]=useState<HomeTab>("home");
   // Все категории колонки свёрнуты при открытии: человек сначала видит оглавление, а не его раздел.
   const [section,setSection]=useState<RailSection|null>(null);
-  // Полка шаблонов открыта на «Для вас»: примеры видны сразу, а фильтры переключают
+  // Полка шаблонов открыта на «Все»: видны все шаблоны, а фильтры переключают
   // направление, не раскрывая блок заново (как список стартов в референсе).
-  const [starterFilter,setStarterFilter]=useState("featured");
+  const [starterFilter,setStarterFilter]=useState("all");
   const [account,setAccount]=useState<AccountEntitlements|null>(null);
   const [templateNotice,setTemplateNotice]=useState("");
   const entitlements=account?.entitlements??null;
@@ -348,6 +349,8 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
     void start(t(template.nameKey),{plannerPrompt:templateKickoff(group,template),title:templateKickoffTitle(template)});
   }
 
+  if(page==="organizations")return <OrganizationsHub onBack={()=>setPage("home")}/>;
+
   if(page==="subscription")return <>
     <SubscriptionPage
       onBack={()=>{setPlanDetail(null);setPage("home")}}
@@ -391,7 +394,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           {/* Аккаунт — не краткая справка в узкой колонке, а тот же полный раздел
               «Настройки аккаунта», что и в рабочем кабинете: профиль, тарифы, база, безопасность. */}
           {tab === "account" && <div className="home-account-view">
-            <AccountSettingsPanel projectId={activeProject?.id} projectName={activeProject?.name} onLogout={()=>void exit()}/>
+            <AccountSettingsPanel projectId={activeProject?.id} projectName={activeProject?.name} onLogout={()=>void exit()} onOpenOrganizations={()=>setPage("organizations")}/>
           </div>}
 
           {/* Рабочая область живёт дальше на главной, поэтому запуск виден и здесь. */}
@@ -453,7 +456,6 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                   type="button"
                   className={"starter-card"+(available?"":" is-locked")}
                   onClick={()=>chooseTemplate(group,template)}
-                  title={t("home.starters.cardTitle",{prompt:available?t(template.promptKey):(template.whyKey?t(template.whyKey):t("home.starters.lockedTitle"))})}
                 >
                   <span className="starter-shot"><TemplatePreview kind={template.preview}/></span>
                   <span className="starter-card-foot">
@@ -552,7 +554,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
               </FooterGroup>
               <FooterGroup id="home-footer-documents" title={t("home.footer.documents")}>
-                {(["offer", "terms", "privacy", "subprocessors", "cookies"] as const).map(id => (
+                {(["offer", "terms", "ai", "publishing", "privacy", "subprocessors", "cookies"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
               </FooterGroup>
@@ -560,6 +562,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 {(["abuse", "vulnerability", "security"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
+                <a href="/status" target="_blank" rel="noopener noreferrer">{t("home.footer.status")}</a>
               </FooterGroup>
               <FooterGroup id="home-footer-contacts" title={t("home.footer.contacts")}>
                 <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>

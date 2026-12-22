@@ -371,7 +371,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const site = await getSiteByProject(params.id);
     if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сначала создайте сайт", code: "SITE_NOT_FOUND" });
     try {
-      const started = await startPublish(site.id, auth.user.id);
+      const started = await startPublish(site.id, auth.user.id, { id: auth.actor.id, email: auth.actor.email });
       await recordAudit({ action: "hosting.publish.requested", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
       return reply.code(202).send({
         site: publicSite(started.site),
@@ -389,7 +389,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const site = await getSiteByProject(params.id);
     if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     try {
-      const activated = await startRollback(site.id, auth.user.id, params.releaseId);
+      const activated = await startRollback(site.id, auth.user.id, params.releaseId, { id: auth.actor.id, email: auth.actor.email });
       await recordAudit({ action: "hosting.rolled.back", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug + ": " + params.releaseId, ip: request.ip }).catch(() => undefined);
       return reply.send({
         site: publicSite(activated.site),

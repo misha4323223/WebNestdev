@@ -40,11 +40,15 @@ describe("карта публичных страниц", () => {
   it("документы включены все, включая те, которых не было в старом sitemap", () => {
     expect(pages.some(page => page.path === "/legal/security")).toBe(true);
     expect(pages.some(page => page.path === "/legal/subprocessors")).toBe(true);
+    expect(pages.some(page => page.path === "/legal/ai")).toBe(true);
+    expect(pages.some(page => page.path === "/legal/publishing")).toBe(true);
+    expect(pages.some(page => page.path === "/legal/dpa")).toBe(true);
+    expect(pages.some(page => page.path === "/status")).toBe(true);
     expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(LEGAL_DOCS.length);
   });
 
-  it("пять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
-    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/ai-ide", "/vibe-coding"];
+  it("девять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
+    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide", "/vibe-coding"];
     for (const path of landingPaths) {
       const page = pages.find(item => item.path === path);
       expect(page, path).toBeDefined();
@@ -78,6 +82,18 @@ describe("карта публичных страниц", () => {
       expect(item.url.startsWith(SITE.url + "/showcase#")).toBe(true);
     }
     expect(page?.excludeFromSitemap).toBeUndefined();
+  });
+
+  it("у статьи о компаниях свой SEO-заголовок и свежая дата в карте", () => {
+    const page = pageMeta("/blog/companies-and-departments");
+    expect(page?.title).toBe("ИИ для вашего бизнеса — NestDev");
+    expect(page?.breadcrumb?.[1]?.name).toBe("Компании в NestDev для вашего бизнеса");
+    expect(page?.description).toContain("компанию");
+    expect(page?.lastmod).toBe("2026-12-22");
+    expect(page?.image).toBe(SITE.url + "/blog/companies.webp");
+    expect(page?.article?.section).toBe("Компании");
+    expect(pageMeta("/blog")?.lastmod).toBe("2026-12-22");
+    expect(pageMeta("/")?.lastmod).toBe("2026-12-22");
   });
 
   it("pageMeta находит страницу и не зависит от косой черты", () => {

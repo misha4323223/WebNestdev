@@ -7,6 +7,8 @@ import { LandingPageScreen } from "./features/landing-pages/LandingPageScreen";
 import { isLandingPagePath } from "./features/landing-pages/landing-pages";
 import { ShowcaseScreen } from "./features/showcase/ShowcaseScreen";
 import { isShowcasePath } from "./features/showcase/showcase";
+import { StatusPage } from "./features/status/StatusPage";
+import { isStatusPath } from "./features/status/status";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { renderHead, renderNotFoundHead } from "./site/head";
 import { buildPublicPages, type PublicPage } from "./site/routes";
@@ -52,6 +54,8 @@ function renderPageBody(page: PublicPage): string {
     markup = renderToStaticMarkup(<ShowcaseScreen path={page.path}/>);
   } else if (page.path === "/register" || page.path === "/login") {
     markup = renderToStaticMarkup(<AuthScreen onAuthenticated={() => {}} initialMode={page.path === "/register" ? "register" : "login"}/>);
+  } else if (isStatusPath(page.path)) {
+    markup = renderToStaticMarkup(<StatusPage/>);
   } else if (page.path.startsWith("/blog")) {
     markup = renderToStaticMarkup(<BlogScreen path={page.path}/>);
   } else {

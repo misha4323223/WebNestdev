@@ -114,4 +114,10 @@ export const auth: Partial<Record<MessageKey, string>> = {
   "auth.modal.legal.and": " and our ",
   "auth.modal.legal.terms": "Terms of Service",
   "auth.modal.legal.after": ".",
+  "auth.2fa.title": "Two-factor sign-in",
+  "auth.2fa.hint": "Enter the 6-digit code from your authenticator app or a recovery code.",
+  "auth.2fa.code": "Confirmation code",
+  "auth.2fa.submit": "Confirm",
+  "auth.2fa.submitting": "Checking...",
+  "auth.2fa.back": "Back to sign-in",
 };

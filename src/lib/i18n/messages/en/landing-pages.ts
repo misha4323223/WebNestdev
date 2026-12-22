@@ -13,6 +13,7 @@ export const landingPages: Partial<Record<MessageKey, string>> = {
   "landingPage.benefits.eyebrow": "Capabilities",
   "landingPage.benefits.title": "What NestDev gives you",
   "landingPage.benefits.lead": "Platform tools for your task — from the first version to publishing.",
+  "landingPage.example.eyebrow": "Website example",
   "landingPage.how.eyebrow": "How it works",
   "landingPage.how.title": "Three steps to the result",
   "landingPage.faq.eyebrow": "Questions and answers",

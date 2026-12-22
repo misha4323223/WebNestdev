@@ -6,6 +6,7 @@ import { isLegalPath } from "./lib/legal";
 import { isBlogPath } from "./features/blog/blog-posts";
 import { isLandingPagePath } from "./features/landing-pages/landing-pages";
 import { isShowcasePath } from "./features/showcase/showcase";
+import { isStatusPath } from "./features/status/status";
 import { watchForNewBuild } from "./lib/app-build";
 import { loadCachedPreferences } from "./lib/preferences";
 import { startAnalyticsWithConsent } from "./lib/analytics";
@@ -21,6 +22,8 @@ const BlogScreen = lazy(() => import("./features/blog/BlogScreen").then(module =
 const LandingPageScreen = lazy(() => import("./features/landing-pages/LandingPageScreen").then(module => ({ default: module.LandingPageScreen })));
 // Витрина примеров тоже открывается без входа и грузится отдельным чанком.
 const ShowcaseScreen = lazy(() => import("./features/showcase/ShowcaseScreen").then(module => ({ default: module.ShowcaseScreen })));
+// Страница статуса публичная и лёгкая: отдельный чанк, без входа в аккаунт.
+const StatusPage = lazy(() => import("./features/status/StatusPage").then(module => ({ default: module.StatusPage })));
 // Страница о публикации тоже открывается без входа и тянется отдельным чанком: в стартовом
 // бандле она не нужна ни гостю, ни вошедшему пользователю.
 
@@ -40,8 +43,11 @@ export function App(){
   const blog = isBlogPath(window.location.pathname);
   const landingPage = isLandingPagePath(window.location.pathname);
   const showcase = isShowcasePath(window.location.pathname);
+  const status = isStatusPath(window.location.pathname);
   return <div className="app">
-    {showcase
+    {status
+      ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><StatusPage/></Suspense>
+      : showcase
       ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><ShowcaseScreen/></Suspense>
       : landingPage
       ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><LandingPageScreen/></Suspense>

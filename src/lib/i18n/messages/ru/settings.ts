@@ -4,6 +4,7 @@ export const settings = {
   "settings.title": "Настройки аккаунта",
   "settings.loading": "Загружаем настройки аккаунта…",
   "settings.nav.account": "Аккаунт",
+  "settings.nav.companies": "Компании",
   "settings.nav.database": "База данных",
   "settings.nav.security": "Безопасность",
   "settings.nav.preferences": "Предпочтения",

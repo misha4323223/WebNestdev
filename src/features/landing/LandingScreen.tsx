@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { AuthModal, type AuthModalRequest } from "./AuthModal";
+import { useTypewriterHint } from "./useTypewriterHint";
 import { LocaleSwitch } from "../../components/LocaleSwitch";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
 import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 import { LANDING_PAGES } from "../landing-pages/landing-pages";
+
+// Ссылки в карточках направлений собраны в выпадающие списки: страниц становится больше,
+// а карточки должны оставаться компактными.
+const BEGINNER_LANDING_PAGES = LANDING_PAGES.filter(page => page.audience === "beginner");
+const DEVELOPER_LANDING_PAGES = LANDING_PAGES.filter(page => page.audience === "developer");
 import "./landing.css";
 import "../landing-pages/landing-pages.css";
 
@@ -21,7 +27,7 @@ export const LANDING_TITLE = "NestDev – Создавайте большие и
 export const LANDING_START_HREF = "/register";
 export const LANDING_LOGIN_HREF = "/login";
 
-// Подсказки в поле ввода меняются по очереди каждые 4 секунды; текст берётся из словаря.
+// Подсказки в поле ввода печатаются по очереди, как на машинке; текст берётся из словаря.
 const PROMPT_HINT_KEYS: MessageKey[] = [
   "landing.hero.hint.1",
   "landing.hero.hint.2",
@@ -32,7 +38,6 @@ const PROMPT_HINT_KEYS: MessageKey[] = [
   "landing.hero.hint.7",
   "landing.hero.hint.8",
 ];
-const PROMPT_HINT_INTERVAL_MS = 4000;
 
 type KindId = "website" | "mobile" | "design" | "slides" | "animation" | "data" | "game" | "document" | "sheet";
 
@@ -92,8 +97,9 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
   const { t, locale } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [hintIndex, setHintIndex] = useState(0);
   const [selectedKind, setSelectedKind] = useState<KindId | null>(null);
+  const hints = useMemo(() => PROMPT_HINT_KEYS.map(key => t(key)), [t]);
+  const hintText = useTypewriterHint(hints, Boolean(selectedKind));
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [authRequest, setAuthRequest] = useState<AuthModalRequest | null>(() => authRequestFromUrl());
   const [canPrevKind, setCanPrevKind] = useState(false);
@@ -128,13 +134,6 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
     if (!track) return;
     track.scrollBy({ left: direction * Math.max(152, track.clientWidth * 0.8), behavior: "smooth" });
   }
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setHintIndex(index => (index + 1) % PROMPT_HINT_KEYS.length);
-    }, PROMPT_HINT_INTERVAL_MS);
-    return () => window.clearInterval(timer);
-  }, []);
 
   // Меню закрывается по Escape, а прокрутка страницы под ним блокируется.
   useEffect(() => {
@@ -231,7 +230,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
                   name="prompt"
                   rows={2}
                   aria-label={t("landing.hero.promptAria")}
-                  placeholder={selectedKindMeta ? t(selectedKindMeta.promptKey) : t(PROMPT_HINT_KEYS[hintIndex])}
+                  placeholder={selectedKindMeta ? t(selectedKindMeta.promptKey) : hintText}
                   autoComplete="off"
                   value={prompt}
                   onChange={event => setPrompt(event.target.value)}
@@ -412,16 +411,28 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             <article className="lp-branch">
               <h3>Для бизнеса и новичков</h3>
               <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
-              <div className="lp-branch-links">
-                {LANDING_PAGES.filter(page => page.audience === "beginner").map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
-              </div>
+              <details className="lp-branch-select">
+                <summary>
+                  <span className="lp-branch-summary-label">Выберите страницу</span>
+                  <span className="lp-branch-count" aria-hidden="true">{BEGINNER_LANDING_PAGES.length}</span>
+                </summary>
+                <div className="lp-branch-links">
+                  {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+                </div>
+              </details>
             </article>
             <article className="lp-branch">
               <h3>Для разработчиков</h3>
               <p>Облачная IDE, ИИ-агент и вайб-кодинг — от промпта до публикации.</p>
-              <div className="lp-branch-links">
-                {LANDING_PAGES.filter(page => page.audience === "developer").map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
-              </div>
+              <details className="lp-branch-select">
+                <summary>
+                  <span className="lp-branch-summary-label">Выберите страницу</span>
+                  <span className="lp-branch-count" aria-hidden="true">{DEVELOPER_LANDING_PAGES.length}</span>
+                </summary>
+                <div className="lp-branch-links">
+                  {DEVELOPER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+                </div>
+              </details>
             </article>
           </div>
         </div>

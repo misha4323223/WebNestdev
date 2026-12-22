@@ -10,6 +10,8 @@ import { addShowcaseEntries, dropShowcaseEntries } from "./009-showcase-entries.
 import { addAbuseProtection, dropAbuseProtection } from "./010-abuse-protection.js";
 import { addHostingAbuseChecks, dropHostingAbuseChecks } from "./011-hosting-abuse-checks.js";
 import { addCanvasTasks, dropCanvasTasks } from "./012-canvas-tasks.js";
+import { addOrganizations, dropOrganizations } from "./013-organizations.js";
+import { addCompanyBilling, dropCompanyBilling } from "./014-company-billing.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -31,6 +33,8 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 10, name: "abuse-protection", up: addAbuseProtection, down: dropAbuseProtection },
   { version: 11, name: "hosting-abuse-checks", up: addHostingAbuseChecks, down: dropHostingAbuseChecks },
   { version: 12, name: "canvas-tasks", up: addCanvasTasks, down: dropCanvasTasks },
+  { version: 13, name: "organizations", up: addOrganizations, down: dropOrganizations },
+  { version: 14, name: "company-billing", up: addCompanyBilling, down: dropCompanyBilling },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

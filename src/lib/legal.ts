@@ -10,6 +10,9 @@
 export type LegalDocId =
   | "offer"
   | "terms"
+  | "ai"
+  | "publishing"
+  | "dpa"
   | "abuse"
   | "vulnerability"
   | "privacy"
@@ -37,7 +40,7 @@ export const SITE = {
   url: "https://nestdev.ru",
   /** Редакция документов: одна дата на все страницы, чтобы не расходились версии. */
   updated: "22 декабря 2026 г.",
-  version: "3.0",
+  version: "3.3",
 };
 
 /**
@@ -94,6 +97,22 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     updated: "22 декабря 2026 г.",
   },
   {
+    id: "ai",
+    title: "Условия использования ИИ",
+    short: "ИИ",
+    summary: "Права на результат ИИ, обработка запросов, обучение моделей и правила кредитов.",
+    group: "Договор",
+    updated: "22 декабря 2026 г.",
+  },
+  {
+    id: "publishing",
+    title: "Условия публикации",
+    short: "Публикация",
+    summary: "Адреса сайтов, свои домены, лимиты публикации, доступность и снятие с публикации.",
+    group: "Договор",
+    updated: "22 декабря 2026 г.",
+  },
+  {
     id: "abuse",
     title: "Жалобы на нарушения и модерация",
     short: "Жалобы",
@@ -114,6 +133,14 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     title: "Политика обработки персональных данных",
     short: "Персональные данные",
     summary: "Какие данные собираем, зачем, кому передаём, сколько храним и как отозвать согласие.",
+    group: "Данные",
+    updated: "22 декабря 2026 г.",
+  },
+  {
+    id: "dpa",
+    title: "Поручение на обработку персональных данных",
+    short: "Поручение ПДн",
+    summary: "Условия обработки данных посетителей сайтов Пользователей: кто оператор, что делает платформа и как удалить данные.",
     group: "Данные",
     updated: "22 декабря 2026 г.",
   },
@@ -199,9 +226,12 @@ export function legalDocFromPath(pathname: string): LegalDocId | null {
 export const LEGAL_FOOTER_LINKS: LegalDocId[] = [
   "offer",
   "terms",
+  "ai",
+  "publishing",
   "abuse",
   "vulnerability",
   "privacy",
+  "dpa",
   "subprocessors",
   "security",
   "payments",

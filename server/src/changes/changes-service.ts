@@ -31,6 +31,7 @@ import {
   worktreeDiffFromScan,
 } from "./git-repo.js";
 import { isSecretProjectPath } from "../secrets/secret-paths.js";
+import { logOrgProjectAction, type ProjectAuditActor } from "../organizations/project-audit.js";
 import type { Checkpoint, CheckpointFile, ChangesOverview, FileDiff, WorktreeState } from "./types.js";
 
 /**
@@ -61,6 +62,7 @@ type Repository = {
   provider: RepositoryProvider;
   username: string;
   remoteUrl: string | null;
+  fullName: string | null;
   commitUrl?: (sha: string) => string;
 };
 
@@ -105,6 +107,7 @@ async function repositoryFor(projectId: string, userId: string): Promise<Reposit
     // GitHub ждёт x-access-token, GitLab/GitVerse/SourceCraft — oauth2 с токеном в пароле.
     username: provider === "github" ? "x-access-token" : "oauth2",
     remoteUrl,
+    fullName: repository?.fullName ?? null,
     ...(repository?.fullName ? {
       commitUrl: (sha: string) => provider === "github"
         ? "https://github.com/" + repository.fullName + "/commit/" + sha
@@ -302,7 +305,7 @@ export function repositoryNameFromProject(value: string) {
  * Создаёт репозиторий на GitHub для проекта, созданного в приложении, и отправляет туда
  * текущее состояние. Импортированным проектам это не нужно: у них репозиторий уже есть.
  */
-export async function createRepositoryForProject(projectId: string, userId: string, requestedName?: string) {
+export async function createRepositoryForProject(projectId: string, userId: string, requestedName?: string, actor?: ProjectAuditActor) {
   return withProjectLock(projectId, async () => {
     const project = await getProject(projectId);
     if (!project || project.userId !== userId) throw new Error("Проект не найден");
@@ -343,6 +346,14 @@ export async function createRepositoryForProject(projectId: string, userId: stri
     }
     if (!await hasCommits(repository.sandbox.root)) throw new Error("В проекте пока нет файлов — отправлять нечего");
     const outcome = await pushWithTimeout(repository, userId);
+    if (outcome.pushed) {
+      await logOrgProjectAction({
+        projectId,
+        action: "project.pushed",
+        actor: actor ?? { id: userId },
+        details: { repository: repository.fullName, branch: outcome.branch, provider: repository.provider, created: true },
+      });
+    }
     return {
       repository: linked.github ?? null,
       pushed: outcome.pushed,
@@ -423,13 +434,21 @@ export async function pushSummary(projectId: string, userId: string) {
 }
 
 /** Повторная отправка: сеть или GitHub могли отказать в момент задачи. */
-export async function pushCurrentBranch(projectId: string, userId: string) {
+export async function pushCurrentBranch(projectId: string, userId: string, actor?: ProjectAuditActor) {
   return withProjectLock(projectId, async () => {
     const repository = await repositoryFor(projectId, userId);
     if (!repository.remoteUrl) throw new Error("У проекта нет подключённого репозитория");
     await assertRemotePushAllowed(userId);
     if (!await hasRepo(repository.sandbox.root)) throw new Error("В проекте ещё нет истории изменений");
     const outcome = await pushWithTimeout(repository, userId);
+    if (outcome.pushed) {
+      await logOrgProjectAction({
+        projectId,
+        action: "project.pushed",
+        actor: actor ?? { id: userId },
+        details: { repository: repository.fullName, branch: outcome.branch, provider: repository.provider },
+      });
+    }
     return outcome;
   });
 }
@@ -499,6 +518,7 @@ export async function commitWorktreeChanges(projectId: string, userId: string, o
   message: string;
   paths?: string[];
   push?: boolean;
+  actor?: ProjectAuditActor;
 }) {
   return withProjectLock(projectId, async () => {
     const repository = await repositoryFor(projectId, userId);
@@ -514,6 +534,12 @@ export async function commitWorktreeChanges(projectId: string, userId: string, o
       ...(paths?.length ? { paths } : {}),
     });
     if (!checkpoint) throw new Error("Нет изменений для коммита: выбранные файлы уже в истории или не изменены");
+    await logOrgProjectAction({
+      projectId,
+      action: "project.committed",
+      actor: options.actor ?? { id: userId },
+      details: { message, sha: checkpoint.sha, branch },
+    });
     let pushed = false;
     let pushError: string | undefined;
     if (options.push && repository.remoteUrl) {
@@ -521,6 +547,14 @@ export async function commitWorktreeChanges(projectId: string, userId: string, o
         const outcome = await pushWithTimeout(repository, userId);
         pushed = outcome.pushed;
         pushError = outcome.error;
+        if (pushed) {
+          await logOrgProjectAction({
+            projectId,
+            action: "project.pushed",
+            actor: options.actor ?? { id: userId },
+            details: { repository: repository.fullName, branch: outcome.branch, provider: repository.provider },
+          });
+        }
       } else {
         // Локальный коммит не отменяем: он остаётся в истории проекта, но удалённая ветка
         // не меняется. Так прямой запрос к API тоже не обходит запрет тарифа.

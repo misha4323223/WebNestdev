@@ -183,3 +183,49 @@ export function notifyClientSupportReply(input: {
     key: "support.reply:" + input.ticketId + ":" + (input.messageId ?? input.body),
   });
 }
+
+export type CompanyInvoicePushInput = {
+  invoiceId: string;
+  orgName: string;
+  invoiceNumber: string;
+  amountRub: number;
+  planName?: string;
+};
+
+function rubLabel(value: number): string {
+  return new Intl.NumberFormat("ru-RU").format(Math.round(value)) + " ₽";
+}
+
+/** Компания нажала «Я оплатил»: владельцу нужно проверить поступление денег. */
+export function companyInvoiceClaimedPush(input: CompanyInvoicePushInput): AdminPushInput {
+  const plan = input.planName ? " · " + input.planName : "";
+  return {
+    topic: "payments",
+    event: "company.invoice.claimed",
+    title: "Счёт компании ждёт проверки",
+    body: shortText(input.orgName + " · счёт № " + input.invoiceNumber + " · " + rubLabel(input.amountRub) + plan, 160),
+    route: "/money",
+    key: "company.invoice.claimed:" + input.invoiceId,
+  };
+}
+
+/** Оплата компании подтверждена: доступ продлён, акт создан. */
+export function companyInvoiceConfirmedPush(input: CompanyInvoicePushInput & { actNumber?: string; paidUntil?: string }): AdminPushInput {
+  const act = input.actNumber ? " · акт " + input.actNumber : "";
+  return {
+    topic: "payments",
+    event: "company.invoice.paid",
+    title: "Оплата компании подтверждена",
+    body: shortText(input.orgName + " · счёт № " + input.invoiceNumber + " · " + rubLabel(input.amountRub) + act, 160),
+    route: "/money",
+    key: "company.invoice.paid:" + input.invoiceId,
+  };
+}
+
+export function notifyCompanyInvoiceClaimed(input: CompanyInvoicePushInput): Promise<void> {
+  return fire(companyInvoiceClaimedPush(input));
+}
+
+export function notifyCompanyInvoiceConfirmed(input: CompanyInvoicePushInput & { actNumber?: string; paidUntil?: string }): Promise<void> {
+  return fire(companyInvoiceConfirmedPush(input));
+}

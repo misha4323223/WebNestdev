@@ -2,9 +2,11 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { requireUser } from "../auth/auth.js";
 import { getUser } from "../auth/auth-store.js";
 import { getProject, listProjects, type Project } from "../project-store.js";
+import { listOrganizationProjectsForUser } from "../organizations/store.js";
 import { listMembershipsForUser } from "./store.js";
 import {
   accessRefusal,
+  organizationProjectMode,
   roleForProject,
   type ProjectAccessAction,
   type ProjectRole,
@@ -48,6 +50,15 @@ export async function requireProjectAccess(
   }
   const refusal = accessRefusal(role, action);
   if (refusal) {
+    // Просрочка оплаты компании: понятное сообщение вместо «только владелец проекта».
+    const orgMode = await organizationProjectMode(project.id).catch(() => null);
+    if (orgMode === "readonly") {
+      void reply.code(403).send({
+        error: "Оплата компании просрочена: проект доступен только для просмотра.",
+        code: "ORG_PAYMENT_REQUIRED",
+      });
+      return null;
+    }
     void reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
     return null;
   }
@@ -73,23 +84,48 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     listMembershipsForUser(userId),
   ]);
   const owner = await getUser(userId).catch(() => null);
-  const result: SharedProject[] = owned.map(project => ({
-    ...project,
-    accessRole: "owner",
-    shared: false,
-    ownerId: project.userId,
-    ownerEmail: owner?.email ?? null,
-  }));
+  const result: SharedProject[] = [];
   const seen = new Set(owned.map(project => project.id));
+  for (const project of owned) {
+    const mode = await organizationProjectMode(project.id);
+    if (mode === "billing_only") continue;
+    result.push({
+      ...project,
+      accessRole: mode === "readonly" ? "viewer" : "owner",
+      shared: false,
+      ownerId: project.userId,
+      ownerEmail: owner?.email ?? null,
+    });
+  }
   for (const membership of memberships) {
     if (seen.has(membership.projectId)) continue;
     const project = await getProject(membership.projectId);
     if (!project || project.userId === userId) continue;
     seen.add(project.id);
+    const mode = await organizationProjectMode(project.id);
+    if (mode === "billing_only") continue;
     const projectOwner = await getUser(project.userId).catch(() => null);
     result.push({
       ...project,
-      accessRole: membership.role,
+      accessRole: mode === "readonly" ? "viewer" : membership.role,
+      shared: true,
+      ownerId: project.userId,
+      ownerEmail: projectOwner?.email ?? null,
+    });
+  }
+  // Проекты, привязанные к компаниям пользователя: видны всем участникам компании.
+  const orgProjects = await listOrganizationProjectsForUser(userId).catch(() => []);
+  for (const link of orgProjects) {
+    if (seen.has(link.projectId)) continue;
+    const project = await getProject(link.projectId);
+    if (!project || project.userId === userId) continue;
+    seen.add(project.id);
+    const mode = await organizationProjectMode(project.id);
+    if (mode === "billing_only") continue;
+    const projectOwner = await getUser(project.userId).catch(() => null);
+    result.push({
+      ...project,
+      accessRole: mode === "readonly" ? "viewer" : "editor",
       shared: true,
       ownerId: project.userId,
       ownerEmail: projectOwner?.email ?? null,

@@ -7,11 +7,15 @@ const COMPETITOR = /lovable|bolt\.new|bolt new|cursor|replit|v0\.dev|windsurf|al
 const CYRILLIC = /[А-Яа-яЁё]/;
 
 describe("посадочные страницы", () => {
-  it("пять страниц с уникальными адресами, заголовками и описаниями", () => {
+  it("девять страниц с уникальными адресами, заголовками и описаниями", () => {
     expect(LANDING_PAGES.map(page => page.path)).toEqual([
       "/sozdat-sajt-besplatno",
       "/landing-ai",
       "/internet-magazin-ai",
+      "/sajt-dlya-salona-krasoty",
+      "/sajt-dlya-uslug",
+      "/sajt-dostavki-edy",
+      "/sajt-dlya-proizvodstva",
       "/ai-ide",
       "/vibe-coding",
     ]);

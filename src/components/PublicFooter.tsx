@@ -18,7 +18,7 @@ export function PublicFooter({ linkTo, onCookieSettings }: {
 }) {
   const { t } = useI18n();
   const to = (path: string) => linkTo?.(path) ?? { href: path };
-  const documents: LegalDocId[] = ["offer", "terms", "privacy", "subprocessors", "cookies"];
+  const documents: LegalDocId[] = ["offer", "terms", "ai", "publishing", "privacy", "subprocessors", "cookies"];
   const support: LegalDocId[] = ["abuse", "vulnerability", "security"];
 
   return <div className="public-footer">
@@ -32,6 +32,7 @@ export function PublicFooter({ linkTo, onCookieSettings }: {
       </FooterGroup>
       <FooterGroup id="public-footer-support" title={t("footer.support")}>
         {support.map(id => <a key={id} {...to(legalPath(id))}>{legalDoc(id).short}</a>)}
+        <a {...to("/status")}>{t("footer.status")}</a>
       </FooterGroup>
       <FooterGroup id="public-footer-contacts" title={t("footer.contacts")}>
         <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>

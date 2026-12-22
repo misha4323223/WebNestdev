@@ -18,6 +18,17 @@
 .landing-page .lp-benefit{padding:22px;border:1px solid #d5aa7040;border-radius:18px;background:linear-gradient(145deg,#1a1b1d 0%,#111315 58%,#0d0f11 100%)}
 .landing-page .lp-benefit h3{margin:0 0 9px;font-size:17px;line-height:1.25;letter-spacing:-.02em}
 .landing-page .lp-benefit p{margin:0;font-size:13px;line-height:1.65;color:#aaa69f}
+.landing-page .lp-example-hero{padding:128px 0 70px;border-top:0}
+.landing-page .lp-example-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
+.landing-page .lp-example-media{overflow:hidden;border:1px solid #d5aa7040;border-radius:20px;background:#111315;box-shadow:0 24px 60px #00000059}
+.landing-page .lp-example-media img{display:block;width:100%;height:auto}
+.landing-page .lp-example-copy h1,.landing-page .lp-example-copy h2{margin:10px 0 12px;font-size:clamp(26px,3vw,38px);line-height:1.08;letter-spacing:-.03em}
+.landing-page .lp-example-hero .lp-example-copy h1{font-size:clamp(32px,3.6vw,46px);line-height:1.05;letter-spacing:-.04em}
+.landing-page .lp-example-copy p{max-width:520px;margin:0 0 16px;font-size:14px;line-height:1.65;color:#aaa69f}
+.landing-page .lp-example-points{display:grid;gap:10px;margin:0 0 24px;padding:0;list-style:none}
+.landing-page .lp-example-points li{position:relative;padding-left:24px;font-size:13px;line-height:1.55;color:#d9d6d1}
+.landing-page .lp-example-points li:before{content:"";position:absolute;left:0;top:5px;width:11px;height:11px;border:1px solid #d8aa6d;border-radius:50%;background:#d8aa6d2e}
+.landing-page .lp-example-cta{border:0;cursor:pointer;font:inherit}
 .landing-page.lp-page .step{min-height:0;padding:24px 22px}
 .landing-page.lp-page .step h3{margin:26px 0 9px}
 .landing-page .lp-faq{display:grid;grid-template-columns:1fr 1fr;gap:0 32px}
@@ -29,11 +40,21 @@
 .landing-page .lp-related-card:hover{border-color:#d8aa6d99;transform:translateY(-2px)}
 .landing-page .lp-related-card strong{font-size:16px;color:#f2d5a5}
 .landing-page .lp-related-card span{font-size:12px;line-height:1.6;color:#aaa69f}
-.landing-page .lp-branch-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.landing-page .lp-branch-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
 .landing-page .lp-branch{display:grid;gap:12px;padding:26px;border:1px solid #d5aa7040;border-radius:20px;background:linear-gradient(145deg,#1a1b1d 0%,#111315 58%,#0d0f11 100%)}
 .landing-page .lp-branch h3{margin:0;font-size:21px;letter-spacing:-.02em}
 .landing-page .lp-branch p{margin:0;font-size:13px;line-height:1.65;color:#aaa69f}
+.landing-page .lp-branch-select{min-width:0}
+.landing-page .lp-branch-select summary{display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid #d8aa6d33;border-radius:12px;background:#ffffff05;color:#f2d5a5;font-size:13px;line-height:1.3;cursor:pointer;list-style:none;transition:border-color .2s,background .2s}
+.landing-page .lp-branch-select summary::-webkit-details-marker{display:none}
+.landing-page .lp-branch-select summary:after{content:"▾";color:#c9a16d;font-size:11px;transition:transform .2s}
+.landing-page .lp-branch-select[open] summary:after{transform:rotate(180deg)}
+.landing-page .lp-branch-select summary:hover{border-color:#d8aa6d99;background:#d8aa6d14}
+.landing-page .lp-branch-select summary:focus-visible{outline:2px solid #f2d5a5;outline-offset:2px}
+.landing-page .lp-branch-summary-label{flex:1}
+.landing-page .lp-branch-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border:1px solid #d8aa6d3d;border-radius:999px;background:#d8aa6d14;font-size:11px;font-weight:650;line-height:1}
 .landing-page .lp-branch-links{display:grid;gap:8px;margin-top:4px}
+.landing-page .lp-branch-select .lp-branch-links{max-height:300px;margin-top:8px;overflow-y:auto}
 .landing-page .lp-branch-links a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border:1px solid #d8aa6d33;border-radius:12px;background:#ffffff05;color:#f2d5a5;font-size:13px;transition:border-color .2s,background .2s}
 .landing-page .lp-branch-links a:after{content:"→";color:#c9a16d}
 .landing-page .lp-branch-links a:hover{border-color:#d8aa6d99;background:#d8aa6d14}
@@ -48,6 +69,8 @@
 .landing-page .lp-hero{padding:100px 0 46px}
 .landing-page .lp-hero h1{font-size:clamp(30px,8.4vw,42px)}
 .landing-page .lp-faq{grid-template-columns:1fr}
+.landing-page .lp-example-hero{padding:104px 0 50px}
+.landing-page .lp-example-grid{grid-template-columns:1fr;gap:22px}
 .landing-page .lp-related{grid-template-columns:1fr}
 .landing-page .lp-branch-grid{grid-template-columns:1fr}
 .landing-page .lp-foot-links{display:flex;flex-wrap:wrap;gap:12px}

@@ -11,6 +11,7 @@ export const landingPages = {
   "landingPage.benefits.eyebrow": "Возможности",
   "landingPage.benefits.title": "Что даёт NestDev",
   "landingPage.benefits.lead": "Инструменты платформы для вашей задачи — от первой версии до публикации.",
+  "landingPage.example.eyebrow": "Пример сайта",
   "landingPage.how.eyebrow": "Как это работает",
   "landingPage.how.title": "Три шага до результата",
   "landingPage.faq.eyebrow": "Вопросы и ответы",

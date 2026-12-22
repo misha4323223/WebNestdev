@@ -29,7 +29,10 @@ export const requestPasswordReset=(email:string)=>apiJson<{sent:boolean}>("/api/
 export const confirmPasswordReset=(token:string,password:string)=>apiJson<{user:AuthUser}>("/api/auth/password-reset/confirm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,password})});
 /** Смена пароля из настроек: текущий пароль обязателен, остальные сессии завершаются. */
 export const changePassword=(currentPassword:string,newPassword:string)=>apiJson<{ok:boolean;revoked:number;signedIn:boolean}>("/api/auth/password/change",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({currentPassword,newPassword})});
-export const login=(email:string,password:string)=>apiJson<{user:AuthUser}>("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});
+export type LoginResult={user:AuthUser;twoFactorRequired?:false}|{twoFactorRequired:true;challenge:string};
+export const login=(email:string,password:string)=>apiJson<LoginResult>("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});
+/** Вторая ступень входа: короткоживущий челлендж из ответа `login` и код из аутентификатора. */
+export const loginTwoFactor=(challenge:string,code:string)=>apiJson<{user:AuthUser}>("/api/auth/login/2fa",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challenge,code})});
 export const logout=()=>apiJson<{ok:boolean}>("/api/auth/logout",{method:"POST"});
 /** Отзывает все входы аккаунта, включая текущий: после ответа сессии на этом устройстве тоже нет. */
 export const logoutAll=()=>apiJson<{ok:boolean;revoked:number}>("/api/auth/logout-all",{method:"POST"});

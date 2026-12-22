@@ -57,6 +57,10 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { registerPanelFiles } from "./routes/panel-static.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { registerCollaborationRoutes } from "./collaboration/routes.js";
+import { registerOrganizationRoutes } from "./organizations/routes.js";
+import { registerPlatformCompanyBillingRoutes } from "./organizations/platform-routes.js";
+import { registerAdminCompanyBillingRoutes } from "./routes/admin-company-billing.js";
+import { registerUserTotpRoutes } from "./auth/user-totp-routes.js";
 import { registerPreviewRoutes } from "./routes/preview.js";
 import { registerPreviewDoorRoutes } from "./routes/preview-door.js";
 import { registerEgressRoutes } from "./routes/egress.js";
@@ -481,6 +485,8 @@ registerOwnerRouting(app);
 
 await registerHealthRoutes(app);
 await registerAuthRoutes(app);
+// Второй фактор обычных пользователей: вход по коду и управление TOTP в настройках.
+await registerUserTotpRoutes(app);
 // Вход администратора платформы: отдельные аккаунты, пароль + TOTP, сессия по Bearer-токену
 // (docs/ADMIN_API.md). Ставится рядом с пользовательским входом, но не делит с ним ни записи, ни сессии.
 await registerAdminRoutes(app);
@@ -522,6 +528,8 @@ await registerAdminReferralRoutes(app);
 await registerAdminQuotaRoutes(app);
 // Витрина тарифов: название, описание, цена и скидка. Меняется и из панели, и из внешней админки.
 await registerAdminPlanRoutes(app);
+// Оплата компаний из внешней админки: реквизиты продавца, тарифы, счета, акты, чеки и продление.
+await registerAdminCompanyBillingRoutes(app);
 // Промокоды: создание, даты, тарифы, лимиты, отзыв и история применений — только API.
 await registerAdminPromoCodesRoutes(app);
 // Главный AI-провайдер: чтение, проверка черновика и переключение из внешней админки.
@@ -560,6 +568,10 @@ await registerDonationRoutes(app);
 await registerProjectRoutes(app);
 // Совместный доступ: участники, приглашения, присутствие и блокировка операций.
 await registerCollaborationRoutes(app);
+// Компании и отделы (этап 2): участники, роли, общие проекты, счета и акты, журнал, пилот.
+await registerOrganizationRoutes(app);
+// Кабинет владельца платформы: реквизиты продавца, тарифы, подтверждение оплат компаний.
+await registerPlatformCompanyBillingRoutes(app);
 await registerHostingRoutes(app);
 // Витрина: показ опубликованных сайтов пользователей отдельным модулем.
 await registerShowcaseRoutes(app);

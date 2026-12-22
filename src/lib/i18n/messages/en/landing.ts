@@ -54,7 +54,7 @@ export const landing: Partial<Record<MessageKey, string>> = {
   "landing.features.lead": "Start with an idea, pick a direction and grow the project with our Agent.",
   "landing.feature.sites.title": "Websites",
   "landing.feature.sites.text": "Build pages, plan the structure and publish a ready website.",
-  "landing.feature.games.title": "Games",
+  "landing.feature.games.title": "3D and 2D games",
   "landing.feature.games.text": "Build game mechanics, levels and your own game worlds.",
   "landing.feature.models.title": "3D models",
   "landing.feature.models.text": "Create and refine objects and visual scenes in 3D.",

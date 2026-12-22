@@ -1,0 +1,16 @@
+/* Второй фактор в настройках безопасности и вход по коду. */
+.twofa-card{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-warm)}
+.twofa-card h3{display:flex;align-items:center;gap:7px}
+.twofa-form{display:grid;gap:9px;margin-top:10px}
+.twofa-form label{display:grid;gap:5px;color:#8c949f;font-size:10.5px}
+.twofa-form input{height:34px;border:1px solid var(--line-warm);border-radius:6px;background:#0b0d10;color:#dce0e5;padding:0 9px;font-size:11.5px;outline:none;min-width:0}
+.twofa-secret-row{display:flex;gap:6px;align-items:center}
+.twofa-secret-row input{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.twofa-secret-row .ghost-button{height:34px;width:auto;flex:none;padding:0 10px}
+.twofa-recovery{display:grid;gap:8px;margin-top:10px;padding:11px;border:1px solid #3d5a44;border-radius:8px;background:#0f1712}
+.twofa-recovery strong{font-size:11.5px;color:#d7e5d8}
+.twofa-recovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
+.twofa-recovery-grid code{padding:6px 8px;border:1px solid #2a3a30;border-radius:5px;background:#0b0d10;color:#cfe0d2;font-size:11px;text-align:center;letter-spacing:.04em}
+.auth-2fa-title{display:grid;gap:5px;margin-bottom:2px}
+.auth-2fa-title strong{font-size:12.5px;color:#eef0f3}
+.auth-2fa-title span{font-size:10.5px;color:#8b939e;line-height:1.5}

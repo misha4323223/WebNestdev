@@ -38,6 +38,7 @@ import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
 import { attributeReferral } from "../referrals/store.js";
+import { createLoginChallenge, isTotpEnabled } from "../auth/user-totp.js";
 
 const credentials = z.object({email:z.string().email().max(200),password:z.string().min(8).max(200),ref:z.string().trim().max(64).optional()});
 const resendCredentials = z.object({email:z.string().email().max(200)});
@@ -440,6 +441,11 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
         details: { reason: "email_unverified" },
       });
       return reply.code(403).send({error:EMAIL_NOT_VERIFIED_MESSAGE,code:"EMAIL_NOT_VERIFIED"});
+    }
+    // Пароль верный. Если у аккаунта включён второй фактор, сессия ещё не выдаётся:
+    // клиент получает короткоживущий челлендж и подтверждает вход кодом из аутентификатора.
+    if(await isTotpEnabled(user.id)){
+      return {twoFactorRequired:true,challenge:createLoginChallenge(user.id)};
     }
     // Пароль верный, но аккаунт заблокирован: это не «неверный пароль», и человек должен
     // увидеть причину. В журнал попадает отдельная причина — по ней видно попытки входа.

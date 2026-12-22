@@ -40,6 +40,30 @@ describe("запрет индексации служебных страниц", 
   });
 });
 
+describe("SEO-шапка всех публичных страниц", () => {
+  it("ставит og:image и twitter:card на каждую страницу, даже без своей обложки", () => {
+    for (const page of buildPublicPages()) {
+      const head = renderHead(page);
+      expect(head, page.path).toContain('<meta property="og:image" content="https://nestdev.ru/');
+      expect(head, page.path).toContain('<meta name="twitter:card" content="summary_large_image"/>');
+    }
+  });
+
+  it("у статьи о компаниях SEO-заголовок в title, а видимый заголовок в Article и крошках", () => {
+    const page = buildPublicPages().find(item => item.path === "/blog/companies-and-departments");
+    expect(page).toBeDefined();
+    const head = renderHead(page!);
+    expect(head).toContain("<title>ИИ для вашего бизнеса — NestDev</title>");
+    expect(head).toContain('<meta property="og:title" content="ИИ для вашего бизнеса — NestDev"/>');
+    const graph = graphOf(head);
+    const article = graph.find(item => item["@type"] === "Article");
+    expect(article?.headline).toBe("Компании в NestDev для вашего бизнеса");
+    expect(article?.image).toEqual(["https://nestdev.ru/blog/companies.webp"]);
+    const crumbs = graph.find(item => item["@type"] === "BreadcrumbList");
+    expect((crumbs?.itemListElement as { name: string }[]).at(-1)?.name).toBe("Компании в NestDev для вашего бизнеса");
+  });
+});
+
 describe("JSON-LD витрины", () => {
   it("содержит ItemList с теми же примерами, что и карточки страницы", () => {
     const page = buildPublicPages().find(item => item.path === "/showcase");

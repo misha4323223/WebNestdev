@@ -10,6 +10,21 @@
 внутри этого репозитория не создаём: сначала появляются API и описание в `docs/ADMIN_API.md`,
 затем поле подключает приложение.
 
+## Обновление 2026-12-22: оплата компаний и push
+
+- API (Bearer, без cookie): `GET /api/admin/company-billing`, `PUT /api/admin/company-billing/settings`,
+  `POST /api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/confirm`,
+  `POST .../invoices/:invoiceId/receipt`, `POST .../organizations/:orgId/extend`.
+- В ответе `GET` есть `settings`, `sellerReady`, `sellerMissingFields`, `sellerDefaults`
+  (ФИО, ИНН, статус, город, почта, телефон, оговорка про НДС и банковские реквизиты
+  Сбербанка: БИК, корр. и расчётный счёт), `sellerSourceNote`, `publicPlans` и `organizations`
+  со счетами, актами и чеками. Банковские реквизиты указал владелец платформы 22.12.2026.
+- Push в теме `payments`, маршрут `/money`: `company.invoice.claimed` (компания нажала
+  «Я оплатил») и `company.invoice.paid` (оплата подтверждена, акт создан). Ключи
+  `company.invoice.claimed:<invoiceId>` и `company.invoice.paid:<invoiceId>`.
+- Контракт и примеры — `docs/ADMIN_API.md`, раздел 16; код —
+  `server/src/routes/admin-company-billing.ts`, `server/src/organizations/admin-actions.ts`.
+
 ## Точка остановки 2026-10-27: картинка видна в чате и в проекте
 
 Состояние: код готов локально, ещё не отправлен. Генерация изображений уже работала, но человек

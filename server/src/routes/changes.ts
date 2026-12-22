@@ -49,7 +49,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     if (ownerOnly(reply, user)) return;
     const body = z.object({ name: z.string().trim().max(100).optional() }).parse(request.body ?? {});
     try {
-      return reply.code(201).send(await createRepositoryForProject(params.id, user.id, body.name));
+      return reply.code(201).send(await createRepositoryForProject(params.id, user.id, body.name, { id: user.actorId, email: user.actorEmail }));
     } catch (error) {
       if (error instanceof RepositoryPushBlockedError) return reply.code(403).send({ error: error.message, code: error.code });
       return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
@@ -85,7 +85,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     if (!user) return;
     if (ownerOnly(reply, user)) return;
     try {
-      const outcome = await pushCurrentBranch(params.id, user.id);
+      const outcome = await pushCurrentBranch(params.id, user.id, { id: user.actorId, email: user.actorEmail });
       if (!outcome.pushed) {
         return reply.code(502).send({ error: outcome.error ?? "Не удалось отправить изменения на GitHub", branch: outcome.branch });
       }
@@ -151,7 +151,7 @@ export async function registerChangesRoutes(app: FastifyInstance) {
     }).parse(request.body ?? {});
     if (body.push && ownerOnly(reply, user)) return;
     try {
-      return await commitWorktreeChanges(params.id, user.id, body);
+      return await commitWorktreeChanges(params.id, user.id, { ...body, actor: { id: user.actorId, email: user.actorEmail } });
     } catch (error) {
       return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
     }

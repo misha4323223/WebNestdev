@@ -39,6 +39,7 @@ import { seo as seoEn } from "./en/seo";
 import { settings as settingsEn } from "./en/settings";
 import { showcase as showcaseEn } from "./en/showcase";
 import { workspace as workspaceEn } from "./en/workspace";
+import { organizations as organizationsEn } from "./en/organizations";
 import { account as accountRu } from "./ru/account";
 import { agent as agentRu } from "./ru/agent";
 import { auth as authRu } from "./ru/auth";
@@ -78,6 +79,7 @@ import { seo as seoRu } from "./ru/seo";
 import { settings as settingsRu } from "./ru/settings";
 import { showcase as showcaseRu } from "./ru/showcase";
 import { workspace as workspaceRu } from "./ru/workspace";
+import { organizations as organizationsRu } from "./ru/organizations";
 
 /**
  * Русский словарь — источник ключей: `MessageKey` выводится из него, поэтому опечатка в ключе
@@ -93,7 +95,7 @@ export const ru = { ...commonRu, ...agentRu, ...authRu,   ...billingRu, ...canva
   ...supportRu,
   ...collaborationRu,
   ...showcaseRu,
-  ...legalRu, ...changesRu, ...databaseRu, ...deployRu, ...domainsRu, ...homeRu, ...hostingRu,   ...landingRu, ...landingPagesRu, ...layoutRu, ...mediaRu, ...onboardingRu, ...integrationsRu, ...integrationsCatalogRu, ...connectRu, ...filesRu, ...footerRu, ...projectIconRu, ...projectRu, ...templateRu, ...terminalRu, ...previewRu, ...seoRu, ...settingsRu, ...workspaceRu };
+  ...legalRu, ...changesRu, ...databaseRu, ...deployRu, ...domainsRu, ...homeRu, ...hostingRu,   ...landingRu, ...landingPagesRu, ...layoutRu, ...mediaRu, ...onboardingRu, ...integrationsRu, ...integrationsCatalogRu, ...connectRu, ...filesRu, ...footerRu, ...projectIconRu, ...projectRu, ...templateRu, ...terminalRu,   ...previewRu, ...seoRu, ...settingsRu, ...workspaceRu, ...organizationsRu };
 
 export type MessageKey = keyof typeof ru;
 
@@ -106,7 +108,7 @@ export const en: Partial<Record<MessageKey, string>> = { ...commonEn, ...agentEn
   ...supportEn,
   ...collaborationEn,
   ...showcaseEn,
-  ...legalEn, ...changesEn, ...databaseEn, ...deployEn, ...domainsEn, ...homeEn, ...hostingEn,   ...landingEn, ...landingPagesEn, ...layoutEn, ...mediaEn, ...onboardingEn, ...integrationsEn, ...integrationsCatalogEn, ...connectEn, ...filesEn, ...footerEn, ...projectIconEn, ...projectEn, ...templateEn, ...terminalEn, ...previewEn, ...seoEn, ...settingsEn, ...workspaceEn };
+  ...legalEn, ...changesEn, ...databaseEn, ...deployEn, ...domainsEn, ...homeEn, ...hostingEn,   ...landingEn, ...landingPagesEn, ...layoutEn, ...mediaEn, ...onboardingEn, ...integrationsEn, ...integrationsCatalogEn, ...connectEn, ...filesEn, ...footerEn, ...projectIconEn, ...projectEn, ...templateEn, ...terminalEn,   ...previewEn, ...seoEn, ...settingsEn, ...workspaceEn, ...organizationsEn };
 
 export const catalogs: Record<Locale, Partial<Record<MessageKey, string>>> = { ru, en };
 

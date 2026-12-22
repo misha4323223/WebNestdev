@@ -1,6 +1,7 @@
 import { BLOG_POSTS, blogPath } from "../features/blog/blog-posts";
 import { LANDING_PAGES } from "../features/landing-pages/landing-pages";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
+import { STATUS_PATH } from "../features/status/status";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
 import { ruDateToIso } from "./ru-date";
 
@@ -26,7 +27,7 @@ export type PublicPage = {
   image?: string;
   /** Путь от раздела к странице для `BreadcrumbList`. */
   breadcrumb?: { name: string; path: string }[];
-  article?: { published?: string; section?: string };
+  article?: { published?: string; section?: string; headline?: string };
   /** Служебная страница (вход, регистрация): в sitemap не попадает. */
   excludeFromSitemap?: boolean;
   /** Страница без индексации: в шапке будет `meta robots noindex, follow`. */
@@ -45,7 +46,7 @@ const HOME_PAGE: PublicPage = {
   description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию. Работайте над проектом вместе с командой.",
   canonical: SITE.url + "/",
   type: "website",
-  lastmod: "2026-12-20",
+  lastmod: "2026-12-22",
   image: SITE.url + "/landing/hero.webp",
 };
 
@@ -85,7 +86,11 @@ const LOGIN_PAGE: PublicPage = {
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
-const BLOG_DESCRIPTION = "Материалы о платформе NestDev: совместная работа над проектом, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
+const BLOG_DESCRIPTION = "Материалы о платформе NestDev: компании и команды, совместная работа над проектом, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
+const BLOG_LASTMOD = BLOG_POSTS
+  .map(post => ruDateToIso(post.date))
+  .filter((date): date is string => Boolean(date))
+  .reduce((latest, date) => (date > latest ? date : latest), "2026-12-20");
 const LEGAL_DESCRIPTION = "Правила и документы NestDev: договор, правила использования, обработка данных, оплата и возврат. Документы открываются без входа и доступны по прямой ссылке.";
 
 const BLOG_HUB: PublicPage = {
@@ -94,7 +99,17 @@ const BLOG_HUB: PublicPage = {
   description: BLOG_DESCRIPTION,
   canonical: SITE.url + "/blog",
   type: "website",
-  lastmod: "2026-12-20",
+  lastmod: BLOG_LASTMOD,
+};
+
+const STATUS_PAGE: PublicPage = {
+  path: STATUS_PATH,
+  title: "Статус сервиса — " + SITE.name,
+  description: "Текущее состояние NestDev: доступность панели и API. Страница сама проверяет сервер каждые 30 секунд.",
+  canonical: SITE.url + STATUS_PATH,
+  type: "website",
+  lastmod: "2026-12-22",
+  breadcrumb: [{ name: "Главная", path: "/" }, { name: "Статус сервиса", path: STATUS_PATH }],
 };
 
 const LEGAL_HUB: PublicPage = {
@@ -103,7 +118,7 @@ const LEGAL_HUB: PublicPage = {
   description: LEGAL_DESCRIPTION,
   canonical: SITE.url + "/legal",
   type: "website",
-  lastmod: "2026-11-22",
+  lastmod: "2026-12-22",
 };
 
 let cached: PublicPage[] | null = null;
@@ -127,20 +142,21 @@ export function buildPublicPages(): PublicPage[] {
     SHOWCASE_PAGE,
     REGISTER_PAGE,
     LOGIN_PAGE,
+    STATUS_PAGE,
     BLOG_HUB,
     ...BLOG_POSTS.map((post): PublicPage => {
       const path = blogPath(post.slug);
       const published = ruDateToIso(post.date) ?? undefined;
       return {
         path,
-        title: post.title + " — " + SITE.name,
+        title: (post.seoTitle ?? post.title) + " — " + SITE.name,
         description: post.summary,
         canonical: SITE.url + path,
         type: "article",
         lastmod: published,
         image: SITE.url + post.cover,
         breadcrumb: [{ name: "Блог", path: "/blog" }, { name: post.title, path }],
-        article: { published, section: post.tag },
+        article: { published, section: post.tag, headline: post.title },
       };
     }),
     LEGAL_HUB,

@@ -6,6 +6,7 @@ export const settings: Partial<Record<MessageKey, string>> = {
   "settings.title": "Account settings",
   "settings.loading": "Loading account settings…",
   "settings.nav.account": "Account",
+  "settings.nav.companies": "Companies",
   "settings.nav.database": "Database",
   "settings.nav.security": "Security",
   "settings.nav.preferences": "Preferences",

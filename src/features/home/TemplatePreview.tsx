@@ -11,6 +11,7 @@ import { useI18n } from "../../lib/i18n/use-i18n";
  */
 export type TemplatePreviewKind =
   | "landing" | "corporate" | "shop" | "marketplace" | "blog"
+  | "repair" | "salon" | "food" | "workshop" | "coffee" | "ceramics" | "fitness" | "photo"
   | "mobile" | "pwa" | "telegram" | "saas"
   | "game3d" | "game2d" | "showcase3d"
   | "dashboard" | "crm" | "bot" | "ai";
@@ -18,6 +19,14 @@ export type TemplatePreviewKind =
 /** Короткая подпись внутри превью: что человек увидит в этом шаблоне. */
 const scenes: Record<TemplatePreviewKind, { title: MessageKey; note: MessageKey }> = {
   landing: { title: "template.landing.title", note: "template.landing.note" },
+  repair: { title: "template.repair.title", note: "template.repair.note" },
+  salon: { title: "template.salon.title", note: "template.salon.note" },
+  food: { title: "template.food.title", note: "template.food.note" },
+  workshop: { title: "template.workshop.title", note: "template.workshop.note" },
+  coffee: { title: "template.coffee.title", note: "template.coffee.note" },
+  ceramics: { title: "template.ceramics.title", note: "template.ceramics.note" },
+  fitness: { title: "template.fitness.title", note: "template.fitness.note" },
+  photo: { title: "template.photo.title", note: "template.photo.note" },
   corporate: { title: "template.corporate.title", note: "template.corporate.note" },
   shop: { title: "template.shop.title", note: "template.shop.note" },
   marketplace: { title: "template.marketplace.title", note: "template.marketplace.note" },
@@ -37,6 +46,14 @@ const scenes: Record<TemplatePreviewKind, { title: MessageKey; note: MessageKey 
 
 /** Шаблоны с готовой обложкой-картинкой; остальные дорисовываются сценой в DOM. */
 const photos: Partial<Record<TemplatePreviewKind, string>> = {
+  repair: "repair",
+  salon: "salon",
+  food: "food",
+  workshop: "workshop",
+  coffee: "coffee",
+  ceramics: "ceramics",
+  fitness: "fitness",
+  photo: "photo",
   landing: "landing",
   corporate: "corporate",
   shop: "shop",
@@ -96,6 +113,9 @@ function Item({ kind }: { kind: TemplatePreviewKind }) {
       return <><span className="tpl-rows"><i/><i/><i/></span><span className="tpl-pill">{t("template.pill.inProgress")}</span></>;
     case "ai":
       return <><span className="tpl-orb"/><span className="tpl-pill">{t("template.pill.chat")}</span></>;
+    default:
+      // У бизнес-шаблонов всегда есть готовая обложка (см. photos выше).
+      return null;
   }
 }
 

@@ -8,6 +8,7 @@ import { landingPage } from "../landing-pages/landing-pages";
 
 /** Посадочные страницы к статье: slug статьи → адреса страниц. */
 const POST_LANDINGS: Record<string, string[]> = {
+  "companies-and-departments": ["/ai-ide", "/vibe-coding", "/sozdat-sajt-besplatno"],
   "live-editor": ["/ai-ide", "/sozdat-sajt-besplatno", "/vibe-coding"],
   "collaboration": ["/ai-ide", "/vibe-coding", "/sozdat-sajt-besplatno"],
   "what-you-can-build": ["/sozdat-sajt-besplatno", "/ai-ide", "/vibe-coding"],

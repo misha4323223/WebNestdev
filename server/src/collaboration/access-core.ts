@@ -1,9 +1,23 @@
 import type { Project } from "../project-store.js";
+import { organizationProjectAccess, getOrganizationProject } from "../organizations/store.js";
+import { organizationAccessMode } from "../organizations/billing.js";
 import { getMember } from "./store.js";
 
 export type ProjectRole = "owner" | "editor" | "viewer";
 
 export type ProjectAccessAction = "read" | "edit" | "owner";
+
+/**
+ * Режим оплаты компании, к которой привязан проект. `null` — проект личный
+ * или компания оплачена. При просрочке чтение остаётся (readonly), а при
+ * длительной просрочке проект скрывается (billing_only).
+ */
+export async function organizationProjectMode(projectId: string): Promise<"readonly" | "billing_only" | null> {
+  const link = await getOrganizationProject(projectId).catch(() => null);
+  if (!link) return null;
+  const mode = await organizationAccessMode(link.orgId).catch(() => "full" as const);
+  return mode === "full" ? null : mode;
+}
 
 /**
  * Роль пользователя в проекте. Владелец проверяется первым и без обращения к
@@ -15,9 +29,22 @@ export async function roleForProject(
   userId: string,
 ): Promise<ProjectRole | null> {
   if (!userId) return null;
-  if (project.userId === userId) return "owner";
-  const member = await getMember(project.id, userId);
-  return member ? member.role : null;
+  const member = project.userId === userId ? null : await getMember(project.id, userId);
+  // Проект, привязанный к организации, доступен её участникам как редактору.
+  // Владельцем остаётся создатель проекта (project.userId): удаление и перенос — его.
+  const orgAccess = project.userId === userId || member
+    ? null
+    : await organizationProjectAccess(project.id, userId).catch(() => null);
+  const baseRole: ProjectRole | null = project.userId === userId
+    ? "owner"
+    : member?.role ?? (orgAccess ? "editor" : null);
+  if (!baseRole) return null;
+  // Просрочка оплаты компании ограничивает доступ ко всем её проектам, включая
+  // проекты создателя: readonly — только просмотр, billing_only — проект скрыт.
+  const mode = await organizationProjectMode(project.id);
+  if (mode === "billing_only") return null;
+  if (mode === "readonly") return "viewer";
+  return baseRole;
 }
 
 export function canEditProject(role: ProjectRole | null): boolean {

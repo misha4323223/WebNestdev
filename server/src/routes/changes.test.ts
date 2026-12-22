@@ -9,6 +9,7 @@ import cookie from "@fastify/cookie";
 
 /** Каталоги хранилища читаются при импорте модулей, поэтому задаются до первого импорта. */
 const dataRoot = await mkdtemp(path.join(tmpdir(), "wnd-changes-routes-"));
+process.env.WEBNESTDEV_STORAGE = "json";
 process.env.WEBNESTDEV_DATA_DIR = dataRoot;
 process.env.WEBNESTDEV_SANDBOX_DIR = path.join(dataRoot, "sandboxes");
 
@@ -17,6 +18,7 @@ const { createProject } = await import("../project-store.js");
 const { sandboxRootPath } = await import("../sandbox/config.js");
 const { createCheckpoint, initRepo } = await import("../changes/git-repo.js");
 const { registerChangesRoutes } = await import("./changes.js");
+const { attachOrgProject, createOrganization, listOrgAudit } = await import("../organizations/store.js");
 
 type RepositoryRef = Parameters<typeof createProject>[1];
 
@@ -36,7 +38,7 @@ async function appWithProject(repository?: RepositoryRef) {
   await app.register(cookie);
   await registerChangesRoutes(app);
   await app.ready();
-  return { app, projectId: project.id, headers: { cookie: "webnestdev_session=" + session.id } };
+  return { app, projectId: project.id, user, headers: { cookie: "webnestdev_session=" + session.id } };
 }
 
 test("бесплатный тариф не отправляет коммиты в подключённый репозиторий", async () => {
@@ -84,6 +86,30 @@ test("бесплатный тариф не создаёт удалённый р�
     });
     assert.equal(create.statusCode, 403, "создание удалённого репозитория тоже не обходит тариф");
     assert.equal(create.json().code, "PUSH_REQUIRES_PAID_PLAN");
+  } finally {
+    await app.close();
+  }
+});
+
+test("коммит из Git-панели пишется в журнал компании", async () => {
+  const { app, projectId, user, headers } = await appWithProject();
+  try {
+    const org = await createOrganization({ name: "ООО «Коммит»", userId: user.id });
+    await attachOrgProject({ orgId: org.id, projectId, addedBy: user.id });
+    const commit = await app.inject({
+      method: "POST",
+      url: "/api/projects/" + projectId + "/changes/commit",
+      headers,
+      payload: { message: "Обновить главную", paths: ["index.html"] },
+    });
+    assert.equal(commit.statusCode, 200);
+    const audit = await listOrgAudit(org.id, 10);
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0]?.action, "project.committed");
+    assert.equal(audit[0]?.actorEmail, user.email);
+    assert.equal(audit[0]?.details.name, "Git-панель");
+    assert.equal(audit[0]?.details.message, "Обновить главную");
+    assert.equal(audit[0]?.details.branch, "main");
   } finally {
     await app.close();
   }

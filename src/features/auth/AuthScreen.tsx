@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
-import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as loginByEmail, register as registerByEmail, requestPasswordReset, resendVerification, verifyEmail as confirmEmail, type VkAuthStatus, type YandexAuthStatus } from "../../lib/auth-api";
+import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as loginByEmail, loginTwoFactor, register as registerByEmail, requestPasswordReset, resendVerification, verifyEmail as confirmEmail, type VkAuthStatus, type YandexAuthStatus } from "../../lib/auth-api";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
@@ -80,6 +80,9 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
   const [vk, setVk] = useState<VkAuthStatus | null>(null);
   const [vkNotice, setVkNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  // Вторая ступень входа: короткоживущий челлендж, если у аккаунта включён TOTP.
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState<string | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -136,7 +139,13 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
         setPassword("");
         return;
       }
-      await loginByEmail(email.trim(), password);
+      const result = await loginByEmail(email.trim(), password);
+      if ("twoFactorRequired" in result && result.twoFactorRequired) {
+        setTwoFactorChallenge(result.challenge);
+        setTwoFactorCode("");
+        setPassword("");
+        return;
+      }
       reachGoal("login");
       onAuthenticated();
     } catch (e) {
@@ -153,6 +162,26 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
         return;
       }
       setError(e instanceof Error ? e.message : emailMode === "register" ? t("auth.error.createFailed") : t("auth.error.loginFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitTwoFactor(event: FormEvent) {
+    event.preventDefault();
+    if (!twoFactorChallenge) return;
+    setError("");
+    setBusy(true);
+    try {
+      await loginTwoFactor(twoFactorChallenge, twoFactorCode.trim());
+      reachGoal("login");
+      onAuthenticated();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "TOTP_CHALLENGE_EXPIRED") {
+        setTwoFactorChallenge(null);
+        setTwoFactorCode("");
+      }
+      setError(e instanceof Error ? e.message : t("auth.error.loginFailed"));
     } finally {
       setBusy(false);
     }
@@ -402,7 +431,17 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
             {vkNoticeText && <div className="auth-error auth-oauth-error">{vkNoticeText}</div>}
             <div className="auth-divider">{t("auth.oauth.divider")}</div>
 
-            <form onSubmit={submitEmail} className="auth-form">
+            {twoFactorChallenge ? <form onSubmit={submitTwoFactor} className="auth-form">
+              <div className="auth-2fa-title"><strong>{t("auth.2fa.title")}</strong><span>{t("auth.2fa.hint")}</span></div>
+              <label><span>{t("auth.2fa.code")}</span><input value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" maxLength={32} autoFocus required /></label>
+              {error && <div className="auth-error">{error}</div>}
+              <button className="send-button auth-submit" disabled={busy || twoFactorCode.trim().length < 6}>
+                {busy ? t("auth.2fa.submitting") : t("auth.2fa.submit")}
+              </button>
+              <div className="auth-switch">
+                <button type="button" className="ghost-button" onClick={() => { setTwoFactorChallenge(null); setTwoFactorCode(""); setError(""); }}>{t("auth.2fa.back")}</button>
+              </div>
+            </form> : <form onSubmit={submitEmail} className="auth-form">
               <label><span>{t("auth.field.email")}</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title={t("auth.field.emailTitle")} required /></label>
               <label><span>{t("auth.field.password")}</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder={t("auth.field.passwordPlaceholder")} autoComplete={emailMode === "register" ? "new-password" : "current-password"} minLength={8} title={t("auth.field.passwordTitle")} required /></label>
               {emailMode === "register" && <div className="auth-hint">{t("auth.form.registerHint")}</div>}
@@ -414,7 +453,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
                 <span>{t("auth.forgot.link")}</span>
                 <button type="button" className="ghost-button" onClick={startForgot}>{t("auth.forgot.action")}</button>
               </div>}
-            </form>
+            </form>}
           </>
         )}
 

@@ -2556,7 +2556,9 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
   новое обращение и ответ клиента → `support`/`/support/<id>`; публикация или обновление сайта
   → `hosting`/`/hosting`; карточка витрины добавлена, изменена или снята → `showcase`/
   `/showcase/<siteId>` и `/showcase`; новая жалоба → `abuse`/`/abuse/<id>`; автопроверка нашла
-  нарушение или сняла сайт → `abuse`/`/hosting`.
+  нарушение или сняла сайт → `abuse`/`/hosting`; компания нажала «Я оплатил» по счёту →
+  `payments`/`/money` (`company.invoice.claimed`); оплата компании подтверждена и создан акт →
+  `payments`/`/money` (`company.invoice.paid`).
 - `data.route` — только внутренние пути админки; для новых экранов (`/hosting`, `/showcase`,
   `/abuse`, `/onboarding`) клиент должен знать эти маршруты. Неизвестный маршрут заменяется
   базовым путём темы.
@@ -2773,3 +2775,68 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   безопасности пишется от имени администратора. Предупреждения только обновляют карточку.
 - Автоматические события журнала: `hosting.abuse_check.flagged` (предупреждения) и
   `hosting.abuse_check.suspended` (снятие); в `details` — `releaseId` и список находок.
+
+## 16. Оплата компаний: счета, акты и тарифы
+
+Те же действия, что в веб-кабинете владельца (`/api/platform/company-billing/*`), но для
+удалённого приложения: вход только по `Authorization: Bearer <admin session>`, cookie не
+используются. Все ответы без кеша; изменения пишутся в журнал безопасности от имени
+администратора (`actorType: "admin"`). Общие схемы и действия —
+`server/src/organizations/admin-actions.ts`, маршруты — `server/src/routes/admin-company-billing.ts`.
+
+| Метод | Путь | Тело | Результат |
+|---|---|---|---|
+| GET | `/api/admin/company-billing` | — | снимок кабинета владельца |
+| PUT | `/api/admin/company-billing/settings` | `{ seller?, plans?, graceDays? }` | `{ ok: true, ...снимок }` |
+| POST | `/api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/confirm` | `{ paymentReference? }` | `{ ok: true, alreadyPaid, invoice, ...снимок }` |
+| POST | `/api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/receipt` | `{ receiptNumber }` | `{ ok: true, invoice, ...снимок }` |
+| POST | `/api/admin/company-billing/organizations/:orgId/extend` | `{ days, note? }` | `{ ok: true, organization, ...снимок }` |
+
+### 16.1. Снимок кабинета
+
+Поля ответа `GET` (и основа ответов после изменений):
+
+| Поле | Что внутри |
+|---|---|
+| `settings` | `{ seller, plans, graceDays }` — сохранённые реквизиты продавца, тарифы компаний и льготные дни |
+| `sellerReady` | `true`, когда заполнены банк, БИК, корр. и расчётный счёт |
+| `sellerMissingFields` | список незаполненных полей продавца |
+| `sellerDefaults` | эталонные данные продавца: ФИО, ИНН, статус, город, email, телефон, оговорка про НДС и банковские реквизиты (Сбербанк, БИК, корр. и расчётный счёт) |
+| `sellerSourceNote` | текст-пояснение: ФИО, ИНН и налоговая информация взяты из `src/lib/legal.ts`, банковские реквизиты указал владелец платформы |
+| `publicPlans` | активные тарифы для компаний (`id`, `name`, `description`, цены, места, проекты) |
+| `organizations` | компании: реквизиты, срок оплаты, сводка тарифа, счета с суммами, статусами, актами и чеками |
+
+### 16.2. Настройки продавца и тарифов
+
+`PUT .../settings` принимает любую часть из `seller`, `plans`, `graceDays` (хотя бы одно поле).
+
+- `seller`: `fullName`, `inn` (10 или 12 цифр), `statusText`, `address`, `bankName`, `bik` (9 цифр),
+  `correspondentAccount` (20 цифр), `settlementAccount` (20 цифр), `email`, `phone`, `vatNote`;
+  пустые строки допустимы, цифровые поля проверяются по длине.
+- `plans` — до 20 тарифов: `id` (латиница, цифры, дефис; `pilot` и `manual` заняты), `name`,
+  `description`, `monthlyPriceRub`, `yearlyPriceRub`, `seats` (1–500), `projects` (0 — без лимита),
+  `active`.
+- `graceDays` — 0–30.
+- Ошибка проверки: `400 { error, code: "COMPANY_BILLING_INVALID" }`. Счёт компании можно выставить
+  только когда `sellerReady: true` и у выбранного тарифа цена больше нуля.
+
+### 16.3. Подтверждение оплаты, акт, чек и продление
+
+- `confirm` подтверждает поступление денег: счёт становится `paid`, создаётся акт, срок
+  `paidUntil` продлевается на месяц или год от текущего срока (или от текущего момента),
+  владелец компании получает уведомление в кабинете. Повторный вызов возвращает
+  `alreadyPaid: true` без второго продления. `paymentReference` — необязательная ссылка на платёжку.
+- `receipt` сохраняет номер чека у оплаченного счёта; строка от 2 до 100 символов.
+- `extend` продлевает доступ вручную на 1–365 дней (`note` — до 200 символов) и пишет запись в журнал.
+- Ошибки: `404` с кодом `ORG_NOT_FOUND` или `INVOICE_NOT_FOUND`; `409` с кодами
+  `INVOICE_CANCELED`, `INVOICE_NOT_PAID` и другими кодами биллинга; текст ошибки приходит в `error`.
+
+### 16.4. Push-уведомления
+
+- `company.invoice.claimed` — компания нажала «Я оплатил»: тема `payments`, маршрут `/money`,
+  ключ `company.invoice.claimed:<invoiceId>`, тело: компания · счёт № · сумма ₽ · тариф.
+- `company.invoice.paid` — оплата подтверждена: тема `payments`, маршрут `/money`, ключ
+  `company.invoice.paid:<invoiceId>`, тело: компания · счёт № · сумма ₽ · акт.
+- Отправка не блокирует ответ и не ломает оплату при недоступности push-сервиса.
+- Журнал безопасности: `company.billing.settings.updated`, `company.invoice.paid`,
+  `company.invoice.receipt`, `company.access.extended`.

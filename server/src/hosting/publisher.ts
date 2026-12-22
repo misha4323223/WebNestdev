@@ -22,6 +22,7 @@ import { installApiBridge } from "./api-bridge.js";
 import { installAbuseReportWidget } from "./abuse-report-widget.js";
 import { scheduleAbuseCheck } from "./abuse-check/service.js";
 import { notifySitePublished } from "../push/moderation-events.js";
+import { logOrgProjectAction, type ProjectAuditActor } from "../organizations/project-audit.js";
 import {
   assertNewAddressAllowed,
   cancelReservedAddress,
@@ -153,13 +154,13 @@ function logLine(level: "info" | "warn" | "error", message: string, details: Rec
  * Запускает публикацию и сразу возвращает `{site, release}` для ответа 202. Ошибки после
  * старта попадают в релиз и `site.last_error`, а не в уже закрытый HTTP-ответ.
  */
-export async function startPublish(siteId: string, userId: string): Promise<{ site: HostingSite; release: HostingRelease }> {
+export async function startPublish(siteId: string, userId: string, actor?: ProjectAuditActor): Promise<{ site: HostingSite; release: HostingRelease }> {
   // Очередь аккаунта снаружи блокировки сайта: тот же порядок, что у смены адреса
   // (`renameWithinAddressLimit`), иначе публикация и переименование могли бы взаимно ждать.
-  return withAddressRateLock(userId, () => withSiteLock(siteId, () => startPublishLocked(siteId, userId)));
+  return withAddressRateLock(userId, () => withSiteLock(siteId, () => startPublishLocked(siteId, userId, actor)));
 }
 
-async function startPublishLocked(siteId: string, userId: string): Promise<{ site: HostingSite; release: HostingRelease }> {
+async function startPublishLocked(siteId: string, userId: string, actor?: ProjectAuditActor): Promise<{ site: HostingSite; release: HostingRelease }> {
   const config = hostingConfig();
   if (!config.enabled) throw new HostingError("HOSTING_DISABLED", "Публикация сайтов пока недоступна", 503);
   const site = await getSite(siteId);
@@ -215,6 +216,12 @@ async function startPublishLocked(siteId: string, userId: string): Promise<{ sit
     throw error;
   }
   if (reservation) await linkReservedAddressToRelease(reservation.id, started.release.id);
+  await logOrgProjectAction({
+    projectId: project.id,
+    action: "project.release.started",
+    actor: actor ?? { id: userId },
+    details: { slug: started.site.slug, releaseId: started.release.id, kind: started.release.kind },
+  });
   // Публикация выполняется в фоне: HTTP не должен держать запрос 10 минут. Ошибка уже
   // записана в release/site, поэтому дополнительно её только логируем.
   void runPublish(started.site, started.release, project, shape.kind, firstPublish).catch(error => {
@@ -232,14 +239,16 @@ export async function startRollback(
   siteId: string,
   userId: string,
   releaseId: string,
+  actor?: ProjectAuditActor,
 ): Promise<{ site: HostingSite; release: HostingRelease }> {
-  return withSiteLock(siteId, () => startRollbackLocked(siteId, userId, releaseId));
+  return withSiteLock(siteId, () => startRollbackLocked(siteId, userId, releaseId, actor));
 }
 
 async function startRollbackLocked(
   siteId: string,
   userId: string,
   releaseId: string,
+  actor?: ProjectAuditActor,
 ): Promise<{ site: HostingSite; release: HostingRelease }> {
   const config = hostingConfig();
   if (!config.enabled) throw new HostingError("HOSTING_DISABLED", "Публикация сайтов пока недоступна", 503);
@@ -297,6 +306,12 @@ async function startRollbackLocked(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    await logOrgProjectAction({
+      projectId: site.projectId,
+      action: "project.release.rollback",
+      actor: actor ?? { id: userId },
+      details: { slug: site.slug, releaseId: release.id },
+    });
     return activated;
   } catch (error) {
     // Если сайт успели удалить или снять, не возвращаем старую ссылку: это снова сделало бы

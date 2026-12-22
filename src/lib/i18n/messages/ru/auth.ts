@@ -112,4 +112,10 @@ export const auth = {
   "auth.modal.legal.and": " и ",
   "auth.modal.legal.terms": "Условия сервиса",
   "auth.modal.legal.after": ".",
+  "auth.2fa.title": "Двухфакторный вход",
+  "auth.2fa.hint": "Введите 6-значный код из приложения-аутентификатора или код восстановления.",
+  "auth.2fa.code": "Код подтверждения",
+  "auth.2fa.submit": "Подтвердить",
+  "auth.2fa.submitting": "Проверяем...",
+  "auth.2fa.back": "Назад ко входу",
 } as const;

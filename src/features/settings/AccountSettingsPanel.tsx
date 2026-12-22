@@ -29,8 +29,10 @@ import { PaymentHistory } from "../billing/PaymentHistory";
 import { ReferralCard } from "./ReferralCard";
 import { UsageOverview } from "../billing/UsageOverview";
 import { openCookieSettings } from "../legal/CookieConsent";
-import { ArrowLeft, ArrowRight, Check, CreditCard, Database, LogOut, Receipt, Settings2, ShieldCheck, UserRound, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, CreditCard, Database, LogOut, Receipt, Settings2, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { ClientDatabaseCard } from "../database/ClientDatabaseCard";
+import { TwoFactorCard } from "./TwoFactorCard";
+import "./two-factor.css";
 
 type Preferences = UserPreferences;
 type AccountData = {
@@ -144,7 +146,7 @@ function NewsletterCard({ profile, knownEmail, onProfile }: {
   </div>;
 }
 
-export function AccountSettingsPanel({ projectId, projectName, onLogout }: { projectId?: string; projectName?: string; onLogout?: () => void }) {
+export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenOrganizations }: { projectId?: string; projectName?: string; onLogout?: () => void; onOpenOrganizations?: () => void }) {
   const { t } = useI18n();
   const [section, setSection] = useState<"account" | "database" | "preferences" | "security" | "subscription">("account");
   const [account, setAccount] = useState<AccountData | null>(null);
@@ -290,7 +292,14 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
     finally { setSavingPassword(false); }
   }
 
-  const nav = [{ id: "account", label: t("settings.nav.account"), icon: UserRound }, { id: "database", label: t("settings.nav.database"), icon: Database }, { id: "security", label: t("settings.nav.security"), icon: ShieldCheck }, { id: "preferences", label: t("settings.nav.preferences"), icon: Settings2 }, { id: "subscription", label: t("settings.nav.subscription"), icon: CreditCard }] as const;
+  const nav: Array<{ id: "account" | "companies" | "database" | "security" | "preferences" | "subscription"; label: string; icon: typeof UserRound }> = [
+    { id: "account", label: t("settings.nav.account"), icon: UserRound },
+    ...(onOpenOrganizations ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
+    { id: "database", label: t("settings.nav.database"), icon: Database },
+    { id: "security", label: t("settings.nav.security"), icon: ShieldCheck },
+    { id: "preferences", label: t("settings.nav.preferences"), icon: Settings2 },
+    { id: "subscription", label: t("settings.nav.subscription"), icon: CreditCard },
+  ];
   const currentPlanId = activePlanId(billing);
   const activePlan = billing?.plans.find(plan => plan.id === currentPlanId);
   const subscription = billing?.subscription;
@@ -339,7 +348,8 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
     <div className="panel-title"><div><span className="eyebrow">{t("settings.eyebrow")}</span><strong>{t("settings.title")}</strong></div></div>
     {loading ? <div className="settings-body">{t("settings.loading")}</div> : <>
       <div className="account-settings-layout">
-        <nav className="account-settings-nav">{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={section === item.id ? "active" : ""} onClick={() => { setSection(item.id); setPlanDetailId(null); setTopUpOpen(false); setError(""); setNotice(""); }}><Icon size={14}/>{item.label}</button>; })}</nav>
+        <nav className="account-settings-nav">{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={item.id !== "companies" && section === item.id ? "active" : ""} onClick={() => { if (item.id === "companies") { setError(""); setNotice(""); onOpenOrganizations?.(); return; } setSection(item.id); setPlanDetailId(null); setTopUpOpen(false); setError(""); setNotice(""); }}><Icon size={14}/>{item.label}</button>; })}
+        </nav>
         <div className="account-settings-content">
           {section === "account" && <div className="account-section">
             <span className="eyebrow">{t("account.eyebrow.profile")}</span><h3>{t("account.title.profile")}</h3><p className="account-muted">{t("account.profile.desc")}</p>
@@ -400,6 +410,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout }: { pro
               </button>
             </div>
             <p className="account-muted account-legal-note">{t("account.signOutAllNote")}</p>
+            <TwoFactorCard/>
           </div>}
           {section === "preferences" && <div className="account-section">
             <span className="eyebrow">{t("settings.preferences.eyebrow")}</span><h3>{t("settings.preferences.title")}</h3><p className="account-muted">{t("settings.preferences.desc")}</p>
