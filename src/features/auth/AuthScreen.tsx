@@ -4,6 +4,7 @@ import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as lo
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
+import { reachGoal } from "../../lib/analytics";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { applyLanguage } from "../../lib/preferences";
 import { LocaleSwitch } from "../../components/LocaleSwitch";
@@ -129,12 +130,14 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     try {
       if (emailMode === "register") {
         const result = await registerByEmail(email.trim(), password, referralCodeFromLink() || undefined);
+        reachGoal("signup");
         // Сессии ещё нет: сервер выдаст её только после перехода по ссылке из письма.
         setPendingEmail(result.email);
         setPassword("");
         return;
       }
       await loginByEmail(email.trim(), password);
+      reachGoal("login");
       onAuthenticated();
     } catch (e) {
       if (e instanceof ApiError && e.code === "EMAIL_NOT_VERIFIED") {
@@ -163,6 +166,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     setBusy(true);
     try {
       await confirmEmail(verificationToken, verificationPassword);
+      reachGoal("login");
       onAuthenticated();
     } catch (e) {
       if (e instanceof ApiError && e.code === "VERIFICATION_EXPIRED") {
@@ -210,6 +214,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     setBusy(true);
     try {
       await confirmPasswordReset(resetToken, resetPassword);
+      reachGoal("login");
       onAuthenticated();
     } catch (e) {
       setError(e instanceof ApiError && e.code === "PASSWORD_RESET_EXPIRED"

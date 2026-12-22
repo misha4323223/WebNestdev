@@ -26,6 +26,20 @@ export type PanelDecision =
 
 const MANIFEST = "site-routes.json";
 
+/**
+ * Как эти адреса иногда называют поисковики и ИИ-ответы — не по ссылкам сайта, а по смыслу
+ * заголовков («vibecoding» вместо «vibe-coding», «generator-lendingov» вместо «landing-ai»).
+ * Сами по себе они не страницы: 301 ведёт на настоящую посадочную страницу, чтобы человек
+ * по такой ссылке не попадал в 404. Цель берётся из манифеста: исчезла страница — исчез и 301.
+ */
+const PAGE_ALIASES = new Map<string, string>([
+  ["/vibecoding", "/vibe-coding"],
+  ["/sozdat-sajt-nejrosetyu", "/sozdat-sajt-besplatno"],
+  ["/generator-lendingov", "/landing-ai"],
+  ["/internet-magazin-s-ai", "/internet-magazin-ai"],
+  ["/oblachnaya-ide-s-ai", "/ai-ide"],
+]);
+
 export function loadPublicSite(rootDir: string): PublicSite {
   const pages = new Set<string>();
   let known = false;
@@ -69,6 +83,8 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   const canonical = canonicalPath(site, trimmed);
   if (canonical && canonical !== pathname) return { kind: "redirect", location: canonical + query };
   if (canonical) return { kind: "page", file: canonical === "/" ? "index.html" : canonical.slice(1) + "/index.html" };
+  const aliasTarget = PAGE_ALIASES.get(trimmed.toLowerCase());
+  if (aliasTarget && site.pages.has(aliasTarget)) return { kind: "redirect", location: aliasTarget + query };
   // `/home` — адрес приложения после входа, а не публичная страница: отдаём шаблон панели.
   // Главная без записи в манифесте (старая сборка) тоже остаётся шаблоном.
   // `/canvas/<id>` — отдельная вкладка канваса предпросмотра, тоже страница приложения.

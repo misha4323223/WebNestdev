@@ -17,6 +17,7 @@ import {
 } from "../../lib/billing-api";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { writePlanChoice } from "../../lib/plan-choice";
+import { reachGoalAndRedirect } from "../../lib/analytics";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -71,7 +72,7 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
     try {
       const checkout = await startCheckout(plan.id as "pro" | "team", consent.autoRenew, promo?.token, period);
       writePlanChoice(plan.id);
-      window.location.assign(checkout.paymentUrl);
+      reachGoalAndRedirect("checkout_started", checkout.paymentUrl);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setPaying(false);

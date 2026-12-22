@@ -17,6 +17,13 @@ test("production: CSP и HSTS только на https", () => {
   assert.equal(http["Strict-Transport-Security"], undefined);
 });
 
+test("CSP разрешает счётчики Яндекс Метрики и VK Рекламы, но не inline-скрипты", () => {
+  assert.match(CONTENT_SECURITY_POLICY, /script-src 'self' https:\/\/mc\.yandex\.ru https:\/\/top-fwz1\.mail\.ru(;|$)/);
+  assert.doesNotMatch(CONTENT_SECURITY_POLICY, /script-src [^;]*'unsafe-inline'/);
+  assert.match(CONTENT_SECURITY_POLICY, /frame-src [^;]*blob:/);
+  assert.match(CONTENT_SECURITY_POLICY, /connect-src [^;]*wss:/);
+});
+
 test("development не включает CSP, чтобы не ломать HMR Vite", () => {
   const headers = securityHeaders(request({}), "development");
   assert.equal(headers["Content-Security-Policy"], undefined);

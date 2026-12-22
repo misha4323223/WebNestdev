@@ -9,6 +9,7 @@ import {
   createHosting, deleteHosting, getHosting, getHostingReleaseLog, publishHosting,
   rollbackHosting, unpublishHosting, updateHostingSlug, type HostingRelease, type HostingState,
 } from "../../lib/hosting-api";
+import { reachGoal } from "../../lib/analytics";
 import { CustomDomainCard } from "./CustomDomainCard";
 import { SeoCard } from "./SeoCard";
 import { HostingShowcaseCard } from "../showcase/HostingShowcaseCard";
@@ -93,6 +94,7 @@ export function HostingPanel({ projectId }: { projectId: string }) {
     await createHosting(projectId, newSlug.trim() || undefined);
     try {
       await publishHosting(projectId);
+      reachGoal("site_published");
     } catch (error) {
       // Сайт уже создан; показываем карточку и ошибку публикации, а не пустой hero.
       await load(true);
@@ -119,7 +121,10 @@ export function HostingPanel({ projectId }: { projectId: string }) {
     });
   };
 
-  const publish = () => run("publish", () => publishHosting(projectId));
+  const publish = () => run("publish", async () => {
+    await publishHosting(projectId);
+    reachGoal("site_published");
+  });
   const rollback = (release: HostingRelease) => {
     if (!window.confirm(t("hosting.confirmRollback", { id: release.id.slice(0, 8) }))) return;
     void run("rollback", () => rollbackHosting(projectId, release.id));

@@ -8,6 +8,7 @@ import { isLandingPagePath } from "./features/landing-pages/landing-pages";
 import { isShowcasePath } from "./features/showcase/showcase";
 import { watchForNewBuild } from "./lib/app-build";
 import { loadCachedPreferences } from "./lib/preferences";
+import { startAnalyticsWithConsent } from "./lib/analytics";
 import { TooltipLayer } from "./components/Hint";
 
 // Юридические документы нужны только на своих адресах: не тянем их в стартовый чанк
@@ -30,6 +31,9 @@ export function App(){
     // иначе она остаётся на документе и ассетах прошлой версии (см. lib/app-build.ts).
     return watchForNewBuild();
   },[]);
+  // Метрика и пиксель VK Рекламы включаются только после согласия на аналитические cookie и
+  // выключаются, если согласие отозвали; до согласия к mc.yandex.ru и top-fwz1.mail.ru запросов нет.
+  useEffect(() => startAnalyticsWithConsent(), []);
   // Юридические страницы открываются без входа: их читают до регистрации и до оплаты, а
   // платёжному сервису нужна прямая ссылка, не зависящая от сессии.
   const legal = isLegalPath(window.location.pathname);

@@ -7,7 +7,18 @@ import { decidePublicRequest,loadPublicSite,type PublicSite } from "./public-rou
 
 const SITE: PublicSite = {
   known: true,
-  pages: new Set(["/", "/blog", "/blog/connectors", "/legal", "/legal/offer"]),
+  pages: new Set([
+    "/",
+    "/blog",
+    "/blog/connectors",
+    "/legal",
+    "/legal/offer",
+    "/sozdat-sajt-besplatno",
+    "/landing-ai",
+    "/internet-magazin-ai",
+    "/ai-ide",
+    "/vibe-coding",
+  ]),
   notFoundHtml: "<html>404</html>",
 };
 
@@ -28,6 +39,27 @@ test("косая черта и регистр ведут 301 на канонич
     kind: "redirect",
     location: "/blog?utm_source=mail",
   });
+});
+
+test("адреса, названные поисковиком не так, ведут 301 на настоящие страницы", () => {
+  const aliases: [string, string][] = [
+    ["/vibecoding", "/vibe-coding"],
+    ["/sozdat-sajt-nejrosetyu", "/sozdat-sajt-besplatno"],
+    ["/generator-lendingov", "/landing-ai"],
+    ["/internet-magazin-s-ai", "/internet-magazin-ai"],
+    ["/oblachnaya-ide-s-ai", "/ai-ide"],
+  ];
+  for (const [alias, target] of aliases) {
+    assert.deepEqual(decidePublicRequest(SITE, alias), { kind: "redirect", location: target }, alias);
+    assert.deepEqual(decidePublicRequest(SITE, alias.toUpperCase()), { kind: "redirect", location: target }, alias);
+    assert.deepEqual(decidePublicRequest(SITE, alias + "/?utm_source=mail"), {
+      kind: "redirect",
+      location: target + "?utm_source=mail",
+    }, alias);
+  }
+  // Цель исчезла из манифеста — адрес снова обычный 404, а не 301 в никуда.
+  const withoutLanding: PublicSite = { ...SITE, pages: new Set(["/", "/blog"]) };
+  assert.deepEqual(decidePublicRequest(withoutLanding, "/vibecoding"), { kind: "notFound" });
 });
 
 test("неизвестный адрес — 404, а не приложение", () => {

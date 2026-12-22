@@ -18,7 +18,7 @@ export const cookies: Partial<Record<MessageKey, string>> = {
   "cookies.required.badge": "always on",
   "cookies.required.text": "The sign-in session, request protection and keeping your choice. These cookies cannot be turned off.",
   "cookies.analytics.title": "Analytics",
-  "cookies.analytics.text": "Anonymous usage statistics, so we know which screens are worth improving.",
+  "cookies.analytics.text": "Anonymous statistics and ad measurement: Yandex Metrika and the VK Ads pixel. They show which screens to improve and which ads work.",
   "cookies.functional.title": "Functional",
   "cookies.functional.text": "Remember the interface settings, so you do not have to choose them again on every visit.",
   "cookies.note": "Optional cookies are enabled only after your choice. You can change your consent later: Settings → Account and plan → Preferences → Cookie settings, or through the link in the footer of the legal pages.",

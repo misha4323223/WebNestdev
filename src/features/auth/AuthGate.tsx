@@ -11,6 +11,7 @@ import { onboardingBrief, type OnboardingAnswers } from "../../lib/onboarding";
 import { startProjectWithAgent } from "../../lib/start-project";
 import { clearLandingFile,clearLandingKickoff,readLandingFile,readLandingKickoff,type LandingKickoff } from "../../lib/landing-kickoff";
 import { useI18n } from "../../lib/i18n/use-i18n";
+import { reachGoal } from "../../lib/analytics";
 
 // Гость на входе не должен загружать интерфейс проекта. Главная и рабочая область получают
 // собственные чанки: они появятся только после входа и открытия проекта соответственно.
@@ -227,6 +228,7 @@ export function AuthGate(){
     if(state!=="authenticated")return;
     const params=new URLSearchParams(window.location.search);
     if(params.get("yandex_login")!=="ok"&&params.get("vk_login")!=="ok")return;
+    reachGoal("login");
     params.delete("yandex_login");
     params.delete("vk_login");
     const query=params.toString();

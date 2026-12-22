@@ -1,6 +1,7 @@
 import { createConversation, createProject, uploadProjectFile, type Project } from "./project-api";
 import { uploadProjectMedia } from "./media-api";
 import { queuePlannerStart } from "./agent-start";
+import { reachGoal } from "./analytics";
 
 export type ProjectStartOptions = {
   name: string;
@@ -69,5 +70,6 @@ export async function startProjectWithAgent({ name, plannerPrompt, title, attach
   localStorage.setItem("webnestdev.projectId", project.id);
   localStorage.setItem("webnestdev.projectName", project.name);
   localStorage.setItem("webnestdev.conversationId", conversation.id);
+  reachGoal("project_created");
   return project;
 }

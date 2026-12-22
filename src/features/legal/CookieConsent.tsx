@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { BarChart3, Cookie, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { useI18n } from "../../lib/i18n/use-i18n";
+import {
+  COOKIE_CONSENT_EVENT,
+  COOKIE_CONSENT_KEY,
+  COOKIE_SETTINGS_EVENT,
+  readCookieChoice,
+  type CookieChoice,
+} from "../../lib/cookie-consent";
 
 /**
  * Баннер короткий: одна фраза, ссылка на политику cookie и три действия. Полные категории
@@ -10,36 +17,9 @@ import { useI18n } from "../../lib/i18n/use-i18n";
  * Обязательные cookie (сессия входа и защита запросов) работают всегда; аналитика и
  * функциональные настройки включаются только после явного выбора.
  */
-const STORAGE_KEY = "webnestdev.cookieConsent";
 const CONSENT_VERSION = 1;
-const SETTINGS_EVENT = "webnestdev:cookie-settings";
 
-type CookieChoice = {
-  version: number;
-  necessary: true;
-  analytics: boolean;
-  functional: boolean;
-  decidedAt: string;
-};
 type CookieDraft = { analytics: boolean; functional: boolean };
-
-function readChoice(): CookieChoice | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<CookieChoice>;
-    if (value.version !== CONSENT_VERSION || value.necessary !== true) return null;
-    return {
-      version: CONSENT_VERSION,
-      necessary: true,
-      analytics: value.analytics === true,
-      functional: value.functional === true,
-      decidedAt: typeof value.decidedAt === "string" ? value.decidedAt : new Date().toISOString(),
-    };
-  } catch {
-    return null;
-  }
-}
 
 function saveChoice(draft: CookieDraft): CookieChoice {
   const next: CookieChoice = {
@@ -49,24 +29,24 @@ function saveChoice(draft: CookieDraft): CookieChoice {
     functional: draft.functional,
     decidedAt: new Date().toISOString(),
   };
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch {}
-  try { window.dispatchEvent(new CustomEvent("webnestdev:cookie-consent", { detail: next })); } catch {}
+  try { localStorage.setItem(COOKIE_CONSENT_KEY, JSON.stringify(next)); } catch {}
+  try { window.dispatchEvent(new CustomEvent(COOKIE_CONSENT_EVENT, { detail: next })); } catch {}
   return next;
 }
 
 /** Решение по cookie уже принято: баннер согласия на экране не висит. */
 export function hasCookieDecision() {
-  return readChoice() !== null;
+  return readCookieChoice() !== null;
 }
 
 /** Открыть окно cookie-настроек из любого экрана: согласие можно изменить в любой момент. */
 export function openCookieSettings() {
-  try { window.dispatchEvent(new Event(SETTINGS_EVENT)); } catch {}
+  try { window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT)); } catch {}
 }
 
 export function CookieConsent() {
   const { t } = useI18n();
-  const [choice, setChoice] = useState<CookieChoice | null>(readChoice);
+  const [choice, setChoice] = useState<CookieChoice | null>(readCookieChoice);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<CookieDraft>(() => ({
     analytics: choice?.analytics ?? false,
@@ -75,12 +55,12 @@ export function CookieConsent() {
 
   useEffect(() => {
     const handler = () => {
-      const current = readChoice();
+      const current = readCookieChoice();
       setDraft({ analytics: current?.analytics ?? false, functional: current?.functional ?? false });
       setOpen(true);
     };
-    window.addEventListener(SETTINGS_EVENT, handler);
-    return () => window.removeEventListener(SETTINGS_EVENT, handler);
+    window.addEventListener(COOKIE_SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, handler);
   }, []);
 
   useEffect(() => {

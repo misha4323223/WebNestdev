@@ -21,6 +21,7 @@ import { conversationMemoryKey } from "../workspace/useWorkspace";
 import { SELLER, legalDoc, legalPath } from "../../lib/legal";
 import { ideaKickoff } from "../../lib/agent-kickoff";
 import { startProjectWithAgent } from "../../lib/start-project";
+import { trackPaidInvoice } from "../../lib/metrika-billing";
 import { NotificationsBell } from "../notifications/NotificationsBell";
 import { DevNotice } from "../notice/DevNotice";
 import { demoProjects } from "./demo-projects";
@@ -187,9 +188,14 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
     const params=new URLSearchParams(window.location.search);
     const status=params.get("payment");
     if(status!=="success"&&status!=="fail")return;
+    const inv=Number(params.get("inv"));
     setPaymentReturn(status);
     // Успешная оплата открывает раздел подписки: там видно новый срок и платёж.
-    if(status==="success")pick("billing");
+    if(status==="success"){
+      pick("billing");
+      // Цель «Оплата прошла» — только после подтверждения сервером, а не по адресу возврата.
+      if(Number.isSafeInteger(inv)&&inv>0)void trackPaidInvoice(inv);
+    }
     params.delete("payment");params.delete("inv");
     const query=params.toString();
     window.history.replaceState({},"",window.location.pathname+(query?"?"+query:""));

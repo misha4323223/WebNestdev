@@ -37,7 +37,7 @@ export const SITE = {
   url: "https://nestdev.ru",
   /** Редакция документов: одна дата на все страницы, чтобы не расходились версии. */
   updated: "22 декабря 2026 г.",
-  version: "2.9",
+  version: "3.0",
 };
 
 /**
@@ -137,9 +137,9 @@ export const LEGAL_DOCS: LegalDocMeta[] = [
     id: "cookies",
     title: "Политика cookie",
     short: "Cookie",
-    summary: "Какие cookie и локальные настройки нужны для входа, предпросмотра и удобства.",
+    summary: "Какие cookie и локальные настройки нужны для входа, предпросмотра, удобства и аналитики.",
     group: "Данные",
-    updated: "27 октября 2026 г.",
+    updated: "22 декабря 2026 г.",
   },
   {
     id: "payments",

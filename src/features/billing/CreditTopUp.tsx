@@ -9,6 +9,7 @@ import {
   startCreditCheckout,
   type BillingData,
 } from "../../lib/billing-api";
+import { reachGoalAndRedirect } from "../../lib/analytics";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -70,7 +71,7 @@ export function CreditTopUp({ billing, paid, compact = false, onClose }: {
     setError("");
     try {
       const checkout = await startCreditCheckout(credits);
-      window.location.assign(checkout.paymentUrl);
+      reachGoalAndRedirect("checkout_started", checkout.paymentUrl);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setPaying(false);

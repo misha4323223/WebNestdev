@@ -197,8 +197,10 @@ Origin-проверкой и `Secure`-cookie.
 
 ### ✅ 2.4. Заголовки безопасности
 
-`server/src/security/headers.ts` — единый `onSend`-хук: CSP в production (`script-src 'self'`,
-`frame-ancestors 'none'`, явные `img`/`connect`/`frame`-источники), HSTS только на ответах,
+`server/src/security/headers.ts` — единый `onSend`-хук: CSP в production (`script-src 'self'
+https://mc.yandex.ru https://top-fwz1.mail.ru` — Метрика и пиксель VK Рекламы грузятся только после согласия на аналитические cookie;
+`frame-ancestors 'none'`, явные `img`/`connect`/`frame`-источники, `blob:` в `frame-src` для
+Вебвизора), HSTS только на ответах,
 пришедших по https, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
 `Permissions-Policy`. Ответы `/api/*` без собственного правила получают полный `no-store`
 (с удалением `etag`/`last-modified`). CSP не включается в development, чтобы не ломать HMR Vite.
