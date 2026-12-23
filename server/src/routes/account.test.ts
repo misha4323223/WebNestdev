@@ -40,17 +40,23 @@ test("paid plans carry a monthly price, more projects and no run cap", () => {
   assert.equal(PLAN_CATALOG.team.limits.browserChecksPerDay, null);
 });
 
-/** В карточках тарифов не должно остаться обещаний, которые больше не продаются. */
-test("plan cards mention neither support nor browser checks", () => {
+/**
+ * В карточках тарифов не должно остаться обещаний, которые больше не продаются.
+ * Приоритетная поддержка осталась только у «Интерпрайза» — это его отличие от «Премиума».
+ */
+test("plan cards mention neither support nor browser checks, except priority support on enterprise", () => {
   for (const plan of Object.values(PLAN_CATALOG)) {
     for (const feature of plan.features) {
-      assert.doesNotMatch(feature, /поддержк|браузерн/i, plan.id + ": " + feature);
+      if (plan.id !== "enterprise") assert.doesNotMatch(feature, /поддержк/i, plan.id + ": " + feature);
+      assert.doesNotMatch(feature, /браузерн/i, plan.id + ": " + feature);
       if (plan.id !== "free") assert.doesNotMatch(feature, /без дневного лимита/i, plan.id + ": " + feature);
     }
     for (const detail of plan.details) {
-      assert.doesNotMatch(detail, /поддержк|браузерн/i, plan.id + ": " + detail);
+      if (plan.id !== "enterprise") assert.doesNotMatch(detail, /поддержк/i, plan.id + ": " + detail);
+      assert.doesNotMatch(detail, /браузерн/i, plan.id + ": " + detail);
     }
   }
+  assert.ok(PLAN_CATALOG.enterprise.features.includes("Приоритетная поддержка"), "у «Интерпрайза» есть приоритетная поддержка");
 });
 
 /** 500 MiB, not 500 000 000 bytes: the billing formatter divides by 1024 and must print «500 МБ». */
