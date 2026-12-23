@@ -4,6 +4,8 @@ import { dateLabel, getBilling, paymentNotice, type BillingData, type PlanId } f
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 
 import { useI18n } from "../../lib/i18n/use-i18n";
+import { PlanIncludes } from "./PlanIncludes";
+import { startPlanIncludes } from "../../lib/plan-includes";
 /**
  * Выбор тарифа. Здесь остаются только карточки: нажатие открывает отдельный
  * компактный экран тарифа, где внизу стоят согласия и кнопка оплаты. Так галочки
@@ -65,11 +67,15 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
         {loading && <div className="modal-state"><RefreshCw size={14} className="spin"/> {t("billing.picker.loading")}</div>}
 
         {billing && <>
-          <div className="subscription-current">
+          <div className={"subscription-current" + (current === "free" ? " has-includes" : "")}>
             <div><span>{t("billing.page.currentPlan")}</span><strong>{planName(billing, current)}</strong></div>
             <span className="plan-pill">
               {enabled ? <><CreditCard size={12}/> {t("billing.page.payByCard")}</> : <><Sparkles size={12}/> {t("billing.page.paySoon")}</>}
             </span>
+            {current === "free" && <div className="subscription-current-includes">
+              <span>{t("billing.page.startIncludes")}</span>
+              <PlanIncludes features={startPlanIncludes(billing)}/>
+            </div>}
           </div>
           <p className="account-muted">{billing.subscription?.renewsAt
             ? t("billing.picker.until", { date: dateLabel(billing.subscription.renewsAt) })
@@ -78,7 +84,7 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
               : t("billing.picker.payLater")}</p>
 
           <div className="plan-grid">
-            {billing.plans.map(plan => {
+            {billing.plans.filter(plan => plan.id !== "free").map(plan => {
               const active = plan.id === current;
               const chosen = chosenPending && chosenId === plan.id;
               return <button

@@ -10,6 +10,7 @@ import type { ChatMessage, PlanState, ReasoningBlock } from "./types.js";
 import { initializeStorage, isPostgresEnabled, ydbQuery, getTable } from "./storage/ydb.js";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./storage/secret-crypto.js";
 import type { YdbQueryTag } from "./storage/pg.js";
+import { detachOrgProject, getOrganizationProject, listAllOrganizationProjectIds } from "./organizations/store.js";
 
 export type RepositoryProvider = "github" | "gitlab" | "gitverse" | "sourcecraft";
 export type GitHubRepositoryRef = {
@@ -81,12 +82,15 @@ export async function getProject(projectId:string):Promise<Project|null>{
 export async function listProjects(userId:string){
   if(isPostgresEnabled()){
     await initializeStorage();
+    const projectsTable=ydbQuery().identifier(getTable("projects"));
+    const orgProjectsTable=ydbQuery().identifier(getTable("organization_projects"));
     const [rows]=await ydbQuery()<Array<{id:string;name:string;created_at:string;updated_at:string;github_json:string;user_id:string;node:string;icon:string;workspace_mode:string;workspace_epoch:number|string;snapshot_key:string;snapshot_at:string|null;workspace_bytes:number|string}>>`
-      SELECT id,name,icon,created_at,updated_at,github_json,user_id,node,
-             workspace_mode,workspace_epoch,snapshot_key,snapshot_at,workspace_bytes
-      FROM ${ydbQuery().identifier(getTable("projects"))}
-      WHERE user_id = ${userId}
-      ORDER BY updated_at DESC
+      SELECT p.id,p.name,p.icon,p.created_at,p.updated_at,p.github_json,p.user_id,p.node,
+             p.workspace_mode,p.workspace_epoch,p.snapshot_key,p.snapshot_at,p.workspace_bytes
+      FROM ${projectsTable} p
+      WHERE p.user_id = ${userId}
+        AND NOT EXISTS (SELECT 1 FROM ${orgProjectsTable} op WHERE op.project_id = p.id)
+      ORDER BY p.updated_at DESC
     `;
     return rows.map(row=>({
       id:row.id,name:row.name,createdAt:row.created_at,updatedAt:row.updated_at,userId:row.user_id,
@@ -101,13 +105,15 @@ export async function listProjects(userId:string){
     }));
   }
   const result:Project[]=[];
+  // Проекты компаний не входят в личный список: их владелец — компания, а не создатель.
+  const orgProjectIds=new Set(await listAllOrganizationProjectIds().catch(()=>[]));
   try{
     await mkdir(path.join(root,"projects"),{recursive:true});
     for(const n of await readdir(path.join(root,"projects"))){
       if(!n.endsWith(".json"))continue;
       try{
         const p=JSON.parse(await readFile(path.join(root,"projects",n),"utf8")) as Project;
-        if(p.userId===userId)result.push(p);
+        if(p.userId===userId&&!orgProjectIds.has(p.id))result.push(p);
       }catch{/* битый файл проекта не должен ронять список */}
     }
   }catch{/* каталога projects ещё нет — список пуст */}
@@ -270,6 +276,7 @@ export async function createProjectWithinLimit(
     const sql=ydbQuery();
     const projectCountersTable=sql.identifier(getTable("project_counters"));
     const projectsTable=sql.identifier(getTable("projects"));
+    const orgProjectsTable=sql.identifier(getTable("organization_projects"));
     await sql.transaction({idempotent:true},async tx=>{
       const [counterRows]=await tx<Array<{project_count:number|string|bigint}>>`
         SELECT project_count FROM ${projectCountersTable}
@@ -280,8 +287,9 @@ export async function createProjectWithinLimit(
         used=Number(counterRows[0].project_count);
       }else{
         const [countRows]=await tx<Array<{project_count:number|string|bigint}>>`
-          SELECT COUNT(*) AS project_count FROM ${projectsTable}
-          WHERE user_id=${userId}
+          SELECT COUNT(*) AS project_count FROM ${projectsTable} p
+          WHERE p.user_id=${userId}
+            AND NOT EXISTS (SELECT 1 FROM ${orgProjectsTable} op WHERE op.project_id=p.id)
         `;
         used=Number(countRows[0]?.project_count??0);
       }
@@ -303,6 +311,28 @@ export async function createProjectWithinLimit(
     if(projects.length>=limit)throw new ProjectLimitError(limit,projects.length);
     return persistProject(project);
   });
+}
+
+/**
+ * Пересчитывает личный счётчик проектов без проектов компаний. Нужен после привязки
+ * или отвязки проекта: лимит личных проектов не должен уменьшаться из-за компании.
+ */
+export async function syncProjectCounter(userId:string):Promise<void>{
+  if(!isPostgresEnabled())return;
+  await initializeStorage();
+  const sql=ydbQuery();
+  const projectsTable=sql.identifier(getTable("projects"));
+  const countersTable=sql.identifier(getTable("project_counters"));
+  const orgProjectsTable=sql.identifier(getTable("organization_projects"));
+  await sql`
+    INSERT INTO ${countersTable} (user_id, project_count)
+    SELECT CAST(${userId} AS TEXT), CAST(COUNT(*) AS INTEGER)
+      FROM ${projectsTable} p
+     WHERE p.user_id=${userId}
+       AND NOT EXISTS (SELECT 1 FROM ${orgProjectsTable} op WHERE op.project_id=p.id)
+    ON CONFLICT (user_id) DO UPDATE SET project_count = EXCLUDED.project_count
+  `;
+  await sql`DELETE FROM ${countersTable} WHERE user_id=${userId} AND project_count <= 0`;
 }
 
 /**
@@ -350,6 +380,8 @@ export async function transferProjectOwners(
 export async function deleteProject(projectId:string,userId:string):Promise<boolean>{
   const project=await getProject(projectId);
   if(!project||project.userId!==userId)return false;
+  // Проект компании не занимает личный счётчик создателя, а связь с компанией удаляется вместе с ним.
+  const orgLink=await getOrganizationProject(projectId).catch(()=>null);
   if((project.workspaceMode==="local"||isLocalWorkspace(projectId)) && (project.node?.trim()||nodeId())!==nodeId()){
     throw new WorkspaceMigrationRequiredError(
       "Удалять проект нужно на ноде-владельце " + (project.node||nodeId()) + ": запрос не был маршрутизирован.",
@@ -361,8 +393,9 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
       await tx`DELETE FROM ${sql.identifier(getTable("conversation_messages"))} WHERE project_id=${projectId}`;
       await tx`DELETE FROM ${sql.identifier(getTable("conversations"))} WHERE project_id=${projectId}`;
       await tx`DELETE FROM ${sql.identifier(getTable("providers"))} WHERE project_id=${projectId}`;
+      await tx`DELETE FROM ${sql.identifier(getTable("organization_projects"))} WHERE project_id=${projectId}`;
       await tx`DELETE FROM ${sql.identifier(getTable("projects"))} WHERE id=${projectId}`;
-      await tx`UPDATE ${sql.identifier(getTable("project_counters"))} SET project_count=CASE WHEN project_count>0 THEN project_count-1 ELSE 0 END WHERE user_id=${userId}`;
+      if(!orgLink)await tx`UPDATE ${sql.identifier(getTable("project_counters"))} SET project_count=CASE WHEN project_count>0 THEN project_count-1 ELSE 0 END WHERE user_id=${userId}`;
     });
   }else{
     await rm(path.join(root,"projects",projectId+".json"),{force:true});
@@ -437,6 +470,11 @@ export async function deleteProject(projectId:string,userId:string):Promise<bool
     await removeProjectCanvasTasks(projectId);
   } catch (error) {
     console.warn("[canvas] не удалось удалить задачи канваса удалённого проекта", error);
+  }
+  if (orgLink) {
+    await detachOrgProject(orgLink.orgId, projectId).catch(error =>
+      console.warn("[organizations] не удалось удалить связь удалённого проекта с компанией", error),
+    );
   }
   return true;
 }

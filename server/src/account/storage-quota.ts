@@ -7,7 +7,9 @@ import { isPostgresEnabled, ydbQuery, getTable, withAdvisoryLock } from "../stor
 import type { YdbQueryTag } from "../storage/pg.js";
 import { limitsForPlan, type PlanId } from "./plans.js";
 import { accountPlanFor } from "../billing/store.js";
-import { listProjectOwners, listProjects } from "../project-store.js";
+import { getProject, listProjectOwners, listProjects } from "../project-store.js";
+import { getOrganizationProject, listOrgProjects } from "../organizations/store.js";
+import { isOrganizationSubject, organizationIdFromSubject, orgSubjectId } from "../organizations/subject.js";
 import { readArchiveRecord } from "../storage/project-archive-state.js";
 import { getProjectWorkspaceMeta } from "../storage/project-workspace-store.js";
 
@@ -366,12 +368,35 @@ async function deleteProjectSizes(projectIds: string[]) {
   });
 }
 
+/** Биллинговый субъект проекта: компания, если проект привязан к ней, иначе переданный владелец. */
+async function storageSubjectForProject(projectId: string, fallback: string): Promise<string> {
+  if (isOrganizationSubject(fallback)) return fallback;
+  const link = await getOrganizationProject(projectId).catch(() => null);
+  return link ? orgSubjectId(link.orgId) : fallback;
+}
+
+/** Проекты субъекта: у компании — её общие проекты, у аккаунта — личные. */
+async function listSubjectProjects(subject: string): Promise<Array<{ id: string; name: string }>> {
+  if (isOrganizationSubject(subject)) {
+    const orgId = organizationIdFromSubject(subject) ?? "";
+    const links = await listOrgProjects(orgId).catch(() => []);
+    const projects = await Promise.all(links.map(async link => {
+      const project = await getProject(link.projectId).catch(() => null);
+      return project ? { id: project.id, name: project.name } : null;
+    }));
+    return projects.filter((item): item is { id: string; name: string } => item !== null);
+  }
+  return listProjects(subject);
+}
+
 export async function refreshProjectSize(
   projectId: string,
   userId: string,
   options: { force?: boolean; preserveLastWrite?: boolean } = {},
 ): Promise<number> {
   return withProjectLock(projectId, async () => {
+    // Размер проекта компании пишется в её квоту, а не в личную квоту создателя.
+    const subject = await storageSubjectForProject(projectId, userId);
     const cached = sizeCache.get(projectId);
     if (!options.force && cached && Date.now() - cached.at < sizeCacheTtlMs) {
       return cached.size;
@@ -385,7 +410,7 @@ export async function refreshProjectSize(
     sizeCache.set(projectId, { at: Date.now(), size: sizeBytes });
     await writeProjectSize(
       projectId,
-      userId,
+      subject,
       sizeBytes,
       measuredAt,
       true,
@@ -437,7 +462,7 @@ export async function getStorageSnapshot(userId: string, plan: PlanId): Promise<
 export async function getStorageOverview(userId: string, plan: PlanId): Promise<StorageOverview> {
   const limitBytes = limitsForPlan(plan).storageBytes ?? 0;
   const [projects, sizes, stored, hostingBytes, mediaBytes] = await Promise.all([
-    listProjects(userId),
+    listSubjectProjects(userId),
     readProjectSizes(userId),
     readUserStorage(userId),
     hostingStorageBytes(userId),
@@ -497,9 +522,11 @@ export async function recordStorageMutation(
  * оставалась в таблице навсегда, и пользователь видел занятое место без единого файла.
  */
 export async function forgetProjectStorage(projectId: string, userId: string): Promise<void> {
+  // Строка размера помнит субъект, которому проект принадлежал: у проекта компании это `org:<id>`.
+  const previous = await readProjectSize(projectId).catch(() => null);
   sizeCache.delete(projectId);
   await deleteProjectSizes([projectId]);
-  await recomputeUserStorage(userId, new Date().toISOString());
+  await recomputeUserStorage(previous?.userId ?? userId, new Date().toISOString());
 }
 
 /**
@@ -565,7 +592,7 @@ export async function transferProjectStorage(
  * полный отчёт отдаёт getStorageOverview.
  */
 export async function refreshUserStorage(userId: string): Promise<{ projects: number; measured: number }> {
-  const projects = await listProjects(userId);
+  const projects = await listSubjectProjects(userId);
   let measured = 0;
   for (const project of projects) {
     await withProjectLock(project.id, async () => {
@@ -654,7 +681,7 @@ async function runReconcile(reason: string, staleMs: number, startedAt: number):
       // нему холодный ярус решает, что проект простаивает (раньше сверка сбрасывала его каждый день).
       await writeProjectSize(
         project.id,
-        project.userId,
+        await storageSubjectForProject(project.id, project.userId),
         sizeBytes,
         measuredAt,
         false,

@@ -9,6 +9,8 @@ export type PlanEntitlements = {
   containerPreview: boolean;
   /** Свой AI-провайдер доступен только на платных тарифах. */
   ownAiProvider: boolean;
+  /** Компании и отделы входят только в «Интерпрайз». */
+  companyWorkspace?: boolean;
 };
 
 export type AccountEntitlements = {

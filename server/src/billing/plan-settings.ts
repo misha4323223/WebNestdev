@@ -12,9 +12,10 @@ import { getPlatformEnv, savePlatformEnv } from "../platform/platform-env.js";
  * счёт и чек всегда говорят одну и ту же сумму, а перечёркнутая цена остаётся честной.
  */
 export const PLAN_SETTINGS_ENV = "PLAN_SETTINGS";
-/** Предел пунктов карточки: каталог содержит 14 пунктов, запас оставлен для ручных правок. */
+/** Предел пунктов карточки: в каталоге до 18 пунктов, запас оставлен для ручных правок. */
 export const PLAN_FEATURES_LIMIT = 20;
 
+/** Платные тарифы витрины: «Плюс», «Премиум» и «Интерпрайз». */
 export type PaidPlanId = Exclude<PlanId, "free">;
 export type PlanSettingsValues = {
   name: string;
@@ -64,10 +65,14 @@ const planFieldSchema = z.object({
     .optional(),
 });
 
-/** Полный набор значений, который приходит из админки: оба платных тарифа сразу. */
+/**
+ * Набор значений из админки: «Плюс» и «Премиум» обязательны, «Интерпрайз» необязателен —
+ * старый клиент админки его не присылает, и сохранённые настройки не должны теряться.
+ */
 export const planSettingsSchema = z.object({
   pro: planFieldSchema,
   team: planFieldSchema,
+  enterprise: planFieldSchema.optional(),
 });
 export type PlanSettingsInput = z.infer<typeof planSettingsSchema>;
 
@@ -114,7 +119,7 @@ function optionalFeatures(value: unknown): string[] | undefined {
 }
 
 /** Старые цены каталога до текущей акции: их больше не показываем как ручную настройку. */
-const LEGACY_DEFAULT_PRICES: Record<PaidPlanId, number> = { pro: 990, team: 2_990 };
+const LEGACY_DEFAULT_PRICES: Record<PaidPlanId, number> = { pro: 990, team: 2_990, enterprise: 4_990 };
 
 /** Даже ручная правка JSON в хранилище не должна отдавать на витрину мусор. */
 function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
@@ -161,6 +166,7 @@ function readSettings(): StoredPlanSettings {
       plans: {
         pro: normalizeEntry(parsed.plans?.pro, "pro"),
         team: normalizeEntry(parsed.plans?.team, "team"),
+        enterprise: normalizeEntry(parsed.plans?.enterprise, "enterprise"),
       },
     };
   } catch {
@@ -231,12 +237,14 @@ const LEGACY_FEATURE_REPLACEMENTS: Record<PaidPlanId, Record<string, string>> = 
     "Импорт репозитория до 500 МБ": "Импорт репозитория до 1 ГБ",
     "Импорт репозитория до 600 МБ": "Импорт репозитория до 1 ГБ",
     "Все возможности «Плюса»": "Статика + serverless-функции; контейнерные проекты — только в предпросмотре",
+    "Компания до 5 мест: общие кредиты, приглашения, роли": "Компания до 5 мест: общие проекты, кредиты, приглашения и роли",
     "Все интеграции без ограничений": "Свой домен, Git и интеграции без ограничений",
     "Свой домен": "Свой домен, Git и интеграции без ограничений",
     "Отправка коммитов в GitHub, GitLab, GitVerse и SourceCraft": "Свой домен, Git и интеграции без ограничений",
     "20 изображений в день": "20 изображений в день · 10 кредитов за изображение",
     "Свой AI-провайдер по OpenAI-совместимому API": "Своя модель агента по OpenAI-совместимому API",
   },
+  enterprise: {},
 };
 
 /**
@@ -269,10 +277,39 @@ const REQUIRED_FEATURES: Partial<Record<PaidPlanId, string[]>> = {
     "Фоновые задания после HTTP-ответа",
     "Терминал и контейнерный предпросмотр",
     "Свой домен, Git и интеграции без ограничений",
+    "Компания до 5 мест: общие проекты, кредиты, приглашения и роли",
     "Скачивание проекта одним кликом",
     "Своя модель агента по OpenAI-совместимому API",
   ],
+  enterprise: [
+    "Компании и отделы без ограничения мест: общие проекты, роли и приглашения",
+    "SSO-вход для сотрудников",
+    "Журнал аудита действий",
+    "Приоритетная поддержка",
+  ],
 };
+
+/**
+ * Кто тариф: личный или командный. Эти пункты всегда стоят первыми в карточке — и в каталоге,
+ * и поверх сохранённого в админке списка: ручная правка пунктов не должна прятать с витрины
+ * главное отличие тарифов друг от друга.
+ */
+const LEAD_FEATURES: Record<PaidPlanId, string[]> = {
+  pro: ["Личный тариф: без компаний и отделов"],
+  team: ["Компания до 5 мест: общие проекты, кредиты, приглашения и роли"],
+  enterprise: [
+    "Компании и отделы без ограничения мест: общие проекты, роли и приглашения",
+    "SSO-вход для сотрудников",
+    "Журнал аудита действий",
+    "Приоритетная поддержка",
+  ],
+};
+
+/** Ставит главные пункты карточки первыми и убирает их повторы из остального списка. */
+function withLeadFeatures(plan: PaidPlanId, features: string[]) {
+  const lead = LEAD_FEATURES[plan];
+  return [...lead, ...features.filter(feature => !lead.includes(feature))];
+}
 
 function modernFeature(plan: PaidPlanId, feature: string) {
   const normalized = feature.trim();
@@ -287,8 +324,9 @@ function modernFeature(plan: PaidPlanId, feature: string) {
  */
 export function planDisplayFeatures(plan: PlanId): string[] {
   if (plan === "free") return [...PLAN_CATALOG[plan].features];
+  const catalog = withLeadFeatures(plan, [...PLAN_CATALOG[plan].features]);
   const override = planOverride(plan).features;
-  if (!override?.length) return [...PLAN_CATALOG[plan].features];
+  if (!override?.length) return catalog;
   const modern = override
     .map(feature => modernFeature(plan, feature))
     .filter((feature): feature is string => Boolean(feature));
@@ -297,7 +335,7 @@ export function planDisplayFeatures(plan: PlanId): string[] {
   for (const feature of REQUIRED_FEATURES[plan] ?? []) {
     if (!unique.includes(feature)) unique.push(feature);
   }
-  return unique.length ? unique : [...PLAN_CATALOG[plan].features];
+  return unique.length ? withLeadFeatures(plan, unique) : catalog;
 }
 
 /**
@@ -313,7 +351,7 @@ export function planSettingsFeaturePresence(body: unknown): Record<PaidPlanId, b
     return Boolean(value) && typeof value === "object" && !Array.isArray(value) &&
       Object.prototype.hasOwnProperty.call(value, "features");
   };
-  return { pro: has("pro"), team: has("team") };
+  return { pro: has("pro"), team: has("team"), enterprise: has("enterprise") };
 }
 
 /**
@@ -354,6 +392,12 @@ export async function savePlanSettings(
         annualPriceRub: keepAnnualPrice("team", parsed.team),
         features: keepFeatures("team", parsed.team),
       },
+      enterprise: parsed.enterprise ? {
+        ...parsed.enterprise,
+        annualDiscountPercent: keepAnnual("enterprise", parsed.enterprise),
+        annualPriceRub: keepAnnualPrice("enterprise", parsed.enterprise),
+        features: keepFeatures("enterprise", parsed.enterprise),
+      } : planOverride("enterprise"),
     },
   };
   const result = await savePlatformEnv({ [PLAN_SETTINGS_ENV]: JSON.stringify(payload) });

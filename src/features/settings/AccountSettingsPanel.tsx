@@ -24,6 +24,8 @@ import { contactEmailOf } from "../../lib/account-contact";
 import { updateOnboardingProfile, type OnboardingProfile } from "../../lib/onboarding";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { PlanDetail } from "../billing/PlanDetail";
+import { PlanIncludes } from "../billing/PlanIncludes";
+import { startPlanIncludes } from "../../lib/plan-includes";
 import { CreditTopUpDialog } from "../billing/CreditTopUpDialog";
 import { PaymentHistory } from "../billing/PaymentHistory";
 import { ReferralCard } from "./ReferralCard";
@@ -292,15 +294,16 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
     finally { setSavingPassword(false); }
   }
 
+  const currentPlanId = activePlanId(billing);
   const nav: Array<{ id: "account" | "companies" | "database" | "security" | "preferences" | "subscription"; label: string; icon: typeof UserRound }> = [
     { id: "account", label: t("settings.nav.account"), icon: UserRound },
-    ...(onOpenOrganizations ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
+    // Компании и отделы — в командном «Премиуме» и «Интерпрайзе»; в «Старте» и «Плюсе» пункта нет.
+    ...(onOpenOrganizations && (currentPlanId === "team" || currentPlanId === "enterprise") ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
     { id: "database", label: t("settings.nav.database"), icon: Database },
     { id: "security", label: t("settings.nav.security"), icon: ShieldCheck },
     { id: "preferences", label: t("settings.nav.preferences"), icon: Settings2 },
     { id: "subscription", label: t("settings.nav.subscription"), icon: CreditCard },
   ];
-  const currentPlanId = activePlanId(billing);
   const activePlan = billing?.plans.find(plan => plan.id === currentPlanId);
   const subscription = billing?.subscription;
   const paymentsEnabled = Boolean(billing?.paymentsEnabled);
@@ -445,6 +448,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
                 <span className="billing-card-top"><CreditCard size={12}/> {t("account.plan")}</span>
                 <strong>{subscription?.planName ?? activePlan?.name ?? "Старт"}</strong>
                 <small>{paid ? t("account.planUntil", { date: dateLabel(subscription?.renewsAt ?? null) }) : t("account.planFree")}</small>
+                {currentPlanId === "free" && <PlanIncludes features={startPlanIncludes(billing)} compact/>}
               </article>
               {AUTO_RENEW_UI && <article className="billing-card">
                 <span className="billing-card-top"><Wallet size={12}/> {paid ? t("account.renew") : t("account.balance")}</span>
@@ -503,7 +507,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
 
             <ReferralCard/>
 
-            <div className="plan-grid">{billing?.plans.map(plan => <button
+            <div className="plan-grid">{billing?.plans.filter(plan => plan.id !== "free").map(plan => <button
               type="button"
               key={plan.id}
               className={"plan-card plan-card-select plan-card-compact" + (plan.id === currentPlanId ? " selected" : "") + (planChoice === plan.id && plan.id !== currentPlanId ? " chosen" : "")}

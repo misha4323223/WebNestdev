@@ -6,6 +6,7 @@ import { createFreeModelRoute, getFreeModelConfig, type FreeModelConfig } from "
 import { reasoningSupport, type ReasoningSupport } from "../provider/openai-compatible-provider.js";
 import {
   listPlatformModels,
+  platformModelPlanFor,
   platformModelProviderConfig,
   type PlatformModelRecord,
 } from "../platform/platform-models.js";
@@ -58,7 +59,8 @@ async function buildPlatformState(
   free: FreeModelConfig | null,
   main: PlatformProviderConfig | null,
 ): Promise<PlatformState> {
-  const isFree = plan === "free";
+  const modelPlan = platformModelPlanFor(plan);
+  const isFree = modelPlan === null;
   const records = (await listPlatformModels()).filter(model => model.enabled);
   const mainReasoning = main ? reasoningSupport(main.baseUrl, main.model) : null;
   const freeReasoning = free ? reasoningSupport(free.baseUrl, free.model) : mainReasoning;
@@ -92,7 +94,7 @@ async function buildPlatformState(
   }
 
   for (const record of records) {
-    const allowed = !isFree && record.plans.includes(plan as "pro" | "team");
+    const allowed = modelPlan !== null && record.plans.includes(modelPlan);
     options.push({
       id: record.id,
       name: record.name,
@@ -162,7 +164,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const { projectId } = request.params as { projectId: string };
     const user = await requireProjectUser(request,reply,projectId);
     if(!user)return;
-    const plan = await accountPlanFor(user.id);
+    const plan = await accountPlanFor(user.billingSubjectId);
     // Старый провайдер мог остаться у аккаунта, который перешёл на «Старт»: не показываем его
     // и не даём считать активным. Запись хранится до удаления, но запуски идут через платформу.
     const ownAiProvider = planAllows(plan, "ownAiProvider");
@@ -189,7 +191,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const { projectId } = request.params as { projectId: string };
     const user = await requireProjectUser(request,reply,projectId);
     if(!user)return;
-    const plan = await accountPlanFor(user.id);
+    const plan = await accountPlanFor(user.billingSubjectId);
     if (!planAllows(plan, "ownAiProvider")) {
       return reply.code(403).send({ error: planFeatureMessage(plan, "ownAiProvider"), code: "PLAN_FEATURE_REQUIRED" });
     }
@@ -209,7 +211,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const user = await requireProjectUser(request,reply,projectId);
     if(!user)return;
     await removeProjectProvider(projectId);
-    const plan = await accountPlanFor(user.id);
+    const plan = await accountPlanFor(user.billingSubjectId);
     const freePlan = plan === "free";
     const free = freePlan ? getFreeModelConfig() : null;
     const platform = getPlatformProviderConfig();
@@ -252,9 +254,12 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply); if (!user) return;
     const body = z.object({ projectId: z.string().min(1).max(200).optional() }).parse(request.body ?? {});
     let projectConfig: ProjectProviderConfig | null = null;
-    const plan = await accountPlanFor(user.id);
+    let plan = await accountPlanFor(user.id);
     if (body.projectId) {
-      if (!await requireProjectUser(request, reply, body.projectId)) return;
+      const projectUser = await requireProjectUser(request, reply, body.projectId);
+      if (!projectUser) return;
+      // В проекте компании свой ключ модели решает тариф компании, а не личный.
+      plan = await accountPlanFor(projectUser.billingSubjectId);
       // На «Старте» сохранённый старый ключ не должен даже проходить проверку связи.
       if (planAllows(plan, "ownAiProvider")) projectConfig = await getProjectProvider(body.projectId);
     }

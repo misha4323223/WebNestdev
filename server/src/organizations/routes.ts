@@ -1,8 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
+import { accountPlanFor } from "../billing/store.js";
+import { planAllows, planFeatureMessage } from "../account/entitlements.js";
 import { findUserByEmail, getUser } from "../auth/auth-store.js";
-import { getProject } from "../project-store.js";
+import { transferProjectStorage } from "../account/storage-quota.js";
+import { transferSiteOwners } from "../hosting/site-store.js";
+import { getProject, syncProjectCounter } from "../project-store.js";
+import { orgSubjectId } from "./subject.js";
 import {
   addOrgMember,
   appendOrgAudit,
@@ -61,6 +66,18 @@ function roleAllows(role: OrgRole, needed: "read" | "manage" | "owner"): boolean
   return role === "owner";
 }
 
+/** Компании и отделы входят в командный «Премиум» и «Интерпрайз»; в «Старте» и «Плюсе» их нет. */
+async function requireCompanyWorkspace(request: FastifyRequest, reply: FastifyReply) {
+  const user = await requireUser(request, reply);
+  if (!user) return null;
+  const plan = await accountPlanFor(user.id);
+  if (!planAllows(plan, "companyWorkspace")) {
+    void reply.code(403).send({ error: planFeatureMessage(plan, "companyWorkspace"), code: "PLAN_FEATURE_REQUIRED" });
+    return null;
+  }
+  return user;
+}
+
 async function requireOrg(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -68,7 +85,7 @@ async function requireOrg(
   needed: "read" | "manage" | "owner",
   options: { allowRestricted?: boolean } = {},
 ): Promise<OrgAccess | null> {
-  const user = await requireUser(request, reply);
+  const user = await requireCompanyWorkspace(request, reply);
   if (!user) return null;
   const org = await getOrganization(orgId);
   if (!org) {
@@ -155,7 +172,7 @@ function billingRefusal(reply: FastifyReply, error: unknown) {
 
 export async function registerOrganizationRoutes(app: FastifyInstance) {
   app.get("/api/organizations", async (request, reply) => {
-    const user = await requireUser(request, reply);
+    const user = await requireCompanyWorkspace(request, reply);
     if (!user) return;
     const orgs = await listOrganizationsForUser(user.id);
     const result = await Promise.all(orgs.map(async org => {
@@ -170,7 +187,7 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/organizations", async (request, reply) => {
-    const user = await requireUser(request, reply);
+    const user = await requireCompanyWorkspace(request, reply);
     if (!user) return;
     const body = orgName.parse(request.body);
     const org = await createOrganization({ name: body.name, userId: user.id });
@@ -210,7 +227,8 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
     const settings = await getCompanyBillingSettings();
     const limits = companyLimits(access.org, settings);
     const members = await listOrgMembers(id);
-    if (members.length >= limits.seats) {
+    // Уровень «Интерпрайз» не ограничивает число мест: limits.seats === null.
+    if (limits.seats !== null && members.length >= limits.seats) {
       return reply.code(409).send({
         error: `На текущем тарифе доступно мест: ${limits.seats}. Чтобы добавить сотрудника, перейдите на тариф больше.`,
         code: "ORG_SEAT_LIMIT",
@@ -293,6 +311,15 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
       });
     }
     await attachOrgProject({ orgId: id, projectId: project.id, addedBy: access.userId });
+    // Проект переходит на биллинговый субъект компании: хранилище, сайты и релизы
+    // переезжают к ней, а личный счётчик проектов создателя уменьшается.
+    const subject = orgSubjectId(id);
+    await transferProjectStorage([project.id], project.userId, subject)
+      .catch(error => console.warn("[organizations] не удалось перенести хранилище проекта в компанию", error));
+    await transferSiteOwners([project.id], project.userId, subject)
+      .catch(error => console.warn("[organizations] не удалось перенести сайты проекта в компанию", error));
+    await syncProjectCounter(project.userId)
+      .catch(error => console.warn("[organizations] не удалось пересчитать счётчик проектов", error));
     await appendOrgAudit({ orgId: id, actorId: access.userId, actorEmail: access.email, action: "project.attached", target: project.id, details: { name: project.name } });
     return reply.code(201).send(await detail(id, access));
   });
@@ -309,6 +336,17 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
       return reply.code(403).send({ error: "Отвязать проект может его владелец или руководитель компании." });
     }
     await detachOrgProject(id, projectId);
+    // Проект возвращается в личный аккаунт создателя (project.userId): хранилище и сайты
+    // переезжают обратно с субъекта компании на него.
+    if (project) {
+      const subject = orgSubjectId(id);
+      await transferProjectStorage([projectId], subject, project.userId)
+        .catch(error => console.warn("[organizations] не удалось вернуть хранилище проекта создателю", error));
+      await transferSiteOwners([projectId], subject, project.userId)
+        .catch(error => console.warn("[organizations] не удалось вернуть сайты проекта создателю", error));
+      await syncProjectCounter(project.userId)
+        .catch(error => console.warn("[organizations] не удалось пересчитать счётчик проектов", error));
+    }
     await appendOrgAudit({ orgId: id, actorId: access.userId, actorEmail: access.email, action: "project.detached", target: projectId, details: { name: project?.name ?? "" } });
     return await detail(id, access);
   });

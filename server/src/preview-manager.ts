@@ -47,7 +47,7 @@ export type PreviewStartDeps = {
   startStatic: typeof startStaticPreview;
   startContainer: (config: SandboxConfig, staticReason?: string, memoryMb?: number) => Promise<PreviewStatus>;
   /** Тариф владельца проекта: от него зависит потолок памяти контейнера предпросмотра. */
-  planForUser: (userId: string) => Promise<"free" | "pro" | "team">;
+  planForUser: (userId: string) => Promise<"free" | "pro" | "team" | "enterprise">;
 };
 
 const defaultPreviewStartDeps: PreviewStartDeps = {

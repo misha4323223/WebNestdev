@@ -25,7 +25,7 @@ import { idleStoppedPage } from "../preview/stopped-page.js";
  */
 export type PreviewRouteDeps={
   /** Возвращает владельца проекта (и при отказе сам отправляет ответ) — его id нужен песочнице. */
-  authorize:(request:unknown,reply:unknown,projectId:string)=>Promise<{id:string}|null>;
+  authorize:(request:unknown,reply:unknown,projectId:string)=>Promise<{id:string;billingSubjectId?:string}|null>;
   /**
    * Вторая дверь к приложению — запрос изнутри его контейнера (`docker exec`). Взята как
    * параметр, как и остальные соучастники: путь прокси проверяется тестом без Docker.
@@ -106,8 +106,10 @@ export async function registerPreviewRoutes(app:FastifyInstance,deps:PreviewRout
     // Статус запуска должен нести тот же публичный адрес, что и preview/status: иначе панель
     // после нажатия «Запустить» не знает, куда подставлять кадр, и показывает ошибку настройки,
     // хотя предпросмотр уже работает. Следующий status это исправлял только вручную.
-    const allowContainer=await deps.allowContainerPreview(user.id);
-    const allowFunctions=deps.allowFunctionsPreview?await deps.allowFunctionsPreview(user.id):false;
+    // Права preview зависят от тарифа компании проекта, а песочница — от технического владельца.
+    const billingSubject=user.billingSubjectId??user.id;
+    const allowContainer=await deps.allowContainerPreview(billingSubject);
+    const allowFunctions=deps.allowFunctionsPreview?await deps.allowFunctionsPreview(billingSubject):false;
     return previewReply(reply,async()=>({...await deps.startPreview(await deps.getSandbox(p.id,user.id),{allowContainer,allowFunctions}),...(url?{publicUrl:url}:{})}));
   });
   app.post("/api/projects/:id/preview/stop",async(request,reply)=>{

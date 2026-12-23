@@ -4,7 +4,7 @@ import "./organizations.css";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { dateLabel } from "../../lib/billing-api";
-import { listProjects, type Project } from "../../lib/project-api";
+import { createProject, listProjects, type Project } from "../../lib/project-api";
 import {
   addOrganizationMember,
   attachOrganizationProject,
@@ -61,6 +61,7 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
   const [memberRole, setMemberRole] = useState<"member" | "admin">("member");
   const [ownedProjects, setOwnedProjects] = useState<Project[]>([]);
   const [projectToAttach, setProjectToAttach] = useState("");
+  const [newProjectName, setNewProjectName] = useState("");
   const [department, setDepartment] = useState("");
   const [ownerAdmin, setOwnerAdmin] = useState(false);
   const [ownerConsole, setOwnerConsole] = useState(false);
@@ -107,17 +108,22 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
       .catch(() => setOwnerAdmin(false));
   }, []);
 
-  useEffect(() => {
-    void listProjects()
-      .then(data => {
-        const mine = data.projects.filter(project => {
-          const extra = project as Project & { accessRole?: string; shared?: boolean };
-          return !extra.shared && (!extra.accessRole || extra.accessRole === "owner");
-        });
-        setOwnedProjects(mine);
-      })
-      .catch(() => setOwnedProjects([]));
+  const loadOwnedProjects = useCallback(async () => {
+    try {
+      const data = await listProjects();
+      // В компанию можно привязать только личные проекты: проекты компаний в этот список не входят.
+      const mine = data.projects.filter(project => {
+        if (project.organizationId) return false;
+        const extra = project as Project & { accessRole?: string; shared?: boolean };
+        return !extra.shared && (!extra.accessRole || extra.accessRole === "owner");
+      });
+      setOwnedProjects(mine);
+    } catch {
+      setOwnedProjects([]);
+    }
   }, []);
+
+  useEffect(() => { void loadOwnedProjects(); }, [loadOwnedProjects]);
 
   const attachableProjects = useMemo(() => {
     const attached = new Set(detail?.projects.map(project => project.projectId) ?? []);
@@ -211,6 +217,7 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
       setDetail({ ...next, me: detail.me } as OrganizationDetail);
       setProjectToAttach("");
       await loadList(detail.organization.id);
+      await loadOwnedProjects();
       flash(t("org.audit.action.project.attached"));
     } catch (e) { fail(e, t("org.projects.attachFailed")); }
     finally { setBusy(""); }
@@ -223,8 +230,24 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
       const next = await detachOrganizationProject(detail.organization.id, projectId);
       setDetail({ ...next, me: detail.me } as OrganizationDetail);
       await loadList(detail.organization.id);
+      await loadOwnedProjects();
       flash(t("org.audit.action.project.detached"));
     } catch (e) { fail(e, t("org.audit.action.project.detached")); }
+    finally { setBusy(""); }
+  }
+
+  async function submitCreateProject(event: FormEvent) {
+    event.preventDefault();
+    if (!detail || newProjectName.trim().length < 2) return;
+    setBusy("createProject"); setError(""); setNotice("");
+    try {
+      await createProject(newProjectName.trim(), detail.organization.id);
+      setNewProjectName("");
+      await loadDetail(detail.organization.id);
+      await loadList(detail.organization.id);
+      await loadOwnedProjects();
+      flash(t("org.audit.action.project.created"));
+    } catch (e) { fail(e, t("org.projects.createFailed")); }
     finally { setBusy(""); }
   }
 
@@ -447,6 +470,12 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
                   </button>
                 </div>}
               </li>)}</ul>}
+          {!restricted && <form className="org-inline-form" onSubmit={submitCreateProject}>
+            <label>{t("org.projects.createName")}
+              <input value={newProjectName} onChange={event => setNewProjectName(event.target.value)} placeholder={t("org.projects.createPlaceholder")} maxLength={120} minLength={2} required/>
+            </label>
+            <button type="submit" className="send-button account-save" disabled={busy === "createProject" || newProjectName.trim().length < 2}><Plus size={13}/> {t("org.projects.createSubmit")}</button>
+          </form>}
           {!restricted && attachableProjects.length > 0
             ? <form className="org-inline-form" onSubmit={attachProject}>
                 <label>{t("org.projects.attach")}

@@ -20,6 +20,8 @@ import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } 
 import type { MessageKey } from "../../lib/i18n/messages";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { PlanDetail } from "./PlanDetail";
+import { PlanIncludes } from "./PlanIncludes";
+import { startPlanIncludes } from "../../lib/plan-includes";
 import { CreditTopUpDialog } from "./CreditTopUpDialog";
 import { PaymentHistory } from "./PaymentHistory";
 import { UsageOverview } from "./UsageOverview";
@@ -82,6 +84,9 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
   const subscription = billing?.subscription;
   const paid = currentPlanId !== "free" && Boolean(subscription?.renewsAt);
   const selectedPlan = selectedPlanId ? billing?.plans.find(plan => plan.id === selectedPlanId) : undefined;
+  // «Старт» остаётся тарифом по умолчанию, но карточки у него нет: показываем только платные.
+  const paidPlans = billing?.plans.filter(plan => plan.id !== "free") ?? [];
+  const startIncludes = currentPlanId === "free" ? startPlanIncludes(billing) : [];
 
   // Карточка открывает отдельный компактный экран: на нём описание, согласия и оплата.
   // Пока данные загружаются, страница не мигает обратно на общую сетку.
@@ -116,9 +121,13 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
       <span className="eyebrow">{t("billing.page.eyebrow")}</span>
       <h1>{t("billing.page.title")}</h1>
       <p>{t("billing.page.lead", { min: creditsLabel(billing?.creditTopUp?.minCredits ?? 1_000), notice: paymentNotice(billing) })}</p>
-      <div className="subscription-status">
+      <div className={"subscription-status" + (startIncludes.length ? " has-includes" : "")}>
         <div><span>{t("billing.page.currentPlan")}</span><strong>{billing?.plans.find(plan => plan.id === currentPlanId)?.name ?? "Старт"}</strong></div>
         <div><span>{paid ? t("billing.page.paidUntil") : t("billing.page.balance")}</span><strong>{paid ? dateLabel(subscription?.renewsAt ?? null) : balanceLabel(billing?.balance)}</strong></div>
+        {startIncludes.length > 0 && <div className="subscription-status-includes">
+          <span>{t("billing.page.startIncludes")}</span>
+          <PlanIncludes features={startIncludes}/>
+        </div>}
       </div>
       {paid && billing?.credits && billing.credits.limit > 0 && <button
         type="button"
@@ -138,34 +147,47 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
           <button type="button" className={period === "month" ? "active" : ""} aria-pressed={period === "month"} onClick={() => setPeriod("month")}>{t("billing.period.month")}</button>
           <button type="button" className={period === "year" ? "active" : ""} aria-pressed={period === "year"} onClick={() => setPeriod("year")}>{t("billing.period.year")}</button>
         </div>
-        {billing.plans.map(plan => {
+        {paidPlans.map(plan => {
           const active = plan.id === currentPlanId;
           const chosen = chosenPending && chosenId === plan.id;
-          return <button
-            type="button"
+          const enterprise = plan.id === "enterprise";
+          const features = [...plan.features].map(feature => planFeatureFor(feature, plan, period));
+          // Шесть пунктов: у «Интерпрайза» в карточку помещаются все его отличия —
+          // компании без лимита мест, SSO, журнал аудита, приоритетная поддержка и 32 000 кредитов.
+          const shown = features.slice(0, 6);
+          const salesHref = `mailto:nestdev@mail.ru?subject=${encodeURIComponent(t("billing.plan.salesSubject", { plan: plan.name }))}`;
+          return <article
             key={plan.id}
-            className={"subscription-plan" + (plan.recommended ? " recommended" : "") + (active ? " active" : "") + (chosen ? " chosen" : "")}
-            onClick={() => onSelectPlan(plan.id)}
-            aria-label={t("billing.page.openPlanAria", { plan: plan.name })}
+            className={"subscription-plan" + (plan.recommended ? " recommended" : "") + (active ? " active" : "") + (chosen ? " chosen" : "") + (enterprise ? " enterprise" : "")}
           >
             <div className="subscription-plan-head">
-              {active
-                ? <span className="plan-badge">{t("billing.badge.current")}</span>
-                : chosen
-                  ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
-                  : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
-              <h2>{plan.name}</h2>
-              <span className="plan-tagline">{plan.description}</span>
+              <div className="subscription-plan-title">
+                <h2>{plan.name}</h2>
+                {active
+                  ? <span className="plan-badge">{t("billing.badge.current")}</span>
+                  : chosen
+                    ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
+                    : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
+              </div>
               <div className="plan-price">
                 {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
-                {planPriceFor(plan, period)}<small>{plan.id === "free"
-                  ? t("billing.price.forever")
+                {planPriceFor(plan, period)}<small>{enterprise
+                  ? t("billing.price.byInvoice")
                   : enabled ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.soon")}</small>
               </div>
+              <p className="subscription-plan-desc">{plan.description}</p>
             </div>
-            <ul className="plan-feature-list">{[...plan.features].map(feature => planFeatureFor(feature, plan, period)).slice(0, 3).map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}</ul>
-            <span className="subscription-plan-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={13}/></span>
-          </button>;
+            <ul className="plan-feature-list">
+              {shown.map(feature => <li key={feature}><Check size={13}/>{feature}</li>)}
+              {features.length > shown.length && <li className="subscription-plan-more">{t("billing.card.more")}</li>}
+            </ul>
+            <div className="subscription-plan-actions">
+              {enterprise && !active && <a className="ghost-button subscription-plan-cta" href={salesHref}>{t("billing.plan.salesContact")}</a>}
+              <button type="button" className="send-button subscription-plan-cta" disabled={active} onClick={() => onSelectPlan(plan.id)}>
+                {active ? t("billing.card.current") : enterprise ? t("billing.plan.details") : t("billing.card.cta", { plan: plan.name })} <ArrowRight size={13}/>
+              </button>
+            </div>
+          </article>;
         })}
       </section>
 
@@ -174,24 +196,24 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
         <div className="compare-scroll">
           <table>
             <thead>
-              <tr><th>{t("billing.compare.feature")}</th>{billing.plans.map(plan => <th key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.name}</th>)}</tr>
+              <tr><th>{t("billing.compare.feature")}</th>{paidPlans.map(plan => <th key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.name}</th>)}</tr>
             </thead>
             <tbody>
               {limitRows.map(row => <tr key={row.key}>
                 <th scope="row">{t(row.label)}</th>
-                {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.limits[row.key] ?? t("billing.compare.unlimited")}</td>)}
+                {paidPlans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>{plan.limits[row.key] ?? t("billing.compare.unlimited")}</td>)}
               </tr>)}
               <tr>
                 <th scope="row">{t(period === "year" ? "billing.compare.agentCreditsYear" : "billing.compare.agentCredits")}</th>
-                {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
+                {paidPlans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
                   {planCreditsFor(plan, period) ? creditsLabel(planCreditsFor(plan, period)) : t("billing.compare.byDailyLimit")}
                 </td>)}
               </tr>
               <tr>
                 <th scope="row">{t("billing.compare.price")}</th>
-                {billing.plans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
+                {paidPlans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
                   {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
-                  {planPriceFor(plan, period)}{plan.id === "free" ? "" : t(period === "year" ? "billing.compare.perYear" : "billing.compare.perMonth")}
+                  {planPriceFor(plan, period)}{t(period === "year" ? "billing.compare.perYear" : "billing.compare.perMonth")}
                 </td>)}
               </tr>
             </tbody>

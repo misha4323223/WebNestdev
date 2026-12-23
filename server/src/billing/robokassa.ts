@@ -149,9 +149,12 @@ export function planAnnualBasePriceRub(plan: PlanId): number {
  * Итоговая цена за год — именно её платит человек при годовой подписке. Точная сумма из
  * админки (`annualPriceRub`) важнее процента: владелец может поставить конкретную цену года.
  */
+/** Годовая цена по умолчанию для тарифов, у которых она не равна 12 месячным. */
+const CATALOG_ANNUAL_PRICE_RUB: Partial<Record<PlanId, number>> = { enterprise: 49_900 };
+
 export function planAnnualPriceRub(plan: PlanId): number {
   if (plan === "free") return 0;
-  const fixed = planOverride(plan).annualPriceRub;
+  const fixed = planOverride(plan).annualPriceRub ?? CATALOG_ANNUAL_PRICE_RUB[plan];
   if (fixed && fixed > 0) return Math.round(fixed);
   const base = planAnnualBasePriceRub(plan);
   if (!base) return 0;

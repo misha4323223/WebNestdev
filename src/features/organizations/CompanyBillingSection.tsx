@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Ban, CheckCircle2, CreditCard, FileText, Receipt, Send, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Ban, CheckCircle2, Coins, CreditCard, Database, FileText, FolderGit2, Globe, HardDrive, Image as ImageIcon, KeyRound, Receipt, ScrollText, Send, ShieldCheck, Users, XCircle, Zap } from "lucide-react";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { legalPath } from "../../lib/legal";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -25,6 +25,16 @@ function shortDate(value: string | null | undefined, locale: string): string {
 function invoiceStage(invoice: OrgInvoice): "issued" | "claimed" | "paid" | "canceled" {
   if (invoice.status === "issued" && invoice.paymentClaimedAt) return "claimed";
   return invoice.status;
+}
+
+/** Размер в компактном виде: «128 МБ», «1,2 ГБ». */
+export function formatOrgBytes(bytes: number, locale: string): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return locale === "ru" ? "0 МБ" : "0 MB";
+  const units = locale === "ru" ? ["Б", "КБ", "МБ", "ГБ", "ТБ"] : ["B", "KB", "MB", "GB", "TB"];
+  const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const value = bytes / 1024 ** index;
+  const text = index === 0 || value >= 10 ? Math.round(value).toLocaleString(locale === "ru" ? "ru-RU" : "en-US") : value.toFixed(1).replace(".", locale === "ru" ? "," : ".");
+  return `${text} ${units[index]}`;
 }
 
 function priceFor(plan: CompanyBilling["plans"][number] | undefined, period: "month" | "year"): number {
@@ -88,6 +98,7 @@ export function CompanyBillingSection({
   onError: (message: string) => void;
 }) {
   const { t, locale } = useI18n();
+  const fmt = (value: number) => value.toLocaleString(locale === "ru" ? "ru-RU" : "en-US");
   const [planId, setPlanId] = useState(billing.plans[0]?.id ?? "");
   const [period, setPeriod] = useState<"month" | "year">("month");
   const [buyer, setBuyer] = useState<Buyer>(loadBuyer);
@@ -118,6 +129,43 @@ export function CompanyBillingSection({
       case "unpaid": return t("org.billing.desc.unpaid");
     }
   }, [billing, locale, t]);
+
+  const credits = billing.credits;
+  const creditPct = credits.limit > 0 ? Math.min(100, Math.round((credits.used / credits.limit) * 100)) : 0;
+  const included = billing.included;
+  const seatsUnlimited = billing.seats === 0;
+  const usageTiles: Array<{ key: string; icon: ReactNode; label: string; value: string; sub?: string; state?: "ok" | "warn" | "bad" }> = [
+    {
+      key: "seats",
+      icon: <Users size={13} />,
+      label: t("org.usage.seats"),
+      value: t("org.usage.of", { used: fmt(billing.seatsUsed), limit: seatsUnlimited ? t("org.usage.noLimit") : fmt(billing.seats) }),
+      ...(!seatsUnlimited && billing.seatsUsed >= billing.seats ? { state: "warn" as const } : {}),
+    },
+    {
+      key: "projects",
+      icon: <FolderGit2 size={13} />,
+      label: t("org.usage.projects"),
+      value: t("org.usage.of", { used: fmt(billing.projectsUsed), limit: billing.projectsLimit > 0 ? fmt(billing.projectsLimit) : t("org.usage.noLimit") }),
+      ...(billing.projectsLimit > 0 && billing.projectsUsed >= billing.projectsLimit ? { state: "warn" as const } : {}),
+    },
+    {
+      key: "storage",
+      icon: <HardDrive size={13} />,
+      label: t("org.usage.storage"),
+      value: t("org.usage.of", { used: formatOrgBytes(billing.storage.usedBytes, locale), limit: formatOrgBytes(billing.storage.limitBytes, locale) }),
+      sub: billing.storage.state === "full" ? t("org.usage.storageFull") : billing.storage.state === "warning" ? t("org.usage.storageWarning") : t("org.usage.hostingMedia", { hosting: formatOrgBytes(billing.storage.hostingBytes, locale), media: formatOrgBytes(billing.storage.mediaBytes, locale) }),
+      ...(billing.storage.state === "full" ? { state: "bad" as const } : billing.storage.state === "warning" ? { state: "warn" as const } : {}),
+    },
+    { key: "database", icon: <Database size={13} />, label: t("org.usage.database"), value: formatOrgBytes(included.databaseBytes, locale) },
+    { key: "functions", icon: <Zap size={13} />, label: t("org.usage.functions"), value: fmt(included.functionsPerSite) },
+    { key: "images", icon: <ImageIcon size={13} />, label: t("org.usage.images"), value: included.imagesPerDay === null ? t("org.usage.noLimit") : fmt(included.imagesPerDay) },
+    { key: "domains", icon: <Globe size={13} />, label: t("org.usage.domains"), value: fmt(included.customDomains) },
+    ...(included.sso ? [{ key: "sso", icon: <KeyRound size={13} />, label: t("org.usage.sso"), value: t("org.usage.included") }] : []),
+    ...(included.auditLog ? [{ key: "auditLog", icon: <ScrollText size={13} />, label: t("org.usage.audit"), value: t("org.usage.included") }] : []),
+    ...(included.prioritySupport ? [{ key: "prioritySupport", icon: <ShieldCheck size={13} />, label: t("org.usage.prioritySupport"), value: t("org.usage.included") }] : []),
+  ];
+  const hasSpend = credits.byMember.length > 0 || credits.byProject.length > 0;
 
   async function submitInvoice(event: FormEvent) {
     event.preventDefault();
@@ -192,10 +240,67 @@ export function CompanyBillingSection({
 
       <div className="bill-facts">
         <div><span>{t("org.owner.plan")}</span><strong>{billing.planName}</strong></div>
-        <div><span>{t("org.billing.factSeats")}</span><strong>{billing.seats}</strong></div>
+        <div><span>{t("org.billing.factSeats")}</span><strong>{billing.seats > 0 ? billing.seats : t("org.billing.unlimited")}</strong></div>
         <div><span>{t("org.billing.factProjects")}</span><strong>{billing.projectsLimit > 0 ? billing.projectsLimit : t("org.billing.unlimited")}</strong></div>
         <div><span>{t("org.billing.factGrace")}</span><strong>{billing.graceDays}</strong></div>
       </div>
+
+      {/* Кредиты и лимиты компании: одна шкала расхода, плитки лимитов и разбивка по людям и проектам. */}
+      <section className="ws-usage" aria-label={t("org.usage.title")}>
+        <div className="ws-usage-head">
+          <strong><Coins size={13} /> {t("org.usage.title")}</strong>
+          <span className="org-badge">{t("org.usage.level", { level: t(`org.usage.level.${billing.level}` as MessageKey) })}</span>
+          <span className="ws-usage-month">{t("org.usage.month", { month: credits.month })}</span>
+        </div>
+
+        <div className="ws-credit">
+          <div className="ws-credit-top">
+            <span>{t("org.usage.creditsTitle")}</span>
+            <strong>{t("org.usage.creditsUsed", { used: fmt(credits.used), limit: fmt(credits.limit) })}</strong>
+            <em>{t("org.usage.creditsLeft", { left: fmt(credits.remaining) })}</em>
+          </div>
+          <div className="ws-bar" role="progressbar" aria-label={t("org.usage.creditsTitle")} aria-valuemin={0} aria-valuemax={Math.max(1, credits.limit)} aria-valuenow={Math.min(credits.used, Math.max(1, credits.limit))}>
+            <span className={"ws-bar-fill" + (creditPct >= 90 ? " high" : creditPct >= 70 ? " mid" : "")} style={{ width: `${creditPct}%` }} />
+          </div>
+          <div className="ws-credit-meta">
+            <span>{t("org.usage.creditsPlan", { perMonth: fmt(credits.perMonth) })}</span>
+            {credits.bonus + credits.purchased > 0 && <span>{t("org.usage.creditsExtra", { extra: fmt(credits.bonus + credits.purchased) })}</span>}
+          </div>
+        </div>
+
+        <div className="ws-tiles">
+          {usageTiles.map(tile => (
+            <div key={tile.key} className={"ws-tile" + (tile.state ? " ws-tile-" + tile.state : "")}>
+              <span className="ws-tile-label">{tile.icon} {tile.label}</span>
+              <strong>{tile.value}</strong>
+              {tile.sub && <em>{tile.sub}</em>}
+            </div>
+          ))}
+        </div>
+
+        {hasSpend ? (
+          <div className="ws-split">
+            <div>
+              <h4><Users size={12} /> {t("org.usage.byMember")}</h4>
+              <ul>
+                {credits.byMember.map(item => (
+                  <li key={item.userId}><span>{item.email}</span><strong>{fmt(item.credits)}</strong></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4><FolderGit2 size={12} /> {t("org.usage.byProject")}</h4>
+              <ul>
+                {credits.byProject.map(item => (
+                  <li key={item.projectId}><span>{item.name}</span><strong>{fmt(item.credits)}</strong></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : (
+          <p className="org-muted ws-nospend">{t("org.usage.noSpend")}</p>
+        )}
+      </section>
 
       {billing.accessMode !== "full" && (
         <div className="bill-warning" role="alert">
@@ -235,9 +340,10 @@ export function CompanyBillingSection({
                         {plan.description && <span className="bill-plan-desc">{plan.description}</span>}
                         <span className="bill-plan-meta">
                           {t("org.billing.planMeta", {
-                            seats: plan.seats,
+                            seats: plan.level === "enterprise" ? t("org.usage.noLimit") : plan.seats,
                             projects: plan.projects > 0 ? t("org.billing.projectsCount", { count: plan.projects }) : t("org.billing.projectsUnlimitedShort"),
                           })}
+                          {" · "}{t(`org.usage.level.${plan.level}` as MessageKey)} · {t("org.usage.creditsPerMonthShort", { count: plan.creditsPerMonth })}
                           {yearPrice > 0 ? ` · ${t("org.billing.yearPrice", { price: yearPrice.toLocaleString("ru-RU") })}` : ""}
                         </span>
                       </span>

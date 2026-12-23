@@ -1,4 +1,4 @@
-import type { CompanyBillingSettings, CompanyPlan } from "./billing-settings.js";
+import { DEFAULT_PLAN_CREDITS, type CompanyBillingSettings, type CompanyPlan, type CompanyPlanLevel } from "./billing-settings.js";
 import type { Organization } from "./types.js";
 
 /** Статус оплаты компании и режим доступа к её проектам. */
@@ -16,11 +16,14 @@ export type CompanyAccessMode = "full" | "readonly" | "billing_only";
 export const PILOT_DAYS = 14;
 export const PILOT_SEATS = 5;
 export const PILOT_PROJECTS = 3;
+/** Пилот идёт на уровне «Плюс» с урезанным пулом кредитов. */
+export const PILOT_LEVEL: CompanyPlanLevel = "pro";
+export const PILOT_CREDITS = 4_000;
 export const OVERDUE_READONLY_DAYS = 14;
 export const EXPIRING_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type CompanyLimits = { seats: number; projects: number };
+export type CompanyLimits = { seats: number | null; projects: number; level: CompanyPlanLevel; creditsPerMonth: number };
 
 export function billingPlan(settings: CompanyBillingSettings, org: Organization): CompanyPlan | null {
   return settings.plans.find(plan => plan.id === org.billingPlanId) ?? null;
@@ -28,10 +31,17 @@ export function billingPlan(settings: CompanyBillingSettings, org: Organization)
 
 /** Лимиты компании: из тарифа, для пилота — фиксированные, для ручного продления — места из организации. */
 export function companyLimits(org: Organization, settings: CompanyBillingSettings): CompanyLimits {
-  if (org.billingPlanId === "pilot") return { seats: Math.max(1, org.billingSeats || PILOT_SEATS), projects: PILOT_PROJECTS };
+  if (org.billingPlanId === "pilot") {
+    return { seats: Math.max(1, org.billingSeats || PILOT_SEATS), projects: PILOT_PROJECTS, level: PILOT_LEVEL, creditsPerMonth: PILOT_CREDITS };
+  }
   const plan = billingPlan(settings, org);
-  if (plan) return { seats: Math.max(1, plan.seats, org.billingSeats || 0), projects: plan.projects };
-  return { seats: Math.max(1, org.billingSeats || PILOT_SEATS), projects: 0 };
+  if (plan) {
+    // Уровень «Интерпрайз» — компании без ограничения мест, число из тарифа не применяется.
+    const seats = plan.level === "enterprise" ? null : Math.max(1, plan.seats, org.billingSeats || 0);
+    return { seats, projects: plan.projects, level: plan.level, creditsPerMonth: plan.creditsPerMonth };
+  }
+  // Ручное продление и компании без тарифа работают на уровне «Плюс» с обычным пулом.
+  return { seats: Math.max(1, org.billingSeats || PILOT_SEATS), projects: 0, level: "pro", creditsPerMonth: DEFAULT_PLAN_CREDITS.pro };
 }
 
 export type CompanyBillingSummary = {
@@ -40,8 +50,13 @@ export type CompanyBillingSummary = {
   planId: string;
   planName: string;
   period: string;
+  /** Места по тарифу; 0 — без ограничения мест (уровень «Интерпрайз»). */
   seats: number;
   projectsLimit: number;
+  /** Уровень лимитов компании: «Плюс», «Премиум» или «Интерпрайз». */
+  level: CompanyPlanLevel;
+  /** Месячный пул кредитов компании. */
+  creditsPerMonth: number;
   paidUntil: string | null;
   graceUntil: string | null;
   readonlyUntil: string | null;
@@ -70,8 +85,10 @@ export function companyBillingSummary(
     planId: org.billingPlanId || "",
     planName,
     period: org.billingPeriod || "",
-    seats: limits.seats,
+    seats: limits.seats ?? 0,
     projectsLimit: limits.projects,
+    level: limits.level,
+    creditsPerMonth: limits.creditsPerMonth,
     paidUntil: Number.isFinite(parsed) ? new Date(parsed).toISOString() : null,
     graceDays: settings.graceDays,
   };

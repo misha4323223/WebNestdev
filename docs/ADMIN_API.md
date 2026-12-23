@@ -202,6 +202,12 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `GET /api/admin/quotas` | `Bearer` | квоты по аккаунтам: лимит и остаток токенов, проекты, функции, место (раздел 7.8.3) |
 | `POST /api/admin/push/subscribe` | `Bearer` | подписка устройства удалённой админки на Expo Push и темы (раздел 12) |
 | `POST /api/admin/push/unsubscribe` | `Bearer` | удалить push-подписку по Expo-токену (раздел 12) |
+| `GET /api/admin/company-billing` | `Bearer` | компании, их оплата, счета и тарифы компаний (раздел 16) |
+| `PUT /api/admin/company-billing/settings` | `Bearer` | реквизиты продавца, тарифы компаний и льготные дни (раздел 16) |
+| `POST /api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/confirm` | `Bearer` | подтвердить оплату счёта, создать акт и продлить доступ (раздел 16) |
+| `POST /api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/receipt` | `Bearer` | внести номер чека в оплаченный счёт (раздел 16) |
+| `POST /api/admin/company-billing/organizations/:orgId/extend` | `Bearer` | продлить доступ компании вручную (раздел 16) |
+| `POST /api/admin/company-billing/organizations/:orgId/credits` | `Bearer` | начислить компании дополнительные кредиты (раздел 16) |
 | `GET /api/admin/plans` | `Bearer` | тарифы: название, описание, базовая цена и скидка (раздел 7.10) |
 | `POST /api/admin/plans` | `Bearer` | изменить витрину и скидку; ответ уже содержит итоговую цену (раздел 7.10) |
 | `GET /api/admin/ai` | `Bearer` | главный AI-провайдер: название, Base URL, модель, источник ключа, ставки кредитов и routing (раздел 7.12) |
@@ -770,8 +776,9 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 **Тариф без оплаты** (`plan`) собирает запись по тем же правилам, что и настоящий платёж:
 если подписка ещё действует, срок считается от текущего `planUntil`, а если её нет — от сегодня.
 Это верно и при продлении того же тарифа, и при переходе на другой: выдача не отнимает уже
-оплаченные дни. `months` от 1 до 12 (по умолчанию 1) или `days` от 1 до 366 — для короткой
-компенсации; передавать оба сразу нельзя (`400`).
+оплаченные дни. Поле `plan` принимает `pro` («Плюс»), `team` («Премиум»), `enterprise`
+(«Интерпрайз») или `free` (снять подписку). `months` от 1 до 12 (по умолчанию 1) или `days` от
+1 до 366 — для короткой компенсации; передавать оба сразу нельзя (`400`).
 
 Отличия от платежа, которые важно сохранить: `autoRenew: false` — свипер не выставит счёт живому
 человеку, и `noticeAt: null` — письмо о списании не уходит. `plan: "free"` — истечение срока
@@ -1177,10 +1184,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 
 ### 7.10. Тарифы и скидки
 
-Администратор меняет название, описание, пункты карточки, базовую цену и скидку обоих платных
-тарифов. Скидка считается на сервере и применяется к счёту, чеку и следующему списанию; в ответе
-и на витрине рядом стоят зачёркнутая базовая цена и итоговая. Значения переживают выкатку: они
-лежат в зашифрованном хранилище рядом с ключами платформы, а не в `.env` контейнера.
+Администратор меняет название, описание, пункты карточки, базовую цену и скидку трёх платных
+тарифов: «Плюс» (`pro`), «Премиум» (`team`) и «Интерпрайз» (`enterprise`). Скидка считается на
+сервере и применяется к счёту, чеку и следующему списанию; в ответе и на витрине рядом стоят
+зачёркнутая базовая цена и итоговая. Значения переживают выкатку: они лежат в зашифрованном
+хранилище рядом с ключами платформы, а не в `.env` контейнера.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
@@ -1190,25 +1198,47 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 {
   "plans": [
     { "id": "pro", "name": "Плюс", "description": "Для регулярной разработки",
-      "features": ["6 проектов", "8 000 кредитов на агента в месяц"],
+      "features": ["Личный тариф: без компаний и отделов", "6 проектов", "8 000 кредитов на агента в месяц"],
       "priceRub": 1500, "discountPercent": 34, "annualDiscountPercent": 0,
       "annualPriceRub": 0,
       "priceLabel": "990 ₽", "basePriceLabel": "1 500 ₽",
       "annualPriceLabel": "11 880 ₽", "annualBasePriceLabel": "11 880 ₽" },
-    { "id": "team", "name": "Премиум", "description": "Для больших проектов",
-      "features": ["9 проектов", "16 000 кредитов на агента в месяц"],
+    { "id": "team", "name": "Премиум", "description": "Для команд: компания до 5 мест, общие проекты и кредиты",
+      "features": ["Компания до 5 мест: общие проекты, кредиты, приглашения и роли",
+        "9 проектов", "16 000 кредитов на агента в месяц"],
       "priceRub": 2500, "discountPercent": 20, "annualDiscountPercent": 0,
       "annualPriceRub": 0,
       "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽",
-      "annualPriceLabel": "24 000 ₽", "annualBasePriceLabel": "24 000 ₽" }
+      "annualPriceLabel": "24 000 ₽", "annualBasePriceLabel": "24 000 ₽" },
+    { "id": "enterprise", "name": "Интерпрайз", "description": "Для компаний без ограничения мест: продаётся по счёту",
+      "features": ["Компании и отделы без ограничения мест: общие проекты, роли и приглашения",
+        "SSO-вход для сотрудников", "Журнал аудита действий", "Приоритетная поддержка",
+        "32 000 кредитов на агента в месяц", "50 ГБ хранилища"],
+      "priceRub": 4990, "discountPercent": 0, "annualDiscountPercent": 0,
+      "annualPriceRub": 49900,
+      "priceLabel": "4 990 ₽", "basePriceLabel": "4 990 ₽",
+      "annualPriceLabel": "49 900 ₽", "annualBasePriceLabel": "59 880 ₽" }
   ]
 }
 ```
 
-`POST` принимает оба тарифа целиком; `priceRub` — цена до скидки, `discountPercent` — целое
-число от 0 до 90. `features` — до 20 строк по 80 символов; без поля старый клиент сохраняет
-тариф, а пустой список возвращает пункты каталога. Бесплатный тариф всегда показывает каталог.
-Ответ `{ saved: true, plans: [...] }` показывает то, что уже уйдёт в оплату.
+`POST` принимает тарифы `pro`, `team` и `enterprise`: `pro` и `team` обязательны, `enterprise`
+необязателен — старый клиент его не присылает, и сохранённые настройки «Интерпрайза» не теряются.
+У каждого тарифа: `name` (1–48 символов), `description` (1–180), `features` (до 20 строк по 80
+символов), `priceRub` — цена до скидки (целое 1–10 000 000), `discountPercent` — целое 0–90,
+`annualDiscountPercent` — целое 0–90, `annualPriceRub` — точная сумма года (целое 0–100 000 000,
+0 — не задана). Без поля `features` старый клиент сохраняет пункты тарифа, а пустой список
+возвращает пункты каталога. Бесплатный тариф всегда показывает каталог. Ответ
+`{ saved: true, plans: [...] }` показывает то, что уже уйдёт в оплату; в списке три платных
+тарифа (`pro`, `team`, `enterprise`).
+
+Пункты `features` в ответе (витрина `GET /api/billing/plans`, `GET /api/admin/plans`, ответ
+`POST /api/admin/plans`) всегда начинаются с роли тарифа: у «Плюса» — «Личный тариф: без
+компаний и отделов», у «Премиума» — «Компания до 5 мест: общие проекты, кредиты, приглашения и
+роли», у «Интерпрайза» — компании и отделы без ограничения мест, SSO-вход для сотрудников,
+журнал аудита действий и приоритетная поддержка. Сервер ставит эти строки первыми и в каталоге,
+и поверх сохранённого списка: через админку их нельзя убрать из карточки. На витрине карточка
+показывает до 6 пунктов, компактные карточки — первые 2–3, поэтому роль тарифа видна везде.
 
 Годовая оплата — поле `annualDiscountPercent` (0–90) и поле `annualPriceRub` — точная сумма
 года в рублях (целое число, 0–100 000 000). Если `annualPriceRub` больше нуля, она важнее
@@ -2778,60 +2808,262 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
 
 ## 16. Оплата компаний: счета, акты и тарифы
 
-Те же действия, что в веб-кабинете владельца (`/api/platform/company-billing/*`), но для
-удалённого приложения: вход только по `Authorization: Bearer <admin session>`, cookie не
-используются. Все ответы без кеша; изменения пишутся в журнал безопасности от имени
-администратора (`actorType: "admin"`). Общие схемы и действия —
-`server/src/organizations/admin-actions.ts`, маршруты — `server/src/routes/admin-company-billing.ts`.
+Полный контракт для удалённого приложения (Expo / Electron). Те же данные и действия, что в
+веб-кабинете владельца (`/api/platform/company-billing/*`), но вход только по
+`Authorization: Bearer <admin session>`; cookie, `Origin` и CORS для нативных клиентов не
+участвуют. Все ответы отдаются с `cache-control: no-store`. Изменения пишутся в журнал
+безопасности от имени администратора (`actorType: "admin"`). Общие схемы и действия —
+`server/src/organizations/admin-actions.ts`, маршруты — `server/src/routes/admin-company-billing.ts`,
+снимок — `server/src/organizations/owner-console.ts`. Подробное задание для агента приложения
+(экраны, поля, тексты, сценарии, чек-лист) — [ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md](ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md).
 
 | Метод | Путь | Тело | Результат |
 |---|---|---|---|
-| GET | `/api/admin/company-billing` | — | снимок кабинета владельца |
+| GET | `/api/admin/company-billing` | — | снимок кабинета владельца (без `ok`) |
 | PUT | `/api/admin/company-billing/settings` | `{ seller?, plans?, graceDays? }` | `{ ok: true, ...снимок }` |
 | POST | `/api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/confirm` | `{ paymentReference? }` | `{ ok: true, alreadyPaid, invoice, ...снимок }` |
 | POST | `/api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/receipt` | `{ receiptNumber }` | `{ ok: true, invoice, ...снимок }` |
 | POST | `/api/admin/company-billing/organizations/:orgId/extend` | `{ days, note? }` | `{ ok: true, organization, ...снимок }` |
+| POST | `/api/admin/company-billing/organizations/:orgId/credits` | `{ credits, note? }` | `{ ok: true, balance, credits, ...снимок }` |
 
-### 16.1. Снимок кабинета
+### 16.1. Уровни тарифа компании
 
-Поля ответа `GET` (и основа ответов после изменений):
+Тариф компании (его создаёт владелец платформы в настройках) состоит из названия, цен, мест,
+проектов, пула кредитов и **уровня** `level`. Уровень берёт лимиты и возможности из личного
+тарифа с тем же именем (`PLAN_CATALOG` в `server/src/account/plans.ts`):
+
+| Уровень `level` | Название | Кредиты по умолчанию | Хранилище | База | Функций на сайт | Картинок в день | Своих доменов | Места | `sso` / `auditLog` / `prioritySupport` |
+|---|---|---|---|---|---|---|---|---|---|
+| `pro` | «Плюс» | 8 000 | 2 ГБ | 128 МБ | 5 | 20 | 1 | из поля `seats` | `false` / `false` / `false` |
+| `team` | «Премиум» | 16 000 | 10 ГБ | 1 ГБ | 25 | 20 | 1 | из поля `seats` | `false` / `false` / `false` |
+| `enterprise` | «Интерпрайз» | 32 000 | 50 ГБ | 5 ГБ | 15 | 50 | 1 | **без ограничения** | `true` / `true` / `true` |
+
+Правила:
+- «Плюс» — личный тариф, компаний в нём нет. «Премиум» — командный: открывает компании
+  (`companyWorkspace: true` у `team` и `enterprise`), компания по умолчанию начинает с пилота
+  на 5 мест, 3 проекта, 4 000 кредитов и 14 дней. «Интерпрайз» — тариф для компаний без
+  ограничения мест.
+- Пилот (`billingPlanId: "pilot"`) и ручное продление (`billingPlanId: "manual"`) идут на уровне
+  `pro`: 5 мест, 3 проекта, 4 000 кредитов в месяц, 14 дней.
+- У тарифа уровня `enterprise` число мест не применяется: `seats` в запросе всё равно принимается
+  (целое 1–500), но `companyLimits` возвращает `seats: null`. В API это `billing.seats: 0` и
+  `usage.seatLimit: null` — «без ограничения мест» (как `projectsLimit: 0` у проектов). В счёте
+  компании уровня `enterprise` — текст «без ограничения мест» и `seats: 0`.
+- Признак SSO пока только тарифный (`included.sso`), сам SSO-вход не реализован. Журнал аудита
+  компании уже работает на всех уровнях, в составе «Интерпрайза» он помечен флагом `auditLog`;
+  приоритетная поддержка — признак тарифа `prioritySupport`.
+
+### 16.2. Снимок кабинета (`GET` и основа ответов после изменений)
+
+Верхний уровень:
+
+| Поле | Тип | Что внутри |
+|---|---|---|
+| `settings` | объект | `{ seller, plans, graceDays, updatedAt }` — сохранённые реквизиты продавца, все тарифы компаний (включая неактивные) и льготные дни |
+| `sellerReady` | boolean | `true`, когда заполнены банк, БИК, корр. и расчётный счёт |
+| `sellerMissingFields` | string[] | какие обязательные поля продавца не заполнены: `ФИО`, `ИНН`, `банк`, `БИК`, `корр. счёт`, `расчётный счёт` |
+| `sellerDefaults` | объект | эталонные данные продавца из юридических документов и реквизиты, которые указал владелец (та же форма, что `settings.seller`) |
+| `sellerSourceNote` | string | текст-пояснение: ФИО, ИНН и налоговая информация взяты из `src/lib/legal.ts`, банковские реквизиты указал владелец платформы |
+| `publicPlans` | массив | только **активные** тарифы для компаний (`CompanyPlan[]`, см. ниже) — для витрины и выбора тарифа компанией |
+| `organizations` | массив | все компании платформы, см. 16.2.1 |
+
+`settings.seller` (все 11 полей — строки; при `PUT` с объектом `seller` нужно прислать все поля):
+
+| Поле | Ограничение | Что значит |
+|---|---|---|
+| `fullName` | до 160 | ФИО продавца |
+| `inn` | 10 или 12 цифр (пусто можно) | ИНН |
+| `statusText` | до 160 | налоговый статус |
+| `address` | до 300 | адрес |
+| `bankName` | до 200 | банк |
+| `bik` | 9 цифр (пусто можно) | БИК |
+| `correspondentAccount` | 20 цифр (пусто можно) | корреспондентский счёт |
+| `settlementAccount` | 20 цифр (пусто можно) | расчётный счёт |
+| `email` | до 200, email или пусто | почта продавца |
+| `phone` | до 40 | телефон |
+| `vatNote` | до 300 | оговорка про НДС |
+
+`settings.plans[]` и `publicPlans[]` — тариф компании (`CompanyPlan`):
+
+| Поле | Тип | Ограничение / смысл |
+|---|---|---|
+| `id` | string | 2–32 символа: `[a-z0-9][a-z0-9_-]`; `pilot` и `manual` заняты |
+| `name` | string | 1–80 символов |
+| `description` | string | до 300 символов, по умолчанию `""` |
+| `monthlyPriceRub` | number | целое 0–10 000 000 |
+| `yearlyPriceRub` | number | целое 0–100 000 000; 0 — считать как 12 месяцев |
+| `seats` | number | целое 1–500; у уровня `enterprise` не применяется |
+| `projects` | number | целое 0–1000; 0 — без ограничения |
+| `level` | string | `pro` \| `team` \| `enterprise`; по умолчанию `pro` |
+| `creditsPerMonth` | number | целое 0–10 000 000; если не передано — 8 000 / 16 000 / 32 000 по уровню |
+| `active` | boolean | по умолчанию `true`; неактивные тарифы остаются в `settings.plans`, но не попадают в `publicPlans` |
+
+`settings.graceDays` — целое 0–30 (льготные дни после окончания оплаты); по умолчанию 3.
+`settings.updatedAt` — ISO-время последнего сохранения (у настроек по умолчанию — `1970-01-01T00:00:00.000Z`).
+
+#### 16.2.1. Компания в снимке (`organizations[]`)
 
 | Поле | Что внутри |
 |---|---|
-| `settings` | `{ seller, plans, graceDays }` — сохранённые реквизиты продавца, тарифы компаний и льготные дни |
-| `sellerReady` | `true`, когда заполнены банк, БИК, корр. и расчётный счёт |
-| `sellerMissingFields` | список незаполненных полей продавца |
-| `sellerDefaults` | эталонные данные продавца: ФИО, ИНН, статус, город, email, телефон, оговорка про НДС и банковские реквизиты (Сбербанк, БИК, корр. и расчётный счёт) |
-| `sellerSourceNote` | текст-пояснение: ФИО, ИНН и налоговая информация взяты из `src/lib/legal.ts`, банковские реквизиты указал владелец платформы |
-| `publicPlans` | активные тарифы для компаний (`id`, `name`, `description`, цены, места, проекты) |
-| `organizations` | компании: реквизиты, срок оплаты, сводка тарифа, счета с суммами, статусами, актами и чеками |
+| `organization` | `{ id, name, createdBy, createdAt, updatedAt, billingPlanId, billingPeriod, billingSeats, paidUntil }` — карточка компании; `createdBy` — id создателя, `billingPlanId` — `pilot`, `manual` или id тарифа из `settings.plans`, `billingSeats` — число мест из организации (у `enterprise` не применяется) |
+| `billing` | сводка оплаты и лимитов (см. таблицу ниже) |
+| `usage` | `{ level, seatLimit, included, credits, storage }` — уровень, лимит мест (`null` — без ограничения), что входит в уровень, кредиты и хранилище |
+| `ownerEmail` | почта владельца компании или `null` |
+| `membersCount` | число участников |
+| `members` | `Array<{ userId, email, role }>`; `role`: `owner` \| `admin` \| `member` |
+| `projectsCount` | число проектов компании |
+| `projects` | `Array<{ id, name, updatedAt, ownerId }>` |
+| `invoices` | счета компании, новые сверху (`createdAt` по убыванию), см. 16.2.2 |
+| `pilot` | `{ department, startsAt, endsAt, status }` или `null`; `status`: `active` (если `endsAt` ещё не наступил) \| `finished` |
+| `activity` | `{ lastLoginAt, lastProjectUpdatedAt, lastAuditAt, lastActivityAt }` — ISO-строки или `null` |
 
-### 16.2. Настройки продавца и тарифов
+`billing` (`CompanyBillingSummary`):
 
-`PUT .../settings` принимает любую часть из `seller`, `plans`, `graceDays` (хотя бы одно поле).
+| Поле | Тип | Что значит |
+|---|---|---|
+| `status` | string | `pilot` (пробный период), `active` (оплачено), `expiring` (≤ 7 дней до конца), `grace` (льготные дни), `overdue` (только просмотр), `blocked` (доступ приостановлен), `unpaid` (нет срока оплаты) |
+| `accessMode` | string | `full` — полный доступ; `readonly` — только просмотр; `billing_only` — проекты скрыты, открыта оплата |
+| `planId`, `planName` | string | id и название тарифа (`pilot` → «Пробный период», `manual` → «Продлён вручную», иначе название тарифа или id) |
+| `period` | string | `month`, `year`, `pilot`, `manual` или пусто |
+| `seats` | number | места по тарифу; **0 — без ограничения мест** (уровень `enterprise`) |
+| `projectsLimit` | number | лимит проектов; 0 — без ограничения |
+| `level` | string | `pro` \| `team` \| `enterprise` |
+| `creditsPerMonth` | number | месячный пул кредитов компании |
+| `paidUntil`, `graceUntil`, `readonlyUntil` | string \| null | сроки оплаты, конца льготных дней и конца режима «только просмотр» (ISO) |
+| `daysLeft` | number \| null | сколько дней осталось до `paidUntil` (`null` — срок не задан) |
+| `graceDays` | number | льготные дни из настроек |
 
-- `seller`: `fullName`, `inn` (10 или 12 цифр), `statusText`, `address`, `bankName`, `bik` (9 цифр),
-  `correspondentAccount` (20 цифр), `settlementAccount` (20 цифр), `email`, `phone`, `vatNote`;
-  пустые строки допустимы, цифровые поля проверяются по длине.
-- `plans` — до 20 тарифов: `id` (латиница, цифры, дефис; `pilot` и `manual` заняты), `name`,
-  `description`, `monthlyPriceRub`, `yearlyPriceRub`, `seats` (1–500), `projects` (0 — без лимита),
-  `active`.
-- `graceDays` — 0–30.
-- Ошибка проверки: `400 { error, code: "COMPANY_BILLING_INVALID" }`. Счёт компании можно выставить
-  только когда `sellerReady: true` и у выбранного тарифа цена больше нуля.
+`usage`:
 
-### 16.3. Подтверждение оплаты, акт, чек и продление
+- `level` — `pro` \| `team` \| `enterprise`.
+- `seatLimit` — число мест или `null` (уровень `enterprise`: без ограничения).
+- `included` — что входит в уровень: `{ levelName, storageBytes, databaseBytes, functionsPerSite, imagesPerDay, webSearchesPerDay, customDomains, sso, auditLog, prioritySupport }`; `imagesPerDay` и `webSearchesPerDay` могут быть `null` (без дневного лимита); `sso`, `auditLog`, `prioritySupport` — `true` только на уровне `enterprise`.
+- `credits` — `{ month, used, planLimit, limit, bonus, purchased, remaining, perMonth, byMember, byProject }`:
+  `month` — месяц расхода (`YYYY-MM`), `used` — израсходовано, `planLimit` — пул тарифа с надбавками,
+  `limit` — общий лимит (пул + неистраченные дополнительные кредиты), `bonus` — подаренные,
+  `purchased` — докупленные, `remaining` — остаток, `perMonth` — месячный пул тарифа,
+  `byMember: Array<{ userId, email, credits }>` и `byProject: Array<{ projectId, name, credits }>` —
+  только те, у кого расход больше нуля, по убыванию.
+- `storage` — `{ usedBytes, hostingBytes, mediaBytes, limitBytes, state, projects }`;
+  `state`: `ok` \| `warning` \| `full`; `projects: Array<{ id, name, sizeBytes, measuredAt }>`.
 
-- `confirm` подтверждает поступление денег: счёт становится `paid`, создаётся акт, срок
-  `paidUntil` продлевается на месяц или год от текущего срока (или от текущего момента),
-  владелец компании получает уведомление в кабинете. Повторный вызов возвращает
-  `alreadyPaid: true` без второго продления. `paymentReference` — необязательная ссылка на платёжку.
-- `receipt` сохраняет номер чека у оплаченного счёта; строка от 2 до 100 символов.
-- `extend` продлевает доступ вручную на 1–365 дней (`note` — до 200 символов) и пишет запись в журнал.
-- Ошибки: `404` с кодом `ORG_NOT_FOUND` или `INVOICE_NOT_FOUND`; `409` с кодами
-  `INVOICE_CANCELED`, `INVOICE_NOT_PAID` и другими кодами биллинга; текст ошибки приходит в `error`.
+#### 16.2.2. Счёт (`invoices[]`)
 
-### 16.4. Push-уведомления
+| Поле | Что значит |
+|---|---|
+| `id`, `orgId`, `number` | id счёта, id компании, номер счёта |
+| `legalName`, `inn`, `kpp`, `buyerAddress`, `buyerSignatory` | реквизиты покупателя, которые компания указала при выставлении счёта |
+| `amountRub`, `description` | сумма в рублях и описание (тариф, период, места; у `enterprise` — «без ограничения мест») |
+| `planId`, `planName`, `period`, `periodMonths`, `seats` | тариф, период (`month` / `year`), число месяцев, мест (у `enterprise` — 0) |
+| `seller` | снимок реквизитов продавца на момент выставления счёта |
+| `status` | `issued` — ждёт оплаты, `paid` — оплачен, `canceled` — отменён |
+| `createdBy`, `createdAt`, `issuedAt` | кто и когда выставил счёт |
+| `paidAt`, `actNumber`, `actDate` | когда оплачен, номер и дата акта (`actNumber` пустой, пока не оплачен) |
+| `paymentClaimedAt`, `paymentClaimedBy` | компания нажала «Я оплатил»: время и id пользователя (`null`, пока не нажала) |
+| `paidConfirmedBy`, `paymentReference` | кто из админов подтвердил оплату и ссылка на платёжку |
+| `receiptNumber`, `receiptIssuedAt` | номер чека и время его внесения (`""` / `null`, пока чека нет) |
+
+Стадия счёта для интерфейса: `issued` + `paymentClaimedAt !== null` → «На проверке» (`claimed`);
+иначе `status` (`issued` → «Ждёт оплаты», `paid` → «Оплачен», `canceled` → «Отменён»).
+
+#### 16.2.3. Пример ответа `GET /api/admin/company-billing` (сокращённо)
+
+```json
+{
+  "settings": {
+    "seller": { "fullName": "Пимашин Михаил Игоревич", "inn": "711612442203", "statusText": "Самозанятый (налог на профессиональный доход)", "address": "Тульская обл., г. Донской", "bankName": "ТУЛЬСКОЕ ОТДЕЛЕНИЕ N8604 ПАО СБЕРБАНК", "bik": "047003608", "correspondentAccount": "30101810300000000608", "settlementAccount": "40817810766210031760", "email": "nestdev@mail.ru", "phone": "+7 953 181-41-36", "vatNote": "НДС не облагается (применяется налог на профессиональный доход)" },
+    "plans": [
+      { "id": "corp", "name": "Интерпрайз", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
+    ],
+    "graceDays": 3,
+    "updatedAt": "2026-12-23T11:15:00.000Z"
+  },
+  "sellerReady": true,
+  "sellerMissingFields": [],
+  "sellerDefaults": { "fullName": "Пимашин Михаил Игоревич", "inn": "711612442203", "bankName": "ТУЛЬСКОЕ ОТДЕЛЕНИЕ N8604 ПАО СБЕРБАНК", "bik": "047003608", "correspondentAccount": "30101810300000000608", "settlementAccount": "40817810766210031760", "statusText": "…", "address": "…", "email": "…", "phone": "…", "vatNote": "…" },
+  "sellerSourceNote": "ФИО, ИНН, налоговый статус, город, email, телефон и оговорка про НДС взяты из юридических документов NestDev (src/lib/legal.ts). Банк, БИК, корр. и расчётный счёт указал владелец платформы.",
+  "publicPlans": [
+    { "id": "corp", "name": "Интерпрайз", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
+  ],
+  "organizations": [
+    {
+      "organization": { "id": "org_1", "name": "ООО «Ромашка»", "createdBy": "user-1", "createdAt": "2026-12-20T09:00:00.000Z", "updatedAt": "2026-12-20T09:00:00.000Z", "billingPlanId": "corp", "billingPeriod": "month", "billingSeats": 5, "paidUntil": "2027-01-23T09:00:00.000Z" },
+      "billing": { "status": "active", "accessMode": "full", "planId": "corp", "planName": "Интерпрайз", "period": "month", "seats": 0, "projectsLimit": 0, "level": "enterprise", "creditsPerMonth": 32000, "paidUntil": "2027-01-23T09:00:00.000Z", "graceUntil": "2027-01-26T09:00:00.000Z", "readonlyUntil": "2027-02-09T09:00:00.000Z", "daysLeft": 31, "graceDays": 3 },
+      "usage": {
+        "level": "enterprise",
+        "seatLimit": null,
+        "included": { "levelName": "Интерпрайз", "storageBytes": 53687091200, "databaseBytes": 5368709120, "functionsPerSite": 15, "imagesPerDay": 50, "webSearchesPerDay": 1000, "customDomains": 1, "sso": true, "auditLog": true, "prioritySupport": true },
+        "credits": { "month": "2026-12", "used": 1200, "planLimit": 32000, "limit": 33000, "bonus": 0, "purchased": 1000, "remaining": 31800, "perMonth": 32000, "byMember": [{ "userId": "user-1", "email": "owner@example.test", "credits": 1200 }], "byProject": [] },
+        "storage": { "usedBytes": 1048576, "hostingBytes": 0, "mediaBytes": 0, "limitBytes": 53687091200, "state": "ok", "projects": [] }
+      },
+      "ownerEmail": "owner@example.test",
+      "membersCount": 3,
+      "members": [{ "userId": "user-1", "email": "owner@example.test", "role": "owner" }],
+      "projectsCount": 1,
+      "projects": [{ "id": "proj_1", "name": "Сайт компании", "updatedAt": "2026-12-22T10:00:00.000Z", "ownerId": "user-1" }],
+      "invoices": [],
+      "pilot": null,
+      "activity": { "lastLoginAt": "2026-12-23T08:00:00.000Z", "lastProjectUpdatedAt": "2026-12-22T10:00:00.000Z", "lastAuditAt": null, "lastActivityAt": "2026-12-23T08:00:00.000Z" }
+    }
+  ]
+}
+```
+
+### 16.3. Настройки продавца и тарифов (`PUT .../settings`)
+
+Тело — объект, в котором есть хотя бы одно из полей `seller`, `plans`, `graceDays`; иначе
+`400 COMPANY_BILLING_INVALID` («Пустые настройки»). Неизвестные поля игнорируются.
+
+- `seller` — объект со **всеми 11 полями** из таблицы 16.2 (строки; пустые строки допустимы;
+  `inn` — 10 или 12 цифр, `bik` — 9 цифр, `correspondentAccount` и `settlementAccount` — 20 цифр,
+  `email` — корректный адрес или пусто; длины: `fullName` 160, `statusText` 160, `address` 300,
+  `bankName` 200, `email` 200, `phone` 40, `vatNote` 300).
+- `plans` — массив до 20 тарифов. **Список заменяется целиком**: если передать `plans`, все
+  прежние тарифы, которых нет в новом массиве, удаляются; `plans: []` очищает список. Тарифы с
+  пустыми `id` или `name`, а также с `id`: `pilot` или `manual` отбрасываются. Ограничения полей —
+  в таблице 16.2. `description` и `level` можно не передавать (по умолчанию `""` и `pro`),
+  `creditsPerMonth` можно не передавать — сервер подставит 8 000 / 16 000 / 32 000 по уровню.
+  `seats` обязателен и для `enterprise` (целое 1–500), но в лимитах не применяется.
+- `graceDays` — целое 0–30.
+- Успех: `200 { ok: true, ...снимок }` (полный снимок из 16.2). Событие журнала:
+  `company.billing.settings.updated`. Счёт компании можно выставить только когда `sellerReady: true`
+  и у выбранного тарифа цена больше нуля.
+
+### 16.4. Действия с компанией и счетами
+
+- **`confirm`** (`POST .../organizations/:orgId/invoices/:invoiceId/confirm`, тело
+  `{ paymentReference? }`, пустое тело допустимо; `paymentReference` — строка до 200 символов):
+  подтверждает поступление денег. Счёт становится `paid`, создаётся акт (`actNumber`, `actDate`),
+  `paidUntil` продлевается на месяц или год (по `periodMonths` счёта) от текущего срока или от
+  текущего момента, владелец компании получает уведомление в кабинете. Ответ:
+  `{ ok: true, alreadyPaid, invoice, ...снимок }`. Повторный вызов для уже оплаченного счёта
+  отвечает `200` с `alreadyPaid: true` и **не продлевает срок второй раз**. Журнал:
+  `company.invoice.paid`.
+- **`receipt`** (`POST .../invoices/:invoiceId/receipt`, тело `{ receiptNumber }`): сохраняет номер
+  чека у оплаченного счёта. `receiptNumber` — строка 2–100 символов после обрезки пробелов;
+  короче — `400 COMPANY_BILLING_INVALID` или `400 BAD_RECEIPT_NUMBER`. Чек можно привязать только к
+  оплаченному счёту, иначе `409 INVOICE_NOT_PAID`. Ответ `{ ok: true, invoice, ...снимок }`.
+  Журнал: `company.invoice.receipt`.
+- **`extend`** (`POST .../organizations/:orgId/extend`, тело `{ days, note? }`): продлевает доступ
+  вручную. `days` — целое 1–365, `note` — до 200 символов (необязательно). Срок продлевается от
+  большего из «сейчас» и текущего `paidUntil`. Если у компании не было тарифа, ставится
+  `billingPlanId: "manual"` (ручное продление, уровень `pro`, 5 мест, 8 000 кредитов). Ответ
+  `{ ok: true, organization, ...снимок }`; владелец компании получает уведомление. Журнал:
+  `company.access.extended`.
+- **`credits`** (`POST .../organizations/:orgId/credits`, тело `{ credits, note? }`): начисляет
+  компании дополнительные кредиты сверх месячного пула тарифа. `credits` — целое 1–1 000 000,
+  `note` — до 200 символов. Ответ `{ ok: true, balance, credits, ...снимок }`: `balance` — новый
+  баланс дополнительных кредитов, `credits` — сколько начислено этой операцией. Журнал компании:
+  `credits.granted`; журнал безопасности: `company.credits.granted`.
+
+Общие ошибки действий: `404` с кодом `ORG_NOT_FOUND` или `INVOICE_NOT_FOUND`; `409` с кодами
+`INVOICE_CANCELED` (отменённый счёт нельзя оплатить), `INVOICE_NOT_PAID` (чек не к оплаченному
+счёту); `400` с кодами `BAD_CREDITS`, `BAD_EXTEND_DAYS`, `BAD_RECEIPT_NUMBER`,
+`COMPANY_BILLING_INVALID` (не прошла проверка тела или параметров). Текст ошибки всегда приходит в
+поле `error` — показывайте его пользователю. `401` (`{ error: "Требуется вход администратора" }`
+или `{ error: "Сессия истекла — войдите заново" }`) — очистить токен и открыть экран входа.
+
+### 16.5. Push-уведомления и журнал
 
 - `company.invoice.claimed` — компания нажала «Я оплатил»: тема `payments`, маршрут `/money`,
   ключ `company.invoice.claimed:<invoiceId>`, тело: компания · счёт № · сумма ₽ · тариф.
@@ -2839,4 +3071,4 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   `company.invoice.paid:<invoiceId>`, тело: компания · счёт № · сумма ₽ · акт.
 - Отправка не блокирует ответ и не ломает оплату при недоступности push-сервиса.
 - Журнал безопасности: `company.billing.settings.updated`, `company.invoice.paid`,
-  `company.invoice.receipt`, `company.access.extended`.
+  `company.invoice.receipt`, `company.access.extended`, `company.credits.granted`.

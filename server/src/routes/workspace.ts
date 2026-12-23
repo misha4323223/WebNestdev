@@ -244,7 +244,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     // Терминал панели — возможность Премиума. Это проверка на сервере, а не только скрытая
     // вкладка: прямой запрос к маршруту не должен обходить тариф. Агентские инструменты сборки
     // (`terminal.exec` внутри запуска) сюда не относятся — без них Плюс не соберёт проект.
-    const plan=await accountPlanFor(user.id);
+    const plan=await accountPlanFor(user.billingSubjectId);
     if(!planAllows(plan,"interactiveTerminal")){
       return reply.code(403).send({
         error:planFeatureMessage(plan,"interactiveTerminal"),

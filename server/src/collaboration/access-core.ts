@@ -29,15 +29,19 @@ export async function roleForProject(
   userId: string,
 ): Promise<ProjectRole | null> {
   if (!userId) return null;
-  const member = project.userId === userId ? null : await getMember(project.id, userId);
-  // Проект, привязанный к организации, доступен её участникам как редактору.
-  // Владельцем остаётся создатель проекта (project.userId): удаление и перенос — его.
-  const orgAccess = project.userId === userId || member
-    ? null
-    : await organizationProjectAccess(project.id, userId).catch(() => null);
-  const baseRole: ProjectRole | null = project.userId === userId
-    ? "owner"
-    : member?.role ?? (orgAccess ? "editor" : null);
+  const link = await getOrganizationProject(project.id).catch(() => null);
+  let baseRole: ProjectRole | null;
+  if (link) {
+    // Проект компании принадлежит компании: доступ даёт только членство в ней.
+    // Владелец и администратор компании управляют проектом, участник — редактор;
+    // создатель, исключённый из компании, теряет доступ.
+    const orgAccess = await organizationProjectAccess(project.id, userId).catch(() => null);
+    if (!orgAccess) return null;
+    baseRole = orgAccess.role === "member" ? "editor" : "owner";
+  } else {
+    const member = project.userId === userId ? null : await getMember(project.id, userId);
+    baseRole = project.userId === userId ? "owner" : member?.role ?? null;
+  }
   if (!baseRole) return null;
   // Просрочка оплаты компании ограничивает доступ ко всем её проектам, включая
   // проекты создателя: readonly — только просмотр, billing_only — проект скрыт.

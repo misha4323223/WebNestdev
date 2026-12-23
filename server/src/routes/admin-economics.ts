@@ -304,7 +304,7 @@ export function planUsageStats(
     modelCost: number;
     costComplete: boolean;
   }>();
-  for (const plan of ["free", "pro", "team"] as PlanId[]) {
+  for (const plan of ["free", "pro", "team", "enterprise"] as PlanId[]) {
     byPlan.set(plan, { promptTokens: 0, completionTokens: 0, runs: 0, modelCost: 0, costComplete: true });
   }
 
@@ -324,7 +324,7 @@ export function planUsageStats(
     }
   }
 
-  return (["free", "pro", "team"] as PlanId[]).map(plan => {
+  return (["free", "pro", "team", "enterprise"] as PlanId[]).map(plan => {
     const bucket = byPlan.get(plan)!;
     const totalTokensForPlan = bucket.promptTokens + bucket.completionTokens;
     return {
@@ -806,7 +806,7 @@ export async function registerAdminEconomicsRoutes(app: FastifyInstance) {
     const payments = [...revenueByPlan.values()].reduce((sum, planRow) => sum + planRow.payments, 0);
     // Цена берётся не из каталога, а из действующей настройки магазина: тариф могли поднять
     // в панели (`ROBOKASSA_PRICE_*`), и MRR по старой цене разошёлся бы с реальной выручкой.
-    const mrr = (["free", "pro", "team"] as PlanId[])
+    const mrr = (["free", "pro", "team", "enterprise"] as PlanId[])
       .reduce((sum, plan) => sum + (subscribers.get(plan) ?? 0) * planPriceRub(plan), 0);
     const comparable = table.currency === REVENUE_CURRENCY;
     const freePlanCostPeriod = plansUsage.find(row => row.plan === "free")?.modelCost ?? 0;

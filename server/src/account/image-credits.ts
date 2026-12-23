@@ -57,6 +57,9 @@ export async function chargeImageCredits(input: {
   conversationId?: string;
   /** Имя модели провайдера — только для внутреннего лога, в публичную историю не попадает. */
   model: string;
+  /** Компания и сотрудник: для отчёта о расходе кредитов компании. */
+  organizationId?: string;
+  actorId?: string;
   now?: Date;
 }): Promise<number> {
   const credits = imageCreditsFor(input.plan);
@@ -73,6 +76,9 @@ export async function chargeImageCredits(input: {
       completionTokens: 0,
       credits,
       estimated: false,
+      kind: "image",
+      ...(input.organizationId ? { organizationId: input.organizationId } : {}),
+      ...(input.actorId ? { actorId: input.actorId } : {}),
     },
     input.now ?? new Date(),
   );

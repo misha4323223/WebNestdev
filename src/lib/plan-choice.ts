@@ -13,7 +13,7 @@ const changeEvent = "webnestdev:plan-choice";
 export function readPlanChoice(): PlanId | null {
   try {
     const value = localStorage.getItem(storageKey);
-    return value === "free" || value === "pro" || value === "team" ? value : null;
+    return value === "free" || value === "pro" || value === "team" || value === "enterprise" ? value : null;
   } catch {
     return null;
   }
@@ -44,7 +44,7 @@ export function usePlanChoice() {
   return choice;
 }
 
-const fallbackNames: Record<PlanId, string> = { free: "Старт", pro: "Плюс", team: "Премиум" };
+const fallbackNames: Record<PlanId, string> = { free: "Старт", pro: "Плюс", team: "Премиум", enterprise: "Интерпрайз" };
 
 export function planName(billing: BillingData | null, plan: PlanId) {
   return billing?.plans.find(item => item.id === plan)?.name ?? fallbackNames[plan];

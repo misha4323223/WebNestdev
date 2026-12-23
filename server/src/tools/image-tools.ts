@@ -5,7 +5,7 @@ import { registerTool } from "../tool-registry.js";
 import { createLimiter, positiveInt, type Slot } from "../concurrency.js";
 import { isSecretEnvFile } from "../sandbox/permissions.js";
 import { generateImageWithFallback, getImageGenerationChain, imageFileExtension } from "../provider/image-generation.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
 import { limitsForPlan } from "../account/plans.js";
 import { consumeUsage, getUsageSnapshot, UsageLimitError } from "../account/usage-store.js";
 import { chargeImageCredits, imageCreditCheck } from "../account/image-credits.js";
@@ -129,15 +129,17 @@ registerTool({
     const chain = getImageGenerationChain();
     if (!chain) return { ok: false, code: "not_configured", error: NOT_CONFIGURED };
 
-    const plan = await accountPlanFor(context.userId);
+    // В проекте компании картинки тратят её лимиты и кредиты, а не личные владельца.
+    const subject = context.billingSubjectId ?? context.userId;
+    const plan = await planForSubject(subject).catch(() => "free" as const);
     const imageLimit = limitsForPlan(plan).imagesPerDay;
     if (imageLimit !== null) {
-      const usage = await getUsageSnapshot(context.userId);
+      const usage = await getUsageSnapshot(subject);
       if (usage.images >= imageLimit) return quotaResponse(imageLimit);
     }
     // Кредиты проверяются до запроса к провайдеру: иначе платформа заплатила бы за картинку,
     // которую пользователю не отдадут из-за исчерпанного бюджета.
-    const creditCheck = await imageCreditCheck(context.userId, plan);
+    const creditCheck = await imageCreditCheck(subject, plan);
     if (creditCheck.credits > 0 && creditCheck.remaining < creditCheck.credits) {
       return {
         ok: false,
@@ -181,7 +183,7 @@ registerTool({
         : defaultImageName(body.prompt);
       const name = (stem || "image") + extension;
       const stored = await uploadMediaBuffer({
-        userId: context.userId,
+        userId: subject,
         projectId: context.projectId,
         name,
         bytes: image.bytes,
@@ -191,7 +193,7 @@ registerTool({
       // Дневной лимит списываем только после успешной загрузки: сбой хранилища не должен
       // съедать попытку пользователя.
       try {
-        await consumeUsage(context.userId, "images", plan);
+        await consumeUsage(subject, "images", plan);
       } catch (error) {
         if (error instanceof UsageLimitError) return quotaResponse(error.limit);
         throw error;
@@ -202,10 +204,12 @@ registerTool({
       let charged = 0;
       try {
         charged = await chargeImageCredits({
-          userId: context.userId,
+          userId: subject,
           plan,
           projectId: context.projectId,
           model: image.model,
+          ...(context.organizationId ? { organizationId: context.organizationId } : {}),
+          ...(context.actorId ? { actorId: context.actorId } : {}),
         });
       } catch (error) {
         console.error("Не удалось списать кредиты за изображение", error);

@@ -5,6 +5,7 @@ import { isSameOriginRequest, sameOriginRefusal } from "../security/same-origin.
 import { applyNoStoreToReply } from "../routes/cache-headers.js";
 import {
   companyBillingSettingsSchema,
+  companyCreditsGrantSchema,
   companyInvoiceConfirmSchema,
   companyInvoiceParamsSchema,
   companyInvoiceReceiptSchema,
@@ -12,6 +13,7 @@ import {
   companyOrgParamsSchema,
   confirmCompanyInvoiceAction,
   extendCompanyAccessAction,
+  grantCompanyCreditsAction,
   saveCompanySettingsAction,
   setCompanyReceiptAction,
 } from "./admin-actions.js";
@@ -90,6 +92,23 @@ export async function registerPlatformCompanyBillingRoutes(app: FastifyInstance)
     try {
       const invoice = await setCompanyReceiptAction(params.data.orgId, params.data.invoiceId, body.data, { id: user.id, email: user.email }, "user", request.ip);
       return { admin: true, invoice, ...(await ownerConsoleData()) };
+    } catch (error) {
+      return refusal(reply, error);
+    }
+  });
+
+  app.post("/api/platform/company-billing/organizations/:orgId/credits", async (request, reply) => {
+    if (!guard(request, reply)) return;
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    if (!isPlatformAdmin(user)) return reply.code(403).send({ error: "Начислять кредиты может только администратор платформы" });
+    const params = companyOrgParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "Проверьте адрес запроса" });
+    const body = companyCreditsGrantSchema.safeParse(request.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Проверьте число кредитов" });
+    try {
+      const result = await grantCompanyCreditsAction(params.data.orgId, body.data, { id: user.id, email: user.email }, "user", request.ip);
+      return { admin: true, balance: result.balance, credits: result.credits, ...(await ownerConsoleData()) };
     } catch (error) {
       return refusal(reply, error);
     }

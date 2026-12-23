@@ -4,6 +4,7 @@ import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "../storage/secret-crypto.js";
 import type { PlatformProviderConfig } from "../provider/platform-provider.js";
+import type { PlanId } from "../account/plans.js";
 import {
   defaultUpstreamRouting,
   normalizeUpstreamRouting,
@@ -32,6 +33,16 @@ import {
  * добавление из админки действует без перезапуска.
  */
 export type PlatformModelPlan = "pro" | "team";
+
+/**
+ * Уровень каталога моделей для тарифа аккаунта: Enterprise видит те же модели, что и «Премиум».
+ * `null` — бесплатный тариф или тариф не определён.
+ */
+export function platformModelPlanFor(plan: PlanId | undefined): PlatformModelPlan | null {
+  if (plan === "pro") return "pro";
+  if (plan === "team" || plan === "enterprise") return "team";
+  return null;
+}
 
 export type PlatformModelRecord = {
   id: string;

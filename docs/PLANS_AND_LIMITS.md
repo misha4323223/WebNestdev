@@ -186,6 +186,66 @@ and the account's invoices in `creditPurchases`; both the subscription page and 
 top-up block. The UI labels `planLimit` as the monthly allowance and `purchased` as the non-expiring
 balance.
 
+## Plans: enterprise
+
+There are three paid plans: «Плюс» (`pro`, 990 ₽ / 8,000 credits) is personal, «Премиум» (`team`,
+2,000 ₽ / 16,000 credits) is a team plan (a company of up to 5 seats, shared credits, invitations
+and roles) and «Интерпрайз» (`enterprise`, 4,990 ₽/month or 49,900 ₽/year, 32,000 credits) is for
+companies. Enterprise is shown in the public catalogue (`publicPlans`), the subscription page and
+the owner's plan settings. It is sales-led: the plan page has no card checkout (checkout still
+accepts only `pro` and `team`); the customer contacts sales, and an administrator grants the plan
+with `POST /api/admin/users/:id/plan` (`plan: "enterprise"`). Enterprise limits: 6 projects, 50 GB
+storage, 5 GB database, 15 functions per site, 50 images per day, 1 custom domain per site, 32,000
+credits per month, 2 GB repository import, companies without a seat limit, SSO, audit log and
+priority support. Platform models for Enterprise are the same as for Premium.
+
+Company plans (set by the platform owner) have three levels: `pro`, `team` and `enterprise`. The
+level sets the company's storage, database, functions and capabilities from `PLAN_CATALOG`. An
+`enterprise` company plan has no seat limit: `companyLimits` returns `seats: null`, the API
+(`GET /api/organizations/:id`, `billing.seats`) returns `0` for "no limit" (same as `projectsLimit:
+0`), the owner console returns `usage.seatLimit: null` and `usage.included` (limits and the `sso`,
+`auditLog`, `prioritySupport` flags), and an invoice says «без ограничения мест» (`seats: 0`).
+A `pro` or `team` company plan keeps its seat number; pilot and manual renewal stay
+on `pro`: 5 seats, 3 projects, 4,000 credits, 14 days. `billing.included` and the owner console
+report `sso`, `auditLog` and `prioritySupport`: they are `true` only for the `enterprise` level.
+SSO sign-in itself is not implemented yet — the flag and the plan card show it as an Enterprise
+capability; the audit log (`/api/organizations/:id/audit`) already exists.
+
+Company workspace (organizations, departments, shared projects, seats, roles) is part of Premium and
+Enterprise: the `companyWorkspace` entitlement is `true` for `team` and `enterprise`, and `false`
+for Start and Plus. The «Компании и отделы» item is hidden in the personal cabinet unless the
+account plan is Premium or Enterprise, and `/api/organizations` routes answer `403
+PLAN_FEATURE_REQUIRED` for other plans.
+
+## Companies: shared credits and limits
+
+A company (organization) is a separate billing subject `org:<orgId>` in the same tables as an account:
+`model_usage`, `credit_ledger`, `usage_counters`, `project_sizes`, `user_storage`, `sites`, `site_releases`
+and media objects. `accountPlanFor("org:<id>")` returns the company level (`pro` — «Плюс» limits, `team` —
+«Премиум» limits, `enterprise` — «Интерпрайз» limits: no seat limit, SSO, audit log and priority
+support flags) from the company plan set by the platform owner.
+The pilot runs on `pro`: 14 days, 5 seats, 3 projects, 4,000 credits per month.
+
+- A company project is linked through `organization_projects`. `project.userId` stays the technical
+  creator (sandbox, secrets, archive); credits, quotas, hosting sites, releases and media belong to the
+  company subject. Company owner/admin gets `owner` access, a member gets `editor`; a creator removed
+  from the company loses access. On overdue payment projects become `viewer` (readonly) or hidden.
+- Platform runs of the agent, images, videos and web search in company projects spend company credits
+  and limits through `getCreditBudget(subject, level)`. A project's own AI provider spends no credits.
+- The monthly pool is `creditsPerMonth` of the company plan/tariff plus unused bonus and purchased
+  credits from `credit_ledger`. Usage by member and project is stored in `organization_credit_usage`
+  (migration 015, Moscow day, UTC `created_at`).
+- The platform owner grants extra credits (`grantCompanyCredits`) in the owner console or with
+  `POST /api/admin/company-billing/organizations/:orgId/credits`; the action is written to the company
+  audit (`credits.granted`) and the security journal (`company.credits.granted`).
+- Company projects are created with `POST /api/projects { name, organizationId }` or attached from a
+  personal account with `POST /api/organizations/:id/projects`. Attach and detach move storage sizes,
+  sites and releases between the creator and `org:<id>`; detach returns the project to its creator.
+  Transferring a company project to another account is refused (`409 ORG_PROJECT_TRANSFER`).
+- `GET /api/organizations/:id` (`billing`) shows `level`, `creditsPerMonth`, `seatsUsed`,
+  `projectsUsed`, `credits` (pool, used, remaining, `byMember`, `byProject), `storage` and `included`
+  limits. Deleting a project removes its company link and clears storage and media under both subjects.
+
 ## Integration limits
 
 `integrationLimitFor(plan, kind)` limits `cloud`, `domains` and `services` connections on the free
@@ -249,6 +309,13 @@ unknown workloads are. `ABUSE_WATCH=0` disables the watchdog.
 - The plan catalog and saved `PLAN_SETTINGS` no longer promise daily browser checks, daily paid runs
   or support. The saved plan features are migrated on read, so a deploy does not bring the old
   wording back.
+- Every tariff card starts with the plan role: «Старт» and «Плюс» say «Личный тариф: без компаний и
+  отделов», «Премиум» starts with «Компания до 5 мест: общие проекты, кредиты, приглашения и роли»,
+  «Интерпрайз» — with unlimited-seat companies and departments, SSO sign-in, audit log and priority
+  support. The server puts these lead lines first in the catalog and over a saved `PLAN_SETTINGS`
+  feature list (`LEAD_FEATURES` in `plan-settings.ts`), so an admin edit cannot hide the role from
+  the card. The subscription card shows up to 6 features; the compact cards in the plan picker and
+  account settings show the first 3 and 2.
 - `GET /api/billing` returns the plan catalog, the limits of the account's plan, today's usage
   (including today's agent-run counter, which the free plan checks), the current week and weekly
   agent-run counter kept for history, the monthly credit pool, the account's storage usage and the

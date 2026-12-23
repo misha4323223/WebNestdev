@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { registerTool } from "../tool-registry.js";
 import { getSandbox } from "../sandbox-manager.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
 import type { PlanId } from "../account/plans.js";
 import {
   ClientDatabaseError,
@@ -26,10 +26,12 @@ const UNAVAILABLE =
   "CLIENT_DB_ADMIN_URL и CLIENT_DB_PUBLIC_HOST. Пока предложите пользователю внешнюю базу " +
   "через database.status/database.env или подключение в «Настройки» → «Интеграции».";
 
-async function projectContext(context: { projectId: string; userId: string }) {
+async function projectContext(context: { projectId: string; userId: string; billingSubjectId?: string }) {
+  // Песочница принадлежит техническому владельцу, а лимиты клиентской базы — компании проекта.
   const sandbox = await getSandbox(context.projectId, context.userId);
-  const plan: PlanId = await accountPlanFor(context.userId).catch(() => "free");
-  return { userId: context.userId, projectId: context.projectId, root: sandbox.root, plan };
+  const subject = context.billingSubjectId ?? context.userId;
+  const plan: PlanId = await planForSubject(subject).catch(() => "free");
+  return { userId: subject, projectId: context.projectId, root: sandbox.root, plan };
 }
 
 function failure(error: unknown) {

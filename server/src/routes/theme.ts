@@ -49,7 +49,7 @@ function themeReply(palette: Palette) {
  * прод берёт настоящие (докер-песочница, сессия аккаунта, пересборка предпросмотра).
  */
 export type ThemeRouteDeps = {
-  authorize: (request: FastifyRequest, reply: FastifyReply, projectId: string) => Promise<{ id: string } | null>;
+  authorize: (request: FastifyRequest, reply: FastifyReply, projectId: string) => Promise<{ id: string; billingSubjectId?: string } | null>;
   getSandbox: (projectId: string, userId: string) => Promise<{ root: string }>;
   refreshPreview: (projectId: string) => Promise<boolean>;
   /**
@@ -57,7 +57,7 @@ export type ThemeRouteDeps = {
    * собран в памяти процесса: запись файла сама по себе не появится на странице, в отличие
    * от CSS с горячей перезагрузкой. Для статики и Vite ничего не делает.
    */
-  restartPreview?: (projectId: string, userId: string) => Promise<boolean>;
+  restartPreview?: (projectId: string, userId: string, billingSubjectId?: string) => Promise<boolean>;
 };
 
 /** Файл палитры — серверный скрипт, а не стиль: его правку видит только новый процесс. */
@@ -65,12 +65,12 @@ function liveScriptPalette(palette: Palette) {
   return palette.tokens.some(token => /\.(m?[jt]s|cjs)$/i.test(token.file));
 }
 
-async function restartServerPreview(projectId: string, userId: string) {
+async function restartServerPreview(projectId: string, userId: string, billingSubjectId = userId) {
   const state = await hydratePreview(projectId);
   if (!state || state.mode !== "container") return false;
-  // Правка палитры не должна обходить тариф: старый контейнер мог остаться с Премиума, но
+  // Правка палитры не должна обходить тариф компании проекта: старый контейнер мог остаться с Премиума, но
   // перезапускать его на Плюсе нельзя. Статический предпросмотр пересобирается отдельно.
-  if (!planAllows(await accountPlanFor(userId), "containerPreview")) return false;
+  if (!planAllows(await accountPlanFor(billingSubjectId), "containerPreview")) return false;
   const config = await getSandbox(projectId, userId);
   await stopPreview(projectId);
   await startPreview(config, { allowContainer: true, allowFunctions: true });
@@ -123,7 +123,7 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: ThemeRoute
       // У серверного проекта палитра объявлена в его же JS: старый процесс держит HTML в
       // памяти, поэтому без перезапуска новая палитра не появилась бы в кадре.
       if (liveScriptPalette(palette)) {
-        try { await deps.restartPreview?.(p.id, user.id); }
+        try { await deps.restartPreview?.(p.id, user.id, user.billingSubjectId); }
         catch (error) { console.warn("[theme] предпросмотр не перезапущен", error); }
       }
     }
@@ -184,7 +184,7 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: ThemeRoute
     // Серверный HTML собирается процессом: чтобы новый цвет появился на странице, а не только
     // в файле, живой dev-сервер перезапускается. Статику и Vite это не касается.
     if (updates.some(update => /\.(m?[jt]s|cjs)$/i.test(update.file))) {
-      try { await deps.restartPreview?.(p.id, user.id); }
+      try { await deps.restartPreview?.(p.id, user.id, user.billingSubjectId); }
       catch (error) { console.warn("[theme] предпросмотр не перезапущен", error); }
     }
     applyNoStoreToReply(reply);

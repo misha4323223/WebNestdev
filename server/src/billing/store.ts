@@ -4,6 +4,7 @@ import { discardTempFile } from "../storage/temp-file.js";
 import path from "node:path";
 import { getTable, isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { FREE_PLAN, type PlanId } from "../account/plans.js";
+import { isOrganizationSubject, organizationPlanLevel } from "../organizations/subject.js";
 import { planDisplayName } from "./plan-settings.js";
 
 /**
@@ -369,6 +370,10 @@ export function isSubscriptionLive(record: SubscriptionRecord | null, now = new 
  * платными после окончания оплаченного срока.
  */
 export async function planForUser(userId: string, now = new Date()): Promise<PlanId> {
+  // Компания — отдельный биллинговый субъект: её уровень задаёт тариф компании, а не подписка сотрудника.
+  if (isOrganizationSubject(userId)) {
+    return (await organizationPlanLevel(userId)) ?? FREE_PLAN;
+  }
   const record = await getSubscriptionRecord(userId);
   return isSubscriptionLive(record, now) ? record!.plan : FREE_PLAN;
 }

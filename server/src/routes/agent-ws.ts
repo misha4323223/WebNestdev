@@ -9,9 +9,10 @@ import { historyWindowSize, windowHistory } from "../agent/history-window.js";
 import type { ChatMessage } from "../types.js";
 import { consumeAgentRun } from "../account/usage-store.js";
 import { planAllows } from "../account/entitlements.js";
-import { getPlatformModelForPlan } from "../platform/platform-models.js";
+import { getPlatformModelForPlan, platformModelPlanFor } from "../platform/platform-models.js";
 import { AccountBusyError, runWithRunSlot } from "../agent/run-limiter.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
+import { projectBillingSubject } from "../organizations/subject.js";
 import { conversationRunTouchedAt, registerConversationRunAbort } from "../agent/active-runs.js";
 import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
@@ -263,12 +264,15 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         // Внутренние подсистемы работают от аккаунта владельца: тариф, квота, песочница,
         // провайдер проекта и аренда запуска не должны зависеть от того, кто из участников нажал «Запустить».
         const ownerId=project.userId;
+        // Проект компании тратит кредиты и лимиты компании, а песочница и секреты остаются
+        // за техническим владельцем: биллинговый субъект и владелец разделены.
+        const billing=await projectBillingSubject(project);
         // Тариф нужен всегда: по нему выбирается модель платформы и, главное, права preview и
         // хостинга, о которых агент узнаёт до первого шага. Свой AI-провайдер отменяет только
         // расход кредитов, но не тарифные ограничения проекта.
         // Если биллинг временно недоступен, права сужаются до «Старта»: это безопаснее, чем
         // выдать контейнерный preview и функции по ошибке чтения подписки.
-        const plan=await accountPlanFor(ownerId).catch(()=>"free" as const);
+        const plan=await planForSubject(billing.subject).catch(()=>"free" as const);
         // Свой AI-провайдер проекта доступен только на платных тарифах. Даже если в хранилище
         // осталась старая запись, на «Старте» запуск идёт через бесплатную модель платформы и
         // расходует дневной лимит.
@@ -278,9 +282,10 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
         // модель называется «nestdev», бесплатная — «nestdev-air».
         const requestedModel=parsed.model?.trim();
         if(!ownProvider&&requestedModel&&plan){
+          const modelPlan=platformModelPlanFor(plan);
           const allowed=plan==="free"
             ? requestedModel==="nestdev-air"
-            : requestedModel==="nestdev"||Boolean(await getPlatformModelForPlan(requestedModel,plan));
+            : requestedModel==="nestdev"||Boolean(modelPlan&&await getPlatformModelForPlan(requestedModel,modelPlan));
           if(!allowed)throw Object.assign(new Error("Модель недоступна на вашем тарифе"),{statusCode:403,code:"MODEL_NOT_AVAILABLE"});
         }
         // Одно чтение сессии отвечает на два вопроса: какие из присланных сообщений новые, и какая
@@ -386,9 +391,9 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
               safeSend({type:"error",error:SERVER_RESTARTING_ERROR,code:"SERVER_RESTARTING"});
               return;
             }
-            const usage = await consumeAgentRun(ownerId,{ownProvider});
+            const usage = await consumeAgentRun(billing.subject,{ownProvider});
             safeSend({type:"usage.updated",usage});
-            await runtime.run({...parsed,userId:ownerId,...(plan?{plan}:{}),...(history?{history}:{})},emitRunEvent,runController.signal);
+            await runtime.run({...parsed,userId:ownerId,billingSubjectId:billing.subject,...(billing.organizationId?{organizationId:billing.organizationId}:{}),actorId:user.id,...(plan?{plan}:{}),...(history?{history}:{})},emitRunEvent,runController.signal);
           },{
             signal:runController.signal,
             userId:ownerId,

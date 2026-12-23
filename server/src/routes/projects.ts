@@ -3,7 +3,11 @@ import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
 import { findUserByEmail, getUser } from "../auth/auth-store.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
-import { createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
+import { createProject, createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
+import { appendOrgAudit, attachOrgProject, getOrgMember, getOrganization, getOrganizationProject, listOrgProjects } from "../organizations/store.js";
+import { companyRestrictedReason } from "../organizations/billing.js";
+import { companyLimits } from "../organizations/billing-state.js";
+import { getCompanyBillingSettings } from "../organizations/billing-settings.js";
 import { isProjectIcon } from "../project-icon.js";
 import type { Conversation } from "../project-store.js";
 import { limitsForPlan } from "../account/plans.js";
@@ -61,12 +65,16 @@ async function projectView(projectId: string, ownerId: string, role: ProjectRole
   const project = await getProject(projectId);
   if (!project) return null;
   const owner = role === "owner" ? null : await getUser(ownerId).catch(() => null);
+  const link = await getOrganizationProject(projectId).catch(() => null);
+  const org = link ? await getOrganization(link.orgId).catch(() => null) : null;
   const base: Record<string, unknown> & MembershipFields = {
     ...project,
     accessRole: role,
-    shared: role !== "owner",
+    shared: Boolean(link) || role !== "owner",
     ownerId,
     ownerEmail: owner?.email ?? null,
+    organizationId: link?.orgId ?? null,
+    organizationName: org?.name ?? null,
   };
   return { ...base, archived: Boolean(archived) };
 }
@@ -126,7 +134,32 @@ export async function registerProjectRoutes(app:FastifyInstance){
   });
   app.post("/api/projects",async(request,reply)=>{
     const user=await requireUser(request,reply); if(!user)return;
-    const body=z.object({name:z.string().max(120).optional()}).parse(request.body);
+    const body=z.object({name:z.string().max(120).optional(),organizationId:z.string().min(1).max(120).optional()}).parse(request.body);
+    // Проект компании: принадлежит компании, лимит считается по её тарифу, а личный
+    // счётчик проектов создателя не расходуется.
+    if(body.organizationId){
+      const org=await getOrganization(body.organizationId);
+      const member=org?await getOrgMember(org.id,user.id):null;
+      if(!org||!member)return reply.code(404).send({error:"Компания не найдена"});
+      const restricted=await companyRestrictedReason(org);
+      if(restricted)return reply.code(403).send({error:restricted,code:"ORG_PAYMENT_REQUIRED"});
+      const settings=await getCompanyBillingSettings();
+      const limits=companyLimits(org,settings);
+      const attached=await listOrgProjects(org.id);
+      if(limits.projects>0&&attached.length>=limits.projects){
+        return reply.code(409).send({error:`На текущем тарифе компании доступно проектов: ${limits.projects}. Чтобы создать ещё, перейдите на тариф больше.`,code:"ORG_PROJECT_LIMIT",limit:limits.projects});
+      }
+      const created=await createProject(body.name??"Новый проект",undefined,user.id);
+      try{
+        await attachOrgProject({orgId:org.id,projectId:created.id,addedBy:user.id});
+      }catch(error){
+        await deleteProject(created.id,user.id).catch(()=>false);
+        throw error;
+      }
+      await appendOrgAudit({orgId:org.id,actorId:user.id,actorEmail:user.email,action:"project.created",target:created.id,details:{name:created.name}});
+      const role:ProjectRole=member.role==="member"?"editor":"owner";
+      return reply.code(201).send(await projectView(created.id,created.userId,role));
+    }
     // IP не ограничивает число проектов: счётчик по адресу бил бы по общим сетям, а от фермы
     // аккаунтов защищает дневная квота запусков и обычный rate limit регистрации.
     const plan = await accountPlanFor(user.id);
@@ -168,6 +201,10 @@ export async function registerProjectRoutes(app:FastifyInstance){
     if(!parsed.success)return reply.code(400).send({error:parsed.error.issues[0]?.message??"Нужно подтверждение: { email, confirm: true }"});
     const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
     const project=access.project;
+    // Проект компании нельзя унести в личный аккаунт: сначала его отвязывают от компании.
+    if(await getOrganizationProject(project.id).catch(()=>null)){
+      return reply.code(409).send({error:"Проект принадлежит компании: отвяжите его от компании в разделе «Компании», затем переносите в личный аккаунт.",code:"ORG_PROJECT_TRANSFER"});
+    }
     const target=await findUserByEmail(parsed.data.email);
     if(!target)return reply.code(404).send({error:"Аккаунт с такой почтой не найден",code:"USER_NOT_FOUND"});
     if(target.id===access.ownerId)return reply.code(400).send({error:"Проект уже принадлежит этому аккаунту",code:"SAME_USER"});
@@ -224,7 +261,7 @@ export async function registerProjectRoutes(app:FastifyInstance){
     // Размер удалённого проекта больше не существует: без этого квота помнила бы его
     // навсегда, а список проектов показывал бы место, которого нет. Проект уже удалён,
     // поэтому сбой учёта не должен превращать успешное удаление в ошибку.
-    await forgetProjectStorage(p.id,access.ownerId)
+    await forgetProjectStorage(p.id,access.billingSubjectId)
       .catch(error=>console.warn("[storage] не удалось очистить размер удалённого проекта",error));
     // Архив в бакете пережил бы удаление проекта и оплачивался бы дальше.
     await deleteProjectArchive(p.id,access.ownerId)
@@ -237,9 +274,13 @@ export async function registerProjectRoutes(app:FastifyInstance){
     try{
       const config=mediaConfigFromEnv();
       if(config){
-        const result=await deleteProjectMedia(config,access.ownerId,p.id);
-        mediaDeleted=result.deleted;
-        mediaFailed=result.failed;
+        // Медиа проекта компании лежат под префиксом `org:<id>`, личного — под id владельца:
+        // чистим оба, иначе старые файлы пережили бы удаление проекта.
+        for(const subject of new Set([access.billingSubjectId,access.ownerId])){
+          const result=await deleteProjectMedia(config,subject,p.id);
+          mediaDeleted+=result.deleted;
+          mediaFailed+=result.failed;
+        }
       }
     }catch(error){
       mediaFailed+=1;

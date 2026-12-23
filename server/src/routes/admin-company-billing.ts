@@ -3,6 +3,7 @@ import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import {
   companyBillingSettingsSchema,
+  companyCreditsGrantSchema,
   companyInvoiceConfirmSchema,
   companyInvoiceParamsSchema,
   companyInvoiceReceiptSchema,
@@ -10,6 +11,7 @@ import {
   companyOrgParamsSchema,
   confirmCompanyInvoiceAction,
   extendCompanyAccessAction,
+  grantCompanyCreditsAction,
   saveCompanySettingsAction,
   setCompanyReceiptAction,
 } from "../organizations/admin-actions.js";
@@ -72,6 +74,22 @@ export async function registerAdminCompanyBillingRoutes(app: FastifyInstance) {
     try {
       const invoice = await setCompanyReceiptAction(params.data.orgId, params.data.invoiceId, body.data, { id: auth.admin.id, email: auth.admin.email }, "admin", request.ip);
       return { ok: true, invoice, ...(await ownerConsoleData()) };
+    } catch (error) {
+      return refusal(reply, error);
+    }
+  });
+
+  app.post("/api/admin/company-billing/organizations/:orgId/credits", async (request, reply) => {
+    const auth = await requireAdmin(request, reply);
+    if (!auth) return;
+    applyNoStoreToReply(reply);
+    const params = companyOrgParamsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "Проверьте адрес запроса", code: "COMPANY_BILLING_INVALID" });
+    const body = companyCreditsGrantSchema.safeParse(request.body ?? {});
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? "Проверьте число кредитов", code: "COMPANY_BILLING_INVALID" });
+    try {
+      const result = await grantCompanyCreditsAction(params.data.orgId, body.data, { id: auth.admin.id, email: auth.admin.email }, "admin", request.ip);
+      return { ok: true, balance: result.balance, credits: result.credits, ...(await ownerConsoleData()) };
     } catch (error) {
       return refusal(reply, error);
     }

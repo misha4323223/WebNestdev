@@ -50,6 +50,8 @@ export type OrgSeller = {
   vatNote: string;
 };
 
+export type OrgPlanLevel = "pro" | "team" | "enterprise";
+
 export type OrgPlan = {
   id: string;
   name: string;
@@ -58,6 +60,10 @@ export type OrgPlan = {
   yearlyPriceRub: number;
   seats: number;
   projects: number;
+  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Интерпрайз» (enterprise). */
+  level: OrgPlanLevel;
+  /** Месячный пул кредитов компании. */
+  creditsPerMonth: number;
   active: boolean;
 };
 
@@ -116,12 +122,51 @@ export type OrgPilot = {
 export type CompanyBillingStatus = "pilot" | "active" | "expiring" | "grace" | "overdue" | "blocked" | "unpaid";
 export type CompanyAccessMode = "full" | "readonly" | "billing_only";
 
+export type CompanyIncludedLimits = {
+  levelName: string;
+  storageBytes: number;
+  databaseBytes: number;
+  functionsPerSite: number;
+  imagesPerDay: number | null;
+  webSearchesPerDay: number | null;
+  customDomains: number;
+  /** SSO-вход — возможность тарифа «Интерпрайз». */
+  sso: boolean;
+  /** Журнал аудита — входит в «Интерпрайз». */
+  auditLog: boolean;
+  /** Приоритетная поддержка — признак тарифа «Интерпрайз». */
+  prioritySupport: boolean;
+};
+
+export type CompanyCreditView = {
+  month: string;
+  used: number;
+  planLimit: number;
+  limit: number;
+  bonus: number;
+  purchased: number;
+  remaining: number;
+  perMonth: number;
+  byMember: Array<{ userId: string; email: string; credits: number }>;
+  byProject: Array<{ projectId: string; name: string; credits: number }>;
+};
+
+export type CompanyStorageView = {
+  usedBytes: number;
+  hostingBytes: number;
+  mediaBytes: number;
+  limitBytes: number;
+  state: "ok" | "warning" | "full";
+  projects: Array<{ id: string; name: string; sizeBytes: number; measuredAt: string | null }>;
+};
+
 export type CompanyBilling = {
   status: CompanyBillingStatus;
   accessMode: CompanyAccessMode;
   planId: string;
   planName: string;
   period: string;
+  /** Места по тарифу; 0 — без ограничения мест (уровень «Интерпрайз»). */
   seats: number;
   projectsLimit: number;
   paidUntil: string | null;
@@ -131,6 +176,14 @@ export type CompanyBilling = {
   graceDays: number;
   sellerReady: boolean;
   canCreateInvoice: boolean;
+  /** Уровень лимитов тарифа компании. */
+  level: OrgPlanLevel;
+  creditsPerMonth: number;
+  seatsUsed: number;
+  projectsUsed: number;
+  included: CompanyIncludedLimits;
+  credits: CompanyCreditView;
+  storage: CompanyStorageView;
   plans: OrgPlan[];
 };
 
@@ -170,7 +223,9 @@ export type OwnerOrganization = {
     billingSeats: number;
     paidUntil: string | null;
   };
-  billing: Omit<CompanyBilling, "sellerReady" | "canCreateInvoice" | "plans">;
+  billing: Omit<CompanyBilling, "sellerReady" | "canCreateInvoice" | "plans" | "seatsUsed" | "projectsUsed" | "included" | "credits" | "storage">;
+  /** Кредиты, лимиты и хранилище компании; `seatLimit: null` — без ограничения мест. */
+  usage: { level: OrgPlanLevel; seatLimit: number | null; included: CompanyIncludedLimits; credits: CompanyCreditView; storage: CompanyStorageView };
   ownerEmail: string | null;
   membersCount: number;
   members: Array<{ userId: string; email: string; role: string }>;
@@ -200,7 +255,7 @@ export type PlatformBillingResponse =
   | ({ admin: true } & OwnerConsoleData)
   | { admin: false; adminsConfigured: boolean; guide: string };
 
-export type OwnerConsolePayload = { admin: true } & OwnerConsoleData & { saved?: boolean; alreadyPaid?: boolean };
+export type OwnerConsolePayload = { admin: true } & OwnerConsoleData & { saved?: boolean; alreadyPaid?: boolean; balance?: number; credits?: number };
 
 const jsonHeaders = { "content-type": "application/json" };
 
@@ -254,4 +309,9 @@ export const setPlatformInvoiceReceipt = (orgId: string, invoiceId: string, rece
 export const extendPlatformOrganization = (orgId: string, days: number, note: string) =>
   apiJson<OwnerConsolePayload>(`/api/platform/company-billing/organizations/${encodeURIComponent(orgId)}/extend`, {
     method: "POST", headers: jsonHeaders, body: JSON.stringify({ days, note }),
+  });
+/** Начисляет компании кредиты сверх месячного пула тарифа. */
+export const grantPlatformOrganizationCredits = (orgId: string, credits: number, note: string) =>
+  apiJson<OwnerConsolePayload>(`/api/platform/company-billing/organizations/${encodeURIComponent(orgId)}/credits`, {
+    method: "POST", headers: jsonHeaders, body: JSON.stringify({ credits, note }),
   });

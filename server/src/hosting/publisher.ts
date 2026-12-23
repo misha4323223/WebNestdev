@@ -154,17 +154,17 @@ function logLine(level: "info" | "warn" | "error", message: string, details: Rec
  * Запускает публикацию и сразу возвращает `{site, release}` для ответа 202. Ошибки после
  * старта попадают в релиз и `site.last_error`, а не в уже закрытый HTTP-ответ.
  */
-export async function startPublish(siteId: string, userId: string, actor?: ProjectAuditActor): Promise<{ site: HostingSite; release: HostingRelease }> {
+export async function startPublish(siteId: string, userId: string, actor?: ProjectAuditActor, billingSubjectId = userId): Promise<{ site: HostingSite; release: HostingRelease }> {
   // Очередь аккаунта снаружи блокировки сайта: тот же порядок, что у смены адреса
   // (`renameWithinAddressLimit`), иначе публикация и переименование могли бы взаимно ждать.
-  return withAddressRateLock(userId, () => withSiteLock(siteId, () => startPublishLocked(siteId, userId, actor)));
+  return withAddressRateLock(billingSubjectId, () => withSiteLock(siteId, () => startPublishLocked(siteId, userId, actor, billingSubjectId)));
 }
 
-async function startPublishLocked(siteId: string, userId: string, actor?: ProjectAuditActor): Promise<{ site: HostingSite; release: HostingRelease }> {
+async function startPublishLocked(siteId: string, userId: string, actor: ProjectAuditActor | undefined, billingSubjectId: string): Promise<{ site: HostingSite; release: HostingRelease }> {
   const config = hostingConfig();
   if (!config.enabled) throw new HostingError("HOSTING_DISABLED", "Публикация сайтов пока недоступна", 503);
   const site = await getSite(siteId);
-  if (!site || site.userId !== userId || site.status === "deleted") {
+  if (!site || site.userId !== billingSubjectId || site.status === "deleted") {
     throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
   }
   if (site.status === "suspended") throw new HostingError("SITE_SUSPENDED", "Сайт снят администратором", 409);
@@ -181,11 +181,13 @@ async function startPublishLocked(siteId: string, userId: string, actor?: Projec
 
   // Первая публикация сайта — это новый публичный адрес. Обновления уже публиковавшегося
   // сайта лимит не расходуют. Проверяем до осмотра проекта, чтобы отказ был быстрым.
+  // Сайт, релизы и адрес принадлежат биллинговому субъекту (у проекта компании — `org:<id>`),
+  // а песочница и проект — техническому владельцу `project.userId`.
   const firstPublish = site.publishedAt === null;
-  if (firstPublish) await assertNewAddressAllowed(userId);
+  if (firstPublish) await assertNewAddressAllowed(billingSubjectId);
 
   const shape = await hostingKind(project);
-  const plan = await accountPlanFor(userId);
+  const plan = await accountPlanFor(billingSubjectId);
   if (shape.kind === "static-functions" && !planAllows(plan, "serverlessFunctions")) {
     throw new HostingError(
       "FUNCTIONS_PLAN_REQUIRED",
@@ -206,11 +208,11 @@ async function startPublishLocked(siteId: string, userId: string, actor?: Projec
   }
   let reservation: ReservedAddress | null = null;
   if (firstPublish) {
-    reservation = await reserveNewAddress({ userId, siteId: site.id, slug: site.slug, kind: "first-publish" });
+    reservation = await reserveNewAddress({ userId: billingSubjectId, siteId: site.id, slug: site.slug, kind: "first-publish" });
   }
   let started: { site: HostingSite; release: HostingRelease };
   try {
-    started = await beginPublish({ siteId: site.id, userId, kind: shape.kind, nodeId: config.nodeId });
+    started = await beginPublish({ siteId: site.id, userId: billingSubjectId, kind: shape.kind, nodeId: config.nodeId });
   } catch (error) {
     await cancelReservedAddress(reservation);
     throw error;
@@ -219,12 +221,12 @@ async function startPublishLocked(siteId: string, userId: string, actor?: Projec
   await logOrgProjectAction({
     projectId: project.id,
     action: "project.release.started",
-    actor: actor ?? { id: userId },
+    actor: actor ?? { id: billingSubjectId },
     details: { slug: started.site.slug, releaseId: started.release.id, kind: started.release.kind },
   });
   // Публикация выполняется в фоне: HTTP не должен держать запрос 10 минут. Ошибка уже
   // записана в release/site, поэтому дополнительно её только логируем.
-  void runPublish(started.site, started.release, project, shape.kind, firstPublish).catch(error => {
+  void runPublish(started.site, started.release, project, shape.kind, firstPublish, billingSubjectId).catch(error => {
     logLine("error", "publish crashed", { site: site.slug, error: error instanceof Error ? error.message : String(error) });
   });
   return started;
@@ -240,20 +242,22 @@ export async function startRollback(
   userId: string,
   releaseId: string,
   actor?: ProjectAuditActor,
+  billingSubjectId = userId,
 ): Promise<{ site: HostingSite; release: HostingRelease }> {
-  return withSiteLock(siteId, () => startRollbackLocked(siteId, userId, releaseId, actor));
+  return withSiteLock(siteId, () => startRollbackLocked(siteId, userId, releaseId, actor, billingSubjectId));
 }
 
 async function startRollbackLocked(
   siteId: string,
   userId: string,
   releaseId: string,
-  actor?: ProjectAuditActor,
+  actor: ProjectAuditActor | undefined,
+  billingSubjectId: string,
 ): Promise<{ site: HostingSite; release: HostingRelease }> {
   const config = hostingConfig();
   if (!config.enabled) throw new HostingError("HOSTING_DISABLED", "Публикация сайтов пока недоступна", 503);
   const site = await getSite(siteId);
-  if (!site || site.userId !== userId || site.status === "deleted") {
+  if (!site || site.userId !== billingSubjectId || site.status === "deleted") {
     throw new HostingError("SITE_NOT_FOUND", "Сайт не найден", 404);
   }
   if (site.status === "suspended") throw new HostingError("SITE_SUSPENDED", "Сайт снят администратором", 409);
@@ -283,7 +287,7 @@ async function startRollbackLocked(
     throw new HostingError("RELEASE_NOT_READY", "Файлы выбранного релиза не найдены на этом узле", 409);
   }
   try {
-    const activated = await activateRelease({ siteId: site.id, userId, releaseId: release.id });
+    const activated = await activateRelease({ siteId: site.id, userId: billingSubjectId, releaseId: release.id });
     await refreshSeoOverlay(activated.site).catch(error => {
       logLine("warn", "seo overlay failed", {
         site: site.slug,
@@ -309,7 +313,7 @@ async function startRollbackLocked(
     await logOrgProjectAction({
       projectId: site.projectId,
       action: "project.release.rollback",
-      actor: actor ?? { id: userId },
+      actor: actor ?? { id: billingSubjectId },
       details: { slug: site.slug, releaseId: release.id },
     });
     return activated;
@@ -411,7 +415,7 @@ async function buildStatic(
   }
 }
 
-async function runPublish(site: HostingSite, release: HostingRelease, project: Project, kind: HostingProjectKind, firstPublish: boolean) {
+async function runPublish(site: HostingSite, release: HostingRelease, project: Project, kind: HostingProjectKind, firstPublish: boolean, billingSubjectId = project.userId) {
   const config = hostingConfig();
   const limits = config.limits;
   const startedAt = Date.now();
@@ -462,7 +466,7 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
       });
       publishedBytes = inspected.bytes;
       nextFiles = inspected.files;
-      await assertAccountHostingQuota(project.userId, inspected.bytes);
+      await assertAccountHostingQuota(billingSubjectId, inspected.bytes);
       await assertHostingDiskHasRoom(config, inspected.bytes);
 
       staging = hostingStagingPath(site.slug, release.id, config.sitesDir);
@@ -492,7 +496,7 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
         });
         publishedBytes = artifact.bytes;
         nextFiles = artifact.files;
-        await assertAccountHostingQuota(project.userId, artifact.bytes);
+        await assertAccountHostingQuota(billingSubjectId, artifact.bytes);
         await assertHostingDiskHasRoom(config, artifact.bytes);
       }
 
@@ -541,7 +545,7 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
         functionBytes = built.bytes;
         functionCount = built.functions.length + (built.jobs?.length ?? 0);
         publishedBytes += built.bytes;
-        await assertAccountHostingQuota(project.userId, functionBytes);
+        await assertAccountHostingQuota(billingSubjectId, functionBytes);
         await assertHostingDiskHasRoom(config, functionBytes);
         logLine("info", "functions built", {
           site: site.slug,
@@ -574,7 +578,7 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
         const finished = await finishPublish({
           siteId: site.id,
           releaseId: release.id,
-          userId: project.userId,
+          userId: billingSubjectId,
           kind,
           bytes: artifact.bytes + functionBytes,
           storedBytes: stored?.storedBytes ?? artifact.bytes + functionBytes,

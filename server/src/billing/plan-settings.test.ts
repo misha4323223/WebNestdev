@@ -38,7 +38,7 @@ test("admin plan settings change the name, features, description and discounted 
     assert.ok(pro && team);
     assert.equal(pro.name, "Профи");
     assert.equal(pro.description, "Для постоянной работы");
-    assert.deepEqual(pro.features, ["6 проектов", "Свой домен на каждый сайт", "База данных 128 МБ", "20 изображений в день · 10 кредитов за изображение", "Видео: ролик 5 секунд — 130 кредитов", "До 5 функций на сайт", "Импорт репозитория до 600 МБ", "Git-репозитории: подключение и отправка коммитов", "Скачивание проекта одним кликом", "Своя модель агента по OpenAI-совместимому API"]);
+    assert.deepEqual(pro.features, ["Личный тариф: без компаний и отделов", "6 проектов", "Свой домен на каждый сайт", "База данных 128 МБ", "20 изображений в день · 10 кредитов за изображение", "Видео: ролик 5 секунд — 130 кредитов", "До 5 функций на сайт", "Импорт репозитория до 600 МБ", "Git-репозитории: подключение и отправка коммитов", "Скачивание проекта одним кликом", "Своя модель агента по OpenAI-совместимому API"]);
     assert.equal(pro.priceRub, 800);
     assert.equal(pro.basePriceRub, 1000);
     assert.equal(pro.priceLabel, "800 ₽");
@@ -48,10 +48,10 @@ test("admin plan settings change the name, features, description and discounted 
     assert.equal(team.discountPercent, 0);
 
     const admin = planAdminList();
-    assert.deepEqual(admin.map(plan => plan.id), ["pro", "team"]);
+    assert.deepEqual(admin.map(plan => plan.id), ["pro", "team", "enterprise"]);
     assert.equal(admin[0].priceRub, 1000, "форма редактирует базовую цену, а не итоговую");
     assert.equal(admin[0].priceLabel, "800 ₽");
-    assert.deepEqual(admin[0].features, ["6 проектов", "Свой домен на каждый сайт", "База данных 128 МБ", "20 изображений в день · 10 кредитов за изображение", "Видео: ролик 5 секунд — 130 кредитов", "До 5 функций на сайт", "Импорт репозитория до 600 МБ", "Git-репозитории: подключение и отправка коммитов", "Скачивание проекта одним кликом", "Своя модель агента по OpenAI-совместимому API"]);
+    assert.deepEqual(admin[0].features, ["Личный тариф: без компаний и отделов", "6 проектов", "Свой домен на каждый сайт", "База данных 128 МБ", "20 изображений в день · 10 кредитов за изображение", "Видео: ролик 5 секунд — 130 кредитов", "До 5 функций на сайт", "Импорт репозитория до 600 МБ", "Git-репозитории: подключение и отправка коммитов", "Скачивание проекта одним кликом", "Своя модель агента по OpenAI-совместимому API"]);
     assert.deepEqual(admin[1].features, [...PLAN_CATALOG.team.features], "без override остаётся каталог");
   });
 });
@@ -217,6 +217,7 @@ test("legacy token and daily-run features are modernized on read", () => {
     assert.ok(pro && team);
     // Сохранённый override заменяет каталог: новые пункты каталога сами в него не добавляются.
     assert.deepEqual(pro.features, [
+      "Личный тариф: без компаний и отделов",
       "6 проектов",
       "8 000 кредитов на агента в месяц",
       "2 ГБ хранилища",
@@ -242,6 +243,7 @@ test("legacy token and daily-run features are modernized on read", () => {
     assert.ok(!pro.features.some(feature => feature.includes("100 запусков")));
     assert.ok(team.features.includes("9 проектов"));
     assert.deepEqual(planAdminList()[0].features, [
+      "Личный тариф: без компаний и отделов",
       "6 проектов",
       "8 000 кредитов на агента в месяц",
       "2 ГБ хранилища",
@@ -267,7 +269,7 @@ test("a broken or incomplete plan setting falls back to the catalog instead of b
     const pro = publicPlans().find(plan => plan.id === "pro");
     assert.ok(pro);
     assert.equal(pro.name, "Плюс");
-    assert.equal(pro.description, "Для тех, кто собирает и выпускает проекты постоянно.");
+    assert.equal(pro.description, "Личный тариф для тех, кто собирает и выпускает проекты постоянно.");
     assert.equal(pro.priceRub, 990);
     assert.deepEqual(pro.features, [...PLAN_CATALOG.pro.features]);
   });
@@ -293,11 +295,48 @@ test("features are trimmed, capped and never turn the showcase into an error", (
   }, () => {
     const pro = publicPlans().find(plan => plan.id === "pro");
     assert.ok(pro);
-    assert.equal(pro.features.length, PLAN_FEATURES_LIMIT + 8, "список обрезан до предела, затем добавлены обязательные пункты");
-    assert.equal(pro.features[0], "Свой домен на каждый сайт");
-    assert.equal(pro.features[1], "x".repeat(80));
+    assert.equal(pro.features.length, PLAN_FEATURES_LIMIT + 9, "список обрезан до предела, затем добавлены главный и обязательные пункты");
+    assert.equal(pro.features[0], "Личный тариф: без компаний и отделов");
+    assert.equal(pro.features[1], "Свой домен на каждый сайт");
+    assert.equal(pro.features[2], "x".repeat(80));
     const free = publicPlans().find(plan => plan.id === "free");
     assert.deepEqual(free?.features, [...PLAN_CATALOG.free.features], "бесплатный тариф всегда из каталога");
+  });
+});
+
+test("карточки всех тарифов начинаются с роли тарифа: личный или командный", () => {
+  withSettings(undefined, () => {
+    const plans = publicPlans();
+    const free = plans.find(plan => plan.id === "free");
+    const pro = plans.find(plan => plan.id === "pro");
+    const team = plans.find(plan => plan.id === "team");
+    const enterprise = plans.find(plan => plan.id === "enterprise");
+    assert.ok(free && pro && team && enterprise);
+    assert.ok(free.features.includes("Личный тариф: без компаний и отделов"));
+    assert.equal(pro.features[0], "Личный тариф: без компаний и отделов");
+    assert.equal(team.features[0], "Компания до 5 мест: общие проекты, кредиты, приглашения и роли");
+    assert.deepEqual(enterprise.features.slice(0, 4), [
+      "Компании и отделы без ограничения мест: общие проекты, роли и приглашения",
+      "SSO-вход для сотрудников",
+      "Журнал аудита действий",
+      "Приоритетная поддержка",
+    ]);
+    assert.equal(enterprise.features[4], "32 000 кредитов на агента в месяц");
+    assert.equal(enterprise.features[5], "50 ГБ хранилища");
+  });
+  // Сохранённый в админке список не прячет роль тарифа из первых строк карточки.
+  withSettings({
+    version: 1,
+    plans: {
+      pro: { features: ["6 проектов", "Свой домен на каждый сайт"] },
+      team: { features: ["9 проектов", "16 000 кредитов на агента в месяц"] },
+      enterprise: { features: ["32 000 кредитов на агента в месяц", "50 ГБ хранилища"] },
+    },
+  }, () => {
+    const plans = publicPlans();
+    assert.equal(plans.find(plan => plan.id === "pro")?.features[0], "Личный тариф: без компаний и отделов");
+    assert.equal(plans.find(plan => plan.id === "team")?.features[0], "Компания до 5 мест: общие проекты, кредиты, приглашения и роли");
+    assert.equal(plans.find(plan => plan.id === "enterprise")?.features[0], "Компании и отделы без ограничения мест: общие проекты, роли и приглашения");
   });
 });
 

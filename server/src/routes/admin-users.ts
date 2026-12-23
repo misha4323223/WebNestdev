@@ -43,7 +43,7 @@ const blockSchema = z.object({
 }).strict();
 const planSchema = z.object({
   confirm: z.literal(true),
-  plan: z.enum(["free", "pro", "team"]),
+  plan: z.enum(["free", "pro", "team", "enterprise"]),
   /** Срок выдачи; по умолчанию месяц. Больше года одной кнопкой не выдаётся. */
   months: z.number().int().min(1).max(12).optional(),
   /** Короткая выдача в днях — для компенсации «плюс один день». */
@@ -237,7 +237,7 @@ export async function registerAdminUserActionRoutes(app: FastifyInstance) {
     const user = await targetUser(request, reply);
     if (!user) return;
     const body = parseBody(planSchema, request.body);
-    if (!body) return reply.code(400).send({ error: "Нужно подтверждение: { confirm: true, plan: \"free\" | \"pro\" | \"team\" }" });
+    if (!body) return reply.code(400).send({ error: "Нужно подтверждение: { confirm: true, plan: \"free\" | \"pro\" | \"team\" | \"enterprise\" }" });
 
     const previousPlan = await accountPlanFor(user.id);
     const subscription = await grantSubscription({

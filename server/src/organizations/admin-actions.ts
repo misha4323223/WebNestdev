@@ -3,6 +3,7 @@ import { recordAudit } from "../security/audit-journal.js";
 import {
   confirmCompanyInvoicePayment,
   extendCompanyAccess,
+  grantCompanyCredits,
   setCompanyInvoiceReceipt,
   type ConfirmPaymentResult,
 } from "./billing.js";
@@ -46,6 +47,10 @@ export const companyPlanSchema = z.object({
   yearlyPriceRub: z.number().int().min(0).max(100_000_000),
   seats: z.number().int().min(1).max(500),
   projects: z.number().int().min(0).max(1000),
+  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Интерпрайз» (enterprise). */
+  level: z.enum(["pro", "team", "enterprise"]).optional(),
+  /** Месячный пул кредитов компании; пусто — по уровню тарифа (8 000 / 16 000 / 32 000). */
+  creditsPerMonth: z.number().int().min(0).max(10_000_000).optional(),
   active: z.boolean().optional().default(true),
 });
 
@@ -63,6 +68,10 @@ export const companyOrgParamsSchema = z.object({ orgId: z.string().min(1) });
 export const companyInvoiceConfirmSchema = z.object({ paymentReference: z.string().trim().max(200).optional() });
 export const companyInvoiceReceiptSchema = z.object({ receiptNumber: z.string().trim().min(2).max(100) });
 export const companyOrgExtendSchema = z.object({ days: z.number().int().min(1).max(365), note: z.string().trim().max(200).optional() });
+export const companyCreditsGrantSchema = z.object({
+  credits: z.number().int().min(1).max(1_000_000),
+  note: z.string().trim().max(200).optional(),
+});
 
 export async function saveCompanySettingsAction(
   input: z.infer<typeof companyBillingSettingsSchema>,
@@ -79,7 +88,7 @@ export async function saveCompanySettingsAction(
     ip,
     details: {
       sellerReady: Boolean(saved.seller.bankName && saved.seller.settlementAccount && saved.seller.bik && saved.seller.correspondentAccount),
-      plans: saved.plans.map(plan => `${plan.name}: ${plan.monthlyPriceRub} ₽/мес, ${plan.seats} мест`),
+      plans: saved.plans.map(plan => `${plan.name}: ${plan.monthlyPriceRub} ₽/мес, ${plan.level === "enterprise" ? "без ограничения мест" : `${plan.seats} мест`}, ${plan.level}, ${plan.creditsPerMonth} кредитов`),
       graceDays: saved.graceDays,
     },
   });
@@ -126,6 +135,26 @@ export async function setCompanyReceiptAction(
     details: { invoiceId, number: invoice.number, receiptNumber: invoice.receiptNumber },
   });
   return invoice;
+}
+
+export async function grantCompanyCreditsAction(
+  orgId: string,
+  input: z.infer<typeof companyCreditsGrantSchema>,
+  actor: BillingActor,
+  actorType: BillingActorType,
+  ip?: string,
+): Promise<{ balance: number; credits: number }> {
+  const result = await grantCompanyCredits(orgId, input.credits, input.note ?? "", actor);
+  await recordAudit({
+    action: "company.credits.granted",
+    actorType,
+    actorId: actor.id,
+    actorLabel: actor.email,
+    target: orgId,
+    ip,
+    details: { credits: result.credits, note: input.note ?? "", balance: result.balance },
+  });
+  return result;
 }
 
 export async function extendCompanyAccessAction(

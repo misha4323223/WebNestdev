@@ -26,7 +26,7 @@ import { FREE_CONNECTOR_MESSAGE, connectorAllowedForPlan } from "../account/conn
  */
 
 export type DeploymentOptionsRouteDeps = {
-  authorize: (request: unknown, reply: unknown, projectId: string) => Promise<{ id: string; role?: string } | null>;
+  authorize: (request: unknown, reply: unknown, projectId: string) => Promise<{ id: string; role?: string; billingSubjectId?: string } | null>;
   getSandbox: (projectId: string, userId: string) => Promise<{ root: string }>;
 };
 
@@ -61,7 +61,7 @@ export async function registerDeploymentRoutes(app: FastifyInstance, deps: Deplo
       listServiceConnections(user.id).catch(() => []),
       yandexStatus(user.id).catch(() => ({ connected: false as const })),
       readDeployPlan(sandbox.root).catch(() => null),
-      accountPlanFor(user.id),
+      accountPlanFor(user.billingSubjectId ?? user.id),
     ]);
     // Квиз развёртывания — тот же интерфейс: на бесплатном тарифе он не предлагает закрытые
     // коннекторы, а показывает только базы данных и S3-сервисы, как и «Интеграции».

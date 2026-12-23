@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS = {
   "company.invoice.paid": "Подтверждена оплата счёта компании",
   "company.invoice.receipt": "Внесён чек НПД по счёту компании",
   "company.access.extended": "Продлён доступ компании",
+  "company.credits.granted": "Начислены кредиты компании",
   "billing.promo.created": "Создан промокод",
   "billing.promo.updated": "Изменён промокод",
   "billing.promo.deleted": "Удалён промокод",

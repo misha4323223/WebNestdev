@@ -5,7 +5,7 @@ import { rememberScreen } from "./screen";
 import type { ChatMessage, FileEntry, PlanState, PreviewState } from "./types";
 
 export type ProjectRole="owner"|"editor"|"viewer";
-export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string;/** Роль текущего пользователя в проекте (совместный доступ). */accessRole?:ProjectRole;/** Проект принадлежит другому аккаунту и открыт по приглашению. */shared?:boolean;ownerId?:string;ownerEmail?:string|null};
+export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string;/** Роль текущего пользователя в проекте (совместный доступ). */accessRole?:ProjectRole;/** Проект принадлежит компании или другому аккаунту и открыт по приглашению. */shared?:boolean;ownerId?:string;ownerEmail?:string|null;/** Компания проекта: её название показывает список, `null` — проект личный. */organizationId?:string|null;organizationName?:string|null};
 /** Одна точка истории проекта: коммит, к которому можно вернуться. */
 export type ChangeCheckpoint={
   sha:string;
@@ -36,7 +36,7 @@ export type ConversationSummary={id:string;projectId:string;title:string;label:s
 
 export const listProjects=()=>apiJson<{projects:Project[]}>("/api/projects");
 export const getProject=(projectId:string)=>apiJson<Project>("/api/projects/"+projectId);
-export const createProject=(name=translateFor(getLocale(),"project.defaultName"))=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});
+export const createProject=(name=translateFor(getLocale(),"project.defaultName"),organizationId?:string)=>apiJson<Project>("/api/projects",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,...(organizationId?{organizationId}:{})})});
 export const renameProject=(projectId:string,name:string,icon?:string)=>apiJson<Project>("/api/projects/"+projectId,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({name,...(icon!==undefined?{icon}:{})})});
 export const deleteProject=(projectId:string)=>apiJson<{deleted:boolean;mediaDeleted?:number;mediaFailed?:number}>("/api/projects/"+projectId,{method:"DELETE"});
 /** Перенос проекта другому аккаунту: владелец меняется, файлы и сайт остаются на месте. */

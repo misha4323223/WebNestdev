@@ -132,7 +132,7 @@ export async function quotaReport(now = new Date()): Promise<QuotaReport> {
 
   const functions = await functionsByUser();
   const accounts = rows.map(row => {
-    const plan: PlanId = row.plan === "pro" || row.plan === "team" ? row.plan : "free";
+    const plan: PlanId = row.plan === "pro" || row.plan === "team" || row.plan === "enterprise" ? row.plan : "free";
     const quota = planQuota(plan);
     const tokensUsed = Number(row.tokens_used ?? 0);
     const tokenLimit = quota.tokenLimit + Number(row.bonus_tokens ?? 0);

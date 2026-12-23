@@ -60,6 +60,9 @@ export async function chargeVideoCredits(input: {
   plan: PlanId;
   projectId: string;
   durationSeconds: number;
+  /** Компания и сотрудник: для отчёта о расходе кредитов компании. */
+  organizationId?: string;
+  actorId?: string;
   now?: Date;
 }): Promise<number> {
   const credits = videoCreditsFor(input.plan, input.durationSeconds);
@@ -75,6 +78,9 @@ export async function chargeVideoCredits(input: {
       completionTokens: 0,
       credits,
       estimated: false,
+      kind: "video",
+      ...(input.organizationId ? { organizationId: input.organizationId } : {}),
+      ...(input.actorId ? { actorId: input.actorId } : {}),
     },
     input.now ?? new Date(),
   );

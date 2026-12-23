@@ -234,7 +234,8 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
 
   /** Returns true when the new name was stored, so inline forms know to close. */
   async function rename(project:Project,name:string,icon?:string):Promise<boolean>{
-    if(project.shared)return false;
+    // Проект компании правит её владелец или администратор (accessRole === "owner").
+    if(project.shared&&!(project.organizationId&&project.accessRole==="owner"))return false;
     setError("");
     try{
       const updated=await renameProject(project.id,name,icon);
@@ -253,7 +254,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   }
 
   async function remove(project:Project){
-    if(project.shared)return;
+    if(project.shared&&!(project.organizationId&&project.accessRole==="owner"))return;
     if(!window.confirm(t("home.projects.deleteConfirm",{name:project.name})))return;
     setDeleting(project.id);
     setError("");
@@ -525,20 +526,21 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
             <div className="home-section-head"><h2>{t("home.projects.title")}</h2></div>
             <div className="recent-grid">{recentProjects.map(project=>{
               return <div key={project.id} className="recent-card">
-                {renaming===project.id&&!project.shared
+                {renaming===project.id&&(!project.shared||(project.organizationId&&project.accessRole==="owner"))
                   ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name,icon)=>void rename(project,name,icon)} onCancel={()=>setRenaming("")}/>
                   : <button className="recent-open" onClick={()=>open(project)} title={t("home.projects.open",{name:project.name})}>
                       <span className="recent-thumb" aria-hidden="true"><ProjectIcon icon={project.icon} size={15}/></span>
                       <span className="recent-copy">
                         <strong>{project.name}</strong>
-                        {project.shared&&<span className="collaboration-home-badge">{t("collaboration.home.shared",{role:t(project.accessRole==="viewer"?"collaboration.role.viewer":"collaboration.role.editor")})}</span>}
+                        {project.organizationId&&<span className="collaboration-home-badge">{t("org.projects.companyBadge",{name:project.organizationName??""})}</span>}
+                        {project.shared&&!project.organizationId&&<span className="collaboration-home-badge">{t("collaboration.home.shared",{role:t(project.accessRole==="viewer"?"collaboration.role.viewer":"collaboration.role.editor")})}</span>}
                         <span className="recent-date" title={t("home.rail.project.updated")+": "+formatDate(project.updatedAt,{day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit"})}>{formatDate(project.updatedAt,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</span>
                       </span>
                       <ArrowUpRight size={13} className="recent-go" aria-hidden="true"/>
                     </button>}
-                {!project.shared&&!(renaming===project.id)&&<div className="recent-tools">
+                {(!project.shared||(project.organizationId&&project.accessRole==="owner"))&&!(renaming===project.id)&&<div className="recent-tools">
                   <button onClick={()=>setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed",{name:project.name})}><Pencil size={12}/></button>
-                  <button onClick={()=>setTransferring(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed",{name:project.name})}><ArrowRightLeft size={12}/></button>
+                  {!project.organizationId&&<button onClick={()=>setTransferring(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed",{name:project.name})}><ArrowRightLeft size={12}/></button>}
                   <button className="danger" onClick={()=>void remove(project)} disabled={deleting===project.id} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed",{name:project.name})}><Trash2 size={12}/></button>
                 </div>}
               </div>;

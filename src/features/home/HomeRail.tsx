@@ -11,6 +11,8 @@ import { demoHosts } from "./demo-projects";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
 import { SupportButton } from "../support/SupportDialog";
+import { PlanIncludes } from "../billing/PlanIncludes";
+import { startPlanIncludes } from "../../lib/plan-includes";
 import { NotificationsBell } from "../notifications/NotificationsBell";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
@@ -179,23 +181,26 @@ export function HomeRail(props: HomeRailProps) {
                 : t("home.rail.project.typeFallback");
               return <li key={project.id} className={project.id === activeProjectId ? "active" : ""}>
                 <div className="rail-project-head">
-                  {renaming === project.id && !project.shared
+                  {renaming === project.id && (!project.shared || (project.organizationId && project.accessRole === "owner"))
                     ? <ProjectRenameForm initial={project.name} initialIcon={project.icon} onSubmit={(name, icon) => { void onRename(project, name, icon).then(saved => { if (saved) setRenaming(""); }); }} onCancel={() => setRenaming("")}/>
                     : <>
                       <button className="rail-project-open" onClick={() => onOpen(project)} title={t("home.projects.open", { name: project.name })}>
                         <span className="rail-project-icon"><ProjectIcon icon={project.icon} size={12}/></span>
                         <strong>{project.name}</strong>
-                        {project.shared && <span className="collaboration-home-badge">{t("collaboration.home.shared", { role: t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor") })}</span>}
+                        {project.organizationId && <span className="collaboration-home-badge">{t("org.projects.companyBadge", { name: project.organizationName ?? "" })}</span>}
+                        {project.shared && !project.organizationId && <span className="collaboration-home-badge">{t("collaboration.home.shared", { role: t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor") })}</span>}
                       </button>
-                      {!project.shared && <div className="rail-project-tools">
+                      {(!project.shared || (project.organizationId && project.accessRole === "owner")) && <div className="rail-project-tools">
                         <button className="icon-button" onClick={() => setRenaming(project.id)} title={t("home.projects.rename")} aria-label={t("home.projects.renameNamed", { name: project.name })}><Pencil size={13}/></button>
-                        <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>
+                        {!project.organizationId && <button className="icon-button" onClick={() => onTransfer(project)} title={t("home.projects.transfer")} aria-label={t("home.projects.transferNamed", { name: project.name })}><ArrowRightLeft size={13}/></button>}
                         <button className="icon-button danger" onClick={() => onDelete(project)} title={t("home.projects.delete")} aria-label={t("home.projects.deleteNamed", { name: project.name })}><Trash2 size={13}/></button>
                       </div>}
                     </>}
                 </div>
-                {!(renaming === project.id && !project.shared) && <dl className="rail-project-info">
-                  {project.shared && <><dt>{t("collaboration.panel.ownerIs", { email: project.ownerEmail ?? "—" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor")}</dd></>}
+                {!(renaming === project.id && (!project.shared || (project.organizationId && project.accessRole === "owner"))) && <dl className="rail-project-info">
+                  {project.organizationId
+                    ? <><dt>{t("org.projects.companyBadge", { name: project.organizationName ?? "" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : project.accessRole === "owner" ? "collaboration.role.owner" : "collaboration.role.editor")}</dd></>
+                    : project.shared && <><dt>{t("collaboration.panel.ownerIs", { email: project.ownerEmail ?? "—" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor")}</dd></>}
                   <dt>{t("home.rail.project.type")}</dt>
                   <dd title={typeLabel}>{typeLabel}</dd>
                   <dt>{t("home.rail.project.updated")}</dt>
@@ -324,9 +329,13 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
     {error && <div className="settings-error">{error}</div>}
     {!billing && !error && <div className="modal-state">{t("home.billing.loading")}</div>}
     {billing && <>
-      <div className="rail-plan">
+      <div className={"rail-plan" + (activePlanId(billing) === "free" ? " has-includes" : "")}>
         <div><span>{t("home.billing.plan")}</span><strong>{plan?.name ?? t("home.tier.free")}</strong></div>
         <span className="plan-pill">{plan?.priceLabel ?? t("home.billing.price")}</span>
+        {activePlanId(billing) === "free" && <div className="rail-plan-includes">
+          <span>{t("billing.page.startIncludes")}</span>
+          <PlanIncludes features={startPlanIncludes(billing)} compact/>
+        </div>}
       </div>
       <div className="rail-money">
         <div><span>{t("home.billing.balance")}</span><strong>{balanceLabel(billing.balance)}</strong></div>

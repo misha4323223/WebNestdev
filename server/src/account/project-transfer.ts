@@ -69,19 +69,26 @@ export class ProjectTransferError extends Error {
 /** Счётчики проектов пересчитываются из таблицы, а не инкрементом: так они не «уплывают». */
 async function refreshProjectCounters(tx: YdbQueryTag, fromUserId: string, toUserId: string) {
   const projects = tx.identifier(getTable("projects"));
+  const orgProjects = tx.identifier(getTable("organization_projects"));
   const counters = tx.identifier(getTable("project_counters"));
+  // Проекты компаний не входят в личный лимит создателя и в его счётчик.
   await tx`
     INSERT INTO ${counters} (user_id, project_count)
-    SELECT user_id, COUNT(*)
-      FROM ${projects}
-     WHERE user_id IN (${fromUserId}, ${toUserId})
-     GROUP BY user_id
+    SELECT p.user_id, COUNT(*)
+      FROM ${projects} p
+     WHERE p.user_id IN (${fromUserId}, ${toUserId})
+       AND NOT EXISTS (SELECT 1 FROM ${orgProjects} op WHERE op.project_id = p.id)
+     GROUP BY p.user_id
     ON CONFLICT (user_id) DO UPDATE SET project_count = EXCLUDED.project_count
   `;
   await tx`
     DELETE FROM ${counters}
      WHERE user_id = ${fromUserId}
-       AND NOT EXISTS (SELECT 1 FROM ${projects} WHERE user_id = ${fromUserId})
+       AND NOT EXISTS (
+         SELECT 1 FROM ${projects} p
+          WHERE p.user_id = ${fromUserId}
+            AND NOT EXISTS (SELECT 1 FROM ${orgProjects} op WHERE op.project_id = p.id)
+       )
   `;
 }
 

@@ -3,9 +3,11 @@ import { discardTempFile } from "../storage/temp-file.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { isPostgresEnabled, ydbQuery, getTable } from "../storage/ydb.js";
-import { creditPoolFor, limitsForPlan, type PlanId, type UsageKind, type UsageSnapshot } from "./plans.js";
+import { limitsForPlan, type PlanId, type UsageKind, type UsageSnapshot } from "./plans.js";
 import { platformDay, platformDaysBack, platformWeekDays, platformWeekStart, previousDay } from "./usage-week.js";
-import { accountPlanFor } from "../billing/store.js";
+import { creditPoolForSubject, planForSubject } from "./subject-plan.js";
+import { isOrganizationSubject } from "../organizations/subject.js";
+import { recordOrganizationCreditUsage } from "../organizations/credits.js";
 import { tokenBonusFor } from "./token-bonus.js";
 import { creditBalance, recordCreditConsumption } from "../billing/credit-store.js";
 import { notifyQuotaExhausted } from "../push/events.js";
@@ -177,12 +179,12 @@ export async function consumeUsage(userId: string, kind: UsageKind, plan: PlanId
 
 /** Списание по тарифу аккаунта: оплаченная подписка поднимает дневные лимиты сразу. */
 export async function consumeUsageForCurrentPlan(userId: string, kind: UsageKind, now = new Date()) {
-  return consumeUsage(userId, kind, await accountPlanFor(userId), now);
+  return consumeUsage(userId, kind, await planForSubject(userId), now);
 }
 
 /** То же самое под прежним именем: граница зависит от подписки, а не от константы. */
 export async function consumeUsageForAccountPlan(userId: string, kind: UsageKind, now = new Date()) {
-  return consumeUsage(userId, kind, await accountPlanFor(userId), now);
+  return consumeUsage(userId, kind, await planForSubject(userId), now);
 }
 
 /** Месяц и его прошедшие дни по Москве: по ним суммируется расход токенов. */
@@ -316,8 +318,9 @@ export type CreditBudget = {
 
 export async function getCreditBudget(userId: string, plan: PlanId, now = new Date()): Promise<CreditBudget> {
   const { month } = monthWindow(now);
-  const planCredits = creditPoolFor(plan);
-  if (planCredits <= 0) {
+  const planCredits = await creditPoolForSubject(userId, plan);
+  // Компания с нулевым пулом всё равно ограничена бюджетом: иначе запуски были бы безлимитными.
+  if (planCredits <= 0 && !isOrganizationSubject(userId)) {
     return { month, used: 0, planLimit: 0, limit: 0, bonus: 0, purchased: 0, remaining: 0 };
   }
   const { used } = await monthlyCreditsUsed(userId, now);
@@ -336,10 +339,10 @@ export async function getCreditBudget(userId: string, plan: PlanId, now = new Da
  */
 async function consumePurchasedCreditsForRun(userId: string, runId: string, credits: number, now: Date) {
   if (credits <= 0) return;
-  const plan = await accountPlanFor(userId);
-  if (plan === "free") return;
+  const plan = await planForSubject(userId);
+  if (plan === "free" && !isOrganizationSubject(userId)) return;
   const { month } = monthWindow(now);
-  const planLimit = creditPoolFor(plan) + Math.floor(await tokenBonusFor(userId, month) / 10_000);
+  const planLimit = await creditPoolForSubject(userId, plan) + Math.floor(await tokenBonusFor(userId, month) / 10_000);
   const { used } = await monthlyCreditsUsed(userId, now);
   const usedBefore = Math.max(0, used - credits);
   const overage = Math.max(0, used - planLimit) - Math.max(0, usedBefore - planLimit);
@@ -379,10 +382,10 @@ export class TokenBudgetError extends Error {
  */
 export async function consumeAgentRun(userId: string, options: { ownProvider: boolean }, now = new Date()) {
   if (options.ownProvider) return getUsageSnapshot(userId, now);
-  const plan = await accountPlanFor(userId);
+  const plan = await planForSubject(userId);
   // Платный тариф ограничен кредитами, а не сырыми токенами: Max и Mini стоят по-разному.
-  const planCredits = creditPoolFor(plan);
-  if (planCredits > 0) {
+  const planCredits = await creditPoolForSubject(userId, plan);
+  if (planCredits > 0 || isOrganizationSubject(userId)) {
     const budget = await getCreditBudget(userId, plan, now);
     if (budget.used >= budget.limit) {
       noteQuota(userId, "credit-budget", "Месячный лимит кредитов тарифа исчерпан");
@@ -406,6 +409,12 @@ export type RunUsageInput = {
   /** Сколько кредитов списано за запуск; пусто — старый запуск без кредитного учёта. */
   credits?: number;
   estimated: boolean;
+  /** Компания запуска: расход попадает в её отчёт по сотрудникам и проектам. */
+  organizationId?: string;
+  /** Настоящий сотрудник, запустивший работу. */
+  actorId?: string;
+  /** Вид операции для отчёта компании. */
+  kind?: "agent" | "image" | "video";
 };
 
 type UsageCostRecord = {
@@ -712,6 +721,11 @@ export async function recordRunUsage(userId: string, input: RunUsageInput, now =
       VALUES (${userId}, ${date}, ${record.id}, ${record.projectId}, ${record.conversationId}, ${record.model}, ${record.modelId}, ${record.promptTokens}, ${record.completionTokens}, ${record.cachedPromptTokens}, ${record.credits}, ${record.estimated}, ${record.createdAt})
     `;
     await consumePurchasedCreditsForRun(userId, record.id, record.credits, now);
+    if (input.organizationId) {
+      await recordOrganizationCreditUsage(input.organizationId, {
+        runId: record.id, projectId: record.projectId, actorId: input.actorId, kind: input.kind ?? "agent", credits: record.credits,
+      }, now).catch(error => console.error("Failed to record organization credit usage", error));
+    }
     return record;
   }
   let duplicate = false;
@@ -723,7 +737,14 @@ export async function recordRunUsage(userId: string, input: RunUsageInput, now =
     await writeJsonAtomic(file, records);
   });
   // Повторная запись того же запуска не должна ни удваивать расход, ни списывать кредиты ещё раз.
-  if (!duplicate) await consumePurchasedCreditsForRun(userId, record.id, record.credits, now);
+  if (!duplicate) {
+    await consumePurchasedCreditsForRun(userId, record.id, record.credits, now);
+    if (input.organizationId) {
+      await recordOrganizationCreditUsage(input.organizationId, {
+        runId: record.id, projectId: record.projectId, actorId: input.actorId, kind: input.kind ?? "agent", credits: record.credits,
+      }, now).catch(error => console.error("Failed to record organization credit usage", error));
+    }
+  }
   return record;
 }
 

@@ -169,7 +169,7 @@ test("тариф выдаётся без оплаты и без автопрод
   const nothing = await action(user.id, "plan", { confirm: true, plan: "free" });
   assert.equal(nothing.statusCode, 409);
 
-  const badPlan = await action(user.id, "plan", { confirm: true, plan: "enterprise" });
+  const badPlan = await action(user.id, "plan", { confirm: true, plan: "gold" });
   assert.equal(badPlan.statusCode, 400);
 });
 

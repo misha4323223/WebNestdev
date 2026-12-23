@@ -15,7 +15,7 @@ process.env.WEBNESTDEV_DATA_DIR = root;
 const Fastify = (await import("fastify")).default;
 const { registerAdminCompanyBillingRoutes } = await import("./admin-company-billing.js");
 const { createAdmin, createAdminSession } = await import("../admin/admin-store.js");
-const { createOrganization, listOrgAudit } = await import("../organizations/store.js");
+const { createOrganization, listOrgAudit, updateOrganizationBilling } = await import("../organizations/store.js");
 const { claimCompanyInvoice, createCompanyInvoice } = await import("../organizations/billing.js");
 
 const app = Fastify();
@@ -46,7 +46,11 @@ test("GET отдаёт настройки, реквизиты продавца �
     sellerReady: boolean;
     sellerDefaults: { fullName: string; inn: string; bankName: string; bik: string; correspondentAccount: string; settlementAccount: string };
     sellerSourceNote: string;
-    organizations: Array<{ organization: { id: string; name: string } }>;
+    organizations: Array<{
+      organization: { id: string; name: string };
+      billing: { status: string; seats: number; level: string; creditsPerMonth: number; projectsLimit: number };
+      usage: { level: string; seatLimit: number | null; included: { sso: boolean; auditLog: boolean; prioritySupport: boolean; storageBytes: number } };
+    }>;
     settings: { plans: unknown[] };
   };
   assert.equal(body.sellerReady, true, "банковские реквизиты уже заполнены владельцем");
@@ -59,6 +63,14 @@ test("GET отдаёт настройки, реквизиты продавца �
   assert.match(body.sellerSourceNote, /юридических документов/);
   assert.match(body.sellerSourceNote, /владелец/);
   assert.ok(body.organizations.some(item => item.organization.id === org.id));
+  const pilotView = body.organizations.find(item => item.organization.id === org.id);
+  assert.equal(pilotView?.usage.level, "pro", "новая компания на пилоте идёт на уровне «Плюс»");
+  assert.equal(pilotView?.usage.seatLimit, 5);
+  assert.equal(pilotView?.billing.seats, 5);
+  assert.equal(pilotView?.usage.included.sso, false);
+  assert.equal(pilotView?.usage.included.auditLog, false);
+  assert.equal(pilotView?.usage.included.prioritySupport, false);
+  assert.equal((pilotView?.usage.included.storageBytes ?? 0) > 0, true);
 });
 
 test("PUT сохраняет реквизиты продавца, тариф и льготные дни", async () => {
@@ -89,6 +101,16 @@ test("PUT сохраняет реквизиты продавца, тариф и 
         seats: 10,
         projects: 6,
         active: true,
+      }, {
+        id: "corp",
+        name: "Интерпрайз",
+        description: "Для компаний",
+        monthlyPriceRub: 4990,
+        yearlyPriceRub: 49900,
+        seats: 1,
+        projects: 0,
+        level: "enterprise",
+        active: true,
       }],
       graceDays: 4,
     },
@@ -97,13 +119,25 @@ test("PUT сохраняет реквизиты продавца, тариф и 
   const body = response.json() as {
     ok: boolean;
     sellerReady: boolean;
-    settings: { graceDays: number; plans: Array<{ id: string; monthlyPriceRub: number }> };
+    settings: { graceDays: number; plans: Array<{ id: string; monthlyPriceRub: number; level?: string; creditsPerMonth?: number; seats?: number }> };
   };
   assert.equal(body.ok, true);
   assert.equal(body.sellerReady, true);
   assert.equal(body.settings.graceDays, 4);
   assert.equal(body.settings.plans[0]?.id, "plus");
   assert.equal(body.settings.plans[0]?.monthlyPriceRub, 990);
+  assert.equal(body.settings.plans[0]?.level, "pro", "без уровня тариф остаётся на «Плюсе»");
+  assert.equal(body.settings.plans[1]?.id, "corp");
+  assert.equal(body.settings.plans[1]?.level, "enterprise");
+  assert.equal(body.settings.plans[1]?.creditsPerMonth, 32_000, "уровень enterprise даёт пул 32 000 кредитов");
+
+  const badLevel = await app.inject({
+    method: "PUT",
+    url: "/api/admin/company-billing/settings",
+    headers: { ...auth, "content-type": "application/json" },
+    payload: { plans: [{ id: "gold", name: "Голд", monthlyPriceRub: 100, yearlyPriceRub: 1000, seats: 1, projects: 0, level: "gold", active: true }] },
+  });
+  assert.equal(badLevel.statusCode, 400, "неизвестный уровень тарифа отклоняется");
 
   const invalid = await app.inject({
     method: "PUT",
@@ -112,6 +146,46 @@ test("PUT сохраняет реквизиты продавца, тариф и 
     payload: { seller: { fullName: "Тест", bik: "123" } },
   });
   assert.equal(invalid.statusCode, 400);
+});
+
+test("снимок админки показывает компанию уровня enterprise без лимита мест", async () => {
+  try {
+    await updateOrganizationBilling(org.id, {
+      billingPlanId: "corp", billingPeriod: "month", billingSeats: 5, paidUntil: org.paidUntil,
+    });
+    const response = await app.inject({ method: "GET", url: "/api/admin/company-billing", headers: auth });
+    assert.equal(response.statusCode, 200);
+    const body = response.json() as {
+      publicPlans: Array<{ id: string; level: string; creditsPerMonth: number }>;
+      organizations: Array<{
+        organization: { id: string };
+        billing: { level: string; seats: number; creditsPerMonth: number; projectsLimit: number };
+        usage: {
+          level: string;
+          seatLimit: number | null;
+          included: { levelName: string; storageBytes: number; sso: boolean; auditLog: boolean; prioritySupport: boolean };
+        };
+      }>;
+    };
+    const corpPlan = body.publicPlans.find(plan => plan.id === "corp");
+    assert.equal(corpPlan?.level, "enterprise");
+    assert.equal(corpPlan?.creditsPerMonth, 32_000);
+    const view = body.organizations.find(item => item.organization.id === org.id);
+    assert.equal(view?.billing.level, "enterprise");
+    assert.equal(view?.billing.seats, 0, "0 в API значит «без ограничения мест»");
+    assert.equal(view?.billing.creditsPerMonth, 32_000);
+    assert.equal(view?.usage.level, "enterprise");
+    assert.equal(view?.usage.seatLimit, null, "в кабинете владельца места без ограничения");
+    assert.equal(view?.usage.included.levelName, "Интерпрайз");
+    assert.equal(view?.usage.included.storageBytes, 53_687_091_200);
+    assert.equal(view?.usage.included.sso, true);
+    assert.equal(view?.usage.included.auditLog, true);
+    assert.equal(view?.usage.included.prioritySupport, true);
+  } finally {
+    await updateOrganizationBilling(org.id, {
+      billingPlanId: "pilot", billingPeriod: "pilot", billingSeats: 5, paidUntil: org.paidUntil,
+    });
+  }
 });
 
 test("компания выставляет счёт и нажимает «Я оплатил», админка подтверждает оплату и видит акт", async () => {

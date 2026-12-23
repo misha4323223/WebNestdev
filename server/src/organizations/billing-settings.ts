@@ -23,6 +23,17 @@ export type CompanySeller = {
   vatNote: string;
 };
 
+/** Уровень тарифа компании: от него берутся хранилище, база, функции и возможности. */
+export type CompanyPlanLevel = "pro" | "team" | "enterprise";
+
+/** Кредиты компании по умолчанию, если старое сохранённое поле пустое. */
+export const DEFAULT_PLAN_CREDITS: Record<CompanyPlanLevel, number> = { pro: 8_000, team: 16_000, enterprise: 32_000 };
+
+/** Уровень тарифа компании из сохранённых настроек; неизвестное значение становится «Плюсом». */
+export function companyPlanLevel(value: unknown): CompanyPlanLevel {
+  return value === "team" ? "team" : value === "enterprise" ? "enterprise" : "pro";
+}
+
 export type CompanyPlan = {
   id: string;
   name: string;
@@ -32,6 +43,10 @@ export type CompanyPlan = {
   seats: number;
   /** Сколько проектов входит в тариф; 0 — без ограничения. */
   projects: number;
+  /** Уровень лимитов платформы: «Плюс», «Премиум» или «Интерпрайз». */
+  level: CompanyPlanLevel;
+  /** Месячный пул кредитов компании; 0 — без кредитов на ИИ. */
+  creditsPerMonth: number;
   active: boolean;
 };
 
@@ -104,6 +119,7 @@ function cleanPlans(value: unknown): CompanyPlan[] {
       const parsed = Number(raw[key]);
       return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : fallback;
     };
+    const level: CompanyPlanLevel = companyPlanLevel(raw.level);
     return [{
       id,
       name,
@@ -112,6 +128,8 @@ function cleanPlans(value: unknown): CompanyPlan[] {
       yearlyPriceRub: int("yearlyPriceRub", 0),
       seats: Math.max(1, int("seats", 1)),
       projects: int("projects", 0),
+      level,
+      creditsPerMonth: int("creditsPerMonth", DEFAULT_PLAN_CREDITS[level]),
       active: raw.active !== false,
     }];
   });

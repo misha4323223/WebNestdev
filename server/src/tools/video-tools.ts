@@ -4,7 +4,7 @@ import { registerTool } from "../tool-registry.js";
 import { createLimiter, positiveInt, type Slot } from "../concurrency.js";
 import { isSecretEnvFile } from "../sandbox/permissions.js";
 import { generateVideo, getVideoGenerationConfig, videoFileExtension } from "../provider/video-generation.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
 import { DEFAULT_VIDEO_SECONDS, chargeVideoCredits, videoCreditCheck } from "../account/video-credits.js";
 import { MediaError, mediaConfigured } from "../media/media-store.js";
 import { uploadMediaBuffer } from "../media/media-upload.js";
@@ -97,9 +97,11 @@ registerTool({
 
     // Кредиты считаются по секундам: ролик дорогой, и отказ после генерации означал бы, что
     // платформа заплатила за видео, которое пользователю не отдали.
-    const plan = await accountPlanFor(context.userId);
+    // В проекте компании ролики тратят кредиты и лимиты компании, а не личные владельца.
+    const subject = context.billingSubjectId ?? context.userId;
+    const plan = await planForSubject(subject).catch(() => "free" as const);
     const durationSeconds = body.durationSeconds ?? DEFAULT_VIDEO_SECONDS;
-    const creditCheck = await videoCreditCheck(context.userId, plan, durationSeconds);
+    const creditCheck = await videoCreditCheck(subject, plan, durationSeconds);
     if (creditCheck.credits > 0 && creditCheck.remaining < creditCheck.credits) {
       return {
         ok: false,
@@ -145,7 +147,7 @@ registerTool({
         : defaultVideoName(body.prompt);
       const name = (stem || "video") + extension;
       const stored = await uploadMediaBuffer({
-        userId: context.userId,
+        userId: subject,
         projectId: context.projectId,
         name,
         bytes: video.bytes,
@@ -157,10 +159,12 @@ registerTool({
       let charged = 0;
       try {
         charged = await chargeVideoCredits({
-          userId: context.userId,
+          userId: subject,
           plan,
           projectId: context.projectId,
           durationSeconds,
+          ...(context.organizationId ? { organizationId: context.organizationId } : {}),
+          ...(context.actorId ? { actorId: context.actorId } : {}),
         });
       } catch (error) {
         console.error("Не удалось списать кредиты за видео", error);

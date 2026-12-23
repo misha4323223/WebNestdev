@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { registerTool } from "../tool-registry.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
 import { createLimiter, positiveInt, type Slot } from "../concurrency.js";
 import { searchWeb } from "../web/search.js";
 import { readWebPage } from "../web/read-url.js";
@@ -101,9 +101,10 @@ registerTool({
     if (context.webSearchEnabled !== true) {
       return { ok: false, query, results: [], code: "disabled", error: SEARCH_OFF_ERROR };
     }
+    const subject = context.billingSubjectId ?? context.userId;
     const response = await searchWeb({
-      userId: context.userId,
-      plan: await accountPlanFor(context.userId),
+      userId: subject,
+      plan: await planForSubject(subject).catch(() => "free" as const),
       query,
       ...(limit ? { limit } : {}),
       ...(context.signal ? { signal: context.signal } : {}),

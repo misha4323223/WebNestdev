@@ -4,6 +4,8 @@ import { requireUser } from "../auth/auth.js";
 import { getDatabaseConnection } from "../database/database-connection-store.js";
 import { checkDatabaseReachable, databaseStatus, disconnectDatabase, saveDatabaseCredential } from "../database/database-api.js";
 import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
+import { projectBillingSubject } from "../organizations/subject.js";
 import { getProject } from "../project-store.js";
 import { getSandbox } from "../sandbox-manager.js";
 import { accessRefusal, requestNeedsWrite, roleForProject } from "../collaboration/access-core.js";
@@ -127,11 +129,13 @@ async function projectScope(request: FastifyRequest, reply: FastifyReply) {
     reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
     return null;
   }
-  // Встроенная база принадлежит владельцу: тариф, песочница и схема — его аккаунта.
+  // Песочница принадлежит техническому владельцу, а тариф и схема клиентской базы —
+  // биллинговому субъекту: у проекта компании это она сама.
   const ownerId = project.userId;
+  const billing = await projectBillingSubject(project);
   const sandbox = await getSandbox(id, ownerId);
-  const plan = await accountPlanFor(ownerId).catch(() => "free" as const);
-  return { userId: ownerId, projectId: id, root: sandbox.root, plan };
+  const plan = await planForSubject(billing.subject).catch(() => "free" as const);
+  return { userId: billing.subject, projectId: id, root: sandbox.root, plan };
 }
 
 function replyClientDatabaseError(reply: FastifyReply, error: unknown) {

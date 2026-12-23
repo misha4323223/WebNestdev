@@ -1,5 +1,6 @@
 import { accountPlanFor } from "../billing/store.js";
 import { planAllows } from "../account/entitlements.js";
+import type { PlanId } from "../account/plans.js";
 import { readDeploymentProfile } from "../deployment/profile.js";
 
 /**
@@ -105,10 +106,12 @@ export class PlanWorkRefusedError extends Error {
 export async function checkPlanCanBuildProject(input: {
   root: string;
   userId: string;
+  /** Готовый тариф вызывающего: у проекта компании это тариф компании, не личный. */
+  plan?: PlanId;
   command: string;
 }): Promise<PlanWorkGuardResult> {
   if (!isServerBuildCommand(input.command)) return { allowed: true };
-  const plan = await accountPlanFor(input.userId).catch(() => "free" as const);
+  const plan = input.plan ?? await accountPlanFor(input.userId).catch(() => "free" as const);
   // Контейнерный preview — это и есть право запускать серверный проект. На «Премиуме» оно есть.
   if (planAllows(plan, "containerPreview")) return { allowed: true };
   if (isDevServerCommand(input.command)) {

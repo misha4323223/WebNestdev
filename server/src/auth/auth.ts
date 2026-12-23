@@ -3,6 +3,7 @@ import { createSession, deleteSession, getSession, getUser, sessionTtlMs } from 
 import { getProject } from "../project-store.js";
 import { isBlocked } from "../account/restriction-store.js";
 import { accessRefusal, actionForMethod, roleForProject } from "../collaboration/access-core.js";
+import { projectBillingSubject } from "../organizations/subject.js";
 
 /**
  * Аккаунт временного публичного доступа, открывавшего сайт для проверки Робокассы.
@@ -61,8 +62,11 @@ export async function requireUser(request:FastifyRequest, reply:any){
   return user;
 }
 export type ProjectUser = {
-  /** id владельца проекта: от него считаются тариф, квота, песочница и секреты. */
+  /** Технический id владельца: от него работают песочница, секреты и архив. */
   id: string;
+  /** Биллинговый субъект: `org:<id>` для проекта компании, иначе id владельца. */
+  billingSubjectId: string;
+  organizationId: string | null;
   email: string;
   /** Роль текущего пользователя в проекте. */
   role: "owner" | "editor" | "viewer";
@@ -98,7 +102,8 @@ export async function requireProjectUser(request:FastifyRequest, reply:any, proj
     await reply.code(refusal.status).send({error:refusal.error,code:refusal.code});
     return null;
   }
-  return {id:project.userId,email:user.email,role,actorId:user.id,actorEmail:user.email};
+  const billing=await projectBillingSubject(project);
+  return {id:project.userId,billingSubjectId:billing.subject,organizationId:billing.organizationId,email:user.email,role,actorId:user.id,actorEmail:user.email};
 }
 /**
  * Флаг Secure у cookie сессии — ровно тогда, когда соединение действительно идёт по https.

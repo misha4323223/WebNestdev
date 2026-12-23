@@ -61,7 +61,7 @@ test("разрез по тарифам относит расход к текущ
   assert.equal(team.modelCost, 1000);
   // Тариф без пользователей всё равно в ответе: админка не должна «терять» колонку.
   const empty = planUsageStats([], new Map(), table, 0, 0);
-  assert.deepEqual(empty.map(plan => plan.plan), ["free", "pro", "team"]);
+  assert.deepEqual(empty.map(plan => plan.plan), ["free", "pro", "team", "enterprise"]);
   assert.equal(empty[1].costShare, null);
 });
 

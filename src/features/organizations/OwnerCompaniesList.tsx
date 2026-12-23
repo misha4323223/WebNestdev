@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { CalendarClock, CheckCircle2, ChevronRight, FileText, FolderGit2, Receipt, Send, Users } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronRight, Coins, FileText, FolderGit2, Receipt, Send, Users } from "lucide-react";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import {
   confirmPlatformInvoice,
   extendPlatformOrganization,
+  grantPlatformOrganizationCredits,
   setPlatformInvoiceReceipt,
   type OrgInvoice,
   type OwnerConsoleData,
@@ -12,6 +13,7 @@ import {
   type OwnerOrganization,
 } from "../../lib/organizations-api";
 import { InvoiceDocument } from "./InvoiceDocument";
+import { formatOrgBytes } from "./CompanyBillingSection";
 
 function shortDate(value: string | null | undefined, locale: string): string {
   if (!value) return "—";
@@ -62,7 +64,10 @@ export function OwnerCompaniesList({
   const [receipts, setReceipts] = useState<Record<string, string>>({});
   const [extendDays, setExtendDays] = useState<Record<string, string>>({});
   const [extendNotes, setExtendNotes] = useState<Record<string, string>>({});
+  const [grantCredits, setGrantCredits] = useState<Record<string, string>>({});
+  const [grantNotes, setGrantNotes] = useState<Record<string, string>>({});
   const [doc, setDoc] = useState<{ invoice: OrgInvoice; kind: "invoice" | "act" } | null>(null);
+  const fmt = (value: number) => value.toLocaleString(locale === "ru" ? "ru-RU" : "en-US");
 
   async function confirmPayment(event: FormEvent, org: OwnerOrganization, invoice: OrgInvoice) {
     event.preventDefault();
@@ -117,6 +122,28 @@ export function OwnerCompaniesList({
     }
   }
 
+  async function grantCreditsHandler(event: FormEvent, org: OwnerOrganization) {
+    event.preventDefault();
+    const id = org.organization.id;
+    const amount = Number(grantCredits[id] ?? "");
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) {
+      onError(t("org.owner.grantFailed"));
+      return;
+    }
+    setBusy("credits:" + id);
+    try {
+      const payload = await grantPlatformOrganizationCredits(id, amount, grantNotes[id] ?? "");
+      onData(toConsoleData(payload));
+      setGrantCredits(current => ({ ...current, [id]: "" }));
+      setGrantNotes(current => ({ ...current, [id]: "" }));
+      onNotice(t("org.owner.grantDone"));
+    } catch (error) {
+      onError(error instanceof Error ? error.message : t("org.owner.grantFailed"));
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <>
       {data.organizations.length === 0 && <div className="bill-empty"><strong>{t("org.owner.companiesEmpty")}</strong></div>}
@@ -143,6 +170,7 @@ export function OwnerCompaniesList({
                   <span><CalendarClock size={11}/>{shortDate(org.organization.paidUntil, locale)}</span>
                   <span><Users size={11}/>{org.membersCount}</span>
                   <span><FolderGit2 size={11}/>{org.projectsCount}</span>
+                  <span title={t("org.owner.creditsLine", { used: fmt(org.usage.credits.used), limit: fmt(org.usage.credits.limit), left: fmt(org.usage.credits.remaining) })}><Coins size={11}/>{fmt(org.usage.credits.remaining)}</span>
                 </span>
               </button>
 
@@ -151,7 +179,9 @@ export function OwnerCompaniesList({
                   <div className="owner-meta">
                     <span><CalendarClock size={12}/> {t("org.owner.plan")}: <strong>{org.billing.planName}</strong></span>
                     <span>{t("org.owner.paidUntil")}: <strong>{shortDate(org.organization.paidUntil, locale)}</strong>{org.billing.daysLeft !== null && org.billing.accessMode === "full" ? ` · ${t("org.billing.daysLeft", { days: Math.max(0, org.billing.daysLeft) })}` : ""}</span>
-                    <span>{t("org.billing.seats", { count: org.billing.seats })} · {org.billing.projectsLimit > 0 ? t("org.billing.projectsLimit", { count: org.billing.projectsLimit }) : t("org.billing.projectsUnlimited")}</span>
+                    <span>{org.billing.seats > 0 ? t("org.billing.seats", { count: org.billing.seats }) : t("org.billing.seatsUnlimited")} · {org.billing.projectsLimit > 0 ? t("org.billing.projectsLimit", { count: org.billing.projectsLimit }) : t("org.billing.projectsUnlimited")} · {t("org.usage.level", { level: t(`org.usage.level.${org.usage.level}` as MessageKey) })}</span>
+                    <span><Coins size={12}/> {t("org.owner.creditsLine", { used: fmt(org.usage.credits.used), limit: fmt(org.usage.credits.limit), left: fmt(org.usage.credits.remaining) })}</span>
+                    <span>{t("org.owner.usageLine", { used: formatOrgBytes(org.usage.storage.usedBytes, locale), limit: formatOrgBytes(org.usage.storage.limitBytes, locale) })}</span>
                     {org.pilot && <span>{t("org.owner.pilot")}: {t(org.pilot.status === "active" ? "org.owner.pilotActive" : "org.owner.pilotFinished", { date: shortDate(org.pilot.endsAt, locale), department: org.pilot.department })}</span>}
                     <div className="owner-meta-grid">
                       <span><Users size={12}/> {t("org.owner.members")}: {org.membersCount}{membersLine ? ` — ${membersLine}` : ""}</span>
@@ -175,6 +205,13 @@ export function OwnerCompaniesList({
                     <button type="submit" className="ghost-button org-small" disabled={busy === "extend:" + id}>{t("org.owner.extend")}</button>
                   </form>
                 </div>
+
+                <form className="owner-credits" onSubmit={event => void grantCreditsHandler(event, org)}>
+                  <span className="owner-credits-title"><Coins size={12}/> {t("org.owner.grantTitle")}</span>
+                  <input type="number" min={1} max={1000000} step={1} value={grantCredits[id] ?? ""} onChange={event => setGrantCredits(current => ({ ...current, [id]: event.target.value }))} placeholder={t("org.owner.grantAmount")} aria-label={t("org.owner.grantAmount")} required/>
+                  <input value={grantNotes[id] ?? ""} onChange={event => setGrantNotes(current => ({ ...current, [id]: event.target.value }))} placeholder={t("org.owner.grantNote")} aria-label={t("org.owner.grantNote")} maxLength={200}/>
+                  <button type="submit" className="ghost-button org-small" disabled={busy === "credits:" + id || !(grantCredits[id] ?? "").trim()}>{t("org.owner.grant")}</button>
+                </form>
 
                 <div className="owner-org-invoices">
                   <h4><Receipt size={13}/> {t("org.owner.invoices")} <span className="bill-count">{org.invoices.length}</span></h4>

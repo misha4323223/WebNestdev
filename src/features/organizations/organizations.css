@@ -443,6 +443,50 @@
 .owner-savebar .org-muted{margin:0}
 .owner-savebar .send-button{display:inline-flex;align-items:center;gap:6px;height:34px;width:auto;padding:0 15px;font-size:11px;border-radius:8px}
 
+/* Кредиты и лимиты компании: компактная сводка в «Оплата и тариф» */
+.ws-usage{margin:0 0 12px;padding:13px 14px;border:1px solid #202730;border-radius:14px;background:linear-gradient(180deg,#101419,#0e1115);display:grid;gap:10px;min-width:0}
+.ws-usage-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ws-usage-head strong{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#eef0f3}
+.ws-usage-head strong svg{color:#d8b27a}
+.ws-usage-month{margin-left:auto;font-size:10px;color:#7f8894}
+.ws-credit{display:grid;gap:6px}
+.ws-credit-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:10.5px;color:#8f98a3}
+.ws-credit-top strong{font-size:11.5px;font-weight:600;color:#e8ebef}
+.ws-credit-top em{margin-left:auto;font-style:normal;color:#d8b27a;font-weight:600}
+.ws-bar{height:6px;border-radius:999px;background:#1a212a;overflow:hidden}
+.ws-bar-fill{display:block;height:100%;border-radius:999px;background:#5b9b7a;transition:width .25s ease}
+.ws-bar-fill.mid{background:#c59b52}
+.ws-bar-fill.high{background:#c95f5f}
+.ws-credit-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:10px;color:#7f8894}
+.ws-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.ws-tile{display:grid;gap:2px;padding:8px 9px;border:1px solid #1c232c;border-radius:10px;background:#0b0f13;min-width:0}
+.ws-tile-label{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;color:#7f8894;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-tile-label svg{flex:none;color:#a98f66}
+.ws-tile strong{font-size:12px;font-weight:600;color:#e8ebef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-tile em{font-size:9px;font-style:normal;color:#6f7883;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-tile-warn{border-color:#3a3220;background:#14120d}
+.ws-tile-warn strong{color:#e6c996}
+.ws-tile-bad{border-color:#402225;background:#170f10}
+.ws-tile-bad strong,.ws-tile-bad em{color:#e79a9a}
+.ws-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:8px;border-top:1px dashed #1e252e}
+.ws-split h4{display:flex;align-items:center;gap:5px;margin:0 0 5px;font-size:10px;font-weight:600;color:#98a1ab}
+.ws-split h4 svg{color:#a98f66}
+.ws-split ul{list-style:none;margin:0;padding:0;display:grid;gap:3px;max-height:110px;overflow:auto}
+.ws-split li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#9aa3ad;padding:3px 0;border-bottom:1px solid #161c23}
+.ws-split li:last-child{border-bottom:0}
+.ws-split li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-split li strong{flex:none;color:#e6c996;font-weight:600}
+.ws-nospend{margin:0;font-size:10px;padding-top:8px;border-top:1px dashed #1e252e}
+.owner-plan-grid select{height:32px;width:100%;min-width:0;border:1px solid #272f39;border-radius:7px;background:#0a0d10;color:#dce0e5;padding:0 8px;font-size:11px;outline:none}
+.owner-plan-grid select:focus{border-color:#6b5a41}
+.owner-credits{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:9px 0 2px;padding:9px 0 2px;border-top:1px dashed #1b222b}
+.owner-credits-title{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:#c9b28b;white-space:nowrap}
+.owner-credits input{height:28px;border:1px solid #272f39;border-radius:7px;background:#0a0d10;color:#dce0e5;padding:0 8px;font-size:10.5px;outline:none;min-width:0}
+.owner-credits input[type=number]{width:110px}
+.owner-credits input:not([type=number]){flex:1 1 160px;max-width:260px}
+.owner-credits input:focus{border-color:#6b5a41}
+.owner-credits .ghost-button{height:28px;padding:0 10px;font-size:10px}
+
 @media(max-width:900px){
   .bill-layout{grid-template-columns:1fr}
   .owner-org-cols{grid-template-columns:1fr}
@@ -455,6 +499,7 @@
   .owner-seller-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .owner-seller-grid label.span-2{grid-column:span 2}
   .bill-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ws-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bill-until{width:100%;padding-left:0;padding-top:9px;border-left:0;border-top:1px solid rgba(255,255,255,.07);text-align:left}
   .owner-grace-row{grid-template-columns:1fr}
   .owner-org-cols{grid-template-columns:1fr}
@@ -469,6 +514,8 @@
   .bill-total{margin-left:0}
   .owner-org-summary{gap:8px}
   .owner-org-title{min-width:120px}
+  .ws-split{grid-template-columns:1fr}
+  .ws-usage{padding:11px 12px}
 }
 
 @media print{

@@ -33,6 +33,7 @@ import { refreshCustomDomainsCaddy, requestCustomDomainCaddyRefresh } from "../h
 import { normalizeHostnameLookup } from "../hosting/domain-name.js";
 import { customDomainsEnabled } from "../hosting/domain-config.js";
 import { accountPlanFor } from "../billing/store.js";
+import { projectBillingSubject } from "../organizations/subject.js";
 import { customDomainLimitFor } from "../account/plans.js";
 import { hostingProjectView, inspectHostingProject, unknownHostingProject } from "../hosting/project-mode.js";
 import { hostingSeoView, runHostingSeoAudit } from "../hosting/seo/view.js";
@@ -99,12 +100,16 @@ export async function requireProject(request: unknown, reply: FastifyReply, proj
     reply.code(refusal.status).send({ error: refusal.error, code: refusal.code });
     return null;
   }
+  const billing = await projectBillingSubject(project);
   return {
     user: { ...user, id: project.userId },
     actor: user,
     project,
     role,
     ownerId: project.userId,
+    /** Сайты, релизы, домены и квоты считаются по компании проекта, а не по создателю. */
+    billingSubjectId: billing.subject,
+    organizationId: billing.organizationId,
   };
 }
 
@@ -127,19 +132,19 @@ export async function registerHostingRoutes(app: FastifyInstance) {
         ]
       : [];
     const domainFeature = customDomainsEnabled();
-    const ownDomains = site && site.userId === auth.user.id ? await domainsForSite(site.id) : [];
+    const ownDomains = site && site.userId === auth.billingSubjectId ? await domainsForSite(site.id) : [];
     const domains = domainFeature ? ownDomains.map(publicCustomDomain) : [];
     // Один тариф нужен и для доменов, и для состава релиза. Считаем его один раз.
-    const plan = await accountPlanFor(auth.user.id);
+    const plan = await accountPlanFor(auth.billingSubjectId);
     // Лимит считается по группам (apex + www — один домен), поэтому одного числа достаточно.
-    const domainLimit = domainFeature && site && site.userId === auth.user.id
+    const domainLimit = domainFeature && site && site.userId === auth.billingSubjectId
       ? customDomainLimitFor(plan)
       : 0;
     // Панель решает по этому ответу, что именно опубликует одна кнопка: статику или
     // статику с функциями. Публикатор использует тот же инспектор, поэтому UI не врёт.
     const inspected = await inspectHostingProject(auth.project).catch(() => unknownHostingProject());
     const project = hostingProjectView(inspected, plan);
-    const seo = site && site.userId === auth.user.id
+    const seo = site && site.userId === auth.billingSubjectId
       ? await hostingSeoView({ site, domains: ownDomains, publicDomain: config.publicDomain })
       : null;
     return {
@@ -151,8 +156,8 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       domains,
       project,
       seo,
-      site: site && site.userId === auth.user.id ? publicSite(site, true) : null,
-      releases: site && site.userId === auth.user.id
+      site: site && site.userId === auth.billingSubjectId ? publicSite(site, true) : null,
+      releases: site && site.userId === auth.billingSubjectId
         ? releases.map(release => ({
             id: release.id,
             status: release.status,
@@ -173,7 +178,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     const config = hostingConfig();
     // Существующие active-домены учитываются и при выключенном feature flag: флаг
     // запрещает новые подключения, но не должен ломать canonical уже работающего сайта.
@@ -198,7 +203,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     }
     const body = parsed.data;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     if (site.status === "deleted") return reply.code(410).send({ error: "Сайт удалён", code: "SITE_DELETED" });
     if (site.status === "suspended") return reply.code(409).send({ error: "Сайт снят администратором", code: "SITE_SUSPENDED" });
     if (body.routingMode === undefined && body.trailingSlash === undefined && body.googleVerification === undefined && body.yandexVerification === undefined) {
@@ -222,7 +227,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       ? site
       : await updateSeoSettings({
           siteId: site.id,
-          userId: auth.user.id,
+          userId: auth.billingSubjectId,
           routingMode: body.routingMode,
           effectiveRoutingMode: effective,
         });
@@ -243,7 +248,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const config = hostingConfig();
     if (!config.enabled) return reply.code(503).send({ error: "Публикация сейчас недоступна", code: "HOSTING_DISABLED" });
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     try {
       const domains = await domainsForSite(site.id);
       return await runHostingSeoAudit({ site, domains, publicDomain: config.publicDomain });
@@ -282,11 +287,11 @@ export async function registerHostingRoutes(app: FastifyInstance) {
         );
       }
       if (!existing || existing.status === "deleted") {
-        await assertHostingSiteSlot(auth.user.id, await accountPlanFor(auth.user.id));
+        await assertHostingSiteSlot(auth.billingSubjectId, await accountPlanFor(auth.billingSubjectId));
         await assertGlobalSiteLimit(config);
       }
-      const site = await createSite({ projectId: params.id, userId: auth.user.id, nodeId: siteNode, slug: requestedSlug });
-      await recordAudit({ action: "hosting.created", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
+      const site = await createSite({ projectId: params.id, userId: auth.billingSubjectId, nodeId: siteNode, slug: requestedSlug });
+      await recordAudit({ action: "hosting.created", actorType: "user", actorId: auth.actor.id, actorLabel: auth.actor.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
       return reply.code(existing ? 200 : 201).send({ site: publicSite(site), enabled: config.enabled, domain: config.publicDomain });
     } catch (error) {
       return sendHostingError(reply, error);
@@ -307,7 +312,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: error instanceof Error ? error.message : String(error), code: "INVALID_SLUG" });
     }
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id || site.status === "deleted") {
+    if (!site || site.userId !== auth.billingSubjectId || site.status === "deleted") {
       return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     }
     if (site.slug === desired) return publicSite(site);
@@ -352,8 +357,8 @@ export async function registerHostingRoutes(app: FastifyInstance) {
       await recordAudit({
         action: "hosting.slug.changed",
         actorType: "user",
-        actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorId: auth.actor.id,
+        actorLabel: auth.actor.email,
         target: site.id,
         targetLabel: site.slug + " -> " + desired,
         ip: request.ip,
@@ -369,10 +374,10 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сначала создайте сайт", code: "SITE_NOT_FOUND" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сначала создайте сайт", code: "SITE_NOT_FOUND" });
     try {
-      const started = await startPublish(site.id, auth.user.id, { id: auth.actor.id, email: auth.actor.email });
-      await recordAudit({ action: "hosting.publish.requested", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
+      const started = await startPublish(site.id, auth.user.id, { id: auth.actor.id, email: auth.actor.email }, auth.billingSubjectId);
+      await recordAudit({ action: "hosting.publish.requested", actorType: "user", actorId: auth.actor.id, actorLabel: auth.actor.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
       return reply.code(202).send({
         site: publicSite(started.site),
         release: { id: started.release.id, status: started.release.status, kind: started.release.kind, createdAt: started.release.createdAt },
@@ -387,10 +392,10 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     try {
-      const activated = await startRollback(site.id, auth.user.id, params.releaseId, { id: auth.actor.id, email: auth.actor.email });
-      await recordAudit({ action: "hosting.rolled.back", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug + ": " + params.releaseId, ip: request.ip }).catch(() => undefined);
+      const activated = await startRollback(site.id, auth.user.id, params.releaseId, { id: auth.actor.id, email: auth.actor.email }, auth.billingSubjectId);
+      await recordAudit({ action: "hosting.rolled.back", actorType: "user", actorId: auth.actor.id, actorLabel: auth.actor.email, target: site.id, targetLabel: site.slug + ": " + params.releaseId, ip: request.ip }).catch(() => undefined);
       return reply.send({
         site: publicSite(activated.site),
         release: { id: activated.release.id, status: activated.release.status, kind: activated.release.kind, createdAt: activated.release.createdAt },
@@ -405,7 +410,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id || site.status === "deleted") return reply.code(404).send({ error: "Сайт не найден" });
+    if (!site || site.userId !== auth.billingSubjectId || site.status === "deleted") return reply.code(404).send({ error: "Сайт не найден" });
     const siteAfter = await unpublishSite(site.id);
     // Сначала фиксируем намерение в БД, затем снимаем symlink. Если упасть между этими
     // шагами, reconcile увидит `unpublished` и уберёт current. Ответ 500, а не 200, если
@@ -421,7 +426,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     }
     await removeSeoOverlay(site.slug).catch(() => undefined);
     requestCustomDomainCaddyRefresh("site unpublished");
-    await recordAudit({ action: "hosting.unpublished", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
+    await recordAudit({ action: "hosting.unpublished", actorType: "user", actorId: auth.actor.id, actorLabel: auth.actor.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
     return siteAfter ? publicSite(siteAfter) : { removed: true };
   });
 
@@ -430,12 +435,12 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден" });
     await markSiteDeleted(site.id);
     await removeSeoOverlay(site.slug).catch(() => undefined);
     requestCustomDomainCaddyRefresh("site deleted");
     await reconcileSite(site.id).catch(error => console.warn("[hosting] не удалось удалить файлы сайта", error));
-    await recordAudit({ action: "hosting.deleted", actorType: "user", actorId: auth.user.id, actorLabel: auth.user.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
+    await recordAudit({ action: "hosting.deleted", actorType: "user", actorId: auth.actor.id, actorLabel: auth.actor.email, target: site.id, targetLabel: site.slug, ip: request.ip }).catch(() => undefined);
     return { deleted: true };
   });
 
@@ -444,7 +449,7 @@ export async function registerHostingRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id) return reply.code(404).send({ error: "Сайт не найден" });
+    if (!site || site.userId !== auth.billingSubjectId) return reply.code(404).send({ error: "Сайт не найден" });
     const releases = await listReleases(site.id, 100);
     const release = releases.find(item => item.id === params.releaseId);
     if (!release) return reply.code(404).send({ error: "Релиз не найден" });

@@ -26,7 +26,8 @@ export type PlanFeature =
   | "backgroundTerminal"
   | "interactiveTerminal"
   | "containerPreview"
-  | "ownAiProvider";
+  | "ownAiProvider"
+  | "companyWorkspace";
 
 export type PlanEntitlements = Readonly<Record<PlanFeature, boolean>>;
 
@@ -43,6 +44,7 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     interactiveTerminal: false,
     containerPreview: false,
     ownAiProvider: false,
+    companyWorkspace: false,
   }),
   pro: Object.freeze({
     staticHosting: true,
@@ -52,6 +54,7 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     interactiveTerminal: false,
     containerPreview: false,
     ownAiProvider: true,
+    companyWorkspace: false,
   }),
   team: Object.freeze({
     staticHosting: true,
@@ -61,6 +64,17 @@ const PLAN_ENTITLEMENTS: Readonly<Record<PlanId, PlanEntitlements>> = Object.fre
     interactiveTerminal: true,
     containerPreview: true,
     ownAiProvider: true,
+    companyWorkspace: true,
+  }),
+  enterprise: Object.freeze({
+    staticHosting: true,
+    serverlessFunctions: true,
+    backgroundJobs: true,
+    backgroundTerminal: true,
+    interactiveTerminal: true,
+    containerPreview: true,
+    ownAiProvider: true,
+    companyWorkspace: true,
   }),
 });
 
@@ -72,6 +86,7 @@ export const PLAN_FEATURE_LABELS: Readonly<Record<PlanFeature, string>> = Object
   interactiveTerminal: "терминал",
   containerPreview: "контейнерный предпросмотр",
   ownAiProvider: "своя модель агента",
+  companyWorkspace: "компании и отделы",
 });
 
 /** Минимальный тариф, на котором возможность появляется. */
@@ -83,12 +98,14 @@ const REQUIRED_PLAN: Readonly<Record<PlanFeature, PlanId>> = Object.freeze({
   interactiveTerminal: "team",
   containerPreview: "team",
   ownAiProvider: "pro",
+  companyWorkspace: "team",
 });
 
 const PLAN_NAMES: Readonly<Record<PlanId, string>> = Object.freeze({
   free: "Старт",
   pro: "Плюс",
   team: "Премиум",
+  enterprise: "Интерпрайз",
 });
 
 export function entitlementsFor(plan: PlanId): PlanEntitlements {

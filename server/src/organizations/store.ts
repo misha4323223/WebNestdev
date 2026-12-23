@@ -472,6 +472,19 @@ export async function detachOrgProject(orgId: string, projectId: string): Promis
   return removed;
 }
 
+/** Все id проектов, привязанных к компаниям: личный список проектов их не показывает. */
+export async function listAllOrganizationProjectIds(): Promise<string[]> {
+  if (isPostgresEnabled()) {
+    const sql = ydbQuery();
+    const [rows] = await sql<Array<{ project_id: string }>>`
+      SELECT project_id FROM ${sql.identifier(getTable("organization_projects"))}
+    `;
+    return rows.map(row => row.project_id);
+  }
+  const data = await readData();
+  return data.projects.map(project => project.projectId);
+}
+
 /** Проекты всех организаций пользователя: для общего списка проектов и роли редактора. */
 export async function listOrganizationProjectsForUser(userId: string): Promise<Array<{ projectId: string; orgId: string; role: OrgRole }>> {
   if (isPostgresEnabled()) {

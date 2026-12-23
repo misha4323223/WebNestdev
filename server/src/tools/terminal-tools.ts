@@ -12,7 +12,7 @@ import { markDependencyCache } from "../preview/dependencies.js";
 import { installCommandFor, lockfileOutOfSync, lockfileUpdateCommandFor, NODE_LOCKFILES, packageManagerFor } from "./package-manager.js";
 import { checkPlanCanBuildProject, PlanWorkRefusedError } from "../agent/plan-work-guard.js";
 import { assertPlanFeature, planAllows } from "../account/entitlements.js";
-import { accountPlanFor } from "../billing/store.js";
+import { planForSubject } from "../account/subject-plan.js";
 import { recordStorageMutation } from "../account/storage-quota.js";
 
 /**
@@ -134,8 +134,9 @@ registerTool({
     const requestedTimeout = typeof value.timeoutMs === "number" && Number.isFinite(value.timeoutMs)
       ? Math.min(MAX_COMMAND_TIMEOUT_MS, Math.max(1_000, Math.round(value.timeoutMs)))
       : undefined;
+    const subject = context.billingSubjectId ?? context.userId;
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: context.userId, command });
+    const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: subject, ...(context.plan ? { plan: context.plan } : {}), command });
     if (!plan.allowed) throw new PlanWorkRefusedError(plan.reason);
     // Рабочий каталог — реальный путь: ссылка внутри проекта не должна уводить команду из него.
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (value.cwd ?? ""));
@@ -154,7 +155,7 @@ registerTool({
         // На тарифах без фоновых команд подсказка «запустите через terminal.start» вела бы
         // агента в тупик, а кнопка фонового запуска — пользователя в отказ. Здесь остаётся
         // честный путь: больший timeoutMs или разбить работу на короткие шаги.
-        const plan=await accountPlanFor(context.userId).catch(()=>"free" as const);
+        const plan=context.plan??await planForSubject(subject).catch(()=>"free" as const);
         if(planAllows(plan,"backgroundTerminal"))return fallback;
         return {
           ok:false as const,
@@ -205,15 +206,16 @@ registerTool({
     if (refusal) return refusal;
     // Задание живёт отдельным контейнером до 5 минут и держит память хоста: это возможность
     // «Премиума». Отказ читает агент (а не пользователь) и получает замену — terminal.exec.
-    assertPlanFeature(await accountPlanFor(context.userId).catch(() => "free" as const), "backgroundTerminal");
+    const subject = context.billingSubjectId ?? context.userId;
+    assertPlanFeature(context.plan ?? await planForSubject(subject).catch(() => "free" as const), "backgroundTerminal");
     const sandbox = await getSandbox(context.projectId, context.userId);
-    const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: context.userId, command });
+    const plan = await checkPlanCanBuildProject({ root: sandbox.root, userId: subject, ...(context.plan ? { plan: context.plan } : {}), command });
     if (!plan.allowed) throw new PlanWorkRefusedError(plan.reason);
     const cwd = await resolveInsideSandbox(sandbox.root, sandbox.root + "/" + (typeof value.cwd === "string" ? value.cwd : ""));
     const started = await startSandboxJob(sandbox, context.userId, command, cwd, context.signal, () =>
       // Задание могло записать файлы уже после ответа агента: пересчитываем размер проекта,
       // иначе квота хранилища тарифа узнает о них только со следующей правкой.
-      recordStorageMutation(context.projectId, context.userId, { heavy: true }),
+      recordStorageMutation(context.projectId, subject, { heavy: true }),
     );
     // Установка в фоне не начнётся вовсе: сеть у задания та же, что у терминала. Сказать об этом
     // сразу дешевле, чем ждать пустой лог и повторять запуск.

@@ -1,7 +1,7 @@
 import { apiJson } from "./api";
 import type { PlanEntitlements } from "./entitlements-api";
 
-export type PlanId = "free" | "pro" | "team";
+export type PlanId = "free" | "pro" | "team" | "enterprise";
 export type PlanLimits = {
   projects: number;
   /** 10 запусков агента в день на бесплатном тарифе; null — дневного лимита нет (расход ограничен кредитами). */

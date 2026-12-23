@@ -78,10 +78,10 @@ export async function executeTool(call:ProviderToolCall,context:AgentContext){
     }
     // Счётчик браузерных проверок остаётся для аналитики. Дневной квоты у него больше нет:
     // расход ограничивают кредиты, лимит шагов и очередь Chromium.
-    await consumeUsageForCurrentPlan(context.request.userId,"browserChecks");
+    await consumeUsageForCurrentPlan(context.request.billingSubjectId??context.request.userId,"browserChecks");
   }
   if(storagePreCheckTools.has(call.name)||projectMemoryWrite){
-    await assertWithinCurrentPlan(context.request.userId);
+    await assertWithinCurrentPlan(context.request.billingSubjectId??context.request.userId);
   }
   // Тормоз по свободному месту хоста: при занятости выше порога установка, сборка и скачивание
   // не начинаются вовсе. `terminal.exec` проверяется по тексту команды: `rm`, `find -delete` и
@@ -94,9 +94,9 @@ export async function executeTool(call:ProviderToolCall,context:AgentContext){
   // а остановка запуска передаётся внутрь инструмента, чтобы ожидание закрылось вместе с ним.
   // Поиск в интернете разрешён только при включённом переключателе в панели ввода: флаг читается
   // здесь, поэтому его видят и web.search, и web.read, и ни один из них не обходит решение человека.
-  const result=await handler(call.arguments,{projectId:context.request.projectId,runId:context.runId,userId:context.request.userId,request:context.request,...(context.request.conversationId?{conversationId:context.request.conversationId}:{}),...(context.root?{root:context.root}:{}),emit:context.emit,...(context.request.plan?{plan:context.request.plan}:{}),...(context.model?{model:context.model}:{}),webSearchEnabled:context.request.webSearch===true,browserCheckEnabled:context.request.browserCheck===true,...(context.signal?{signal:context.signal}:{}),...(context.scout?{scout:context.scout}:{}),...(context.writer?{writer:context.writer}:{})});
+  const result=await handler(call.arguments,{projectId:context.request.projectId,runId:context.runId,userId:context.request.userId,...(context.request.billingSubjectId?{billingSubjectId:context.request.billingSubjectId}:{}),...(context.request.organizationId?{organizationId:context.request.organizationId}:{}),...(context.request.actorId?{actorId:context.request.actorId}:{}),request:context.request,...(context.request.conversationId?{conversationId:context.request.conversationId}:{}),...(context.root?{root:context.root}:{}),emit:context.emit,...(context.request.plan?{plan:context.request.plan}:{}),...(context.model?{model:context.model}:{}),webSearchEnabled:context.request.webSearch===true,browserCheckEnabled:context.request.browserCheck===true,...(context.signal?{signal:context.signal}:{}),...(context.scout?{scout:context.scout}:{}),...(context.writer?{writer:context.writer}:{})});
   if(storagePostRecordTools.has(call.name)||projectMemoryWrite){
-    await recordStorageMutation(context.request.projectId, context.request.userId, {
+    await recordStorageMutation(context.request.projectId, context.request.billingSubjectId??context.request.userId, {
       heavy: heavyStorageMutationTools.has(call.name),
     });
   }

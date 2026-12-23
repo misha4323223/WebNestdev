@@ -12,6 +12,7 @@ import { addHostingAbuseChecks, dropHostingAbuseChecks } from "./011-hosting-abu
 import { addCanvasTasks, dropCanvasTasks } from "./012-canvas-tasks.js";
 import { addOrganizations, dropOrganizations } from "./013-organizations.js";
 import { addCompanyBilling, dropCompanyBilling } from "./014-company-billing.js";
+import { addCompanyWorkspace, dropCompanyWorkspace } from "./015-company-workspace.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -35,6 +36,7 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 12, name: "canvas-tasks", up: addCanvasTasks, down: dropCanvasTasks },
   { version: 13, name: "organizations", up: addOrganizations, down: dropOrganizations },
   { version: 14, name: "company-billing", up: addCompanyBilling, down: dropCompanyBilling },
+  { version: 15, name: "company-workspace", up: addCompanyWorkspace, down: dropCompanyWorkspace },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

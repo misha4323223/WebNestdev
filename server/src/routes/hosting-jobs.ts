@@ -30,7 +30,7 @@ export async function registerHostingJobRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id || site.status === "deleted") {
+    if (!site || site.userId !== auth.billingSubjectId || site.status === "deleted") {
       return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     }
     const jobs = await listJobs({
@@ -47,7 +47,7 @@ export async function registerHostingJobRoutes(app: FastifyInstance) {
     const auth = await requireProject(request, reply, params.id);
     if (!auth) return;
     const site = await getSiteByProject(params.id);
-    if (!site || site.userId !== auth.user.id || site.status === "deleted") {
+    if (!site || site.userId !== auth.billingSubjectId || site.status === "deleted") {
       return reply.code(404).send({ error: "Сайт не найден", code: "SITE_NOT_FOUND" });
     }
     const body = z.object({

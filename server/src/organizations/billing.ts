@@ -1,4 +1,9 @@
 import { createNotification } from "../account/notification-store.js";
+import { PLAN_CATALOG } from "../account/plans.js";
+import { getStorageOverview, type StorageOverview } from "../account/storage-quota.js";
+import { getCreditBudget } from "../account/usage-store.js";
+import { getUser } from "../auth/auth-store.js";
+import { getProject } from "../project-store.js";
 import { notifyCompanyInvoiceClaimed, notifyCompanyInvoiceConfirmed } from "../push/events.js";
 import {
   activePlans,
@@ -8,15 +13,20 @@ import {
   planById,
   priceForPlan,
   sellerMissingFields,
+  type CompanyBillingSettings,
   type CompanyPlan,
+  type CompanyPlanLevel,
   type CompanySeller,
 } from "./billing-settings.js";
 import {
   addDaysIso,
   companyBillingSummary,
+  companyLimits,
   extendedPaidUntil,
   type CompanyBillingSummary,
 } from "./billing-state.js";
+import { grantOrganizationCredits, organizationCreditUsageSummary } from "./credits.js";
+import { orgSubjectId } from "./subject.js";
 import {
   appendOrgAudit,
   claimOrgInvoicePayment,
@@ -25,6 +35,7 @@ import {
   getOrganization,
   listOrgInvoices,
   listOrgMembers,
+  listOrgProjects,
   markOrgInvoicePaid,
   setOrgInvoiceReceipt,
   startOrgPilot,
@@ -46,10 +57,139 @@ export async function organizationAccessMode(orgId: string): Promise<"full" | "r
   return companyBillingSummary(org, settings).accessMode;
 }
 
+/** Что входит в тариф компании на её уровне («Плюс», «Премиум» или «Интерпрайз»). */
+export type CompanyIncludedLimits = {
+  levelName: string;
+  storageBytes: number;
+  databaseBytes: number;
+  functionsPerSite: number;
+  imagesPerDay: number | null;
+  webSearchesPerDay: number | null;
+  customDomains: number;
+  /** SSO-вход: возможность тарифа «Интерпрайз» (сам вход подключается отдельно). */
+  sso: boolean;
+  /** Журнал аудита: входит в «Интерпрайз»; маршрут `/api/organizations/:id/audit` работает на всех уровнях. */
+  auditLog: boolean;
+  /** Приоритетная поддержка: признак тарифа «Интерпрайз». */
+  prioritySupport: boolean;
+};
+
+/** Кредиты компании за месяц: пул тарифа, остаток и расход по сотрудникам и проектам. */
+export type CompanyCreditView = {
+  month: string;
+  used: number;
+  /** Месячный пул тарифа и надбавки; докупленные и подаренные кредиты сюда не входят. */
+  planLimit: number;
+  /** Общий лимит: пул тарифа плюс неистраченные дополнительные кредиты. */
+  limit: number;
+  bonus: number;
+  purchased: number;
+  remaining: number;
+  perMonth: number;
+  byMember: Array<{ userId: string; email: string; credits: number }>;
+  byProject: Array<{ projectId: string; name: string; credits: number }>;
+};
+
+export type CompanyStorageView = {
+  usedBytes: number;
+  hostingBytes: number;
+  mediaBytes: number;
+  limitBytes: number;
+  state: StorageOverview["state"];
+  projects: StorageOverview["projects"];
+};
+
+export type CompanyWorkspaceUsage = {
+  level: CompanyPlanLevel;
+  included: CompanyIncludedLimits;
+  credits: CompanyCreditView;
+  storage: CompanyStorageView;
+};
+
+/** Общий расход компании: кредиты и хранилище по её subject `org:<id>`. */
+export async function companyWorkspaceUsage(
+  org: Organization,
+  settings: CompanyBillingSettings,
+  now = new Date(),
+): Promise<CompanyWorkspaceUsage> {
+  const limits = companyLimits(org, settings);
+  const subject = orgSubjectId(org.id);
+  const [budget, usage, storage, members, links] = await Promise.all([
+    getCreditBudget(subject, limits.level, now),
+    organizationCreditUsageSummary(org.id, now),
+    getStorageOverview(subject, limits.level).catch(() => ({
+      usedBytes: 0, hostingBytes: 0, mediaBytes: 0, limitBytes: PLAN_CATALOG[limits.level].limits.storageBytes,
+      state: "ok" as const, measuredAt: null, projects: [],
+    })),
+    listOrgMembers(org.id),
+    listOrgProjects(org.id),
+  ]);
+  const [memberEmails, projectNames] = await Promise.all([
+    Promise.all(members.map(async member => ({
+      userId: member.userId,
+      email: (await getUser(member.userId).catch(() => null))?.email ?? member.email ?? member.userId,
+    }))),
+    Promise.all(links.map(async link => {
+      const project = await getProject(link.projectId).catch(() => null);
+      return { projectId: link.projectId, name: project?.name ?? link.projectId };
+    })),
+  ]);
+  const catalog = PLAN_CATALOG[limits.level].limits;
+  const byMember = memberEmails
+    .map(member => ({ ...member, credits: usage.byActor.get(member.userId) ?? 0 }))
+    .filter(item => item.credits > 0)
+    .sort((a, b) => b.credits - a.credits);
+  const byProject = projectNames
+    .map(project => ({ ...project, credits: usage.byProject.get(project.projectId) ?? 0 }))
+    .filter(item => item.credits > 0)
+    .sort((a, b) => b.credits - a.credits);
+  const enterprise = limits.level === "enterprise";
+  return {
+    level: limits.level,
+    included: {
+      levelName: PLAN_CATALOG[limits.level].name,
+      storageBytes: catalog.storageBytes,
+      databaseBytes: catalog.databaseBytes,
+      functionsPerSite: catalog.functionsPerSite,
+      imagesPerDay: catalog.imagesPerDay,
+      webSearchesPerDay: catalog.webSearchesPerDay,
+      customDomains: catalog.customDomains,
+      sso: enterprise,
+      auditLog: enterprise,
+      prioritySupport: enterprise,
+    },
+    credits: {
+      month: budget.month,
+      used: budget.used,
+      planLimit: budget.planLimit,
+      limit: budget.limit,
+      bonus: budget.bonus,
+      purchased: budget.purchased,
+      remaining: budget.remaining,
+      perMonth: limits.creditsPerMonth,
+      byMember,
+      byProject,
+    },
+    storage: {
+      usedBytes: storage.usedBytes,
+      hostingBytes: storage.hostingBytes,
+      mediaBytes: storage.mediaBytes,
+      limitBytes: storage.limitBytes,
+      state: storage.state,
+      projects: storage.projects,
+    },
+  };
+}
+
 export type CompanyBillingView = CompanyBillingSummary & {
   sellerReady: boolean;
   canCreateInvoice: boolean;
-  plans: Array<Pick<CompanyPlan, "id" | "name" | "description" | "monthlyPriceRub" | "yearlyPriceRub" | "seats" | "projects">>;
+  seatsUsed: number;
+  projectsUsed: number;
+  included: CompanyIncludedLimits;
+  credits: CompanyCreditView;
+  storage: CompanyStorageView;
+  plans: Array<Pick<CompanyPlan, "id" | "name" | "description" | "monthlyPriceRub" | "yearlyPriceRub" | "seats" | "projects" | "level" | "creditsPerMonth">>;
 };
 
 export async function companyBillingView(org: Organization): Promise<CompanyBillingView> {
@@ -64,13 +204,50 @@ export async function companyBillingView(org: Organization): Promise<CompanyBill
     yearlyPriceRub: plan.yearlyPriceRub,
     seats: plan.seats,
     projects: plan.projects,
+    level: plan.level,
+    creditsPerMonth: plan.creditsPerMonth,
   }));
+  const [workspace, members, links] = await Promise.all([
+    companyWorkspaceUsage(org, settings),
+    listOrgMembers(org.id),
+    listOrgProjects(org.id),
+  ]);
   return {
     ...summary,
     sellerReady,
     canCreateInvoice: sellerReady && plans.some(plan => plan.monthlyPriceRub > 0),
+    seatsUsed: members.length,
+    projectsUsed: links.length,
+    included: workspace.included,
+    credits: workspace.credits,
+    storage: workspace.storage,
     plans,
   };
+}
+
+/** Начисляет компании дополнительные кредиты (действие владельца платформы). */
+export async function grantCompanyCredits(
+  orgId: string,
+  credits: number,
+  note: string,
+  actor: { id: string; email: string },
+): Promise<{ balance: number; credits: number }> {
+  const org = await getOrganization(orgId);
+  if (!org) throw new BillingError("Компания не найдена.", 404, "ORG_NOT_FOUND");
+  const amount = Math.round(Number(credits));
+  if (!Number.isInteger(amount) || amount < 1 || amount > 1_000_000) {
+    throw new BillingError("Кредиты — целое число от 1 до 1 000 000.", 400, "BAD_CREDITS");
+  }
+  const result = await grantOrganizationCredits(orgId, amount, note);
+  await appendOrgAudit({
+    orgId,
+    actorId: actor.id,
+    actorEmail: actor.email,
+    action: "credits.granted",
+    target: orgId,
+    details: { credits: result.credits, note: result.note, balance: result.balance },
+  });
+  return { balance: result.balance, credits: result.credits };
 }
 
 export type CreateInvoiceInput = {
@@ -96,7 +273,10 @@ export async function createCompanyInvoice(org: Organization, input: CreateInvoi
   if (amountRub <= 0) throw new BillingError("Для этого тарифа не задана цена. Обратитесь к владельцу платформы.", 409, "PLAN_PRICE_NOT_SET");
   const months = periodMonths(input.period);
   const periodLabel = input.period === "year" ? "12 месяцев" : "1 месяц";
-  const description = `${plan.name}: доступ к NestDev для компании, ${periodLabel}, ${plan.seats} ${plan.seats === 1 ? "место" : "мест"}`;
+  // У тарифа уровня «Интерпрайз» места не ограничены: в счёте 0 и текст без числа мест.
+  const seatsUnlimited = plan.level === "enterprise";
+  const seatsLabel = seatsUnlimited ? "без ограничения мест" : `${plan.seats} ${plan.seats === 1 ? "место" : "мест"}`;
+  const description = `${plan.name}: доступ к NestDev для компании, ${periodLabel}, ${seatsLabel}`;
   const invoice = await createOrgInvoice({
     orgId: org.id,
     legalName: input.legalName.trim(),
@@ -110,7 +290,7 @@ export async function createCompanyInvoice(org: Organization, input: CreateInvoi
     planName: plan.name,
     period: input.period,
     periodMonths: months,
-    seats: plan.seats,
+    seats: seatsUnlimited ? 0 : plan.seats,
     seller: { ...settings.seller },
     createdBy: input.actor.id,
   });

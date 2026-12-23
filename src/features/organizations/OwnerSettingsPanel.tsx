@@ -5,9 +5,13 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 import {
   savePlatformCompanyBillingSettings,
   type OrgPlan,
+  type OrgPlanLevel,
   type OrgSeller,
   type OwnerConsoleData,
 } from "../../lib/organizations-api";
+
+/** Пул кредитов по умолчанию для каждого уровня тарифа компании. */
+const LEVEL_CREDITS: Record<OrgPlanLevel, number> = { pro: 8000, team: 16000, enterprise: 32000 };
 
 type SellerField = { key: keyof OrgSeller; label: MessageKey; type?: string; wide?: boolean };
 
@@ -65,6 +69,13 @@ export function OwnerSettingsPanel({
     setPlans(current => current.map((plan, i) => i === index ? { ...plan, ...patch } : plan));
   }
 
+  /** Смена уровня: если пул кредитов был значением по умолчанию, подставляем новый дефолт. */
+  function changePlanLevel(index: number, plan: OrgPlan, level: OrgPlanLevel) {
+    const current = plan.level ?? "pro";
+    const credits = plan.creditsPerMonth ?? LEVEL_CREDITS[current];
+    updatePlan(index, { level, creditsPerMonth: credits === LEVEL_CREDITS[current] ? LEVEL_CREDITS[level] : credits });
+  }
+
   function addPlan() {
     setPlans(current => [...current, {
       id: planIdFrom("", current),
@@ -74,6 +85,8 @@ export function OwnerSettingsPanel({
       yearlyPriceRub: 0,
       seats: 5,
       projects: 3,
+      level: "pro",
+      creditsPerMonth: 8000,
       active: true,
     }]);
   }
@@ -185,11 +198,21 @@ export function OwnerSettingsPanel({
                 <label>{t("org.owner.planYearly")}
                   <input type="number" min={0} step={1} value={plan.yearlyPriceRub} onChange={event => updatePlan(index, { yearlyPriceRub: Math.max(0, Math.round(Number(event.target.value) || 0)) })} title={t("org.owner.planYearlyHint")}/>
                 </label>
-                <label>{t("org.owner.planSeats")}
-                  <input type="number" min={1} step={1} value={plan.seats} onChange={event => updatePlan(index, { seats: Math.max(1, Math.round(Number(event.target.value) || 1)) })} required/>
+                <label title={plan.level === "enterprise" ? t("org.billing.seatsUnlimited") : undefined}>{t("org.owner.planSeats")}
+                  <input type="number" min={1} step={1} value={plan.seats} disabled={plan.level === "enterprise"} onChange={event => updatePlan(index, { seats: Math.max(1, Math.round(Number(event.target.value) || 1)) })} required/>
                 </label>
                 <label>{t("org.owner.planProjects")}
                   <input type="number" min={0} step={1} value={plan.projects} onChange={event => updatePlan(index, { projects: Math.max(0, Math.round(Number(event.target.value) || 0)) })}/>
+                </label>
+                <label title={t("org.owner.planLevelHint")}>{t("org.owner.planLevel")}
+                  <select value={plan.level ?? "pro"} onChange={event => changePlanLevel(index, plan, event.target.value as OrgPlanLevel)}>
+                    <option value="pro">{t("org.usage.level.pro")}</option>
+                    <option value="team">{t("org.usage.level.team")}</option>
+                    <option value="enterprise">{t("org.usage.level.enterprise")}</option>
+                  </select>
+                </label>
+                <label title={t("org.owner.planLevelHint")}>{t("org.owner.planCredits")}
+                  <input type="number" min={0} step={100} value={plan.creditsPerMonth ?? LEVEL_CREDITS[plan.level ?? "pro"]} onChange={event => updatePlan(index, { creditsPerMonth: Math.max(0, Math.round(Number(event.target.value) || 0)) })} required/>
                 </label>
                 <label className="owner-plan-desc">{t("org.owner.planDescription")}
                   <input value={plan.description} onChange={event => updatePlan(index, { description: event.target.value })} maxLength={300}/>

@@ -10,6 +10,33 @@
 внутри этого репозитория не создаём: сначала появляются API и описание в `docs/ADMIN_API.md`,
 затем поле подключает приложение.
 
+## Обновление 2026-12-23: тарифы компаний «Плюс» / «Премиум» / «Интерпрайз»
+
+- Модель тарифов: «Плюс» — личный (без компаний), «Премиум» — командный (компания до 5 мест,
+  общие кредиты, приглашения, роли), «Интерпрайз» — для компаний (без ограничения мест, 32 000
+  кредитов, 50 ГБ, SSO, журнал аудита, приоритетная поддержка).
+- API удалённой админки (Bearer, без cookie): `GET /api/admin/company-billing`, `PUT .../settings`,
+  `POST .../organizations/:orgId/invoices/:invoiceId/confirm`, `POST .../invoices/:invoiceId/receipt`,
+  `POST .../organizations/:orgId/extend`, `POST .../organizations/:orgId/credits` — без изменений
+  маршрутов; в `organizations[].usage` добавлено `included` (`levelName`, лимиты уровня и флаги
+  `sso`, `auditLog`, `prioritySupport`).
+- У тарифа компании три уровня `level`: `pro` (кредиты по умолчанию 8 000), `team` (16 000),
+  `enterprise` (32 000). У `enterprise` места не ограничены: `billing.seats: 0`, `usage.seatLimit:
+  null`, в счёте «без ограничения мест» и `seats: 0`. SSO-вход сам пока не реализован — только
+  признак тарифа.
+- Личные тарифы: `POST /api/admin/users/:id/plan` принимает `enterprise`; `GET/POST /api/admin/plans`
+  работают с тремя платными тарифами (`pro`, `team`, `enterprise`; `enterprise` в `POST`
+  необязателен).
+- Контракт API: `docs/ADMIN_API.md`, раздел 16 (переписан полностью), разделы 3, 7.7, 7.10.
+- Задание для агента приложения админки (экраны, поля, тексты, сценарии, чек-лист):
+  `docs/ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md`.
+- Код: `server/src/routes/admin-company-billing.ts`, `server/src/organizations/admin-actions.ts`,
+  `server/src/organizations/owner-console.ts`, `server/src/organizations/billing-state.ts`.
+- Проверено на сервере: `tsc` (сервер и веб), `biome`, тесты `admin-company-billing`,
+  `company-workspace`, `org-levels`, `entitlements`, `plan-settings`, сборка `npm run build`.
+- Что осталось на стороне приложения: обновить экран «Оплата компаний» и экран личных тарифов по
+  заданию `ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md`; живой клиент Expo/Electron не проверялся.
+
 ## Обновление 2026-12-22: оплата компаний и push
 
 - API (Bearer, без cookie): `GET /api/admin/company-billing`, `PUT /api/admin/company-billing/settings`,

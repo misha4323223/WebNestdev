@@ -78,7 +78,7 @@ import { blockedVerificationNotice,verificationBlockerFromError,verificationBloc
 import { verificationWaivedNotice,withUnverifiedNote } from "./agent/verification-note.js";
 import { getPlatformProviderConfig } from "./provider/platform-provider.js";
 import { createModelChainProvider } from "./provider/model-chain.js";
-import { resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platform/platform-models.js";
+import { platformModelPlanFor, resolvePaidPlatformModel, type PaidPlatformModelChoice } from "./platform/platform-models.js";
 import { createFreeModelRoute } from "./provider/free-model.js";
 import { cacheHitRate } from "./provider/prompt-caching.js";
 import { getSandbox } from "./sandbox-manager.js";
@@ -122,6 +122,7 @@ export class AgentRuntime {
       platformModel=!config;
       const defaultPlatformConfig=getPlatformProviderConfig();
       const requestedModel=request.model?.trim();
+      const modelPlan=platformModelPlanFor(request.plan);
       // Бесплатный тариф без своего ключа идёт через бесплатную модель с резервом на платформенную.
       // Платные тарифы и проекты со своим провайдером сюда не попадают — у них всё как раньше.
       const freeRoute=!config&&request.plan==="free"?createFreeModelRoute():null;
@@ -133,7 +134,7 @@ export class AgentRuntime {
         if(request.plan==="free"){
           if(requestedModel&&requestedModel!=="nestdev-air")throw platformModelUnavailable("Эта модель доступна только на платном тарифе");
         }else if(requestedModel&&requestedModel!=="nestdev"){
-          platformChoice=await resolvePaidPlatformModel(requestedModel,request.plan,defaultPlatformConfig);
+          platformChoice=await resolvePaidPlatformModel(requestedModel,modelPlan??"team",defaultPlatformConfig);
           if(!platformChoice)throw platformModelUnavailable("Модель недоступна на вашем тарифе или ещё не настроена");
         }
       }else if(!config&&requestedModel&&requestedModel!=="nestdev"){
@@ -144,7 +145,7 @@ export class AgentRuntime {
       // fills the default for a paid platform run. A tier that is not configured falls back to the
       // main model, so enabling the flag without a catalog entry changes nothing.
       const modelRouter=agentFeatureEnabled("modelRouter");
-      const routedTask=modelRouter&&!config&&(request.plan==="pro"||request.plan==="team")&&!requestedModel
+      const routedTask=modelRouter&&!config&&modelPlan&&!requestedModel
         ? classifyRouteTask({
             mode:request.mode==="planner"?"planner":"developer",
             planning:request.planning===true,
@@ -154,9 +155,9 @@ export class AgentRuntime {
           })
         : null;
       let routedChoice:PaidPlatformModelChoice|null=null;
-      if(routedTask&&(request.plan==="pro"||request.plan==="team")){
+      if(routedTask&&modelPlan){
         const route=routeModel(routedTask,{main:"nestdev",max:"max",mini:"mini"});
-        if(route&&route.tier!=="main")routedChoice=await resolvePaidPlatformModel(route.id,request.plan,defaultPlatformConfig);
+        if(route&&route.tier!=="main")routedChoice=await resolvePaidPlatformModel(route.id,modelPlan,defaultPlatformConfig);
         console.log("[agent] model router: task="+routedTask+" tier="+(route?.tier??"main")+" model="+(routedChoice?.id??"nestdev")+(route&&route.tier!=="main"&&!routedChoice?" (не настроена, остаётся основная)":""));
       }
       const chosenModel=routedChoice??platformChoice;
@@ -165,7 +166,7 @@ export class AgentRuntime {
       usageCreditRates=freeRoute||request.plan==="free"?null:chosenModel?.creditRates??mainCreditRates();
       // Свой провайдер проекта важнее цепочки: цепочка — резерв платформенных моделей, а ключ
       // пользователя платформа не оплачивает и подменять его своими моделями не должна.
-      const chainPlan=request.plan==="pro"||request.plan==="team"?request.plan:undefined;
+      const chainPlan=modelPlan??undefined;
       const provider=freeRoute?.provider??(config?createProvider(config):await createModelChainProvider({id:usageModelId,config:platformConfig,...(chainPlan?{plan:chainPlan}:{})}));
       const mode=request.mode==="planner"?"planner":"developer";
       // Карта репозитория — экспериментальный путь этапа 1. Флаг читается один раз на запуск:
@@ -179,7 +180,7 @@ export class AgentRuntime {
       // Расширение русского описательного запроса: только при включённом флаге, включённой карте
       // репозитория, платном тарифе и без своего провайдера. Нет `mini` — работает старый путь.
       let expandQuery:((task:string)=>Promise<string|null>)|undefined;
-      const expansionPlan=request.plan==="pro"||request.plan==="team"?request.plan:undefined;
+      const expansionPlan=modelPlan;
       if(repoMap&&mode==="developer"&&agentFeatureEnabled("queryExpansion")&&!config&&expansionPlan){
         expandQuery=await createPlatformQueryExpansion(expansionPlan,defaultPlatformConfig,signal);
       }
@@ -384,13 +385,13 @@ export class AgentRuntime {
       // usage joins the run total; `model_usage` still records the run's starting model row.
       let reviewProvider=provider;
       let reviewModel=model;
-      if(modelRouter&&reviewerEnabled&&!config&&(request.plan==="pro"||request.plan==="team")){
+      if(modelRouter&&reviewerEnabled&&!config&&modelPlan){
         const reviewRoute=routeModel("review",{main:"nestdev",max:"max"});
         if(reviewRoute?.tier==="max"){
           try{
-            const reviewChoice=await resolvePaidPlatformModel(reviewRoute.id,request.plan,defaultPlatformConfig);
+            const reviewChoice=await resolvePaidPlatformModel(reviewRoute.id,modelPlan,defaultPlatformConfig);
             if(reviewChoice&&reviewChoice.config.model!==model){
-              reviewProvider=await createModelChainProvider({id:reviewChoice.id,config:reviewChoice.config,plan:request.plan});
+              reviewProvider=await createModelChainProvider({id:reviewChoice.id,config:reviewChoice.config,plan:modelPlan});
               reviewModel=reviewChoice.config.model;
               console.log("[agent] review model: "+reviewChoice.id);
             }
@@ -617,14 +618,14 @@ export class AgentRuntime {
           planItems:working.plan?.items?.length??0,
           resumed:Boolean(request.resume),
         });
-        if(modelRouter&&!escalationAttempted&&!config&&consecutiveVerifyFailures>=2&&(request.plan==="pro"||request.plan==="team")){
+        if(modelRouter&&!escalationAttempted&&!config&&consecutiveVerifyFailures>=2&&modelPlan){
           escalationAttempted=true;
           const currentTier=usageModelId==="mini"?"mini":usageModelId==="max"?"max":"main";
           for(const tier of escalationTiers(currentTier)){
             try{
-              const choice=await resolvePaidPlatformModel(tier==="main"?"nestdev":tier,request.plan,defaultPlatformConfig);
+              const choice=await resolvePaidPlatformModel(tier==="main"?"nestdev":tier,modelPlan,defaultPlatformConfig);
               if(!choice||choice.config.model===activeModel)continue;
-              activeProvider=await createModelChainProvider({id:choice.id,config:choice.config,plan:request.plan});
+              activeProvider=await createModelChainProvider({id:choice.id,config:choice.config,plan:modelPlan});
               activeModel=choice.config.model;
               console.log("[agent] model escalation: "+consecutiveVerifyFailures+" неудачные проверки, модель "+choice.id);
               break;
@@ -1138,7 +1139,7 @@ export class AgentRuntime {
         try{
           // Кэш входит в promptTokens и стоит дешевле: передаём его, чтобы не списать полную ставку.
           const credits=usageCreditRates?creditsForUsage(usageCreditRates,usageTotals.promptTokens,usageTotals.completionTokens,usageTotals.cachedPromptTokens):0;
-          await recordRunUsage(request.userId,{runId,projectId:request.projectId,conversationId:request.conversationId,model:usageModel,modelId:usageModelId,promptTokens:usageTotals.promptTokens,completionTokens:usageTotals.completionTokens,cachedPromptTokens:usageTotals.cachedPromptTokens,credits,estimated:usageTotals.estimated});
+          await recordRunUsage(request.billingSubjectId??request.userId,{runId,projectId:request.projectId,conversationId:request.conversationId,model:usageModel,modelId:usageModelId,promptTokens:usageTotals.promptTokens,completionTokens:usageTotals.completionTokens,cachedPromptTokens:usageTotals.cachedPromptTokens,credits,estimated:usageTotals.estimated,kind:"agent",...(request.organizationId?{organizationId:request.organizationId}:{}),...(request.actorId?{actorId:request.actorId}:{})});
         }catch(error){console.error("Failed to record run usage",error);}
       }
     }

@@ -104,10 +104,12 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
-      const listed = await listMediaObjects(config, user.id, params.id);
-      const scan = await usageFor(config, user.id, params.id, listed.objects.map(object => object.url));
+      const listed = await listMediaObjects(config, subject, params.id);
+      const scan = await usageFor(config, subject, params.id, listed.objects.map(object => object.url));
       return {
         objects: listed.objects.map(object => ({
           ...object,
@@ -127,6 +129,8 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const body = z.object({
@@ -136,14 +140,14 @@ export async function registerMediaRoutes(app: FastifyInstance) {
         // Замена: новый файл пишется в тот же ключ, поэтому URL в коде остаётся прежним.
         replaceKey: z.string().min(1).max(2000).optional(),
       }).parse(request.body);
-      if (body.replaceKey && !mediaKeyBelongsTo(config, body.replaceKey, user.id, params.id)) {
+      if (body.replaceKey && !mediaKeyBelongsTo(config, body.replaceKey, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
       // При замене в квоте считается только прирост: старый объект уже занимает место.
       const oldBytes = body.replaceKey ? (await headMediaObject(config, body.replaceKey)).bytes : 0;
-      await assertMediaQuota(user.id, Math.max(0, body.size - oldBytes));
+      await assertMediaQuota(subject, Math.max(0, body.size - oldBytes));
       const upload = await createMultipartUpload(config, {
-        userId: user.id,
+        userId: subject,
         projectId: params.id,
         name: body.name,
         size: body.size,
@@ -164,13 +168,15 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const body = z.object({ key: z.string().min(1).max(2000), force: z.boolean().optional() }).parse(request.body);
-      if (!mediaKeyBelongsTo(config, body.key, user.id, params.id)) {
+      if (!mediaKeyBelongsTo(config, body.key, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
-      const scan = await usageFor(config, user.id, params.id, [mediaPublicUrl(config, body.key)]);
+      const scan = await usageFor(config, subject, params.id, [mediaPublicUrl(config, body.key)]);
       const used = scan?.usage.values().next().value;
       if (!body.force && (!scan || (used && used.count > 0))) {
         return reply.code(409).send({
@@ -181,7 +187,7 @@ export async function registerMediaRoutes(app: FastifyInstance) {
         });
       }
       await deleteMediaObject(config, body.key);
-      invalidateMediaUsage(user.id);
+      invalidateMediaUsage(subject);
       return { deleted: true };
     } catch (error) {
       return sendMediaError(reply, error);
@@ -197,16 +203,18 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const body = z.object({
         key: z.string().min(1).max(2000),
         name: z.string().trim().min(1).max(300),
       }).parse(request.body);
-      if (!mediaKeyBelongsTo(config, body.key, user.id, params.id)) {
+      if (!mediaKeyBelongsTo(config, body.key, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
-      const scan = await usageFor(config, user.id, params.id, [mediaPublicUrl(config, body.key)]);
+      const scan = await usageFor(config, subject, params.id, [mediaPublicUrl(config, body.key)]);
       const used = scan?.usage.values().next().value;
       if (!scan || (used && used.count > 0)) {
         return reply.code(409).send({
@@ -217,12 +225,12 @@ export async function registerMediaRoutes(app: FastifyInstance) {
         });
       }
       const result = await renameMediaObject(config, {
-        userId: user.id,
+        userId: subject,
         projectId: params.id,
         key: body.key,
         name: body.name,
       });
-      invalidateMediaUsage(user.id);
+      invalidateMediaUsage(subject);
       return result;
     } catch (error) {
       return sendMediaError(reply, error);
@@ -238,6 +246,8 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const query = z.object({
@@ -245,7 +255,7 @@ export async function registerMediaRoutes(app: FastifyInstance) {
         uploadId: z.string().min(1).max(2000),
         partNumber: z.coerce.number().int().min(1).max(10_000),
       }).parse(request.query);
-      if (!mediaKeyBelongsTo(config, query.key, user.id, params.id)) {
+      if (!mediaKeyBelongsTo(config, query.key, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
       if (!Buffer.isBuffer(request.body) || !request.body.length) {
@@ -267,6 +277,8 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const body = z.object({
@@ -278,14 +290,14 @@ export async function registerMediaRoutes(app: FastifyInstance) {
           etag: z.string().min(1).max(200),
         })).min(1).max(10_000),
       }).parse(request.body);
-      if (!mediaKeyBelongsTo(config, body.key, user.id, params.id)) {
+      if (!mediaKeyBelongsTo(config, body.key, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
       // Размер в начале загрузки — обещание клиента, а не факт. На завершении проверяем
       // фактический размер ещё раз, иначе можно начать с одного байта и залить гигабайт.
       // Для замены старый объект ещё лежит в бакете: в квоту идёт только прирост.
-      const existing = await listMediaObjects(config, user.id, params.id).then(list => list.objects.find(object => object.key === body.key));
-      await assertMediaQuota(user.id, Math.max(0, body.bytes - (existing?.bytes ?? 0))).catch(async error => {
+      const existing = await listMediaObjects(config, subject, params.id).then(list => list.objects.find(object => object.key === body.key));
+      await assertMediaQuota(subject, Math.max(0, body.bytes - (existing?.bytes ?? 0))).catch(async error => {
         await abortMultipartUpload(config, body.key, body.uploadId).catch(() => undefined);
         throw error;
       });
@@ -296,7 +308,7 @@ export async function registerMediaRoutes(app: FastifyInstance) {
         expectedBytes: body.bytes,
         preserveOnMismatch: Boolean(existing),
       });
-      invalidateMediaUsage(user.id);
+      invalidateMediaUsage(subject);
       return result;
     } catch (error) {
       return sendMediaError(reply, error);
@@ -307,13 +319,15 @@ export async function registerMediaRoutes(app: FastifyInstance) {
     const params = z.object({ id: z.string().min(1) }).parse(request.params);
     const user = await requireProjectUser(request, reply, params.id);
     if (!user) return;
+    // Медиа проекта компании лежат под префиксом `org:<id>` и считаются в её квоте хранилища.
+    const subject = user.billingSubjectId ?? user.id;
     try {
       const config = configOrThrow();
       const body = z.object({
         key: z.string().min(1).max(2000),
         uploadId: z.string().min(1).max(2000),
       }).parse(request.body);
-      if (!mediaKeyBelongsTo(config, body.key, user.id, params.id)) {
+      if (!mediaKeyBelongsTo(config, body.key, subject, params.id)) {
         return reply.code(403).send({ error: "Этот ключ медиа не принадлежит проекту", code: "MEDIA_FOREIGN_KEY" });
       }
       await abortMultipartUpload(config, body.key, body.uploadId);

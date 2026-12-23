@@ -48,6 +48,8 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
   const enabled = Boolean(billing.paymentsEnabled);
   const recurring = AUTO_RENEW_UI && Boolean(billing.subscription?.recurringAvailable);
   const paidPlan = plan.id !== "free";
+  // «Интерпрайз» продаётся через отдел продаж, по счёту: оплаты картой у него нет.
+  const salesLed = plan.id === "enterprise";
   const subscription = billing.subscription;
   const activePaid = active && paidPlan;
   const activeUntil = activePaid ? subscription?.renewsAt ?? null : null;
@@ -156,6 +158,10 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
           <span>{activeUntil ? t("billing.plan.activePaid", { date: dateLabel(activeUntil) }) : t("billing.plan.activePeriod")}{t("billing.plan.activeTail")}</span>
         </div>
         {onTopUp && <button type="button" className="ghost-button" onClick={onTopUp}>{t("billing.plan.topUp")}</button>}
+      </div> : paidPlan && salesLed ? <div className="plan-detail-sales">
+        <a className="send-button plan-pay-button" href={`mailto:nestdev@mail.ru?subject=${encodeURIComponent(t("billing.plan.salesSubject", { plan: plan.name }))}`}>
+          <CreditCard size={14}/> {t("billing.plan.salesContact")}
+        </a>
       </div> : paidPlan && enabled ? <>
         {/* Промокод считается от месячной цены, поэтому при годовой оплате поле скрыто: сумма
             в нём разошлась бы со счётом. */}

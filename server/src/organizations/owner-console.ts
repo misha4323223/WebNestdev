@@ -8,9 +8,11 @@ import {
   SELLER_SOURCE_NOTE,
   sellerMissingFields,
   type CompanyBillingSettings,
+  type CompanyPlanLevel,
   type CompanySeller,
 } from "./billing-settings.js";
 import { companyBillingSummary } from "./billing-state.js";
+import { companyWorkspaceUsage, type CompanyCreditView, type CompanyIncludedLimits, type CompanyStorageView } from "./billing.js";
 import {
   getOrgPilot,
   listAllOrganizations,
@@ -33,6 +35,8 @@ export type OwnerOrganizationView = {
     paidUntil: string | null;
   };
   billing: ReturnType<typeof companyBillingSummary>;
+  /** Кредиты, лимиты и хранилище компании; `seatLimit: null` — без ограничения мест. */
+  usage: { level: CompanyPlanLevel; seatLimit: number | null; included: CompanyIncludedLimits; credits: CompanyCreditView; storage: CompanyStorageView };
   ownerEmail: string | null;
   membersCount: number;
   members: Array<{ userId: string; email: string; role: string }>;
@@ -93,16 +97,21 @@ export async function ownerConsoleData(now = Date.now()): Promise<OwnerConsoleDa
       const project = await getProject(link.projectId);
       return project ? { id: project.id, name: project.name, updatedAt: project.updatedAt, ownerId: project.userId } : null;
     }))).filter((item): item is NonNullable<typeof item> => item !== null);
-    const logins = await Promise.all(membersRaw.map(member => getUserLastSeenAt(member.userId).catch(() => null)));
+    const [logins, workspace] = await Promise.all([
+      Promise.all(membersRaw.map(member => getUserLastSeenAt(member.userId).catch(() => null))),
+      companyWorkspaceUsage(org, settings, new Date(now)),
+    ]);
     const lastLoginAt = latest(logins);
     const lastProjectUpdatedAt = latest(projects.map(project => project.updatedAt));
     const lastAuditAt = audit[0]?.at ?? null;
+    const billing = companyBillingSummary(org, settings, now);
     return {
       organization: {
         id: org.id, name: org.name, createdBy: org.createdBy, createdAt: org.createdAt, updatedAt: org.updatedAt,
         billingPlanId: org.billingPlanId, billingPeriod: org.billingPeriod, billingSeats: org.billingSeats, paidUntil: org.paidUntil,
       },
-      billing: companyBillingSummary(org, settings, now),
+      billing,
+      usage: { level: workspace.level, seatLimit: billing.seats > 0 ? billing.seats : null, included: workspace.included, credits: workspace.credits, storage: workspace.storage },
       ownerEmail: members.find(member => member.role === "owner")?.email ?? null,
       membersCount: membersRaw.length,
       members,
