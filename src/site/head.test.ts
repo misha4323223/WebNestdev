@@ -64,6 +64,21 @@ describe("SEO-шапка всех публичных страниц", () => {
   });
 });
 
+describe("JSON-LD главной", () => {
+  it("содержит FAQPage с вопросами о платформе и сайт-конструктор в описании", () => {
+    const page = buildPublicPages().find(item => item.path === "/");
+    expect(page).toBeDefined();
+    const head = renderHead(page!);
+    const graph = graphOf(head);
+    const faq = graph.find(item => item["@type"] === "FAQPage");
+    const entities = (faq?.mainEntity ?? []) as { name: string }[];
+    expect(entities.length).toBeGreaterThanOrEqual(5);
+    expect(entities.map(item => item.name)).toEqual(page!.faq?.map(item => item.question));
+    const website = graph.find(item => item["@type"] === "WebSite");
+    expect(website?.description).toContain("ИИ-конструктор сайтов");
+  });
+});
+
 describe("JSON-LD витрины", () => {
   it("содержит ItemList с теми же примерами, что и карточки страницы", () => {
     const page = buildPublicPages().find(item => item.path === "/showcase");

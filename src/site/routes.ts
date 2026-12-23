@@ -4,6 +4,7 @@ import { PRICING_FAQ, PRICING_PATH } from "../features/pricing/pricing-data";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
 import { STATUS_PATH } from "../features/status/status";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
+import { HOME_FAQ } from "./home-faq";
 import { ruDateToIso } from "./ru-date";
 
 /**
@@ -49,6 +50,7 @@ const HOME_PAGE: PublicPage = {
   type: "website",
   lastmod: "2026-12-23",
   image: SITE.url + "/landing/hero.webp",
+  faq: HOME_FAQ,
 };
 
 const PRICING_PAGE: PublicPage = {
@@ -149,7 +151,10 @@ export function buildPublicPages(): PublicPage[] {
       lastmod: landing.lastmod,
       image: SITE.url + landing.image,
       breadcrumb: [{ name: "Главная", path: "/" }, { name: landing.crumb, path: landing.path }],
-      software: { name: "NestDev", category: "DeveloperApplication" },
+      software: {
+        name: "NestDev",
+        category: landing.audience === "developer" ? "DeveloperApplication" : "DesignApplication",
+      },
       faq: landing.faq,
     })),
     PRICING_PAGE,

@@ -44,17 +44,7 @@
 .landing-page .lp-branch{display:grid;gap:12px;padding:26px;border:1px solid #d5aa7040;border-radius:20px;background:linear-gradient(145deg,#1a1b1d 0%,#111315 58%,#0d0f11 100%)}
 .landing-page .lp-branch h3{margin:0;font-size:21px;letter-spacing:-.02em}
 .landing-page .lp-branch p{margin:0;font-size:13px;line-height:1.65;color:#aaa69f}
-.landing-page .lp-branch-select{min-width:0}
-.landing-page .lp-branch-select summary{display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid #d8aa6d33;border-radius:12px;background:#ffffff05;color:#f2d5a5;font-size:13px;line-height:1.3;cursor:pointer;list-style:none;transition:border-color .2s,background .2s}
-.landing-page .lp-branch-select summary::-webkit-details-marker{display:none}
-.landing-page .lp-branch-select summary:after{content:"▾";color:#c9a16d;font-size:11px;transition:transform .2s}
-.landing-page .lp-branch-select[open] summary:after{transform:rotate(180deg)}
-.landing-page .lp-branch-select summary:hover{border-color:#d8aa6d99;background:#d8aa6d14}
-.landing-page .lp-branch-select summary:focus-visible{outline:2px solid #f2d5a5;outline-offset:2px}
-.landing-page .lp-branch-summary-label{flex:1}
-.landing-page .lp-branch-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border:1px solid #d8aa6d3d;border-radius:999px;background:#d8aa6d14;font-size:11px;font-weight:650;line-height:1}
 .landing-page .lp-branch-links{display:grid;gap:8px;margin-top:4px}
-.landing-page .lp-branch-select .lp-branch-links{max-height:300px;margin-top:8px;overflow-y:auto}
 .landing-page .lp-branch-links a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border:1px solid #d8aa6d33;border-radius:12px;background:#ffffff05;color:#f2d5a5;font-size:13px;transition:border-color .2s,background .2s}
 .landing-page .lp-branch-links a:after{content:"→";color:#c9a16d}
 .landing-page .lp-branch-links a:hover{border-color:#d8aa6d99;background:#d8aa6d14}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { registerTool } from "../tool-registry.js";
 import { askUser } from "../questions/pending-questions.js";
+import { recordQuestionAnswer } from "./push-confirmation.js";
 
 /**
  * Вопрос — тоже разговор с пользователем, поэтому он идёт через панель, а не через переписку:
@@ -114,6 +115,9 @@ registerTool({
     const resolution = await answer;
     if (resolution.ok) {
       const text = answerText(resolution.selected, resolution.custom);
+      // Ответ кнопкой не попадает в реплики пользователя: запоминаем его, чтобы «Да» в вопросе
+      // про отправку на GitHub считалось согласием для git.push.
+      recordQuestionAnswer({ projectId: context.projectId, userId: context.userId, question: parsed.question, answer: text });
       return {
         ok: true,
         answer: text,

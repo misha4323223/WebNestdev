@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BLOG_POSTS } from "./blog-posts";
-import { blogLandingLinks } from "./blog-landing-links";
-import { landingPage } from "../landing-pages/landing-pages";
+import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
+import { LANDING_PAGES, landingPage } from "../landing-pages/landing-pages";
 
 describe("ссылки из блога на посадочные страницы", () => {
   it("у каждой статьи есть ссылки только на существующие страницы", () => {
@@ -29,5 +29,18 @@ describe("ссылки из блога на посадочные страниц�
 
   it("неизвестная статья не получает ссылок", () => {
     expect(blogLandingLinks("net-takoj-stati", "ru")).toEqual([]);
+  });
+
+  it("каждая посадочная страница связана хотя бы с одной статьёй и есть в списке блога", () => {
+    const fromPosts = new Set(BLOG_POSTS.flatMap(post => blogLandingLinks(post.slug, "ru").map(link => link.href)));
+    const fromHub = allLandingLinks("ru").map(link => link.href);
+    expect(fromHub).toEqual(LANDING_PAGES.map(page => page.path));
+    for (const page of LANDING_PAGES) {
+      expect(fromPosts.has(page.path), page.path).toBe(true);
+      expect(fromHub, page.path).toContain(page.path);
+    }
+    const en = allLandingLinks("en");
+    expect(en.map(link => link.href)).toEqual(fromHub);
+    for (const link of en) expect(link.label).not.toMatch(/[а-яё]/i);
   });
 });

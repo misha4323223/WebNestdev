@@ -25,6 +25,10 @@ describe("llms.txt для ИИ-поиска", () => {
     expect(text).toContain("](" + SITE.url + "/llms-full.txt)");
     expect(text).toContain("Совместная работа");
     expect(text).toContain("Создано в NestDev");
+    expect(text).toContain("ИИ-конструктор сайтов и лендингов");
+    expect(text).toContain("не только облачная IDE");
+    expect(text).toContain("Можно ли создать сайт или лендинг в NestDev?");
+    expect(text).toContain("NestDev — это IDE или конструктор сайтов?");
   });
 
   it("все ссылки в llms.txt ведут на nestdev.ru и файл начинается по формату llmstxt.org", () => {

@@ -6,7 +6,10 @@ import { registerTool } from "../tool-registry.js";
 import { isSecretProjectPath } from "../secrets/secret-paths.js";
 import { findSecretEnvFiles } from "../sandbox/secret-mask.js";
 import { approveMutation } from "./mutation-approval.js";
+import { affirmativeReply, consumeQuestionPush, explicitPushRequest } from "./push-confirmation.js";
 import { logOrgProjectAction } from "../organizations/project-audit.js";
+
+export { explicitPushRequest } from "./push-confirmation.js";
 
 /**
  * Отсутствие git в образе песочницы — не состояние репозитория, а ответ оболочки
@@ -333,24 +336,6 @@ function pathJoin(root: string, relative: string) {
 }
 
 /**
- * Явная просьба отправить изменения в репозиторий.
- *
- * Отправка меняет чужой репозиторий, поэтому она не должна становиться «последним шагом
- * задачи»: без такой фразы в последнем сообщении человека вызов отклоняется, и модель сначала
- * спрашивает разрешение. Фраза ищется по смыслу, а не по одному слову: «запушь», «отправь на
- * GitHub», «выложи в репозиторий», «push».
- */
-export function explicitPushRequest(text: string) {
-  const value = text.toLowerCase();
-  if (!value.trim()) return false;
-  if (/запуш|пуш(ь|ни|ните|нуть)|\bpush\b/.test(value)) return true;
-  if (/(^|[^а-яё])пуш([^а-яё]|$)/.test(value)) return true;
-  const target = /(github|гитхаб|гитхабе|репозитор|repo)/.test(value);
-  if (!target) return false;
-  return /отправ|выгруз|залей|вылож|загрузи|обнови/.test(value);
-}
-
-/**
  * Отправка коммитов в подключённый репозиторий.
  *
  * Два замка, а не один. Первый — текст последнего сообщения человека: агент не отправляет
@@ -363,18 +348,22 @@ registerTool({
   name: "git.push",
   description:
     "Push the project's commits to the connected repository (GitHub, GitLab, GitVerse or SourceCraft). " +
-    "Call it ONLY when the user explicitly asked to push in this conversation, for example «запушь» or «отправь на GitHub». " +
+    "Call it ONLY when the user explicitly asked to push in this conversation, for example «запушь», «отправь на GitHub» or «да» in reply to your question about sending. " +
     "Never call it on your own initiative, as the last step of a task, or because the work is done: the push changes the user's repository. " +
     "The user sees a confirmation card and the push runs only after they allow it; if they decline, report that and do not retry. " +
     "Input: {} — no arguments.",
   parameters: { type: "object", additionalProperties: false, properties: {} },
   execute: async (_input, context) => {
-    const lastUser = [...(context.request?.messages ?? [])].reverse().find(message => message.role === "user");
-    const text = typeof lastUser?.content === "string" ? lastUser.content : "";
-    if (!explicitPushRequest(text)) {
+    const userMessages = (context.request?.messages ?? []).filter(message => message.role === "user");
+    const text = [...userMessages].reverse().map(message => message.content).find(content => typeof content === "string" && content.trim()) ?? "";
+    // Согласие даёт просьба словами, короткое «да» в чате или кнопка «Да» в окне вопроса
+    // (ответ кнопкой не попадает в реплики пользователя и запоминается отдельно).
+    const textAllows = explicitPushRequest(text) || affirmativeReply(text);
+    const buttonConsent = consumeQuestionPush(context.projectId, context.userId);
+    if (!textAllows && !buttonConsent) {
       throw new Error(
         "Пользователь не просил отправлять изменения в репозиторий. Спросите прямо: «Отправить изменения на GitHub?» — " +
-        "и вызывайте git.push только после ответа «да». Отправка не входит в завершение задачи.",
+        "и вызывайте git.push только после ответа «да» в чате или подтверждения кнопкой.",
       );
     }
     // Сводка нужна только для карточки: если её не удалось собрать, подтверждение всё равно

@@ -4,7 +4,7 @@ import { BrandWordmark } from "../../components/BrandWordmark";
 import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
-import { blogLandingLinks } from "./blog-landing-links";
+import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -81,8 +81,9 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
 }
 
 function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [featured, ...rest] = posts;
+  const landingLinks = allLandingLinks(locale);
 
   return <>
     <header className="blog-hero">
@@ -110,6 +111,14 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
         </div>
       </a>)}
     </div>
+
+    <section className="blog-cta" aria-labelledby="blog-cta-landings-title">
+      <h2 id="blog-cta-landings-title">{t("blog.ctaTitle")}</h2>
+      <p>{t("blog.ctaLead")}</p>
+      <div className="blog-cta-links">
+        {landingLinks.map(link => <a key={link.href} href={link.href}>{link.label} <ArrowUpRight size={12}/></a>)}
+      </div>
+    </section>
   </>;
 }
 

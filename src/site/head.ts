@@ -73,7 +73,7 @@ function siteGraph(): Record<string, unknown>[] {
     name: SITE.name,
     url: SITE.url,
     inLanguage: "ru-RU",
-    description: "NestDev — платформа для создания сайтов, веб-приложений и игр с ИИ-агентом на русском языке.",
+    description: "NestDev — российский ИИ-конструктор сайтов и лендингов без кода: ИИ-агент создаёт сайты, интернет-магазины, веб-приложения и игры по описанию на русском языке.",
     publisher: { "@id": organization["@id"] },
   };
   return [organization, website];

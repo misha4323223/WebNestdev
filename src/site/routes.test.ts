@@ -108,6 +108,15 @@ describe("карта публичных страниц", () => {
     expect(pages.filter(item => item.path === "/pricing").length).toBe(1);
   });
 
+  it("у главной есть FAQ о платформе, а у посадочных — верная категория приложения", () => {
+    const home = pageMeta("/");
+    expect(home?.faq?.length).toBeGreaterThanOrEqual(5);
+    expect(home?.faq?.some(item => item.question.includes("создать сайт или лендинг"))).toBe(true);
+    expect(home?.faq?.some(item => item.question.includes("IDE или конструктор сайтов"))).toBe(true);
+    expect(pageMeta("/sozdat-sajt-besplatno")?.software?.category).toBe("DesignApplication");
+    expect(pageMeta("/ai-ide")?.software?.category).toBe("DeveloperApplication");
+  });
+
   it("pageMeta находит страницу и не зависит от косой черты", () => {
     expect(pageMeta("/blog")?.path).toBe("/blog");
     expect(pageMeta("/blog/")?.path).toBe("/blog");

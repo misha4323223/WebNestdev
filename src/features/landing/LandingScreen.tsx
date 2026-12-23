@@ -7,9 +7,10 @@ import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
 import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 import { LANDING_PAGES } from "../landing-pages/landing-pages";
+import { HOME_FAQ } from "../../site/home-faq";
 
-// Ссылки в карточках направлений собраны в выпадающие списки: страниц становится больше,
-// а карточки должны оставаться компактными.
+// Ссылки на все посадочные страницы видны в карточках направлений: с главной поисковик
+// и человек попадают на каждую страницу.
 const BEGINNER_LANDING_PAGES = LANDING_PAGES.filter(page => page.audience === "beginner");
 const DEVELOPER_LANDING_PAGES = LANDING_PAGES.filter(page => page.audience === "developer");
 import "./landing.css";
@@ -412,32 +413,37 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             <article className="lp-branch">
               <h3>Для бизнеса и новичков</h3>
               <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
-              <details className="lp-branch-select">
-                <summary>
-                  <span className="lp-branch-summary-label">Выберите страницу</span>
-                  <span className="lp-branch-count" aria-hidden="true">{BEGINNER_LANDING_PAGES.length}</span>
-                </summary>
-                <div className="lp-branch-links">
-                  {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
-                </div>
-              </details>
+              <div className="lp-branch-links">
+                {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+              </div>
             </article>
             <article className="lp-branch">
               <h3>Для разработчиков</h3>
               <p>Облачная IDE, ИИ-агент и вайб-кодинг — от промпта до публикации.</p>
-              <details className="lp-branch-select">
-                <summary>
-                  <span className="lp-branch-summary-label">Выберите страницу</span>
-                  <span className="lp-branch-count" aria-hidden="true">{DEVELOPER_LANDING_PAGES.length}</span>
-                </summary>
-                <div className="lp-branch-links">
-                  {DEVELOPER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
-                </div>
-              </details>
+              <div className="lp-branch-links">
+                {DEVELOPER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+              </div>
             </article>
           </div>
         </div>
       </section>
+      {locale === "ru" && <section className="section" id="faq" aria-label="Частые вопросы о NestDev">
+        <div className="wrap">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">Частые вопросы</span>
+              <h2>Что можно создать в NestDev</h2>
+            </div>
+            <p>Коротко о платформе: сайты, лендинги и приложения с ИИ-агентом.</p>
+          </div>
+          <div className="lp-faq">
+            {HOME_FAQ.map(item => <article className="lp-faq-item" key={item.question}>
+              <h3>{item.question}</h3>
+              <p>{item.answer}</p>
+            </article>)}
+          </div>
+        </div>
+      </section>}
     </main>
     <footer>
       <div className="wrap foot">

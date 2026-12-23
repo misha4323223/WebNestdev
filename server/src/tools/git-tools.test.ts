@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { explicitPushRequest, filterSecretStatus, gitBinaryMissing, parseNumstat, redactSecretEnvDiff, secretPathspecExclusions } from "./git-tools.js";
+import { affirmativeReply, clearRecentQuestionAnswers, consumeQuestionPush, recordQuestionAnswer } from "./push-confirmation.js";
 import { getTool } from "../tool-registry.js";
 
 test("diff секретного файла выбрасывается целиком, а обычный остаётся", () => {
@@ -118,6 +119,45 @@ test("git.push с просьбой без панели подтверждени�
     request: { projectId: "p1", userId: "u1", messages: [{ role: "user", content: "запушь изменения" }] },
   }) as { pushed?: boolean };
   assert.equal(result.pushed, false);
+});
+
+test("короткое «да» и кнопка в вопросе про отправку дают согласие, отрицание и чужая тема — нет", async () => {
+  clearRecentQuestionAnswers();
+  const tool = getTool("git.push");
+  assert.ok(tool?.execute);
+  for (const text of ["да", "Да, отправляй", "отправь", "ок"]) {
+    assert.equal(affirmativeReply(text), true, text);
+  }
+  for (const text of ["нет", "не отправляй", "да нет", "давай сделаем лендинг", "отправь форму на почту"]) {
+    assert.equal(affirmativeReply(text), false, text);
+  }
+
+  // «да» в чате проходит словесный замок и доходит до карточки подтверждения (без панели — fail closed).
+  const afterYes = await tool.execute({}, {
+    projectId: "p1",
+    userId: "u1",
+    runId: "r1",
+    request: { projectId: "p1", userId: "u1", messages: [{ role: "user", content: "да" }] },
+  }) as { pushed?: boolean };
+  assert.equal(afterYes.pushed, false);
+
+  // Ответ кнопкой «Да» на вопрос агента тоже считается согласием, даже если в репликах его нет.
+  recordQuestionAnswer({ projectId: "p2", userId: "u2", question: "Отправить изменения на GitHub?", answer: "Да" });
+  assert.equal(consumeQuestionPush("p2", "u2"), true);
+  assert.equal(consumeQuestionPush("p2", "u2"), false, "согласие забирается один раз");
+  recordQuestionAnswer({ projectId: "p2", userId: "u2", question: "Отправить изменения на GitHub?", answer: "Нет" });
+  assert.equal(consumeQuestionPush("p2", "u2"), false);
+  recordQuestionAnswer({ projectId: "p2", userId: "u2", question: "Какой цвет кнопки?", answer: "Синий" });
+  assert.equal(consumeQuestionPush("p2", "u2"), false, "вопрос не про отправку");
+
+  const viaButton = await tool.execute({}, {
+    projectId: "p3",
+    userId: "u3",
+    runId: "r1",
+    request: { projectId: "p3", userId: "u3", messages: [{ role: "user", content: "сделай лендинг" }] },
+  }).catch((error: Error) => error);
+  assert.ok(viaButton instanceof Error, "без согласия по-прежнему отказ");
+  clearRecentQuestionAnswers();
 });
 
 test("ответ оболочки «git: not found» распознаётся как отсутствие git в образе", () => {
