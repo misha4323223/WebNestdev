@@ -9,9 +9,11 @@ import {
   requestPasswordReset,
   resendVerification,
   verifyEmail as confirmEmail,
+  type LoginResult,
   type VkAuthStatus,
   type YandexAuthStatus,
 } from "../../lib/auth-api";
+import { TwoFactorLogin, type TwoFactorPendingState } from "../auth/TwoFactorLogin";
 import { legalPath } from "../../lib/legal";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
@@ -27,14 +29,14 @@ export type AuthModalRequest = {
   resetToken?: string | null;
 };
 
-const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked"];
+const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked", "two_factor_required"];
 
 function noticeKey(provider: "yandex" | "vk", status: string): MessageKey {
   const safe = NOTICE_STATUSES.includes(status) ? status : "error";
   return `auth.notice.${provider}.${safe}` as MessageKey;
 }
 
-type View = "main" | "email" | "pending" | "forgot" | "forgotSent" | "verify" | "reset";
+type View = "main" | "email" | "pending" | "forgot" | "forgotSent" | "verify" | "reset" | "twoFactor";
 
 export function AuthModal({
   initialMode,
@@ -65,6 +67,7 @@ export function AuthModal({
   const [busy, setBusy] = useState(false);
   const [yandex, setYandex] = useState<YandexAuthStatus | null>(null);
   const [vk, setVk] = useState<VkAuthStatus | null>(null);
+  const [twoFactor, setTwoFactor] = useState<TwoFactorPendingState | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -109,6 +112,26 @@ export function AuthModal({
     window.location.href = path + "?origin=" + encodeURIComponent(window.location.origin);
   }
 
+  function startTwoFactor(result: LoginResult): boolean {
+    if ("twoFactorSetupRequired" in result && result.twoFactorSetupRequired) {
+      setTwoFactor({ challenge: result.challenge, mode: "setup" });
+      setPassword("");
+      setError("");
+      setInfo("");
+      setView("twoFactor");
+      return true;
+    }
+    if ("twoFactorRequired" in result && result.twoFactorRequired) {
+      setTwoFactor({ challenge: result.challenge, mode: "code" });
+      setPassword("");
+      setError("");
+      setInfo("");
+      setView("twoFactor");
+      return true;
+    }
+    return false;
+  }
+
   async function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -122,7 +145,8 @@ export function AuthModal({
         setView("pending");
         return;
       }
-      await loginByEmail(email.trim(), password);
+      const result = await loginByEmail(email.trim(), password);
+      if (startTwoFactor(result)) return;
       onAuthenticated();
     } catch (e) {
       if (e instanceof ApiError && e.code === "EMAIL_NOT_VERIFIED") {
@@ -183,7 +207,8 @@ export function AuthModal({
     setInfo("");
     setBusy(true);
     try {
-      await confirmEmail(verifyToken, password);
+      const result = await confirmEmail(verifyToken, password);
+      if (startTwoFactor(result)) return;
       onAuthenticated();
     } catch (e) {
       setError(e instanceof ApiError && e.code === "VERIFICATION_EXPIRED"
@@ -202,7 +227,8 @@ export function AuthModal({
     if (password !== repeat) { setError(t("auth.error.passwordMismatch")); return; }
     setBusy(true);
     try {
-      await confirmPasswordReset(resetToken, password);
+      const result = await confirmPasswordReset(resetToken, password);
+      if (startTwoFactor(result)) return;
       onAuthenticated();
     } catch (e) {
       setError(e instanceof ApiError && e.code === "PASSWORD_RESET_EXPIRED"
@@ -217,7 +243,9 @@ export function AuthModal({
   const noticeText = notice ? t(noticeKey(notice.provider, notice.status)) : "";
   const yandexUnavailable = yandex?.configured === false;
   const vkUnavailable = vk?.configured === false;
-  const title = view === "verify"
+  const title = view === "twoFactor"
+    ? (twoFactor?.mode === "setup" ? t("auth.2fa.setupTitle") : t("auth.2fa.title"))
+    : view === "verify"
     ? t("auth.title.verifyEmail")
     : view === "reset"
       ? t("auth.title.newPassword")
@@ -269,6 +297,8 @@ export function AuthModal({
           </button>
         </p>
       </>}
+
+      {view === "twoFactor" && twoFactor && <TwoFactorLogin pending={twoFactor} variant="modal" onDone={onAuthenticated} onCancel={(message) => { setTwoFactor(null); goTo("email"); if (message) setError(message); }}/>}
 
       {view === "email" && <>
         <div className="auth-modal-tabs" role="group" aria-label={t("auth.mode.aria")}>

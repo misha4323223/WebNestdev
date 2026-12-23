@@ -4,6 +4,8 @@ import { attachSession, requireUser } from "../auth/auth.js";
 import { getUser } from "../auth/auth-store.js";
 import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
+import { accountPlanFor } from "../billing/store.js";
+import { planRequiresTwoFactor } from "./enterprise-two-factor.js";
 import {
   createLoginChallenge,
   disableTotp,
@@ -59,7 +61,8 @@ export async function registerUserTotpRoutes(app: FastifyInstance) {
   app.get("/api/account/2fa", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
-    return getTotpStatus(user.id);
+    const required = planRequiresTwoFactor(await accountPlanFor(user.id));
+    return { ...(await getTotpStatus(user.id)), required };
   });
 
   app.post("/api/account/2fa/setup", async (request, reply) => {
@@ -89,6 +92,13 @@ export async function registerUserTotpRoutes(app: FastifyInstance) {
   app.post("/api/account/2fa/disable", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
+    // На «Интерпрайзе» второй фактор обязателен: выключить его нельзя даже с верным кодом.
+    if (planRequiresTwoFactor(await accountPlanFor(user.id))) {
+      return reply.code(403).send({
+        error: "На тарифе «Интерпрайз» двухфакторный вход обязателен. Отключить его нельзя.",
+        code: "TWO_FACTOR_REQUIRED",
+      });
+    }
     const body = codeInput.parse(request.body);
     if (!(await disableTotp(user.id, body.code))) {
       return reply.code(400).send({ error: "Неверный код. Двухфакторный вход не отключён.", code: "INVALID_2FA_CODE" });

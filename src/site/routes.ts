@@ -1,5 +1,6 @@
 import { BLOG_POSTS, blogPath } from "../features/blog/blog-posts";
 import { LANDING_PAGES } from "../features/landing-pages/landing-pages";
+import { PRICING_FAQ, PRICING_PATH } from "../features/pricing/pricing-data";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
 import { STATUS_PATH } from "../features/status/status";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
@@ -46,8 +47,20 @@ const HOME_PAGE: PublicPage = {
   description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию. Работайте над проектом вместе с командой.",
   canonical: SITE.url + "/",
   type: "website",
-  lastmod: "2026-12-22",
+  lastmod: "2026-12-23",
   image: SITE.url + "/landing/hero.webp",
+};
+
+const PRICING_PAGE: PublicPage = {
+  path: PRICING_PATH,
+  title: "Тарифы NestDev — цены на ИИ-конструктор сайтов и приложений",
+  description: "Тарифы NestDev: бесплатный «Старт», «Плюс», командный «Премиум» и «Бизнес» по счёту. Сравнение лимитов, кредитов и возможностей.",
+  canonical: SITE.url + PRICING_PATH,
+  type: "website",
+  lastmod: "2026-12-23",
+  image: SITE.url + "/landing/hero.webp",
+  breadcrumb: [{ name: "Главная", path: "/" }, { name: "Тарифы", path: PRICING_PATH }],
+  faq: PRICING_FAQ,
 };
 
 const SHOWCASE_PAGE: PublicPage = {
@@ -139,6 +152,7 @@ export function buildPublicPages(): PublicPage[] {
       software: { name: "NestDev", category: "DeveloperApplication" },
       faq: landing.faq,
     })),
+    PRICING_PAGE,
     SHOWCASE_PAGE,
     REGISTER_PAGE,
     LOGIN_PAGE,

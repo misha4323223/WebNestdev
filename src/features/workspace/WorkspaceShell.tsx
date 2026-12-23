@@ -265,6 +265,14 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   // Ветка и история в шапке открывают тот же раздел, поэтому сначала закрывается облатка настроек:
   // иначе «Изменения» монтировались бы под ней и клик выглядел бы как пустой.
   const openChanges=()=>{setSettingsOpen(false);closePreview();setView("changes")};
+  // «Компании и отделы» из настроек аккаунта: главная остаётся смонтированной, поэтому
+  // ставим флаг, будим её событием, закрываем настройки и показываем главную.
+  const openOrganizationsFromSettings=()=>{
+    try{localStorage.setItem("webnestdev.openOrganizations","1")}catch{}
+    setSettingsOpen(false);
+    window.dispatchEvent(new Event("webnestdev:open-organizations"));
+    onHome();
+  };
 
   // Пока проект просыпается, панели не монтируются: файлы, терминал и предпросмотр всё равно
   // получили бы 409, а панель агента открыла бы сокет на полупустой каталог.
@@ -274,7 +282,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
         {collaboration.readOnly&&<div className="collaboration-viewer-banner" role="status"><Lock size={13}/><span>{t("collaboration.banner.viewer")}</span></div>}
         {waking?<ProjectWakeCard progress={wake.progress} error={wake.error} onRetry={wake.retry}/>:settingsOpen?<div className="workspace-overlay-panel">
           <Suspense fallback={<div className="app-loading"><NestLoader size={42} label={t("workspace.shell.loadingSettings")}/></div>}>
-            <SettingsHub key={settingsKey} projectId={projectId} projectName={projectName} onClose={()=>setSettingsOpen(false)} canUseOwnProvider={entitlements?.ownAiProvider===true}/>
+            <SettingsHub key={settingsKey} projectId={projectId} projectName={projectName} onClose={()=>setSettingsOpen(false)} canUseOwnProvider={entitlements?.ownAiProvider===true} onOpenOrganizations={openOrganizationsFromSettings}/>
           </Suspense>
         </div>:<><WorkspaceNav view={view} onChange={setView} onSecrets={collaboration.readOnly?undefined:openSecrets} canUseTerminal={entitlements?.interactiveTerminal===true} onlineCount={collaboration.onlineCount}/><WorkspaceContent view={view} canUseTerminal={entitlements?.interactiveTerminal===true} projectId={projectId} projectName={projectName} conversationId={conversationId} onRunFinished={()=>{setPreviewReload(value=>value+1);setTaskReload(value=>value+1);void sessionsReload()}} onFileSaved={()=>setPreviewReload(value=>value+1)} taskReload={taskReload} onOpenModelSettings={openModelSettings} onOpenAccountSettings={openSettings} onRunningChange={reportAgentState} onOpenChanges={()=>{setSettingsOpen(false);setView("changes")}} onPreviewStarted={previewStarted} remoteRevision={conversationRevision} canvasTaskRevision={canvasTaskRevision} scrollSignal={scrollSignal} onChatEndChange={reportChatEnd} onScrollBottom={scrollChatToBottom} showScroll={view==="agent"&&!chatAtEnd} writing={view==="agent"&&!chatAtEnd&&agentRunning} agentRunning={agentRunning} readOnly={collaboration.readOnly} collaboration={collaboration} onLeft={onHome}/></>}
       </div>

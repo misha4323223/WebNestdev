@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PLAN_CATALOG } from "../account/plans.js";
 import { recordAudit } from "../security/audit-journal.js";
 import {
   confirmCompanyInvoicePayment,
@@ -88,7 +89,7 @@ export async function saveCompanySettingsAction(
     ip,
     details: {
       sellerReady: Boolean(saved.seller.bankName && saved.seller.settlementAccount && saved.seller.bik && saved.seller.correspondentAccount),
-      plans: saved.plans.map(plan => `${plan.name}: ${plan.monthlyPriceRub} ₽/мес, ${plan.level === "enterprise" ? "без ограничения мест" : `${plan.seats} мест`}, ${plan.level}, ${plan.creditsPerMonth} кредитов`),
+      plans: saved.plans.map(plan => `${plan.name}: ${plan.monthlyPriceRub} ₽/мес, ${plan.level === "enterprise" ? "без ограничения мест" : `${plan.seats} мест`}, уровень «${PLAN_CATALOG[plan.level].name}», ${plan.creditsPerMonth} кредитов`),
       graceDays: saved.graceDays,
     },
   });

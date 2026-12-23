@@ -14,6 +14,10 @@ function rub(value: number): string {
   return new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
+function unitRub(value: number): string {
+  return new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
+}
+
 function quantity(value: number): string {
   return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(value);
 }
@@ -25,7 +29,11 @@ function quantity(value: number): string {
 export function InvoiceDocument({ invoice, kind, onClose }: { invoice: OrgInvoice; kind: "invoice" | "act"; onClose: () => void }) {
   const seller = invoice.seller;
   const months = invoice.periodMonths > 0 ? invoice.periodMonths : 1;
-  const unitPrice = invoice.amountRub / months;
+  const credits = Number(invoice.credits) > 0 ? Math.round(Number(invoice.credits)) : 0;
+  const isCredit = credits > 0;
+  const quantityValue = isCredit ? credits : months;
+  const unitLabel = isCredit ? "шт." : "мес.";
+  const unitPrice = isCredit ? invoice.amountRub / credits : invoice.amountRub / months;
   const actDate = invoice.actDate ?? invoice.paidAt ?? invoice.issuedAt;
   const title = kind === "invoice"
     ? `Счёт на оплату № ${invoice.number} от ${docDate(invoice.issuedAt)}`
@@ -105,9 +113,9 @@ export function InvoiceDocument({ invoice, kind, onClose }: { invoice: OrgInvoic
               <tr>
                 <td>1</td>
                 <td>{invoice.description || invoice.planName || "Доступ к платформе NestDev"}</td>
-                <td>{quantity(months)}</td>
-                <td>мес.</td>
-                <td>{rub(unitPrice)}</td>
+                <td>{quantity(quantityValue)}</td>
+                <td>{unitLabel}</td>
+                <td>{unitRub(unitPrice)}</td>
                 <td>{rub(invoice.amountRub)}</td>
               </tr>
             </tbody>
@@ -131,7 +139,9 @@ export function InvoiceDocument({ invoice, kind, onClose }: { invoice: OrgInvoic
           {kind === "invoice" && (
             <p className="invoice-doc-text">
               Счёт действителен для оплаты в течение 5 банковских дней. Назначение платежа: «Оплата по счёту № {invoice.number} от {docDate(invoice.issuedAt)}».
-              После оплаты нажмите «Я оплатил» в кабинете компании — доступ продлится после подтверждения поступления денег.
+              {isCredit
+                ? " После оплаты нажмите «Я оплатил» в кабинете компании — кредиты начислятся после подтверждения поступления денег."
+                : " После оплаты нажмите «Я оплатил» в кабинете компании — доступ продлится после подтверждения поступления денег."}
             </p>
           )}
 

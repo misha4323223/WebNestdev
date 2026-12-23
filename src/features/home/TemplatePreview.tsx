@@ -14,7 +14,8 @@ export type TemplatePreviewKind =
   | "repair" | "salon" | "food" | "workshop" | "coffee" | "ceramics" | "fitness" | "photo"
   | "mobile" | "pwa" | "telegram" | "saas"
   | "game3d" | "game2d" | "showcase3d"
-  | "dashboard" | "crm" | "bot" | "ai";
+  | "dashboard" | "crm" | "bot" | "ai"
+  | "sales" | "requests" | "report";
 
 /** Короткая подпись внутри превью: что человек увидит в этом шаблоне. */
 const scenes: Record<TemplatePreviewKind, { title: MessageKey; note: MessageKey }> = {
@@ -42,6 +43,9 @@ const scenes: Record<TemplatePreviewKind, { title: MessageKey; note: MessageKey 
   crm: { title: "template.crm.title", note: "template.crm.note" },
   bot: { title: "template.bot.title", note: "template.bot.note" },
   ai: { title: "template.ai.title", note: "template.ai.note" },
+  sales: { title: "template.sales.title", note: "template.sales.note" },
+  requests: { title: "template.requests.title", note: "template.requests.note" },
+  report: { title: "template.report.title", note: "template.report.note" },
 };
 
 /** Шаблоны с готовой обложкой-картинкой; остальные дорисовываются сценой в DOM. */
@@ -113,6 +117,15 @@ function Item({ kind }: { kind: TemplatePreviewKind }) {
       return <><span className="tpl-rows"><i/><i/><i/></span><span className="tpl-pill">{t("template.pill.inProgress")}</span></>;
     case "ai":
       return <><span className="tpl-orb"/><span className="tpl-pill">{t("template.pill.chat")}</span></>;
+    case "sales":
+      return <>
+        <span className="tpl-bars"><i/><i/><i/><i/><i/></span>
+        <span className="tpl-metric"><b>+18%</b><small>{t("template.metric.sales")}</small></span>
+      </>;
+    case "requests":
+      return <><span className="tpl-rows"><i/><i/><i/></span><span className="tpl-pill">{t("template.pill.requests")}</span></>;
+    case "report":
+      return <><span className="tpl-sheets"><i/><i/><i/></span><span className="tpl-pill">{t("template.pill.report")}</span></>;
     default:
       // У бизнес-шаблонов всегда есть готовая обложка (см. photos выше).
       return null;

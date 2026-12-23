@@ -14,3 +14,8 @@
 .auth-2fa-title{display:grid;gap:5px;margin-bottom:2px}
 .auth-2fa-title strong{font-size:12.5px;color:#eef0f3}
 .auth-2fa-title span{font-size:10.5px;color:#8b939e;line-height:1.5}
+.twofa-login-form{gap:9px}
+.twofa-login-form input[readonly]{color:#aeb6c0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}
+.twofa-login-form .twofa-recovery p{margin:0;font-size:10.5px;line-height:1.5;color:#a9bcae}
+.twofa-back{display:flex;justify-content:center;margin-top:4px}
+.twofa-back .auth-modal-back{margin:0}

@@ -3,6 +3,7 @@ export const landingPages = {
   "landingPage.tagline": "НЕЙРОСЕТЬ ДЛЯ СОЗДАНИЯ САЙТОВ И ПРИЛОЖЕНИЙ",
   "landingPage.nav.home": "Главная",
   "landingPage.nav.showcase": "Витрина",
+  "landingPage.nav.pricing": "Тарифы",
   "landingPage.nav.blog": "Блог",
   "landingPage.nav.legal": "Документы",
   "landingPage.nav.login": "Войти",

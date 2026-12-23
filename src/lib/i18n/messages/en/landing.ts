@@ -7,6 +7,7 @@ export const landing: Partial<Record<MessageKey, string>> = {
   "landing.nav.features": "Features",
   "landing.nav.workspace": "Workspace",
   "landing.nav.how": "How it works",
+  "landing.nav.pricing": "Pricing",
   "landing.nav.login": "Sign in",
   "landing.nav.register": "Sign up",
   "landing.menu.open": "Open menu",

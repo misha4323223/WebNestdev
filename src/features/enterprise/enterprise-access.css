@@ -1,0 +1,40 @@
+/* Страница входа в «Интерпрайз» по ссылке из письма. */
+.ent-page{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#a46b2a24,transparent 46%),linear-gradient(180deg,#0b0c0e,#08090b);color:#f5f2ed;font-family:Inter,Arial,sans-serif;padding:0 0 56px}
+.ent-top{max-width:1040px;margin:0 auto;padding:20px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ent-brand img{height:34px;width:auto;display:block}
+.ent-home{color:#c5c2bc;font-size:12px;text-decoration:none;border:1px solid #d8aa6d45;border-radius:999px;padding:8px 14px;background:#ffffff05}
+.ent-home:hover{color:#f2d5a5;border-color:#d8aa6da8}
+.ent-main{max-width:720px;margin:18px auto 0;padding:0 20px}
+.ent-card{padding:30px 28px 26px;border:1px solid #d8aa6d3d;border-radius:22px;background:linear-gradient(180deg,#15130f,#0d0f12);box-shadow:0 24px 70px #00000066}
+.ent-eyebrow{display:inline-flex;align-items:center;gap:8px;color:#d8aa6d;font-size:10px;letter-spacing:.2em;text-transform:uppercase;font-weight:650}
+.ent-card h1{margin:14px 0 12px;font-size:clamp(28px,4vw,40px);line-height:1.04;letter-spacing:-.04em;color:#f7f3ec}
+.ent-lead{margin:0 0 20px;color:#b5b2ad;font-size:14px;line-height:1.7}
+.ent-muted{margin:0;color:#9b9893;font-size:12.5px;line-height:1.6}
+.ent-state{display:flex;gap:11px;align-items:flex-start;padding:13px 14px;border-radius:12px;margin:14px 0;font-size:12.5px;line-height:1.55}
+.ent-state strong{display:block;color:#f3efe8;font-size:13px;margin-bottom:2px}
+.ent-state span{color:#c7c3bb}
+.ent-ok{border:1px solid #3d5a44;background:#101a14}
+.ent-ok svg{flex:none;margin-top:1px;color:#a6d3b3}
+.ent-error{margin:14px 0;padding:12px 14px;border:1px solid #4a3030;border-radius:12px;background:#1b1212;color:#e0a6a6;font-size:12.5px;line-height:1.55}
+.ent-form{display:grid;gap:12px;margin:6px 0 16px}
+.ent-form label{display:grid;gap:6px;color:#a6a4a0;font-size:11px}
+.ent-form input{height:42px;border:1px solid #d8aa6d3d;border-radius:10px;background:#0b0d10;color:#f0ede8;padding:0 12px;font-size:12.5px;outline:none;min-width:0}
+.ent-form input:focus{border-color:#d8aa6da8;box-shadow:0 0 0 3px #d8aa6d1a}
+.ent-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 22px;border:0;border-radius:999px;background:linear-gradient(110deg,#f6dfb8,#c99455);color:#17120c;font-size:13px;font-weight:750;cursor:pointer;box-shadow:0 10px 28px #c28c4c38;transition:.2s;width:fit-content;max-width:100%}
+.ent-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 14px 34px #c28c4c55}
+.ent-primary:disabled{opacity:.55;cursor:not-allowed}
+.ent-steps{margin-top:22px;padding-top:20px;border-top:1px solid #ffffff12}
+.ent-steps h2{margin:0 0 12px;font-size:13px;font-weight:650;color:#f2d5a5;letter-spacing:.02em}
+.ent-steps ol{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:ent}
+.ent-steps li{position:relative;padding-left:32px;color:#a6a4a0;font-size:12.5px;line-height:1.6;counter-increment:ent}
+.ent-steps li:before{content:counter(ent);position:absolute;left:0;top:0;width:22px;height:22px;display:grid;place-items:center;border:1px solid #d8aa6d66;border-radius:50%;color:#f2d5a5;font-size:10.5px;font-weight:700;background:#d8aa6d12}
+.ent-steps li strong{color:#e8e3da;font-weight:600}
+.ent-help{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:20px 0 0;color:#8f8b84;font-size:11.5px;line-height:1.6}
+.ent-help svg{color:#d8aa6d;flex:none}
+.ent-help a{color:#f2d5a5;text-decoration:underline;text-decoration-color:#f2d5a566}
+@media(max-width:560px){
+  .ent-card{padding:22px 18px 20px;border-radius:18px}
+  .ent-top{padding:14px 16px}
+  .ent-main{padding:0 14px}
+  .ent-primary{width:100%}
+}

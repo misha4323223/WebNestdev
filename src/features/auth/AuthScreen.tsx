@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
-import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as loginByEmail, loginTwoFactor, register as registerByEmail, requestPasswordReset, resendVerification, verifyEmail as confirmEmail, type VkAuthStatus, type YandexAuthStatus } from "../../lib/auth-api";
+import { confirmPasswordReset, getVkAuthStatus, getYandexAuthStatus, login as loginByEmail, register as registerByEmail, requestPasswordReset, resendVerification, verifyEmail as confirmEmail, type LoginResult, type VkAuthStatus, type YandexAuthStatus } from "../../lib/auth-api";
+import { TwoFactorLogin, type TwoFactorPendingState } from "./TwoFactorLogin";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { legalPath } from "../../lib/legal";
@@ -23,7 +24,7 @@ const AUTH_MOBILE_ART = "/brand/nestdev-login-mobile.webp";
  * В состоянии хранится код статуса, а не готовый текст: при смене языка подсказка переводится
  * вместе с остальным экраном.
  */
-const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked"];
+const NOTICE_STATUSES: readonly string[] = ["ok", "denied", "not_configured", "state_expired", "token_error", "profile_error", "error", "blocked", "two_factor_required"];
 
 /**
  * Код из реферальной ссылки `?ref=…`. Он сохраняется в sessionStorage, потому что после
@@ -80,9 +81,8 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
   const [vk, setVk] = useState<VkAuthStatus | null>(null);
   const [vkNotice, setVkNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  // Вторая ступень входа: короткоживущий челлендж, если у аккаунта включён TOTP.
-  const [twoFactorChallenge, setTwoFactorChallenge] = useState<string | null>(null);
-  const [twoFactorCode, setTwoFactorCode] = useState("");
+  // Вторая ступень входа: код TOTP или обязательная настройка TOTP для «Интерпрайза».
+  const [twoFactor, setTwoFactor] = useState<TwoFactorPendingState | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -124,6 +124,22 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     window.location.href = path + "?origin=" + encodeURIComponent(window.location.origin);
   }
 
+  function startTwoFactor(result: LoginResult): boolean {
+    if ("twoFactorSetupRequired" in result && result.twoFactorSetupRequired) {
+      setTwoFactor({ challenge: result.challenge, mode: "setup" });
+      setPassword("");
+      setError("");
+      return true;
+    }
+    if ("twoFactorRequired" in result && result.twoFactorRequired) {
+      setTwoFactor({ challenge: result.challenge, mode: "code" });
+      setPassword("");
+      setError("");
+      return true;
+    }
+    return false;
+  }
+
   async function submitEmail(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -140,12 +156,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
         return;
       }
       const result = await loginByEmail(email.trim(), password);
-      if ("twoFactorRequired" in result && result.twoFactorRequired) {
-        setTwoFactorChallenge(result.challenge);
-        setTwoFactorCode("");
-        setPassword("");
-        return;
-      }
+      if (startTwoFactor(result)) return;
       reachGoal("login");
       onAuthenticated();
     } catch (e) {
@@ -167,26 +178,6 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     }
   }
 
-  async function submitTwoFactor(event: FormEvent) {
-    event.preventDefault();
-    if (!twoFactorChallenge) return;
-    setError("");
-    setBusy(true);
-    try {
-      await loginTwoFactor(twoFactorChallenge, twoFactorCode.trim());
-      reachGoal("login");
-      onAuthenticated();
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "TOTP_CHALLENGE_EXPIRED") {
-        setTwoFactorChallenge(null);
-        setTwoFactorCode("");
-      }
-      setError(e instanceof Error ? e.message : t("auth.error.loginFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function submitVerification(event: FormEvent) {
     event.preventDefault();
     if (!verificationToken) return;
@@ -194,7 +185,12 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     setVerificationNotice("");
     setBusy(true);
     try {
-      await confirmEmail(verificationToken, verificationPassword);
+      const result = await confirmEmail(verificationToken, verificationPassword);
+      if (startTwoFactor(result)) {
+        setVerificationToken(null);
+        setVerificationPassword("");
+        return;
+      }
       reachGoal("login");
       onAuthenticated();
     } catch (e) {
@@ -242,7 +238,13 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
     if (resetPassword !== resetRepeat) { setError(t("auth.error.passwordMismatch")); return; }
     setBusy(true);
     try {
-      await confirmPasswordReset(resetToken, resetPassword);
+      const result = await confirmPasswordReset(resetToken, resetPassword);
+      if (startTwoFactor(result)) {
+        setResetToken(null);
+        setResetPassword("");
+        setResetRepeat("");
+        return;
+      }
       reachGoal("login");
       onAuthenticated();
     } catch (e) {
@@ -431,17 +433,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
             {vkNoticeText && <div className="auth-error auth-oauth-error">{vkNoticeText}</div>}
             <div className="auth-divider">{t("auth.oauth.divider")}</div>
 
-            {twoFactorChallenge ? <form onSubmit={submitTwoFactor} className="auth-form">
-              <div className="auth-2fa-title"><strong>{t("auth.2fa.title")}</strong><span>{t("auth.2fa.hint")}</span></div>
-              <label><span>{t("auth.2fa.code")}</span><input value={twoFactorCode} onChange={event => setTwoFactorCode(event.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" maxLength={32} autoFocus required /></label>
-              {error && <div className="auth-error">{error}</div>}
-              <button className="send-button auth-submit" disabled={busy || twoFactorCode.trim().length < 6}>
-                {busy ? t("auth.2fa.submitting") : t("auth.2fa.submit")}
-              </button>
-              <div className="auth-switch">
-                <button type="button" className="ghost-button" onClick={() => { setTwoFactorChallenge(null); setTwoFactorCode(""); setError(""); }}>{t("auth.2fa.back")}</button>
-              </div>
-            </form> : <form onSubmit={submitEmail} className="auth-form">
+            {twoFactor ? <TwoFactorLogin pending={twoFactor} variant="screen" onDone={onAuthenticated} onCancel={(message) => { setTwoFactor(null); setError(message ?? ""); }}/> : <form onSubmit={submitEmail} className="auth-form">
               <label><span>{t("auth.field.email")}</span><input type="email" inputMode="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" title={t("auth.field.emailTitle")} required /></label>
               <label><span>{t("auth.field.password")}</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder={t("auth.field.passwordPlaceholder")} autoComplete={emailMode === "register" ? "new-password" : "current-password"} minLength={8} title={t("auth.field.passwordTitle")} required /></label>
               {emailMode === "register" && <div className="auth-hint">{t("auth.form.registerHint")}</div>}

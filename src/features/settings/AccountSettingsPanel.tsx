@@ -297,8 +297,8 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
   const currentPlanId = activePlanId(billing);
   const nav: Array<{ id: "account" | "companies" | "database" | "security" | "preferences" | "subscription"; label: string; icon: typeof UserRound }> = [
     { id: "account", label: t("settings.nav.account"), icon: UserRound },
-    // Компании и отделы — в командном «Премиуме» и «Интерпрайзе»; в «Старте» и «Плюсе» пункта нет.
-    ...(onOpenOrganizations && (currentPlanId === "team" || currentPlanId === "enterprise") ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
+    // Компании и отделы — в «Премиуме», «Интерпрайзе» или при активном доступе к «Интерпрайзу» по почте.
+    ...(onOpenOrganizations && (currentPlanId === "team" || currentPlanId === "enterprise" || billing?.enterpriseAccess?.active) ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
     { id: "database", label: t("settings.nav.database"), icon: Database },
     { id: "security", label: t("settings.nav.security"), icon: ShieldCheck },
     { id: "preferences", label: t("settings.nav.preferences"), icon: Settings2 },
@@ -507,17 +507,19 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
 
             <ReferralCard/>
 
-            <div className="plan-grid">{billing?.plans.filter(plan => plan.id !== "free").map(plan => <button
-              type="button"
-              key={plan.id}
-              className={"plan-card plan-card-select plan-card-compact" + (plan.id === currentPlanId ? " selected" : "") + (planChoice === plan.id && plan.id !== currentPlanId ? " chosen" : "")}
-              onClick={() => setPlanDetailId(plan.id)}
-              aria-label={t("account.openPlanAria", { plan: plan.name })}
-            >
-              <div className="plan-card-head"><div><strong>{plan.name}</strong><small>{plan.description}</small></div><span className="plan-card-price">{Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}<b>{plan.priceLabel}</b></span></div>
-              <ul>{plan.features.slice(0, 2).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
-              <span className="plan-card-open">{plan.id === currentPlanId ? t("account.currentPlan") : t("billing.card.open")} <ArrowRight size={12}/></span>
-            </button>)}</div>
+            <div className="plan-grid">{billing?.plans.filter(plan => plan.id !== "free").map(plan => <div key={plan.id} className="plan-card-wrap">
+              <button
+                type="button"
+                className={"plan-card plan-card-select plan-card-compact" + (plan.id === currentPlanId ? " selected" : "") + (planChoice === plan.id && plan.id !== currentPlanId ? " chosen" : "")}
+                onClick={() => setPlanDetailId(plan.id)}
+                aria-label={t("account.openPlanAria", { plan: plan.name })}
+              >
+                <div className="plan-card-head"><div><strong>{plan.name}</strong><small>{plan.description}</small></div><span className="plan-card-price">{Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}<b>{plan.priceLabel}</b></span></div>
+                <ul>{plan.features.slice(0, 2).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
+                <span className="plan-card-open">{plan.id === currentPlanId ? t("account.currentPlan") : t("billing.card.open")} <ArrowRight size={12}/></span>
+              </button>
+              {plan.id === "enterprise" && <a className="plan-card-contact" href={`mailto:nestdev@mail.ru?subject=${encodeURIComponent(t("billing.plan.salesSubject", { plan: plan.name }))}`}>{t("billing.plan.salesContact")}</a>}
+            </div>)}</div>
             <p className="billing-disclaimer">{t("account.paymentsNote")}</p>
           </div>)}
         </div>

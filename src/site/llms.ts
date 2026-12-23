@@ -1,5 +1,6 @@
 import { BLOG_PATH, BLOG_POSTS, blogPath, type BlogPost } from "../features/blog/blog-posts";
 import { LANDING_PAGES, type LandingPageData } from "../features/landing-pages/landing-pages";
+import { PRICING_FAQ, PRICING_PATH, PRICING_PLANS, formatRub } from "../features/pricing/pricing-data";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS, showcaseCategoryLabel } from "../features/showcase/showcase";
 import type { ShowcaseCategory } from "../features/showcase/showcase";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
@@ -92,6 +93,11 @@ export function renderLlmsTxt(): string {
     "",
     linkLine("Главная", "/", "Описание платформы, возможности и старт проекта с ИИ-агентом."),
     linkLine(
+      "Тарифы",
+      PRICING_PATH,
+      "Цены и сравнение тарифов: «Старт», «Плюс», «Премиум» и «Бизнес»; кредиты, лимиты, компании и оплата по счёту.",
+    ),
+    linkLine(
       "Витрина",
       SHOWCASE_PATH,
       "Примеры проектов, которые можно собрать с ИИ-агентом, и раздел «Создано в NestDev» с сайтами пользователей.",
@@ -159,6 +165,22 @@ export function renderLlmsFullTxt(): string {
     ),
     linkLine("Блог", BLOG_PATH, "Статьи о платформе: совместная работа, публикация, домены, тарифы, проверка проекта и данные."),
     linkLine("Документы", "/legal", "Оферта, правила, обработка данных, оплата и безопасность."),
+    "",
+    "## Тарифы и цены",
+    "",
+    "URL: " + url(PRICING_PATH),
+    "",
+    ...PRICING_PLANS.map(plan =>
+      "- **" + plan.name + ":** " + (plan.priceRub > 0 ? formatRub(plan.priceRub) + " в месяц" : "бесплатно") +
+      (plan.annualPriceRub > 0 && plan.annualPriceRub !== plan.priceRub * 12 ? ", " + formatRub(plan.annualPriceRub) + " в год" : "") +
+      ". " + plan.tagline + ".",
+    ),
+    "",
+    "«Бизнес» продаётся по счёту: после согласования на почту приходит доступ со ссылкой. Доступ не привязывает тариф — клиент сам выбирает «Бизнес» в разделе «Компании и отделы» и выставляет счёт на оплату.",
+    "",
+    "**Вопросы и ответы о тарифах**",
+    "",
+    ...PRICING_FAQ.map(item => "- **" + item.question + "** — " + item.answer),
     "",
     "## Посадочные страницы",
     "",

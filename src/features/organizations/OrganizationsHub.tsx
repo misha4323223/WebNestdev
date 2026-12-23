@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Building2, CreditCard, FolderGit2, History, LayoutGrid, Link2, Plus, RefreshCw, Rocket, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Building2, CreditCard, Download, FolderGit2, History, LayoutGrid, Link2, Plus, RefreshCw, ShieldCheck, Trash2, Users } from "lucide-react";
 import "./organizations.css";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
-import { dateLabel } from "../../lib/billing-api";
 import { createProject, listProjects, type Project } from "../../lib/project-api";
 import {
   addOrganizationMember,
@@ -11,12 +10,12 @@ import {
   changeOrganizationMemberRole,
   createOrganization,
   detachOrganizationProject,
+  exportOrganizationAudit,
   getOrganizationDetail,
   getPlatformCompanyBilling,
   listOrganizations,
   removeOrganizationMember,
   renameOrganization,
-  startOrganizationPilot,
   type OrgAuditEntry,
   type OrganizationDetail,
   type OrganizationSummary,
@@ -62,7 +61,6 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
   const [ownedProjects, setOwnedProjects] = useState<Project[]>([]);
   const [projectToAttach, setProjectToAttach] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
-  const [department, setDepartment] = useState("");
   const [ownerAdmin, setOwnerAdmin] = useState(false);
   const [ownerConsole, setOwnerConsole] = useState(false);
 
@@ -90,7 +88,6 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
       const value = await getOrganizationDetail(orgId);
       setDetail(value);
       setRenameValue(value.organization.name);
-      setDepartment(value.pilot?.department ?? "");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -251,15 +248,21 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
     finally { setBusy(""); }
   }
 
-  async function submitPilot(event: FormEvent) {
-    event.preventDefault();
-    if (!detail || department.trim().length < 2) return;
-    setBusy("pilot");
+  async function exportAudit() {
+    if (!detail) return;
+    setBusy("audit-export");
     try {
-      const result = await startOrganizationPilot(detail.organization.id, department.trim());
-      await loadDetail(detail.organization.id);
-      flash(t("org.pilot.done", { department: result.pilot.department, date: dateLabel(result.pilot.endsAt) }));
-    } catch (e) { fail(e, t("org.pilot.failed")); }
+      const { blob, filename } = await exportOrganizationAudit(detail.organization.id, locale);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      flash(t("org.audit.exported"));
+    } catch (e) { fail(e, t("org.audit.exportFailed")); }
     finally { setBusy(""); }
   }
 
@@ -291,6 +294,8 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
     if (releaseId && entry.action === "project.release.rollback") parts.push(releaseId.length > 18 ? releaseId.slice(0, 18) + "…" : releaseId);
     const sha = text(details.sha);
     if (sha) parts.push(sha.slice(0, 7));
+    const credits = typeof details.credits === "number" && Number.isFinite(details.credits) ? details.credits : null;
+    if (credits !== null) parts.push(t("org.audit.credits", { credits }));
     return parts.join(" · ");
   };
   const restricted = Boolean(detail?.billing && detail.billing.accessMode !== "full");
@@ -489,25 +494,6 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
             : !restricted && ownedProjects.length === 0 && <p className="org-muted org-hint">{t("org.projects.noneOwned")}</p>}
         </section>
 
-        <section className="org-card org-span-all org-pilot-card">
-          <div className="org-card-head">
-            <h2><Rocket size={15}/> {t("org.pilot.title")}</h2>
-            {detail.pilot && <span className={"org-badge " + (detail.pilot.status === "active" ? "org-invoice-paid" : "")}>{t(detail.pilot.status === "active" ? "org.pilot.active" : "org.pilot.finished", { date: dateLabel(detail.pilot.endsAt) })}</span>}
-          </div>
-          <p className="org-muted">{t("org.pilot.hint")} {t("org.pilot.templates")}</p>
-          {detail.pilot && <div className={"org-pilot " + detail.pilot.status}>
-            <strong>{detail.pilot.department}</strong>
-            <span>{t(detail.pilot.status === "active" ? "org.pilot.active" : "org.pilot.finished", { date: dateLabel(detail.pilot.endsAt) })}</span>
-          </div>}
-          {detail.canManage && !restricted && (!detail.pilot || detail.pilot.status === "finished") && <form className="org-inline-form org-pilot-inline" onSubmit={submitPilot}>
-            <label>{t("org.pilot.department")}
-              <input value={department} onChange={event => setDepartment(event.target.value)} placeholder={t("org.pilot.departmentPlaceholder")} minLength={2} maxLength={120} required/>
-            </label>
-            <button type="submit" className="send-button account-save" disabled={busy === "pilot" || department.trim().length < 2}>
-              <Rocket size={13}/> {detail.pilot ? t("org.pilot.restart") : t("org.pilot.start")}
-            </button>
-          </form>}
-        </section>
       </div>}
 
       {activeTab === "billing" && detail.canBill && detail.billing && <div className="org-tab-panel">
@@ -526,7 +512,12 @@ export function OrganizationsHub({ onBack }: { onBack: () => void }) {
         <section className="org-audit-panel">
           <div className="org-card-head">
             <h2><History size={15}/> {t("org.audit.title")}</h2>
-            <button type="button" className="ghost-button org-small" onClick={() => void loadDetail(detail.organization.id)} title={t("org.audit.title")} aria-label={t("org.audit.title")}><RefreshCw size={12}/></button>
+            <div className="org-audit-actions">
+              <button type="button" className="ghost-button org-small" onClick={() => void exportAudit()} disabled={busy === "audit-export" || detail.audit.length === 0}>
+                <Download size={12}/> {t(busy === "audit-export" ? "org.audit.exporting" : "org.audit.export")}
+              </button>
+              <button type="button" className="ghost-button org-small" onClick={() => void loadDetail(detail.organization.id)} title={t("org.audit.title")} aria-label={t("org.audit.title")}><RefreshCw size={12}/></button>
+            </div>
           </div>
           {detail.audit.length === 0
             ? <p className="org-muted">{t("org.audit.empty")}</p>

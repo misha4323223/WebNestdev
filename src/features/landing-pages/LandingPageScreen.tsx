@@ -49,6 +49,7 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <nav>
           <a href="/">{t("landingPage.nav.home")}</a>
           <a href="/showcase">{t("landingPage.nav.showcase")}</a>
+          <a href="/pricing">{t("landingPage.nav.pricing")}</a>
           <a href="/blog">{t("landingPage.nav.blog")}</a>
           <a href="/legal">{t("landingPage.nav.legal")}</a>
           <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
@@ -176,6 +177,7 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
         <nav className="lp-foot-links">
           <a href="/">{t("landingPage.nav.home")}</a>
           <a href="/showcase">{t("landingPage.nav.showcase")}</a>
+          <a href="/pricing">{t("landingPage.nav.pricing")}</a>
           <a href="/blog">{t("landingPage.nav.blog")}</a>
           <a href="/legal">{t("landingPage.nav.legal")}</a>
           <a href="/login">{t("landingPage.nav.login")}</a>

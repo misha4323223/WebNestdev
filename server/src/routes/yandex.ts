@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { attachSession, requireUser, sessionCookieSecure } from "../auth/auth.js";
+import { enterpriseBlocksPasswordlessLogin } from "../auth/enterprise-two-factor.js";
 import { ensureYandexAccount } from "../auth/yandex-account-store.js";
 import { exchangeYandexCode, fetchYandexProfile } from "../auth/yandex-login.js";
 import { createOAuthState, consumeOAuthState, originFromOAuthState } from "../github/github-oauth-state.js";
@@ -176,6 +177,8 @@ export async function registerYandexRoutes(app: FastifyInstance) {
         const accessToken = await exchangeYandexCode(query.code, clientId, clientSecret);
         const profile = await fetchYandexProfile(accessToken);
         const user = await ensureYandexAccount(profile);
+        // Яндекс ID не запрашивает TOTP, поэтому для «Интерпрайза» такой вход закрыт.
+        if (await enterpriseBlocksPasswordlessLogin(user.id)) return redirect(reply, flow.frontendUrl, "two_factor_required", "yandex_login");
         if (!(await attachSession(reply, user.id, request))) return redirect(reply, flow.frontendUrl, "blocked", "yandex_login");
         return redirect(reply, flow.frontendUrl, "ok", "yandex_login");
       } catch (error) {

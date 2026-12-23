@@ -18,6 +18,7 @@ const SITE: PublicSite = {
     "/internet-magazin-ai",
     "/ai-ide",
     "/vibe-coding",
+    "/pricing",
   ]),
   notFoundHtml: "<html>404</html>",
 };
@@ -48,6 +49,8 @@ test("адреса, названные поисковиком не так, ве�
     ["/generator-lendingov", "/landing-ai"],
     ["/internet-magazin-s-ai", "/internet-magazin-ai"],
     ["/oblachnaya-ide-s-ai", "/ai-ide"],
+    ["/tarify", "/pricing"],
+    ["/tariffs", "/pricing"],
   ];
   for (const [alias, target] of aliases) {
     assert.deepEqual(decidePublicRequest(SITE, alias), { kind: "redirect", location: target }, alias);
@@ -73,6 +76,9 @@ test("главная — пререндеренная страница, /home �
   assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "page", file: "index.html" });
   assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/home?tab=projects"), { kind: "shell" });
+  // Вход в «Интерпрайз» по ссылке из письма — страница приложения, а не 404.
+  assert.deepEqual(decidePublicRequest(SITE, "/enterprise"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/enterprise?token=abc"), { kind: "shell" });
   // Отдельная вкладка канваса — страница приложения, а не публичная страница и не 404.
   assert.deepEqual(decidePublicRequest(SITE, "/canvas/6f1f0b5e-0000-4000-8000-000000000000"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/canvas/6f1f0b5e-0000-4000-8000-000000000000/"), { kind: "shell" });

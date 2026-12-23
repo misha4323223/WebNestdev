@@ -19,6 +19,7 @@ import { listCreditPurchases } from "../billing/credit-store.js";
 import { planAnnualPriceLabel, planAnnualPriceRub, planPriceLabel, planPriceRub, publicPlans, robokassaConfig } from "../billing/robokassa.js";
 import { planDisplayName } from "../billing/plan-settings.js";
 import { notifyOnboardingCompleted } from "../push/moderation-events.js";
+import { enterpriseAccessStatus } from "../organizations/enterprise-access.js";
 
 export { FREE_PLAN, PLAN_CATALOG } from "../account/plans.js";
 const preferencesSchema = z.object({
@@ -175,7 +176,12 @@ export async function registerAccountRoutes(app: FastifyInstance) {
   app.get("/api/account/entitlements", async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
     const plan = await accountPlanFor(user.id);
-    return { plan, entitlements: entitlementsFor(plan) satisfies PlanEntitlements };
+    return {
+      plan,
+      entitlements: entitlementsFor(plan) satisfies PlanEntitlements,
+      // Доступ к «Интерпрайзу» по почте не меняет тариф, но открывает компании.
+      enterpriseAccess: await enterpriseAccessStatus(user.id, user.email),
+    };
   });
   app.get("/api/billing", async (request, reply) => {
     const user = await requireUser(request, reply); if (!user) return;
@@ -211,6 +217,8 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     return {
       plans: publicPlans(),
       plan,
+      // Доступ к «Интерпрайзу» по почте: не тариф, а разрешение открыть «Компании и отделы».
+      enterpriseAccess: await enterpriseAccessStatus(user.id, user.email),
       // `creditPacks` оставлен для старых клиентов; новый интерфейс покупает любое количество
       // кредитов и считает цену по `creditTopUp`.
       creditPacks: publicCreditPacks(),

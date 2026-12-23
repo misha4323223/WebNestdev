@@ -1,6 +1,6 @@
 # Удалённая админка: компании, тарифы и счета — задание для агента приложения
 
-Дата: 23.12.2026, 11:45 UTC. Статус: сервер и API готовы; приложению нужно обновить экраны.
+Дата: 23.12.2026, 15:22 UTC. Статус: сервер и API готовы; приложению нужно обновить экраны.
 
 ## 1. Что это за документ
 
@@ -12,12 +12,13 @@
 `/api/admin/*` с заголовком `Authorization: Bearer <токен админ-сессии>`.
 
 Источники правды:
-- Контракт API: `docs/ADMIN_API.md`, раздел 16 (оплата компаний), а также разделы 3, 7.7, 7.10 (личные тарифы).
+- Контракт API: `docs/ADMIN_API.md`, раздел 16 (оплата компаний), раздел 17 (доступ к «Интерпрайзу» по почте), а также разделы 3, 7.7, 7.10 (личные тарифы).
 - Этот документ: что именно должно быть в приложении.
 - Код сервера (если нужно сверить поле): `server/src/routes/admin-company-billing.ts`,
   `server/src/organizations/admin-actions.ts`, `server/src/organizations/owner-console.ts`,
   `server/src/organizations/billing-state.ts`, `server/src/organizations/billing-settings.ts`,
-  `server/src/organizations/billing.ts`, `server/src/account/plans.ts`.
+  `server/src/organizations/billing.ts`, `server/src/account/plans.ts`, `server/src/routes/admin-enterprise-access.ts`,
+  `server/src/organizations/enterprise-access.ts`.
 
 ## 2. Новая модель тарифов (запомни до начала работы)
 
@@ -59,7 +60,7 @@
 Важные правила:
 - У тарифа уровня `enterprise` места **не ограничены**. Поле `seats` в запросе всё равно нужно
   (целое 1–500), но сервер его не применяет.
-- Пилот (`billingPlanId: "pilot"`) и ручное продление (`manual`) идут на уровне `pro` с лимитами
+- Пробный период (`billingPlanId: "pilot"`) и ручное продление (`manual`) идут на уровне `pro` с лимитами
   5 мест, 3 проекта, 4 000 кредитов, 14 дней.
 - SSO-вход пока не реализован: `included.sso` — только признак тарифа. Не делай экран настройки
   SSO. Журнал аудита компании уже есть; приоритетная поддержка — признак тарифа.
@@ -95,6 +96,10 @@
 | POST | `/api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/receipt` | `{ receiptNumber }` | `{ ok: true, invoice, ...снимок }` |
 | POST | `/api/admin/company-billing/organizations/:orgId/extend` | `{ days, note? }` | `{ ok: true, organization, ...снимок }` |
 | POST | `/api/admin/company-billing/organizations/:orgId/credits` | `{ credits, note? }` | `{ ok: true, balance, credits, ...снимок }` |
+| GET | `/api/admin/enterprise-access` | — | `{ items }` — выданные доступы к «Интерпрайзу» |
+| POST | `/api/admin/enterprise-access` | `{ email, note? }` | `{ ok: true, item, link, emailSent, items }` |
+| POST | `/api/admin/enterprise-access/:id/resend` | — | `{ ok: true, item, link, emailSent, items }` |
+| DELETE | `/api/admin/enterprise-access/:id` | — | `{ ok: true, item, items }` |
 
 ### 4.2. Снимок (ответ GET и основа ответов после действий)
 
@@ -166,12 +171,13 @@
   `projects: [{ id, name, updatedAt, ownerId }]`.
 - `invoices`: массив счетов, новые сверху. Поля: `id, orgId, number, legalName, inn, kpp,
   buyerAddress, buyerSignatory, amountRub, description, planId, planName, period, periodMonths,
-  seats, seller, status, createdBy, createdAt, issuedAt, paidAt, actNumber, actDate,
+  seats, credits, seller, status, createdBy, createdAt, issuedAt, paidAt, actNumber, actDate,
   paymentClaimedAt, paymentClaimedBy, paidConfirmedBy, paymentReference, receiptNumber,
   receiptIssuedAt`.
   - `status`: `issued` | `paid` | `canceled`.
   - Стадия для UI: `issued` и `paymentClaimedAt !== null` → «На проверке»; иначе по `status`.
-- `pilot`: `{ department, startsAt, endsAt, status }` или `null`; `status`: `active` | `finished`.
+  - `credits > 0` — счёт на докупку кредитов (`planId: "credits"`): подтверждение оплаты начисляет кредиты компании и создаёт акт, но не меняет тариф и срок доступа.
+- `pilot`: `{ department, startsAt, endsAt, status }` или `null` (история пилота/пробного периода); `status`: `active`, только пока компания на пробном тарифе (`billingPlanId === "pilot"`) и срок не вышел; после оплаты тарифа или окончания срока — `finished`.
 - `activity`: `{ lastLoginAt, lastProjectUpdatedAt, lastAuditAt, lastActivityAt }` (ISO или `null`).
 
 ### 4.3. Сохранение настроек (`PUT .../settings`)
@@ -239,8 +245,9 @@
        `.limit`, `.remaining`).
      - Хранилище: «Хранилище: использовано X из Y» (`usage.storage.usedBytes`, `.limitBytes`;
        размеры форматируй в МБ/ГБ).
-     - Пилот (если `pilot !== null`): «Пилот: идёт до {дата} ({department})» для `active`,
-       «Завершён {дата} ({department})» для `finished`.
+     - Пробный период (если `pilot !== null`): «Пробный период: идёт до {дата} ({department})» для
+       `active`, «Завершён {дата} ({department})» для `finished`; после оплаты тарифа —
+       «после пробного периода: тариф …» / «тариф не оплачен».
      - Участники: число и список `members` (email или userId, роль); проекты: число и список
        `projects` (названия); активность: последний вход, последняя правка проекта, последнее
        событие (`activity.*`, «ещё не было» при `null`).
@@ -319,7 +326,9 @@
 
 ## 6. Тексты (RU) — используй эти формулировки
 
-- Уровни: «Плюс», «Премиум», «Интерпрайз».
+- Уровни и тарифы: «Старт», «Плюс», «Премиум», «Интерпрайз». Никогда не показывай в интерфейсе
+  английские идентификаторы `free`, `pro`, `team`, `enterprise` как названия — они остаются только
+  внутри запросов, JSON и модели данных.
 - Подсказка уровня: «Плюс — лимиты «Плюса», Премиум — лимиты «Премиума» и компания до 5 мест,
   Интерпрайз — компании без ограничения мест, SSO, журнал аудита и приоритетная поддержка.»
 - Места без ограничения: «Мест: без ограничения» (в строке лимитов), «без лимита» (в плитке
@@ -358,6 +367,33 @@
   должны быть «Старт» (`free` — снять подписку), «Плюс» (`pro`), «Премиум» (`team`), «Интерпрайз»
   (`enterprise`). Тело: `{ confirm: true, plan, months? (1–12), days? (1–366), notify? }`; `months`
   и `days` вместе нельзя.
+- Экран «Компании» (или «Клиенты») → блок «Доступ к „Интерпрайзу“ по почте». Маршруты
+  `/api/admin/enterprise-access*` (Bearer-токен, без cookie и Origin, ответы `no-store`; полный
+  контракт — `docs/ADMIN_API.md`, раздел 17). **Доступ не подключает тариф и не меняет личный
+  план аккаунта**: после согласования владелец указывает почту клиента, клиенту уходит письмо со
+  ссылкой `/enterprise?token=...` (одноразовая, действует 14 дней, только для аккаунта с той же
+  почтой). Клиент входит, открывает «Компании и отделы» и сам выбирает там «Интерпрайз», после чего
+  выставляет счёт на оплату. Пока доступ активен, `/api/billing` и `/api/account/entitlements`
+  отдают `enterpriseAccess: { active, until }` (`until` всегда `null` — доступ до отзыва). Что
+  сделать в приложении:
+  - форма: «Почта клиента» (обязательно) и «Комментарий» (необязательно, до 300 символов) →
+    `POST /api/admin/enterprise-access`;
+  - список выданных доступов (`GET /api/admin/enterprise-access`): почта, статус, даты выдачи,
+    письма и активации, комментарий; кнопка «Отправить ещё раз» (`POST .../:id/resend` — только
+    для `pending`) и «Отозвать» (`DELETE .../:id`, с подтверждением; после отзыва клиент снова не
+    откроет компании, пока не выдать новый доступ);
+  - после `POST` и `resend` показывай `link` из ответа (можно скопировать вручную, если письмо не
+    дошло) и факт отправки письма; `items` из ответа сразу заменяет список;
+  - поля записи (`EnterpriseAccessItem`): `id, email, status, note, createdAt, createdBy,
+    createdByEmail, sentAt, expiresAt, acceptedAt, acceptedBy, accessUntil, revokedAt, revokedBy,
+    inviteExpired, active`;
+  - статусы: `pending` — ждёт входа (`inviteExpired: true` — ссылка истекла, отправь заново),
+    `accepted` — активирован (`active: true` — действует), `revoked` — отозван;
+  - ошибки (текст в `error`, код в `code`): `400 ENTERPRISE_ACCESS_INVALID`, `400 INVALID_EMAIL`,
+    `404 NOT_FOUND`, `409 ALREADY_ACTIVE` (доступ уже активирован), `409 REVOKED`,
+    `502 MAIL_FAILED` (письмо не ушло; запись сохранена — доступна кнопка «Отправить ещё раз»);
+  - не называй блок «Тариф» и не показывай его как выдачу тарифа: это только доступ к
+    «Интерпрайзу» для самостоятельного выбора тарифа и счёта.
 
 ## 8. Сценарии приёмки
 
@@ -406,13 +442,16 @@
 - [ ] Кнопки «Подтвердить оплату», «Внести чек», «Продлить доступ», «Начислить кредиты» работают и
       показывают сообщения из раздела 6; `alreadyPaid: true` не считается ошибкой.
 - [ ] `401` очищает токен и открывает вход; ошибки `error` показываются текстом.
-- [ ] Экран личных тарифов показывает три тарифа (`pro`, `team`, `enterprise`) и умеет их сохранять;
-      выдача тарифа пользователю предлагает «Интерпрайз».
+- [ ] Экран личных тарифов показывает три тарифа («Плюс», «Премиум», «Интерпрайз»; в API —
+      `pro`, `team`, `enterprise`) и умеет их сохранять; выдача тарифа пользователю предлагает
+      «Интерпрайз».
 - [ ] Токен хранится в защищённом хранилище, cookie не используются.
 
 ## 10. Чего не делать
 
 - Не менять сервер и не добавлять веб-админку в этот репозиторий.
+- Не выводить в интерфейсе `free`, `pro`, `team`, `enterprise` как названия тарифов или уровней:
+  только «Старт», «Плюс», «Премиум», «Интерпрайз».
 - Не делать экран настройки SSO: SSO-вход не реализован, `included.sso` — только признак тарифа.
 - Не показывать «Мест: 0» и не считать места по полю `seats` для уровня `enterprise`.
 - Не отправлять частичный `plans` (иначе остальные тарифы удалятся) и частичный `seller` (нужны
@@ -428,6 +467,12 @@
 ## 11. Где смотреть код и проверки сервера
 
 - `server/src/routes/admin-company-billing.ts` — маршруты `/api/admin/company-billing*`.
+- `server/src/routes/admin-enterprise-access.ts` — маршруты `/api/admin/enterprise-access*` для удалённой админки.
+- `server/src/organizations/platform-enterprise-routes.ts` — веб-кабинет владельца: `/api/platform/enterprise/access*` (cookie администратора платформы, same-origin).
+- `server/src/organizations/enterprise-access-routes.ts` — страница клиента `/enterprise`: `GET /api/enterprise-access/me`, `POST /api/enterprise-access/accept`.
+- `server/src/organizations/enterprise-access.ts` — доступ по почте: одноразовая ссылка (в базе только SHA-256), письмо, активация, отзыв, журнал; тариф не меняет. Тесты — `server/src/organizations/enterprise-access.test.ts`.
+- Веб: `src/features/organizations/EnterpriseAccessPanel.tsx` — блок владельца в кабинете; `src/features/enterprise/EnterpriseAccessScreen.tsx` — страница `/enterprise`.
+- `server/src/auth/enterprise-two-factor.ts` — обязательный TOTP для «Интерпрайза»: челлендж на настройку до сессии, запрет входа без второго фактора и отключения TOTP.
 - `server/src/organizations/admin-actions.ts` — схемы проверки и действия.
 - `server/src/organizations/owner-console.ts` — сборка снимка (включая `usage.included`).
 - `server/src/organizations/billing-state.ts` — уровни, лимиты, пилот, статусы.

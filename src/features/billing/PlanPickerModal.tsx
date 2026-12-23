@@ -87,28 +87,30 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
             {billing.plans.filter(plan => plan.id !== "free").map(plan => {
               const active = plan.id === current;
               const chosen = chosenPending && chosenId === plan.id;
-              return <button
-                type="button"
-                key={plan.id}
-                className={"plan-card plan-card-select plan-card-compact" + (active ? " selected" : "") + (chosen ? " chosen" : "")}
-                onClick={() => onChoosePlan(plan.id)}
-                aria-label={t("billing.page.openPlanAria", { plan: plan.name })}
-              >
-                <div className="plan-card-head">
-                  <div><strong>{plan.name}</strong><small>{plan.description}</small></div>
-                  <span className="plan-card-price">
-                    {Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}
-                    <b>{plan.priceLabel}</b>
-                  </span>
-                </div>
-                {active
-                  ? <span className="plan-badge">{t("billing.badge.current")}</span>
-                  : chosen
-                    ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
-                    : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
-                <ul>{plan.features.slice(0, 3).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
-                <span className="plan-card-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={12}/></span>
-              </button>;
+              return <div key={plan.id} className="plan-card-wrap">
+                <button
+                  type="button"
+                  className={"plan-card plan-card-select plan-card-compact" + (active ? " selected" : "") + (chosen ? " chosen" : "")}
+                  onClick={() => onChoosePlan(plan.id)}
+                  aria-label={t("billing.page.openPlanAria", { plan: plan.name })}
+                >
+                  <div className="plan-card-head">
+                    <div><strong>{plan.name}</strong><small>{plan.description}</small></div>
+                    <span className="plan-card-price">
+                      {Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}
+                      <b>{plan.priceLabel}</b>
+                    </span>
+                  </div>
+                  {active
+                    ? <span className="plan-badge">{t("billing.badge.current")}</span>
+                    : chosen
+                      ? <span className="plan-badge">{enabled ? t("billing.badge.chosen") : t("billing.badge.chosenSoon")}</span>
+                      : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
+                  <ul>{plan.features.slice(0, 3).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
+                  <span className="plan-card-open">{active ? t("billing.card.current") : t("billing.card.open")} <ArrowRight size={12}/></span>
+                </button>
+                {plan.id === "enterprise" && <a className="plan-card-contact" href={`mailto:nestdev@mail.ru?subject=${encodeURIComponent(t("billing.plan.salesSubject", { plan: plan.name }))}`}>{t("billing.plan.salesContact")}</a>}
+              </div>;
             })}
           </div>
         </>}

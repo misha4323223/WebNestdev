@@ -89,11 +89,23 @@ describe("карта публичных страниц", () => {
     expect(page?.title).toBe("ИИ для вашего бизнеса — NestDev");
     expect(page?.breadcrumb?.[1]?.name).toBe("Компании в NestDev для вашего бизнеса");
     expect(page?.description).toContain("компанию");
-    expect(page?.lastmod).toBe("2026-12-22");
+    expect(page?.lastmod).toBe("2026-12-23");
     expect(page?.image).toBe(SITE.url + "/blog/companies.webp");
     expect(page?.article?.section).toBe("Компании");
-    expect(pageMeta("/blog")?.lastmod).toBe("2026-12-22");
-    expect(pageMeta("/")?.lastmod).toBe("2026-12-22");
+    expect(pageMeta("/blog")?.lastmod).toBe("2026-12-23");
+    expect(pageMeta("/")?.lastmod).toBe("2026-12-23");
+  });
+
+  it("страница тарифов есть в карте, с FAQ и без исключения из sitemap", () => {
+    const page = pageMeta("/pricing");
+    expect(page?.type).toBe("website");
+    expect(page?.title).toContain("Тарифы");
+    expect(page?.description.length).toBeLessThanOrEqual(200);
+    expect(page?.breadcrumb?.[1]?.path).toBe("/pricing");
+    expect(page?.faq?.length).toBeGreaterThanOrEqual(5);
+    expect(page?.lastmod).toBe("2026-12-23");
+    expect(page?.excludeFromSitemap).toBeUndefined();
+    expect(pages.filter(item => item.path === "/pricing").length).toBe(1);
   });
 
   it("pageMeta находит страницу и не зависит от косой черты", () => {

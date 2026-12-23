@@ -205,6 +205,8 @@ export type BillingData = {
   creditPacks?: CreditPack[];
   creditTopUp?: CreditTopUp;
   creditPurchases?: CreditPurchase[];
+  /** Доступ к «Интерпрайзу» по почте: открывает компании, но не меняет тариф. */
+  enterpriseAccess?: { active: boolean; until: string | null };
 };
 export type Checkout = { invId: number; paymentUrl: string; amount: number; currency: string; test: boolean };
 /**

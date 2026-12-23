@@ -5,6 +5,7 @@ export const landing = {
   "landing.nav.features": "Возможности",
   "landing.nav.workspace": "Рабочая среда",
   "landing.nav.how": "Как это работает",
+  "landing.nav.pricing": "Тарифы",
   "landing.nav.login": "Вход",
   "landing.nav.register": "Регистрация",
   "landing.menu.open": "Открыть меню",

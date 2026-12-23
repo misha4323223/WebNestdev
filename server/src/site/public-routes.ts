@@ -38,6 +38,8 @@ const PAGE_ALIASES = new Map<string, string>([
   ["/generator-lendingov", "/landing-ai"],
   ["/internet-magazin-s-ai", "/internet-magazin-ai"],
   ["/oblachnaya-ide-s-ai", "/ai-ide"],
+  ["/tarify", "/pricing"],
+  ["/tariffs", "/pricing"],
 ]);
 
 export function loadPublicSite(rootDir: string): PublicSite {
@@ -88,7 +90,8 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   // `/home` — адрес приложения после входа, а не публичная страница: отдаём шаблон панели.
   // Главная без записи в манифесте (старая сборка) тоже остаётся шаблоном.
   // `/canvas/<id>` — отдельная вкладка канваса предпросмотра, тоже страница приложения.
-  if (pathname === "/" || pathname === "/home" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
+  // `/enterprise` — вход в «Интерпрайз» по ссылке из письма (`?token=...`): страница приложения.
+  if (pathname === "/" || pathname === "/home" || pathname === "/enterprise" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
     return { kind: "shell" };
   }
   return { kind: "notFound" };

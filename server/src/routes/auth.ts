@@ -38,7 +38,7 @@ import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
 import { attributeReferral } from "../referrals/store.js";
-import { createLoginChallenge, isTotpEnabled } from "../auth/user-totp.js";
+import { loginFactorStep } from "../auth/enterprise-two-factor.js";
 
 const credentials = z.object({email:z.string().email().max(200),password:z.string().min(8).max(200),ref:z.string().trim().max(64).optional()});
 const resendCredentials = z.object({email:z.string().email().max(200)});
@@ -249,9 +249,6 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     const result = await consumeEmailVerification(tokenHash,now());
     if(result.status === "expired") return reply.code(410).send({error:"Срок ссылки подтверждения истёк. Запросите новое письмо.",code:"VERIFICATION_EXPIRED"});
     if(result.status !== "verified") return reply.code(400).send({error:"Ссылка подтверждения недействительна или уже использована.",code:"VERIFICATION_INVALID"});
-    if(!(await attachSession(reply,result.user.id,request))){
-      return reply.code(403).send({error:blockedMessageFor(await getRestriction(result.user.id)),code:"ACCOUNT_BLOCKED"});
-    }
     await recordAudit({
       action: "user.email.verified",
       actorType: "user",
@@ -260,6 +257,14 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
       target: result.user.id,
       ip: request.ip,
     });
+    // Второй фактор проверяется и после подтверждения почты: «Интерпрайз» без TOTP
+    // получает не сессию, а челлендж на настройку кода.
+    const step = await loginFactorStep(result.user.id);
+    if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
+    if(step.kind === "setup") return {twoFactorSetupRequired:true,challenge:step.challenge};
+    if(!(await attachSession(reply,result.user.id,request))){
+      return reply.code(403).send({error:blockedMessageFor(await getRestriction(result.user.id)),code:"ACCOUNT_BLOCKED"});
+    }
     return {user:{id:result.user.id,email:result.user.email,createdAt:result.user.createdAt}};
   });
   /** Повторная отправка. Для чужого и уже подтверждённого адреса ответ одинаковый — иначе
@@ -345,9 +350,6 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     const revoked = await deleteUserSessions(taken.userId);
     const user = await getUser(taken.userId);
     if(!user) return reply.code(400).send({error:"Ссылка восстановления недействительна или уже использована.",code:"PASSWORD_RESET_INVALID"});
-    if(!(await attachSession(reply,user.id,request))){
-      return reply.code(403).send({error:blockedMessageFor(await getRestriction(user.id)),code:"ACCOUNT_BLOCKED"});
-    }
     await recordAudit({
       action: "user.password.reset",
       actorType: "user",
@@ -357,6 +359,13 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
       ip: request.ip,
       details: { revoked },
     });
+    // Новый пароль — это ещё не вход: на «Интерпрайзе» сессия появится только после TOTP.
+    const step = await loginFactorStep(user.id);
+    if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
+    if(step.kind === "setup") return {twoFactorSetupRequired:true,challenge:step.challenge};
+    if(!(await attachSession(reply,user.id,request))){
+      return reply.code(403).send({error:blockedMessageFor(await getRestriction(user.id)),code:"ACCOUNT_BLOCKED"});
+    }
     return {user:{id:user.id,email:user.email,createdAt:user.createdAt}};
   });
   /**
@@ -444,9 +453,10 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     }
     // Пароль верный. Если у аккаунта включён второй фактор, сессия ещё не выдаётся:
     // клиент получает короткоживущий челлендж и подтверждает вход кодом из аутентификатора.
-    if(await isTotpEnabled(user.id)){
-      return {twoFactorRequired:true,challenge:createLoginChallenge(user.id)};
-    }
+    // На «Интерпрайзе» без TOTP вместо сессии выдаётся челлендж на настройку кода.
+    const step = await loginFactorStep(user.id);
+    if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
+    if(step.kind === "setup") return {twoFactorSetupRequired:true,challenge:step.challenge};
     // Пароль верный, но аккаунт заблокирован: это не «неверный пароль», и человек должен
     // увидеть причину. В журнал попадает отдельная причина — по ней видно попытки входа.
     if(!(await attachSession(reply,user.id,request))) {

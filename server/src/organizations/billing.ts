@@ -5,6 +5,7 @@ import { getCreditBudget } from "../account/usage-store.js";
 import { getUser } from "../auth/auth-store.js";
 import { getProject } from "../project-store.js";
 import { notifyCompanyInvoiceClaimed, notifyCompanyInvoiceConfirmed } from "../push/events.js";
+import type { PublicCreditTopUp } from "../billing/credit-settings.js";
 import {
   activePlans,
   getCompanyBillingSettings,
@@ -25,30 +26,25 @@ import {
   extendedPaidUntil,
   type CompanyBillingSummary,
 } from "./billing-state.js";
+import { applyCreditInvoicePayment, creditTopUpView, isCreditInvoice } from "./credit-topup.js";
 import { grantOrganizationCredits, organizationCreditUsageSummary } from "./credits.js";
+import { BillingError } from "./errors.js";
 import { orgSubjectId } from "./subject.js";
 import {
   appendOrgAudit,
   claimOrgInvoicePayment,
   createOrgInvoice,
-  getOrgPilot,
   getOrganization,
   listOrgInvoices,
   listOrgMembers,
   listOrgProjects,
   markOrgInvoicePaid,
   setOrgInvoiceReceipt,
-  startOrgPilot,
   updateOrganizationBilling,
 } from "./store.js";
-import type { Organization, OrganizationInvoice, OrganizationPilot } from "./types.js";
+import type { Organization, OrganizationInvoice } from "./types.js";
 
-export class BillingError extends Error {
-  constructor(message: string, readonly statusCode: number, readonly code: string) {
-    super(message);
-    this.name = "BillingError";
-  }
-}
+export { BillingError } from "./errors.js";
 
 /** Режим доступа к проектам компании для проверок в collaboration/access. */
 export async function organizationAccessMode(orgId: string): Promise<"full" | "readonly" | "billing_only"> {
@@ -189,6 +185,8 @@ export type CompanyBillingView = CompanyBillingSummary & {
   included: CompanyIncludedLimits;
   credits: CompanyCreditView;
   storage: CompanyStorageView;
+  /** Условия докупки кредитов: цена за 1 000 и допустимые границы. */
+  creditTopUp: PublicCreditTopUp;
   plans: Array<Pick<CompanyPlan, "id" | "name" | "description" | "monthlyPriceRub" | "yearlyPriceRub" | "seats" | "projects" | "level" | "creditsPerMonth">>;
 };
 
@@ -221,6 +219,7 @@ export async function companyBillingView(org: Organization): Promise<CompanyBill
     included: workspace.included,
     credits: workspace.credits,
     storage: workspace.storage,
+    creditTopUp: creditTopUpView(),
     plans,
   };
 }
@@ -364,6 +363,40 @@ export async function confirmCompanyInvoicePayment(
   if (invoice.status === "canceled") throw new BillingError("Отменённый счёт нельзя оплатить.", 409, "INVOICE_CANCELED");
   if (invoice.status === "paid") return { invoice, organization: org, alreadyPaid: true };
 
+  if (isCreditInvoice(invoice)) {
+    // Счёт на докупку кредитов: зачисляем кредиты и создаём акт, но тариф и срок доступа не меняем.
+    const applied = await applyCreditInvoicePayment(orgId, invoice, new Date(now));
+    const paidInvoice = await markOrgInvoicePaid(orgId, invoiceId, {
+      confirmedBy: actor.id,
+      paymentReference: input.paymentReference?.trim().slice(0, 200) ?? "",
+    });
+    if (!paidInvoice) throw new BillingError("Не удалось подтвердить оплату.", 409, "INVOICE_NOT_PAID");
+    await appendOrgAudit({
+      orgId,
+      actorId: actor.id,
+      actorEmail: actor.email,
+      action: "invoice.paid",
+      target: invoice.id,
+      details: {
+        number: invoice.number,
+        amountRub: invoice.amountRub,
+        actNumber: paidInvoice.actNumber,
+        credits: applied.credits,
+        balance: applied.balance,
+      },
+    });
+    await notifyOrgOwner(orgId, `Оплата по счёту № ${invoice.number} получена. Кредиты компании начислены: +${applied.credits.toLocaleString("ru-RU")}. Акт № ${paidInvoice.actNumber} доступен в разделе «Оплата и тариф».`);
+    void notifyCompanyInvoiceConfirmed({
+      invoiceId: invoice.id,
+      orgName: org.name,
+      invoiceNumber: invoice.number,
+      amountRub: invoice.amountRub,
+      planName: invoice.planName,
+      actNumber: paidInvoice.actNumber,
+    });
+    return { invoice: paidInvoice, organization: org, alreadyPaid: false };
+  }
+
   const months = invoice.periodMonths > 0 ? invoice.periodMonths : 1;
   const paidUntil = extendedPaidUntil(org.paidUntil, months, now);
   const updatedOrg = await updateOrganizationBilling(orgId, {
@@ -449,31 +482,6 @@ export async function setCompanyInvoiceReceipt(
     details: { number: invoice.number, receiptNumber: invoice.receiptNumber },
   });
   return invoice;
-}
-
-export async function startCompanyPilot(
-  orgId: string,
-  department: string,
-  actor: { id: string; email: string },
-): Promise<OrganizationPilot> {
-  const existing = await getOrgPilot(orgId);
-  if (existing) throw new BillingError("Пилот уже запускался для этой компании. Продолжите работу по тарифу.", 409, "PILOT_ALREADY_USED");
-  const org = await getOrganization(orgId);
-  if (!org) throw new BillingError("Компания не найдена.", 404, "ORG_NOT_FOUND");
-  const pilot = await startOrgPilot({ orgId, department: department.trim(), startedBy: actor.id });
-  const currentUntil = org.paidUntil ? Date.parse(org.paidUntil) : 0;
-  const pilotUntil = Date.parse(pilot.endsAt);
-  const paidUntil = Number.isFinite(currentUntil) && currentUntil > pilotUntil ? org.paidUntil : pilot.endsAt;
-  await updateOrganizationBilling(orgId, { billingPlanId: "pilot", billingPeriod: "pilot", billingSeats: 5, paidUntil });
-  await appendOrgAudit({
-    orgId,
-    actorId: actor.id,
-    actorEmail: actor.email,
-    action: "pilot.started",
-    target: orgId,
-    details: { department: pilot.department, endsAt: pilot.endsAt },
-  });
-  return pilot;
 }
 
 /** Проверка, что владелец/администратор компании имеет право на действие при текущем статусе оплаты. */

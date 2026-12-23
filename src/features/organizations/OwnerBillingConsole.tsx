@@ -6,6 +6,7 @@ import {
   type OwnerConsoleData,
   type PlatformBillingResponse,
 } from "../../lib/organizations-api";
+import { EnterpriseAccessPanel } from "./EnterpriseAccessPanel";
 import { OwnerCompaniesList } from "./OwnerCompaniesList";
 import { OwnerSettingsPanel } from "./OwnerSettingsPanel";
 
@@ -119,6 +120,7 @@ export function OwnerBillingConsole({ onBack }: { onBack: () => void }) {
           </div>
           <button type="button" className="send-button account-save" onClick={() => setTab("settings")}>{t("org.owner.setupButton")}</button>
         </section>}
+        <EnterpriseAccessPanel onNotice={onNotice}/>
         <section className="owner-companies-wrap">
           <OwnerCompaniesList data={data} onData={onSaved} onNotice={onNotice} onError={onError}/>
         </section>

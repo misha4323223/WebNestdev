@@ -21,6 +21,8 @@ const OnboardingFlow = lazy(() => import("../onboarding/OnboardingFlow").then(mo
 const InviteScreen = lazy(() => import("../collaboration/InviteScreen").then(module => ({ default: module.InviteScreen })));
 // Отдельная вкладка канваса предпросмотра: тянется своим чанком только по своему адресу.
 const CanvasEditorPage = lazy(() => import("../canvas/CanvasEditorPage").then(module => ({ default: module.CanvasEditorPage })));
+// Вход в «Интерпрайз» по ссылке из письма: отдельная страница, грузится своим чанком.
+const EnterpriseAccessScreen = lazy(() => import("../enterprise/EnterpriseAccessScreen").then(module => ({ default: module.EnterpriseAccessScreen })));
 
 function PaneFallback({label}:{label:string}){
   return <div className="app-loading"><HeartbeatLine width={400}/><span>{label}…</span></div>;
@@ -55,6 +57,12 @@ function restoreScreen():"workspace"|"home"{
 }
 
 function isHomePath(pathname:string){return (pathname.replace(/\/+$/,"")||"/")==="/home"}
+/** Отдельная страница входа в «Интерпрайз»: `/enterprise` (с токеном в `?token=`). */
+function isEnterprisePath(pathname:string){return (pathname.replace(/\/+$/,"")||"/")==="/enterprise"}
+function enterpriseTokenFromUrl(){
+  if(!isEnterprisePath(window.location.pathname))return null;
+  return new URLSearchParams(window.location.search).get("token");
+}
 /** Отдельная вкладка канваса: `/canvas/<projectId>`. */
 function canvasProjectFromPath(pathname:string){
   const match=pathname.match(/^\/canvas\/([a-z0-9][a-z0-9-]{0,62})\/?$/i);
@@ -83,6 +91,8 @@ export function AuthGate(){
   const [route,setRoute]=useState<"landing"|"home">(()=>isHomePath(window.location.pathname)?"home":"landing");
   const [inviteToken,setInviteToken]=useState<string|null>(()=>inviteTokenFromPath());
   const [canvasProject,setCanvasProject]=useState<string|null>(()=>canvasProjectFromPath(window.location.pathname));
+  const [enterprise,setEnterprise]=useState(()=>isEnterprisePath(window.location.pathname));
+  const [enterpriseToken,setEnterpriseToken]=useState<string|null>(()=>enterpriseTokenFromUrl());
   const [authMode,setAuthMode]=useState<"login"|"register"|null>(()=>authModeFromUrl());
   const [home,setHome]=useState(()=>restoreScreen()!=="workspace");
   /**
@@ -194,6 +204,8 @@ export function AuthGate(){
       setAuthMode(authModeFromUrl());
       setInviteToken(inviteTokenFromPath());
       setCanvasProject(canvasProjectFromPath(window.location.pathname));
+      setEnterprise(isEnterprisePath(window.location.pathname));
+      setEnterpriseToken(enterpriseTokenFromUrl());
       setRoute(isHomePath(window.location.pathname)?"home":"landing");
     };
     window.addEventListener("popstate",onPop);
@@ -212,6 +224,8 @@ export function AuthGate(){
     if(inviteToken||inviteTokenFromPath())return;
     // Вкладка канваса остаётся на своём адресе `/canvas/<projectId>`.
     if(canvasProject||canvasProjectFromPath(window.location.pathname))return;
+    // Страница входа в «Интерпрайз» остаётся на `/enterprise`: токен читает она сама.
+    if(enterprise||isEnterprisePath(window.location.pathname))return;
     setRoute("home");
     const path=window.location.pathname.replace(/\/+$/,"")||"/";
     const params=new URLSearchParams(window.location.search);
@@ -221,7 +235,7 @@ export function AuthGate(){
     if(path!=="/home"||hadAuth){
       window.history.replaceState(null,"","/home"+(query?"?"+query:"")+window.location.hash);
     }
-    }, [state,inviteToken,canvasProject]);
+    }, [state,inviteToken,canvasProject,enterprise]);
   // A successful OAuth sign-in never mounts AuthScreen, so its query parameter is
   // cleaned here; a failed one is left for the sign-in screen to explain and remove.
   useEffect(()=>{
@@ -290,6 +304,8 @@ export function AuthGate(){
     // Гость по ссылке-приглашению сначала входит (или регистрируется), затем InviteScreen
     // принимает приглашение под его аккаунтом.
     if(inviteToken||canvasProject) return <AuthScreen onAuthenticated={refresh} initialMode="login"/>;
+    // Гость по ссылке в «Интерпрайз» сначала входит или регистрируется под нужной почтой.
+    if(enterprise) return <AuthScreen onAuthenticated={refresh} initialMode="login"/>;
     if(authMode) return <AuthScreen onAuthenticated={refresh} initialMode={authMode} onBack={closeAuth}/>;
     if(route==="home") return <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
       <HomeScreen activeRun={null} onOpenWorkspace={()=>{}}/>
@@ -302,6 +318,13 @@ export function AuthGate(){
   // Вкладка канваса — самостоятельная поверхность: рабочая область и главная рядом не монтируются.
   if(canvasProject) return <Suspense fallback={<PaneFallback label={t("canvas.editor.loading")}/>}>
     <CanvasEditorPage projectId={canvasProject}/>
+  </Suspense>;
+  // Страница входа в «Интерпрайз»: без главной и знакомства, чтобы не мешать активации доступа.
+  if(enterprise) return <Suspense fallback={<PaneFallback label={t("common.loadingHome")}/>}>
+    <EnterpriseAccessScreen token={enterpriseToken} onOpenOrganizations={()=>{
+      try{localStorage.setItem("webnestdev.openOrganizations","1")}catch{}
+      window.location.assign("/home");
+    }}/>
   </Suspense>;
   // Обе поверхности живут в дереве одновременно, а показывается одна: скрытая рабочая область
   // продолжает держать сокет запуска, поэтому агент не останавливается на главной.

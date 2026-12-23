@@ -1,0 +1,100 @@
+/* Публичная страница «Тарифы»: стиль лендинга (тёмный фон, золото), структура — как на референсе. */
+.landing-page.pricing-page{background:radial-gradient(ellipse at 50% 0,#a46b2a1c,transparent 44%),linear-gradient(180deg,#0b0c0e,#08090b);min-height:100vh}
+.landing-page.pricing-page header{position:sticky;top:0;background:#08090bf2;backdrop-filter:blur(10px);z-index:20;border-bottom:1px solid #ffffff0d}
+.landing-page.pricing-page nav a[aria-current="page"]{color:var(--gold2)}
+.landing-page.pricing-page nav a[aria-current="page"]:after{content:"";display:block;height:1px;margin-top:3px;background:linear-gradient(90deg,#f2d5a5,#c99455)}
+.pricing-main{display:block}
+.pricing-hero{padding:60px 0 22px;text-align:center;position:relative}
+.pricing-hero:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#c9a16d0b 1px,transparent 1px),linear-gradient(90deg,#c9a16d0b 1px,transparent 1px);background-size:50px 50px;mask-image:linear-gradient(#000,transparent 92%);pointer-events:none}
+.pricing-hero .wrap{position:relative}
+.pricing-hero .eyebrow{justify-content:center}
+.pricing-hero h1{font-size:clamp(34px,4.2vw,56px);line-height:1;letter-spacing:-.045em;margin:16px 0 14px;max-width:none;color:#f7f3ec}
+.pricing-hero p{margin:0 auto;max-width:660px;color:#b5b2ad;font-size:14.5px;line-height:1.7}
+.pricing-toggle-row{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:24px;flex-wrap:wrap}
+.pricing-toggle{display:inline-flex;align-items:center;gap:2px;padding:4px;border:1px solid #d8aa6d3d;border-radius:999px;background:#ffffff06}
+.pricing-toggle button{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 18px;border:0;border-radius:999px;background:transparent;color:#c5c2bc;font-size:12.5px;font-weight:650;cursor:pointer;transition:.2s}
+.pricing-toggle button:hover{color:#f2d5a5}
+.pricing-toggle button.active{background:linear-gradient(110deg,#f6dfb8,#c99455);color:#17120c;box-shadow:0 6px 18px #c28c4c38}
+.pricing-save{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:999px;background:#17120c;color:#f6dfb8;font-size:10px;font-weight:750}
+.pricing-toggle-hint{color:#8f8b84;font-size:11.5px}
+.pricing-plans{padding:20px 0 6px}
+.pricing-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch}
+.pricing-card{display:flex;flex-direction:column;gap:13px;padding:20px 18px 18px;border:1px solid #ffffff14;border-radius:18px;background:linear-gradient(180deg,#131518,#0d0f12);min-width:0;position:relative;transition:transform .2s,border-color .2s,box-shadow .2s}
+.pricing-card:hover{transform:translateY(-3px);border-color:#ffffff26}
+.pricing-card.is-recommended{border-color:#d8aa6d99;background:linear-gradient(180deg,#1e1810,#101113);box-shadow:0 20px 54px #00000066,0 0 0 1px #d8aa6d33}
+.pricing-card.is-enterprise{border-color:#5a6b8c66;background:linear-gradient(180deg,#121722,#0d0f12)}
+.pricing-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-height:28px}
+.pricing-card h3{margin:0;font-size:21px;letter-spacing:-.025em;color:#f5f2ed;font-weight:600;line-height:1.1}
+.pricing-badge{display:inline-flex;align-items:center;height:22px;padding:0 9px;border:1px solid #d8aa6d73;border-radius:999px;background:#d8aa6d1c;color:#f2d5a5;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.pricing-badge-blue{border-color:#6b82a899;background:#243148;color:#cfe0ff}
+.pricing-card-tagline{margin:0;font-size:12px;line-height:1.5;color:#a6a4a0;min-height:36px}
+.pricing-price{display:flex;flex-direction:column;gap:4px}
+.pricing-price-main{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.pricing-price-main strong{font-size:30px;line-height:1;letter-spacing:-.035em;color:#f7f3ec;font-weight:650}
+.pricing-price-main s{font-size:13px;color:#8f8b84}
+.pricing-price-main em{font-style:normal;font-size:12px;color:#a6a4a0}
+.pricing-price-sub{font-size:11.5px;line-height:1.4;color:#c5a878;min-height:16px}
+.pricing-price-note{font-size:10.5px;line-height:1.4;color:#8f8b84}
+.pricing-features{list-style:none;margin:0;padding:0;display:grid;gap:8px;flex:1}
+.pricing-features li{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.45;color:#c9c6c0}
+.pricing-features svg{flex:none;margin-top:2px;color:#d8aa6d}
+.pricing-card-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:1px solid #d8aa6d59;border-radius:999px;background:#ffffff05;color:#f2d5a5;font-size:12.5px;font-weight:700;text-align:center;transition:.2s;margin-top:2px}
+.pricing-card-cta:hover{background:#d8aa6d1f;border-color:#d8aa6da8}
+.pricing-card.is-recommended .pricing-card-cta{background:linear-gradient(110deg,#f6dfb8,#c99455);border-color:transparent;color:#17120c;box-shadow:0 8px 24px #c28c4c3d}
+.pricing-card.is-recommended .pricing-card-cta:hover{transform:translateY(-1px);box-shadow:0 12px 30px #c28c4c5c}
+.pricing-card.is-enterprise .pricing-card-cta{background:#1b2433;border-color:#5a6b8c88;color:#dbe6ff}
+.pricing-card.is-enterprise .pricing-card-cta:hover{background:#243148}
+.pricing-card-link{font-size:11px;line-height:1.4;text-align:center;color:#c5a878;text-decoration:underline;text-decoration-color:#c5a87866}
+.pricing-card-link:hover{color:#f2d5a5}
+.pricing-card-foot{font-size:10.5px;line-height:1.4;text-align:center;color:#7f7c77}
+.pricing-note{text-align:center;color:#8f8b84;font-size:11.5px;line-height:1.65;margin:16px auto 0;max-width:780px}
+.pricing-note a{color:#c5a878;text-decoration:underline}
+.pricing-section{padding:44px 0 6px}
+.pricing-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px;flex-wrap:wrap}
+.pricing-head h2{margin:9px 0 0;font-size:clamp(24px,2.6vw,34px);letter-spacing:-.035em;line-height:1.1;color:#f7f3ec}
+.pricing-head p{margin:0;max-width:520px;color:#a6a4a0;font-size:12.5px;line-height:1.6}
+.pricing-faq-list{display:grid;gap:8px}
+.pricing-faq-item{border:1px solid #ffffff12;border-radius:14px;background:#111316b3;padding:0 16px;transition:border-color .2s}
+.pricing-faq-item[open]{border-color:#d8aa6d4d;background:#131518cc}
+.pricing-faq-item summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;font-size:13.5px;font-weight:600;color:#f0ede8}
+.pricing-faq-item summary::-webkit-details-marker{display:none}
+.pricing-faq-item summary::after{content:"+";flex:none;color:#d8aa6d;font-size:19px;font-weight:400;line-height:1}
+.pricing-faq-item[open] summary::after{content:"−"}
+.pricing-faq-item p{margin:0 0 15px;color:#a6a4a0;font-size:12.5px;line-height:1.7;max-width:920px}
+/* Сравнение тарифов — компактная таблица внутри раскрывающегося пункта FAQ. */
+.pricing-compare-item .pricing-table-wrap{overflow-x:auto;max-width:660px;margin:0 0 15px;border:1px solid #ffffff10;border-radius:10px;background:#0b0d10b3}
+.pricing-compare-item .pricing-table{width:100%;border-collapse:collapse;min-width:520px;font-size:11px;line-height:1.35}
+.pricing-compare-item .pricing-table th,.pricing-compare-item .pricing-table td{padding:6px 9px;text-align:left;border-bottom:1px solid #ffffff0a;vertical-align:middle}
+.pricing-compare-item .pricing-table thead th{background:#101318;color:#f2d5a5;font-size:11px;font-weight:650;letter-spacing:.01em}
+.pricing-compare-item .pricing-table thead th:first-child{color:#a6a4a0;font-weight:500}
+.pricing-compare-item .pricing-table tbody th{color:#d7d3cc;font-weight:450;width:36%}
+.pricing-compare-item .pricing-table td{color:#a6a4a0;width:16%;white-space:nowrap}
+.pricing-compare-item .pricing-table td.is-pro,.pricing-compare-item .pricing-table th.is-pro{background:#d8aa6d0a}
+.pricing-compare-item .pricing-table td svg{color:#d8aa6d;display:block}
+.pricing-compare-item .pricing-table td svg[aria-label="Нет"]{color:#5b5a57}
+.pricing-compare-item .pricing-group-row th{background:#101216;color:#c9a878;font-size:9px;letter-spacing:.12em;text-transform:uppercase;font-weight:650;padding-top:9px;padding-bottom:6px}
+.pricing-compare-item .pricing-table tbody tr:last-child th,.pricing-compare-item .pricing-table tbody tr:last-child td{border-bottom:0}
+.pricing-final{padding:44px 0 64px}
+.pricing-final-inner{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;padding:28px 30px;border:1px solid #d8aa6d45;border-radius:22px;background:radial-gradient(ellipse at 85% 20%,#a46b2a33,transparent 55%),linear-gradient(135deg,#17140f,#0d0f12)}
+.pricing-final h2{margin:10px 0 8px;font-size:clamp(23px,2.4vw,32px);letter-spacing:-.035em;line-height:1.12;color:#f7f3ec}
+.pricing-final p{margin:0;max-width:560px;color:#a6a4a0;font-size:12.5px;line-height:1.65}
+.pricing-final-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pricing-final-actions .cta{min-height:46px;font-size:13px}
+.pricing-page footer .foot nav{gap:20px;font-size:11.5px}
+@media(max-width:1080px){
+  .pricing-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pricing-card-tagline{min-height:0}
+}
+@media(max-width:980px){
+  .pricing-hero{padding-top:40px}
+}
+@media(max-width:640px){
+  .pricing-cards{grid-template-columns:1fr}
+  .pricing-hero h1{font-size:34px}
+  .pricing-section{padding-top:32px}
+  .pricing-final{padding:32px 0 48px}
+  .pricing-final-inner{padding:22px 18px}
+  .pricing-compare-item .pricing-table{min-width:480px;font-size:10.5px}
+  .pricing-compare-item .pricing-table th,.pricing-compare-item .pricing-table td{padding:5px 7px}
+  .pricing-page footer .foot{flex-wrap:wrap;gap:14px}
+}

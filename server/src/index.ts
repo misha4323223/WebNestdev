@@ -59,8 +59,12 @@ import { registerProjectRoutes } from "./routes/projects.js";
 import { registerCollaborationRoutes } from "./collaboration/routes.js";
 import { registerOrganizationRoutes } from "./organizations/routes.js";
 import { registerPlatformCompanyBillingRoutes } from "./organizations/platform-routes.js";
+import { registerPlatformEnterpriseRoutes } from "./organizations/platform-enterprise-routes.js";
+import { registerEnterpriseAccessRoutes } from "./organizations/enterprise-access-routes.js";
 import { registerAdminCompanyBillingRoutes } from "./routes/admin-company-billing.js";
+import { registerAdminEnterpriseAccessRoutes } from "./routes/admin-enterprise-access.js";
 import { registerUserTotpRoutes } from "./auth/user-totp-routes.js";
+import { registerEnterpriseTwoFactorRoutes } from "./auth/enterprise-two-factor-routes.js";
 import { registerPreviewRoutes } from "./routes/preview.js";
 import { registerPreviewDoorRoutes } from "./routes/preview-door.js";
 import { registerEgressRoutes } from "./routes/egress.js";
@@ -487,6 +491,8 @@ await registerHealthRoutes(app);
 await registerAuthRoutes(app);
 // Второй фактор обычных пользователей: вход по коду и управление TOTP в настройках.
 await registerUserTotpRoutes(app);
+// Обязательный TOTP для «Интерпрайза»: настройка кода до выдачи сессии.
+await registerEnterpriseTwoFactorRoutes(app);
 // Вход администратора платформы: отдельные аккаунты, пароль + TOTP, сессия по Bearer-токену
 // (docs/ADMIN_API.md). Ставится рядом с пользовательским входом, но не делит с ним ни записи, ни сессии.
 await registerAdminRoutes(app);
@@ -572,6 +578,11 @@ await registerCollaborationRoutes(app);
 await registerOrganizationRoutes(app);
 // Кабинет владельца платформы: реквизиты продавца, тарифы, подтверждение оплат компаний.
 await registerPlatformCompanyBillingRoutes(app);
+// Кабинет владельца и страница клиента: доступ к «Интерпрайзу» по почте (без привязки тарифа).
+await registerPlatformEnterpriseRoutes(app);
+await registerEnterpriseAccessRoutes(app);
+// То же для удалённой админки: Bearer-токен администратора.
+await registerAdminEnterpriseAccessRoutes(app);
 await registerHostingRoutes(app);
 // Витрина: показ опубликованных сайтов пользователей отдельным модулем.
 await registerShowcaseRoutes(app);

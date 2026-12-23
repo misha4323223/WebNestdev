@@ -25,6 +25,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type CompanyLimits = { seats: number | null; projects: number; level: CompanyPlanLevel; creditsPerMonth: number };
 
+/** Пилот — часть тарифа: он активен только на пробном тарифе компании и до даты окончания. */
+export function pilotPhaseStatus(org: Pick<Organization, "billingPlanId">, pilot: { endsAt: string }, now = Date.now()): "active" | "finished" {
+  return org.billingPlanId === "pilot" && Date.parse(pilot.endsAt) > now ? "active" : "finished";
+}
+
 export function billingPlan(settings: CompanyBillingSettings, org: Organization): CompanyPlan | null {
   return settings.plans.find(plan => plan.id === org.billingPlanId) ?? null;
 }

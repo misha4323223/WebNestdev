@@ -5,6 +5,7 @@ export const landingPages: Partial<Record<MessageKey, string>> = {
   "landingPage.tagline": "AI FOR BUILDING WEBSITES AND APPS",
   "landingPage.nav.home": "Home",
   "landingPage.nav.showcase": "Showcase",
+  "landingPage.nav.pricing": "Pricing",
   "landingPage.nav.blog": "Blog",
   "landingPage.nav.legal": "Documents",
   "landingPage.nav.login": "Sign in",

@@ -20,6 +20,7 @@ import {
   getOrganization,
   getOrganizationProject,
   listOrgAudit,
+  listOrgAuditAll,
   listOrgInvoices,
   listOrgMembers,
   listOrgProjects,
@@ -34,10 +35,12 @@ import {
   companyBillingView,
   companyRestrictedReason,
   createCompanyInvoice,
-  startCompanyPilot,
 } from "./billing.js";
-import { companyLimits } from "./billing-state.js";
+import { companyLimits, pilotPhaseStatus } from "./billing-state.js";
+import { createCompanyCreditInvoice } from "./credit-topup.js";
+import { auditExportFilename, renderOrganizationAuditCsv } from "./audit-export.js";
 import { getCompanyBillingSettings } from "./billing-settings.js";
+import { hasActiveEnterpriseAccess } from "./enterprise-access.js";
 import type { OrgRole, Organization } from "./types.js";
 
 const orgName = z.object({ name: z.string().trim().min(2).max(120) });
@@ -47,16 +50,23 @@ const memberInput = z.object({
 });
 const memberRole = z.object({ role: z.enum(["admin", "member"]) });
 const projectInput = z.object({ projectId: z.string().min(1).max(120) });
-const invoiceInput = z.object({
-  planId: z.string().trim().min(1).max(64),
-  period: z.enum(["month", "year"]),
+const invoiceBuyerFields = {
   legalName: z.string().trim().min(2).max(200),
   inn: z.string().trim().regex(/^\d{10}(\d{2})?$/, "ИНН должен содержать 10 или 12 цифр"),
   kpp: z.string().trim().regex(/^\d{9}$/).or(z.literal("")).optional(),
   buyerAddress: z.string().trim().max(300).optional(),
   buyerSignatory: z.string().trim().max(160).optional(),
+};
+const invoiceInput = z.object({
+  planId: z.string().trim().min(1).max(64),
+  period: z.enum(["month", "year"]),
+  ...invoiceBuyerFields,
 });
-const pilotInput = z.object({ department: z.string().trim().min(2).max(120) });
+const creditInvoiceInput = z.object({
+  credits: z.coerce.number().int().min(1).max(1_000_000),
+  ...invoiceBuyerFields,
+});
+const auditExportQuery = z.object({ locale: z.enum(["ru", "en"]).optional() });
 
 type OrgAccess = { userId: string; email: string; role: OrgRole; org: Organization };
 
@@ -66,14 +76,21 @@ function roleAllows(role: OrgRole, needed: "read" | "manage" | "owner"): boolean
   return role === "owner";
 }
 
-/** Компании и отделы входят в командный «Премиум» и «Интерпрайз»; в «Старте» и «Плюсе» их нет. */
+/**
+ * Компании и отделы входят в командный «Премиум» и «Интерпрайз»; в «Старте» и «Плюсе» их нет.
+ * Отдельно пускаем по активному доступу к «Интерпрайзу», выданному по почте: он не меняет
+ * личный тариф, а только открывает компании, чтобы клиент сам выбрал тариф и выставил счёт.
+ */
 async function requireCompanyWorkspace(request: FastifyRequest, reply: FastifyReply) {
   const user = await requireUser(request, reply);
   if (!user) return null;
   const plan = await accountPlanFor(user.id);
   if (!planAllows(plan, "companyWorkspace")) {
-    void reply.code(403).send({ error: planFeatureMessage(plan, "companyWorkspace"), code: "PLAN_FEATURE_REQUIRED" });
-    return null;
+    const hasAccess = await hasActiveEnterpriseAccess(user.id, user.email).catch(() => false);
+    if (!hasAccess) {
+      void reply.code(403).send({ error: planFeatureMessage(plan, "companyWorkspace"), code: "PLAN_FEATURE_REQUIRED" });
+      return null;
+    }
   }
   return user;
 }
@@ -156,10 +173,7 @@ async function detail(orgId: string, access: OrgAccess) {
     invoices: canManage ? invoices : [],
     audit: canManage ? audit : [],
     billing: canManage ? billing : null,
-    pilot: pilot ? {
-      ...pilot,
-      status: Date.parse(pilot.endsAt) > Date.now() ? "active" as const : "finished" as const,
-    } : null,
+    pilot: pilot ? { ...pilot, status: pilotPhaseStatus(org, pilot) } : null,
   };
 }
 
@@ -373,6 +387,27 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
     }
   });
 
+  app.post("/api/organizations/:id/credits/invoice", async (request, reply) => {
+    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+    const access = await requireOrg(request, reply, id, "manage", { allowRestricted: true });
+    if (!access) return;
+    const body = creditInvoiceInput.parse(request.body);
+    try {
+      const invoice = await createCompanyCreditInvoice(access.org, {
+        credits: body.credits,
+        legalName: body.legalName,
+        inn: body.inn,
+        kpp: body.kpp ?? "",
+        buyerAddress: body.buyerAddress ?? "",
+        buyerSignatory: body.buyerSignatory ?? "",
+        actor: { id: access.userId, email: access.email },
+      });
+      return reply.code(201).send({ invoice });
+    } catch (error) {
+      return billingRefusal(reply, error);
+    }
+  });
+
   // Компания не может сама подтвердить оплату: только отметить «Я оплатил».
   app.post("/api/organizations/:id/invoices/:invoiceId/claim", async (request, reply) => {
     const { id, invoiceId } = z.object({ id: z.string().min(1), invoiceId: z.string().min(1) }).parse(request.params);
@@ -396,23 +431,26 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
     return { invoice };
   });
 
-  app.post("/api/organizations/:id/pilot", async (request, reply) => {
-    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
-    const access = await requireOrg(request, reply, id, "manage");
-    if (!access) return;
-    const body = pilotInput.parse(request.body);
-    try {
-      const pilot = await startCompanyPilot(id, body.department, { id: access.userId, email: access.email });
-      return reply.code(201).send({ pilot: { ...pilot, status: "active" } });
-    } catch (error) {
-      return billingRefusal(reply, error);
-    }
-  });
-
   app.get("/api/organizations/:id/audit", async (request, reply) => {
     const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
     const access = await requireOrg(request, reply, id, "manage", { allowRestricted: true });
     if (!access) return;
     return { audit: await listOrgAudit(id, 200) };
+  });
+
+  // Выгрузка всего журнала: владелец и администратор компании, в том числе при
+  // просроченной оплате — журнал остаётся доступен для сверки.
+  app.get("/api/organizations/:id/audit/export", async (request, reply) => {
+    const { id } = z.object({ id: z.string().min(1) }).parse(request.params);
+    const access = await requireOrg(request, reply, id, "manage", { allowRestricted: true });
+    if (!access) return;
+    const query = auditExportQuery.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: "Язык выгрузки: ru или en." });
+    const entries = await listOrgAuditAll(id);
+    return reply
+      .header("content-type", "text/csv; charset=utf-8")
+      .header("content-disposition", `attachment; filename="${auditExportFilename(id)}"`)
+      .header("cache-control", "no-store")
+      .send(renderOrganizationAuditCsv(entries, query.data.locale ?? "ru"));
   });
 }

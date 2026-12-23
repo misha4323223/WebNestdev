@@ -88,6 +88,7 @@ type InvoiceRow = {
   amount_rub: number | string; description: string; status: string; created_by: string;
   created_at: unknown; issued_at: unknown; paid_at: unknown; act_number: string; act_date: unknown;
   plan_id?: string; plan_name?: string; period?: string; period_months?: number | string; seats?: number | string;
+  credits?: number | string;
   buyer_address?: string; buyer_signatory?: string; seller_json?: string; payment_claimed_at?: unknown;
   payment_claimed_by?: string; paid_confirmed_by?: string; payment_reference?: string;
   receipt_number?: string; receipt_issued_at?: unknown;
@@ -133,6 +134,7 @@ function normalizeInvoice(invoice: OrganizationInvoice): OrganizationInvoice {
     period: invoice.period ?? "month",
     periodMonths: Number(invoice.periodMonths) || 1,
     seats: Number(invoice.seats) || 0,
+    credits: Number(invoice.credits) || 0,
     seller: invoice.seller && typeof invoice.seller === "object" ? { ...DEFAULT_SELLER, ...invoice.seller } : { ...DEFAULT_SELLER },
     paymentClaimedAt: invoice.paymentClaimedAt ?? null,
     paymentClaimedBy: invoice.paymentClaimedBy ?? "",
@@ -174,6 +176,7 @@ function invoiceFromRow(row: InvoiceRow): OrganizationInvoice {
     amountRub: Number(row.amount_rub), description: row.description ?? "",
     planId: row.plan_id ?? "", planName: row.plan_name ?? "", period: row.period ?? "month",
     periodMonths: Number(row.period_months ?? 1) || 1, seats: Number(row.seats ?? 0) || 0,
+    credits: Number(row.credits ?? 0) || 0,
     seller: parseSellerJson(row.seller_json),
     status: row.status === "paid" || row.status === "canceled" ? row.status : "issued",
     createdBy: row.created_by, createdAt: iso(row.created_at), issuedAt: iso(row.issued_at),
@@ -532,7 +535,7 @@ export async function listOrgInvoices(orgId: string): Promise<OrganizationInvoic
     const [rows] = await sql<InvoiceRow[]>`
       SELECT id, org_id, number, legal_name, inn, kpp, amount_rub, description, status,
              created_by, created_at, issued_at, paid_at, act_number, act_date,
-             plan_id, plan_name, period, period_months, seats, buyer_address, buyer_signatory, seller_json,
+             plan_id, plan_name, period, period_months, seats, credits, buyer_address, buyer_signatory, seller_json,
              payment_claimed_at, payment_claimed_by, paid_confirmed_by, payment_reference, receipt_number, receipt_issued_at
       FROM ${sql.identifier(getTable("organization_invoices"))}
       WHERE org_id = ${orgId}
@@ -558,6 +561,8 @@ export type CreateOrgInvoiceInput = {
   period: string;
   periodMonths: number;
   seats: number;
+  /** Количество кредитов для счёта на докупку; 0 или не задано — обычный счёт за тариф. */
+  credits?: number;
   seller: CompanySeller;
   createdBy: string;
 };
@@ -583,6 +588,7 @@ export async function createOrgInvoice(input: CreateOrgInvoiceInput): Promise<Or
     period: input.period,
     periodMonths: input.periodMonths,
     seats: input.seats,
+    credits: Math.max(0, Math.round(Number(input.credits) || 0)),
     seller: { ...input.seller },
     status: "issued",
     createdBy: input.createdBy,
@@ -603,12 +609,12 @@ export async function createOrgInvoice(input: CreateOrgInvoiceInput): Promise<Or
     await sql`
       INSERT INTO ${sql.identifier(getTable("organization_invoices"))}
         (id, org_id, number, legal_name, inn, kpp, amount_rub, description, status, created_by, created_at, issued_at,
-         paid_at, act_number, act_date, plan_id, plan_name, period, period_months, seats, buyer_address, buyer_signatory,
+         paid_at, act_number, act_date, plan_id, plan_name, period, period_months, seats, credits, buyer_address, buyer_signatory,
          seller_json, payment_claimed_at, payment_claimed_by, paid_confirmed_by, payment_reference, receipt_number, receipt_issued_at)
       VALUES (${invoice.id}, ${invoice.orgId}, ${invoice.number}, ${invoice.legalName}, ${invoice.inn}, ${invoice.kpp},
         ${invoice.amountRub}, ${invoice.description}, ${invoice.status}, ${invoice.createdBy}, ${invoice.createdAt},
         ${invoice.issuedAt}, NULL, '', NULL, ${invoice.planId}, ${invoice.planName}, ${invoice.period}, ${invoice.periodMonths},
-        ${invoice.seats}, ${invoice.buyerAddress}, ${invoice.buyerSignatory}, ${JSON.stringify(invoice.seller)},
+        ${invoice.seats}, ${invoice.credits}, ${invoice.buyerAddress}, ${invoice.buyerSignatory}, ${JSON.stringify(invoice.seller)},
         NULL, '', '', '', '', NULL)
     `;
     return invoice;
@@ -770,6 +776,22 @@ export async function listOrgAudit(orgId: string, limit = 100): Promise<Organiza
   }
   const data = await readData();
   return data.audit.filter(entry => entry.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+}
+
+/** Весь журнал компании без ограничения: нужен для выгрузки CSV. */
+export async function listOrgAuditAll(orgId: string): Promise<OrganizationAuditEntry[]> {
+  if (isPostgresEnabled()) {
+    const sql = ydbQuery();
+    const [rows] = await sql<AuditRow[]>`
+      SELECT id, org_id, at, actor_id, actor_email, action, target, details_json
+      FROM ${sql.identifier(getTable("organization_audit"))}
+      WHERE org_id = ${orgId}
+      ORDER BY at DESC
+    `;
+    return rows.map(auditFromRow);
+  }
+  const data = await readData();
+  return data.audit.filter(entry => entry.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 // ─── Пилот ─────────────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { attachSession } from "../auth/auth.js";
+import { PASSWORDLESS_BLOCKED_MESSAGE, enterpriseBlocksPasswordlessLogin } from "../auth/enterprise-two-factor.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
 import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
 import { demoPhone, ensurePhoneAccount, formatPhone, normalizePhone, startPhoneLogin, verifyPhoneCode } from "../auth/phone-store.js";
@@ -83,6 +84,9 @@ export async function registerPhoneAuthRoutes(app: FastifyInstance) {
     // The demo number is let straight in: no code, no SMS, an ordinary session.
     if (isDemo) {
       const user = await ensurePhoneAccount(phone);
+      if (await enterpriseBlocksPasswordlessLogin(user.id)) {
+        return reply.code(403).send({ error: PASSWORDLESS_BLOCKED_MESSAGE, code: "TWO_FACTOR_REQUIRED" });
+      }
       if (!(await attachSession(reply, user.id, request))) {
         return reply.code(403).send({ error: blockedMessageFor(await getRestriction(user.id)) });
       }
@@ -146,6 +150,9 @@ export async function registerPhoneAuthRoutes(app: FastifyInstance) {
     // Предела аккаунтов с одного IP нет: новый номер создаёт обычный аккаунт, а адрес сети
     // не должен запрещать вход второму человеку из той же сети.
     const user = await ensurePhoneAccount(phone);
+    if (await enterpriseBlocksPasswordlessLogin(user.id)) {
+      return reply.code(403).send({ error: PASSWORDLESS_BLOCKED_MESSAGE, code: "TWO_FACTOR_REQUIRED" });
+    }
     if (!(await attachSession(reply, user.id, request))) {
       return reply.code(403).send({ error: blockedMessageFor(await getRestriction(user.id)) });
     }

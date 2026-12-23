@@ -201,6 +201,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           <a href="#features">{t("landing.nav.features")}</a>
           <a href="#workspace">{t("landing.nav.workspace")}</a>
           <a href="#how-it-works">{t("landing.nav.how")}</a>
+          <a href="/pricing">{t("landing.nav.pricing")}</a>
           <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
           <span className="nav-auth">
             <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>
@@ -466,6 +467,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
         <a href="#features" onClick={closeMenu}>{t("landing.nav.features")}</a>
         <a href="#workspace" onClick={closeMenu}>{t("landing.nav.workspace")}</a>
         <a href="#how-it-works" onClick={closeMenu}>{t("landing.nav.how")}</a>
+        <a href="/pricing" onClick={closeMenu}>{t("landing.nav.pricing")}</a>
         <div className="menu-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></div>
         <div className="menu-auth">
           <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>

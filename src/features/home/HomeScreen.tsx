@@ -75,6 +75,19 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
   // Возврат со страницы оплаты: платёжная система переводит браузер сюда с отметкой в адресе.
   const [paymentReturn,setPaymentReturn]=useState<"success"|"fail"|null>(null);
 
+  // «Компании и отделы» из настроек рабочей области, со страницы входа в «Интерпрайз» или с главной:
+  // кто-то из них ставит флаг и будит главную событием, а главная открывает экран компаний.
+  useEffect(()=>{
+    const open=()=>{
+      try{localStorage.removeItem("webnestdev.openOrganizations")}catch{}
+      setPage("organizations");
+    };
+    try{if(localStorage.getItem("webnestdev.openOrganizations"))open()}catch{}
+    const onOpen=()=>open();
+    window.addEventListener("webnestdev:open-organizations",onOpen);
+    return ()=>window.removeEventListener("webnestdev:open-organizations",onOpen);
+  },[]);
+
   const tabsRef = useRef<HTMLDivElement | null>(null);
   // Каждая смена фильтра открывает полку с начала: иначе после прокрутки вправо новая
   // категория выглядит пустой, потому что её карточки остались левее видимой части.
@@ -552,6 +565,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
           <footer className="home-footer">
             <div className="home-footer-groups">
               <FooterGroup id="home-footer-platform" title={t("home.footer.platform")}>
+                <a href="/pricing">{t("home.footer.pricing")}</a>
                 <a href="/blog">{t("home.footer.blog")}</a>
                 <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
               </FooterGroup>

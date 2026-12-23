@@ -3,6 +3,8 @@ import { BrandWordmark } from "./components/BrandWordmark";
 import { BlogScreen } from "./features/blog/BlogScreen";
 import { LegalScreen } from "./features/legal/LegalScreen";
 import { LandingScreen } from "./features/landing/LandingScreen";
+import { PricingScreen } from "./features/pricing/PricingScreen";
+import { PRICING_PATH } from "./features/pricing/pricing-data";
 import { LandingPageScreen } from "./features/landing-pages/LandingPageScreen";
 import { isLandingPagePath } from "./features/landing-pages/landing-pages";
 import { ShowcaseScreen } from "./features/showcase/ShowcaseScreen";
@@ -46,6 +48,9 @@ function renderPageBody(page: PublicPage): string {
     // Главная и экраны входа тоже получают готовый HTML: поисковик видит текст лендинга,
     // а не пустой <div id="root">, и после загрузки React заменяет его интерактивной версией.
     markup = renderToStaticMarkup(<LandingScreen onAuthenticated={() => {}}/>);
+  } else if (page.path === PRICING_PATH) {
+    // Страница тарифов: готовая разметка с ценами, вопросами и таблицей сравнения.
+    markup = renderToStaticMarkup(<PricingScreen path={page.path}/>);
   } else if (isLandingPagePath(page.path)) {
     // Посадочные страницы под сегменты: готовый текст, вопросы и ссылки без JavaScript.
     markup = renderToStaticMarkup(<LandingPageScreen path={page.path}/>);

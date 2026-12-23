@@ -11,7 +11,7 @@ import {
   type CompanyPlanLevel,
   type CompanySeller,
 } from "./billing-settings.js";
-import { companyBillingSummary } from "./billing-state.js";
+import { companyBillingSummary, pilotPhaseStatus } from "./billing-state.js";
 import { companyWorkspaceUsage, type CompanyCreditView, type CompanyIncludedLimits, type CompanyStorageView } from "./billing.js";
 import {
   getOrgPilot,
@@ -122,7 +122,7 @@ export async function ownerConsoleData(now = Date.now()): Promise<OwnerConsoleDa
         department: pilot.department,
         startsAt: pilot.startsAt,
         endsAt: pilot.endsAt,
-        status: Date.parse(pilot.endsAt) > now ? "active" as const : "finished" as const,
+        status: pilotPhaseStatus(org, pilot, now),
       } : null,
       activity: {
         lastLoginAt,

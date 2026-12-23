@@ -6,7 +6,7 @@ import { AccountSettingsPanel } from "./AccountSettingsPanel";
 import { IntegrationsPanel } from "./IntegrationsPanel";
 import { ProjectSecretsPanel } from "./ProjectSecretsPanel";
 
-export function SettingsHub({ projectId, projectName, onClose, canUseOwnProvider = false }: { projectId: string; projectName: string; onClose?: () => void; canUseOwnProvider?: boolean }) {
+export function SettingsHub({ projectId, projectName, onClose, canUseOwnProvider = false, onOpenOrganizations }: { projectId: string; projectName: string; onClose?: () => void; canUseOwnProvider?: boolean; onOpenOrganizations?: () => void }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"account" | "secrets" | "provider" | "integrations">("account");
   // Set when the app returns from the GitHub authorization page, or when the composer
@@ -52,7 +52,7 @@ export function SettingsHub({ projectId, projectName, onClose, canUseOwnProvider
         <ArrowLeft size={13}/> <span>{t("settings.hub.back")}</span>
       </button>}
     </div>
-    {activeTab === "account" && <AccountSettingsPanel projectId={projectId} projectName={projectName}/>}
+    {activeTab === "account" && <AccountSettingsPanel projectId={projectId} projectName={projectName} onOpenOrganizations={onOpenOrganizations}/>}
     {activeTab === "secrets" && <ProjectSecretsPanel projectId={projectId} projectName={projectName}/>}
     {activeTab === "provider" && <SettingsPanel projectId={projectId} projectName={projectName} onClose={() => setTab("account")}/>}
     {activeTab === "integrations" && <IntegrationsPanel/>}

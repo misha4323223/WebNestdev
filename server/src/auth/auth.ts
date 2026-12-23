@@ -4,6 +4,7 @@ import { getProject } from "../project-store.js";
 import { isBlocked } from "../account/restriction-store.js";
 import { accessRefusal, actionForMethod, roleForProject } from "../collaboration/access-core.js";
 import { projectBillingSubject } from "../organizations/subject.js";
+import { enterpriseSessionNeedsTwoFactor } from "./enterprise-two-factor.js";
 
 /**
  * Аккаунт временного публичного доступа, открывавшего сайт для проверки Робокассы.
@@ -48,6 +49,12 @@ export async function getCurrentUser(request:FastifyRequest){
   // пережила блокировку (её отзывает само действие в админке). Сессию убираем сразу: иначе
   // каждый следующий запрос снова читал бы блокировку.
   if(await isBlocked(user.id)){
+    await deleteSession(sessionId);
+    return null;
+  }
+  // «Интерпрайз» без включённого TOTP не может пользоваться сессией: старую сессию
+  // (например, выданную до повышения тарифа) убираем сразу — новый вход проведёт через настройку кода.
+  if(await enterpriseSessionNeedsTwoFactor(user.id)){
     await deleteSession(sessionId);
     return null;
   }

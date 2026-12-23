@@ -42,6 +42,14 @@ export const templateGroups: TemplateGroup[] = [
     ],
   },
   {
+    id: "internal", nameKey: "home.group.internal.name", shortKey: "home.group.internal.short", blurbKey: "home.group.internal.blurb",
+    templates: [
+      { id: "sales", nameKey: "home.template.sales.name", noteKey: "home.template.sales.note", promptKey: "home.template.sales.prompt", preview: "sales", featured: true, tier: "team", whyKey: "home.template.sales.why" },
+      { id: "requests", nameKey: "home.template.requests.name", noteKey: "home.template.requests.note", promptKey: "home.template.requests.prompt", preview: "requests", tier: "team", whyKey: "home.template.requests.why" },
+      { id: "report", nameKey: "home.template.report.name", noteKey: "home.template.report.note", promptKey: "home.template.report.prompt", preview: "report", tier: "team", whyKey: "home.template.report.why" },
+    ],
+  },
+  {
     id: "sites", nameKey: "home.group.sites.name", shortKey: "home.group.sites.short", blurbKey: "home.group.sites.blurb",
     templates: [
       { id: "landing", nameKey: "home.template.landing.name", noteKey: "home.template.landing.note", promptKey: "home.template.landing.prompt", preview: "landing", featured: true },

@@ -6,6 +6,7 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 import {
   cancelOrganizationInvoice,
   claimOrganizationInvoice,
+  createOrganizationCreditInvoice,
   createOrganizationInvoice,
   type CompanyBilling,
   type OrgInvoice,
@@ -14,6 +15,16 @@ import { InvoiceDocument } from "./InvoiceDocument";
 
 const INN_PATTERN = /^\d{10}(\d{2})?$/;
 const BUYER_STORAGE_KEY = "nestdev.company.buyer.v1";
+/** Запасные границы докупки кредитов: старый API может не прислать `creditTopUp`. */
+const DEFAULT_CREDIT_TOP_UP = {
+  pricePer1000Rub: 220,
+  pricePer1000Label: "220 ₽",
+  minCredits: 1_000,
+  maxCredits: 100_000,
+  minAmountRub: 220,
+  maxAmountRub: 22_000,
+  currency: "RUB",
+};
 
 function shortDate(value: string | null | undefined, locale: string): string {
   if (!value) return "—";
@@ -80,6 +91,33 @@ function rememberBuyer(value: Buyer) {
   }
 }
 
+function buyerComplete(buyer: Buyer): boolean {
+  return buyer.legalName.trim().length >= 2 && INN_PATTERN.test(buyer.inn.trim()) && /^(\d{9})?$/.test(buyer.kpp.trim());
+}
+
+function BuyerFields({ buyer, onChange }: { buyer: Buyer; onChange: (next: Buyer) => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="bill-buyer-grid">
+      <label className="bill-span-2">{t("org.billing.legalName")}
+        <input value={buyer.legalName} onChange={event => onChange({ ...buyer, legalName: event.target.value })} placeholder={t("org.billing.legalPlaceholder")} maxLength={200} minLength={2} required/>
+      </label>
+      <label>{t("org.billing.inn")}
+        <input value={buyer.inn} onChange={event => onChange({ ...buyer, inn: event.target.value })} inputMode="numeric" pattern="\d{10}(\d{2})?" title={t("org.billing.innHint")} maxLength={12} required/>
+      </label>
+      <label>{t("org.billing.kpp")}
+        <input value={buyer.kpp} onChange={event => onChange({ ...buyer, kpp: event.target.value })} inputMode="numeric" pattern="\d{9}" title={t("org.billing.kppHint")} maxLength={9}/>
+      </label>
+      <label className="bill-span-2">{t("org.billing.address")}
+        <input value={buyer.buyerAddress} onChange={event => onChange({ ...buyer, buyerAddress: event.target.value })} maxLength={300} placeholder={t("org.billing.addressPlaceholder")}/>
+      </label>
+      <label className="bill-span-2">{t("org.billing.signatory")}
+        <input value={buyer.buyerSignatory} onChange={event => onChange({ ...buyer, buyerSignatory: event.target.value })} maxLength={160} placeholder={t("org.billing.signatoryPlaceholder")}/>
+      </label>
+    </div>
+  );
+}
+
 export function CompanyBillingSection({
   orgId,
   billing,
@@ -103,6 +141,8 @@ export function CompanyBillingSection({
   const [period, setPeriod] = useState<"month" | "year">("month");
   const [buyer, setBuyer] = useState<Buyer>(loadBuyer);
   const [buyerOpen, setBuyerOpen] = useState(() => !loadBuyer().legalName);
+  const [creditAmount, setCreditAmount] = useState("");
+  const [creditBuyerOpen, setCreditBuyerOpen] = useState(() => !buyerComplete(loadBuyer()));
   const [busy, setBusy] = useState("");
   const [doc, setDoc] = useState<{ invoice: OrgInvoice; kind: "invoice" | "act" } | null>(null);
 
@@ -115,8 +155,13 @@ export function CompanyBillingSection({
   const amount = priceFor(selectedPlan, period);
   const missingSeller = !billing.sellerReady;
   const noPlans = billing.plans.length === 0;
-  const canSubmit = canManage && billing.canCreateInvoice && Boolean(selectedPlan) && amount > 0
-    && buyer.legalName.trim().length >= 2 && INN_PATTERN.test(buyer.inn.trim()) && /^(\d{9})?$/.test(buyer.kpp.trim());
+  const canSubmit = canManage && billing.canCreateInvoice && Boolean(selectedPlan) && amount > 0 && buyerComplete(buyer);
+  // Старый API мог не отдавать `creditTopUp`: без запасных значений экран падал на `minCredits`.
+  const topUp = billing.creditTopUp ?? DEFAULT_CREDIT_TOP_UP;
+  const creditsNumber = Number(creditAmount);
+  const creditsValid = Number.isInteger(creditsNumber) && creditsNumber >= topUp.minCredits && creditsNumber <= topUp.maxCredits;
+  const creditAmountRub = creditsValid ? Math.max(1, Math.ceil((creditsNumber * topUp.pricePer1000Rub) / 1000)) : 0;
+  const canCreditSubmit = canManage && billing.sellerReady && creditsValid && buyerComplete(buyer);
 
   const statusDescription = useMemo(() => {
     switch (billing.status) {
@@ -186,6 +231,30 @@ export function CompanyBillingSection({
       onNotice(t("org.billing.created"));
     } catch (error) {
       onError(error instanceof Error ? error.message : t("org.billing.createFailed"));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function submitCreditInvoice(event: FormEvent) {
+    event.preventDefault();
+    if (!canCreditSubmit) return;
+    setBusy("credit-invoice");
+    try {
+      await createOrganizationCreditInvoice(orgId, {
+        credits: creditsNumber,
+        legalName: buyer.legalName.trim(),
+        inn: buyer.inn.trim(),
+        kpp: buyer.kpp.trim(),
+        buyerAddress: buyer.buyerAddress.trim(),
+        buyerSignatory: buyer.buyerSignatory.trim(),
+      });
+      rememberBuyer(buyer);
+      setCreditAmount("");
+      await onChanged();
+      onNotice(t("org.credits.created"));
+    } catch (error) {
+      onError(error instanceof Error ? error.message : t("org.credits.createFailed"));
     } finally {
       setBusy("");
     }
@@ -265,6 +334,7 @@ export function CompanyBillingSection({
           <div className="ws-credit-meta">
             <span>{t("org.usage.creditsPlan", { perMonth: fmt(credits.perMonth) })}</span>
             {credits.bonus + credits.purchased > 0 && <span>{t("org.usage.creditsExtra", { extra: fmt(credits.bonus + credits.purchased) })}</span>}
+            {canManage && billing.sellerReady && <a className="org-link-button" href="#company-credits-topup">{t("org.credits.buy")}</a>}
           </div>
         </div>
 
@@ -369,29 +439,43 @@ export function CompanyBillingSection({
                   {t("org.billing.buyerToggle")}
                   <em>{buyer.legalName.trim() || t("org.billing.buyerSummaryEmpty")}</em>
                 </summary>
-                <div className="bill-buyer-grid">
-                  <label className="bill-span-2">{t("org.billing.legalName")}
-                    <input value={buyer.legalName} onChange={event => setBuyer(current => ({ ...current, legalName: event.target.value }))} placeholder={t("org.billing.legalPlaceholder")} maxLength={200} minLength={2} required/>
-                  </label>
-                  <label>{t("org.billing.inn")}
-                    <input value={buyer.inn} onChange={event => setBuyer(current => ({ ...current, inn: event.target.value }))} inputMode="numeric" pattern="\d{10}(\d{2})?" title={t("org.billing.innHint")} maxLength={12} required/>
-                  </label>
-                  <label>{t("org.billing.kpp")}
-                    <input value={buyer.kpp} onChange={event => setBuyer(current => ({ ...current, kpp: event.target.value }))} inputMode="numeric" pattern="\d{9}" title={t("org.billing.kppHint")} maxLength={9}/>
-                  </label>
-                  <label className="bill-span-2">{t("org.billing.address")}
-                    <input value={buyer.buyerAddress} onChange={event => setBuyer(current => ({ ...current, buyerAddress: event.target.value }))} maxLength={300} placeholder={t("org.billing.addressPlaceholder")}/>
-                  </label>
-                  <label className="bill-span-2">{t("org.billing.signatory")}
-                    <input value={buyer.buyerSignatory} onChange={event => setBuyer(current => ({ ...current, buyerSignatory: event.target.value }))} maxLength={160} placeholder={t("org.billing.signatoryPlaceholder")}/>
-                  </label>
-                </div>
+                <BuyerFields buyer={buyer} onChange={setBuyer}/>
                 <p className="bill-buyer-hint">{t("org.billing.buyerSavedHint")}</p>
               </details>
 
               <div className="bill-submit-row">
                 <button type="submit" className="send-button account-save bill-submit" disabled={!canSubmit || busy === "invoice"}>
                   <FileText size={13}/> {busy === "invoice" ? t("org.billing.creating") : t("org.billing.create")}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {canManage && billing.sellerReady && (
+            <form className="bill-create bill-credits" id="company-credits-topup" onSubmit={submitCreditInvoice}>
+              <div className="bill-block-title"><Coins size={13}/> {t("org.credits.title")}</div>
+              <p className="bill-offer">{t("org.credits.hint", { price: topUp.pricePer1000Label, min: fmt(topUp.minCredits), max: fmt(topUp.maxCredits) })}</p>
+              <div className="bill-period-row">
+                <label className="bill-credit-input">{t("org.credits.amountLabel")}
+                  <input type="number" min={topUp.minCredits} max={topUp.maxCredits} step={1} value={creditAmount} onChange={event => setCreditAmount(event.target.value)} placeholder={String(topUp.minCredits)} inputMode="numeric" required/>
+                </label>
+                <div className="bill-total">
+                  <span>{t("org.credits.toPay")}</span>
+                  <strong>{creditAmountRub > 0 ? `${fmt(creditAmountRub)} ₽` : "—"}</strong>
+                </div>
+              </div>
+              <details className="bill-buyer" open={creditBuyerOpen} onToggle={event => setCreditBuyerOpen(event.currentTarget.open)}>
+                <summary>
+                  <span className="bill-step">2</span>
+                  {t("org.billing.buyerToggle")}
+                  <em>{buyer.legalName.trim() || t("org.billing.buyerSummaryEmpty")}</em>
+                </summary>
+                <BuyerFields buyer={buyer} onChange={setBuyer}/>
+                <p className="bill-buyer-hint">{t("org.billing.buyerSavedHint")}</p>
+              </details>
+              <div className="bill-submit-row">
+                <button type="submit" className="send-button account-save bill-submit" disabled={!canCreditSubmit || busy === "credit-invoice"}>
+                  <FileText size={13}/> {busy === "credit-invoice" ? t("org.billing.creating") : t("org.credits.create")}
                 </button>
               </div>
             </form>

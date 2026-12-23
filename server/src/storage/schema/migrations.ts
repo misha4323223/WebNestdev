@@ -13,6 +13,8 @@ import { addCanvasTasks, dropCanvasTasks } from "./012-canvas-tasks.js";
 import { addOrganizations, dropOrganizations } from "./013-organizations.js";
 import { addCompanyBilling, dropCompanyBilling } from "./014-company-billing.js";
 import { addCompanyWorkspace, dropCompanyWorkspace } from "./015-company-workspace.js";
+import { addOrganizationCreditInvoices, dropOrganizationCreditInvoices } from "./016-organization-credit-invoices.js";
+import { addEnterpriseAccess, dropEnterpriseAccess } from "./017-enterprise-access.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -37,6 +39,8 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 13, name: "organizations", up: addOrganizations, down: dropOrganizations },
   { version: 14, name: "company-billing", up: addCompanyBilling, down: dropCompanyBilling },
   { version: 15, name: "company-workspace", up: addCompanyWorkspace, down: dropCompanyWorkspace },
+  { version: 16, name: "organization-credit-invoices", up: addOrganizationCreditInvoices, down: dropOrganizationCreditInvoices },
+  { version: 17, name: "enterprise-access", up: addEnterpriseAccess, down: dropEnterpriseAccess },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

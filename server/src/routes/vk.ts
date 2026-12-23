@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { attachSession, sessionCookieSecure } from "../auth/auth.js";
+import { enterpriseBlocksPasswordlessLogin } from "../auth/enterprise-two-factor.js";
 import { ensureVkAccount } from "../auth/vk-account-store.js";
 import { createVkPkce, createVkState, exchangeVkCode, fetchVkProfile, vkAuthorizeUrl } from "../auth/vk-login.js";
 import { vkOAuthConfig } from "../auth/vk-oauth-config.js";
@@ -152,6 +153,8 @@ export async function registerVkRoutes(app: FastifyInstance) {
     try {
       const profile = await fetchVkProfile(accessToken, clientId);
       const user = await ensureVkAccount(profile);
+      // VK ID не запрашивает TOTP, поэтому для «Интерпрайза» такой вход закрыт.
+      if (await enterpriseBlocksPasswordlessLogin(user.id)) return redirect(reply, flow.frontendUrl, "two_factor_required");
       if (!(await attachSession(reply, user.id, request))) return redirect(reply, flow.frontendUrl, "blocked");
       return redirect(reply, flow.frontendUrl, "ok");
     } catch (error) {

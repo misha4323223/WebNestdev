@@ -3072,3 +3072,79 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
 - Отправка не блокирует ответ и не ломает оплату при недоступности push-сервиса.
 - Журнал безопасности: `company.billing.settings.updated`, `company.invoice.paid`,
   `company.invoice.receipt`, `company.access.extended`, `company.credits.granted`.
+
+## 17. Доступ к «Интерпрайзу» по почте (удалённая админка)
+
+Доступ выдаётся после согласования и **не подключает тариф**: личный план аккаунта не меняется,
+компания не создаётся. Клиент получает письмо со ссылкой `/enterprise?token=...`, входит под той
+же почтой и активирует доступ. После этого ему открываются «Компании и отделы»: там он сам
+выбирает тариф «Интерпрайз» и выставляет счёт на оплату; тариф включается только после
+подтверждения оплаты (раздел 16). Пока доступ активен, `/api/billing` и
+`/api/account/entitlements` отдают `enterpriseAccess: { active, until }` (`until` — всегда `null`,
+доступ бессрочный до отзыва).
+
+Все маршруты ниже требуют `Authorization: Bearer <токен админ-сессии>` и не используют cookie или
+проверку Origin (как остальные `/api/admin/*`). Ответы отдаются с `Cache-Control: no-store`.
+
+### 17.1. Маршруты
+
+| Метод | Путь | Тело | Ответ |
+|---|---|---|---|
+| GET | `/api/admin/enterprise-access` | — | `{ items: EnterpriseAccessItem[] }` |
+| POST | `/api/admin/enterprise-access` | `{ email, note? }` | `{ ok: true, item, link, emailSent: true, items }` |
+| POST | `/api/admin/enterprise-access/:id/resend` | — | `{ ok: true, item, link, emailSent: true, items }` |
+| DELETE | `/api/admin/enterprise-access/:id` | — | `{ ok: true, item, items }` |
+
+- `email` — почта клиента (строка, до 200 символов, приводится к нижнему регистру).
+- `note` — необязательный комментарий (до 300 символов): виден владельцу и попадает в письмо.
+- `link` — готовая ссылка вида `https://<сайт>/enterprise?token=<код>`; в ответе на `resend` и
+  при повторной выдаче на ту же почту приходит новая ссылка, старая перестаёт работать.
+- `items` — полный актуальный список после действия (удобно сразу заменить состояние экрана).
+
+### 17.2. Запись доступа (`EnterpriseAccessItem`)
+
+| Поле | Тип | Что значит |
+|---|---|---|
+| `id` | string | id записи, например `ent_...` |
+| `email` | string | почта клиента (нижний регистр) |
+| `status` | `pending` \| `accepted` \| `revoked` | ждёт входа, активирован, отозван |
+| `note` | string | комментарий владельца (может быть пустым) |
+| `createdAt` | ISO string | когда доступ выдан |
+| `createdBy`, `createdByEmail` | string | кто выдал (id и почта администратора) |
+| `sentAt` | ISO string \| null | когда письмо со ссылкой реально ушло |
+| `expiresAt` | ISO string | срок действия ссылки (14 дней с отправки) |
+| `acceptedAt` | ISO string \| null | когда клиент активировал доступ |
+| `acceptedBy` | string | id аккаунта, активировавшего доступ |
+| `accessUntil` | ISO string \| null | срок самого доступа; `null` — бессрочно до отзыва |
+| `revokedAt`, `revokedBy` | string \| null | когда и кем отозван |
+| `inviteExpired` | boolean | `true`, если ссылка истекла, а вход ещё не выполнен |
+| `active` | boolean | `true`, если доступ активирован и действует |
+
+Токен ссылки хранится в базе только как SHA-256 и стирается после активации или отзыва: ссылка
+одноразовая. Активировать её может только аккаунт с той же почтой, на которую выдан доступ.
+
+### 17.3. Ошибки
+
+Ошибка всегда приходит в поле `error`, вместе с кодом в `code`:
+
+- `400 ENTERPRISE_ACCESS_INVALID` — не прошло тело/параметры запроса.
+- `400 INVALID_EMAIL` — некорректная почта.
+- `404 NOT_FOUND` — запись с таким `id` не найдена.
+- `409 ALREADY_ACTIVE` — доступ для почты уже активирован (нельзя выдать заново или отправить письмо).
+- `409 REVOKED` — доступ отозван, повторная отправка письма невозможна — выдайте новый.
+- `502 MAIL_FAILED` — письмо не отправлено (почта не настроена или сбой). Запись при этом уже
+  сохранена; когда почта заработает, владелец нажимает «Отправить ещё раз» и получает новую ссылку.
+- `401` — нет или истёк токен администратора (стандартно для `/api/admin/*`).
+
+### 17.4. Связанные маршруты (для справки)
+
+- Веб-кабинет владельца платформы (cookie + same-origin): `GET/POST /api/platform/enterprise/access`,
+  `POST /api/platform/enterprise/access/:id/resend`, `DELETE /api/platform/enterprise/access/:id` —
+  те же действия и формы ответа.
+- Страница клиента `/enterprise`: `GET /api/enterprise-access/me` → `{ access: { active, until }, items }`;
+  `POST /api/enterprise-access/accept` с `{ token }` → `{ ok: true, already, item, access }`. Ошибки
+  активации: `400 TOKEN_REQUIRED`, `404 INVALID_TOKEN` (ссылка недействительна или уже использована),
+  `403 EMAIL_MISMATCH` (доступ выдан на другую почту), `410 EXPIRED` (срок ссылки истёк),
+  `410 REVOKED`, `409 USED` (ссылка использована другим аккаунтом).
+- Журнал безопасности: `enterprise.access.invited`, `enterprise.access.resent`,
+  `enterprise.access.revoked`, `enterprise.access.accepted`.

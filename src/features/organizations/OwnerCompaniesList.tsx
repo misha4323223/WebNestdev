@@ -14,6 +14,7 @@ import {
 } from "../../lib/organizations-api";
 import { InvoiceDocument } from "./InvoiceDocument";
 import { formatOrgBytes } from "./CompanyBillingSection";
+import { paidAfterPilot, pilotSeats, summarizePilots } from "./pilot-view";
 
 function shortDate(value: string | null | undefined, locale: string): string {
   if (!value) return "—";
@@ -144,9 +145,15 @@ export function OwnerCompaniesList({
     }
   }
 
+  const pilots = summarizePilots(data.organizations);
+
   return (
     <>
       {data.organizations.length === 0 && <div className="bill-empty"><strong>{t("org.owner.companiesEmpty")}</strong></div>}
+      {pilots.total > 0 && <div className="owner-pilot-summary">
+        <Users size={12}/>
+        <span>{t("org.owner.pilotSummary", { active: pilots.active, finished: pilots.finished, converted: pilots.converted, participants: pilots.participants })}</span>
+      </div>}
       <div className="owner-org-list">
         {data.organizations.map((org, index) => {
           const id = org.organization.id;
@@ -182,7 +189,7 @@ export function OwnerCompaniesList({
                     <span>{org.billing.seats > 0 ? t("org.billing.seats", { count: org.billing.seats }) : t("org.billing.seatsUnlimited")} · {org.billing.projectsLimit > 0 ? t("org.billing.projectsLimit", { count: org.billing.projectsLimit }) : t("org.billing.projectsUnlimited")} · {t("org.usage.level", { level: t(`org.usage.level.${org.usage.level}` as MessageKey) })}</span>
                     <span><Coins size={12}/> {t("org.owner.creditsLine", { used: fmt(org.usage.credits.used), limit: fmt(org.usage.credits.limit), left: fmt(org.usage.credits.remaining) })}</span>
                     <span>{t("org.owner.usageLine", { used: formatOrgBytes(org.usage.storage.usedBytes, locale), limit: formatOrgBytes(org.usage.storage.limitBytes, locale) })}</span>
-                    {org.pilot && <span>{t("org.owner.pilot")}: {t(org.pilot.status === "active" ? "org.owner.pilotActive" : "org.owner.pilotFinished", { date: shortDate(org.pilot.endsAt, locale), department: org.pilot.department })}</span>}
+                    {org.pilot && <span><CalendarClock size={12}/> {t("org.owner.pilot")}: {t(org.pilot.status === "active" ? "org.owner.pilotActive" : "org.owner.pilotFinished", { date: shortDate(org.pilot.endsAt, locale), department: org.pilot.department })} · {t("org.owner.pilotParticipants", { used: org.membersCount, limit: pilotSeats(org) })}{org.pilot.status === "finished" ? ` · ${paidAfterPilot(org) ? t("org.owner.pilotConverted", { plan: org.billing.planName }) : t("org.owner.pilotNotConverted")}` : ""}</span>}
                     <div className="owner-meta-grid">
                       <span><Users size={12}/> {t("org.owner.members")}: {org.membersCount}{membersLine ? ` — ${membersLine}` : ""}</span>
                       <span><FolderGit2 size={12}/> {t("org.owner.projects")}: {org.projectsCount}{projectsLine ? ` — ${projectsLine}` : ""}</span>

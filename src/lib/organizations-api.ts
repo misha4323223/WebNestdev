@@ -1,4 +1,4 @@
-import { apiJson } from "./api";
+import { apiJson, apiUrl } from "./api";
 
 export type OrgRole = "owner" | "admin" | "member";
 
@@ -83,6 +83,8 @@ export type OrgInvoice = {
   period: string;
   periodMonths: number;
   seats: number;
+  /** Количество кредитов в счёте на докупку; 0 — обычный счёт за тариф. */
+  credits: number;
   seller: OrgSeller;
   status: "issued" | "paid" | "canceled";
   createdBy: string;
@@ -184,6 +186,16 @@ export type CompanyBilling = {
   included: CompanyIncludedLimits;
   credits: CompanyCreditView;
   storage: CompanyStorageView;
+  /** Настройки докупки кредитов; старый API может их не прислать — интерфейс берёт запасные. */
+  creditTopUp?: {
+    pricePer1000Rub: number;
+    pricePer1000Label: string;
+    minCredits: number;
+    maxCredits: number;
+    minAmountRub: number;
+    maxAmountRub: number;
+    currency: string;
+  };
   plans: OrgPlan[];
 };
 
@@ -223,7 +235,7 @@ export type OwnerOrganization = {
     billingSeats: number;
     paidUntil: string | null;
   };
-  billing: Omit<CompanyBilling, "sellerReady" | "canCreateInvoice" | "plans" | "seatsUsed" | "projectsUsed" | "included" | "credits" | "storage">;
+  billing: Omit<CompanyBilling, "sellerReady" | "canCreateInvoice" | "plans" | "seatsUsed" | "projectsUsed" | "included" | "credits" | "storage" | "creditTopUp">;
   /** Кредиты, лимиты и хранилище компании; `seatLimit: null` — без ограничения мест. */
   usage: { level: OrgPlanLevel; seatLimit: number | null; included: CompanyIncludedLimits; credits: CompanyCreditView; storage: CompanyStorageView };
   ownerEmail: string | null;
@@ -288,12 +300,39 @@ export type CreateOrgInvoiceInput = {
 
 export const createOrganizationInvoice = (orgId: string, input: CreateOrgInvoiceInput) =>
   apiJson<{ invoice: OrgInvoice }>(`/api/organizations/${encodeURIComponent(orgId)}/invoices`, { method: "POST", headers: jsonHeaders, body: JSON.stringify(input) });
+
+export type CreateOrgCreditInvoiceInput = {
+  credits: number;
+  legalName: string;
+  inn: string;
+  kpp: string;
+  buyerAddress: string;
+  buyerSignatory: string;
+};
+
+export const createOrganizationCreditInvoice = (orgId: string, input: CreateOrgCreditInvoiceInput) =>
+  apiJson<{ invoice: OrgInvoice }>(`/api/organizations/${encodeURIComponent(orgId)}/credits/invoice`, { method: "POST", headers: jsonHeaders, body: JSON.stringify(input) });
 export const claimOrganizationInvoice = (orgId: string, invoiceId: string) =>
   apiJson<{ invoice: OrgInvoice }>(`/api/organizations/${encodeURIComponent(orgId)}/invoices/${encodeURIComponent(invoiceId)}/claim`, { method: "POST" });
 export const cancelOrganizationInvoice = (orgId: string, invoiceId: string) =>
   apiJson<{ invoice: OrgInvoice }>(`/api/organizations/${encodeURIComponent(orgId)}/invoices/${encodeURIComponent(invoiceId)}/cancel`, { method: "POST" });
-export const startOrganizationPilot = (orgId: string, department: string) =>
-  apiJson<{ pilot: OrgPilot }>(`/api/organizations/${encodeURIComponent(orgId)}/pilot`, { method: "POST", headers: jsonHeaders, body: JSON.stringify({ department }) });
+/** Скачивание всего журнала компании в CSV: сервер отдаёт файл, ошибку читаем как JSON. */
+export async function exportOrganizationAudit(orgId: string, locale: string): Promise<{ blob: Blob; filename: string }> {
+  const lang = locale === "en" ? "en" : "ru";
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(`/api/organizations/${encodeURIComponent(orgId)}/audit/export?locale=${lang}`), { credentials: "include" });
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : String(error));
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(data?.error ?? ("HTTP " + response.status));
+  }
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return { blob: await response.blob(), filename: match?.[1] ?? `company-audit-${orgId}.csv` };
+}
 
 export const getPlatformCompanyBilling = () => apiJson<PlatformBillingResponse>("/api/platform/company-billing");
 export const savePlatformCompanyBillingSettings = (input: { seller?: Partial<OrgSeller>; plans?: OrgPlan[]; graceDays?: number }) =>

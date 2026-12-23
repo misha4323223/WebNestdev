@@ -100,6 +100,7 @@ export const account = {
   "account.twofa.desc": "Подключите приложение-аутентификатор (Google Authenticator, Яндекс Ключ и другое). При входе по почте сервер попросит код.",
   "account.twofa.statusOn": "Включён · резервных кодов: {count}",
   "account.twofa.statusOff": "Выключен",
+  "account.twofa.required": "На тарифе «Интерпрайз» двухфакторный вход обязателен: отключить его нельзя.",
   "account.twofa.setup": "Подключить",
   "account.twofa.cancel": "Отмена",
   "account.twofa.scanHint": "Добавьте ключ в приложение-аутентификатор вручную или по ссылке, затем введите код из приложения.",
@@ -117,6 +118,6 @@ export const account = {
   "account.twofa.copy": "Копировать",
   "account.orgs.eyebrow": "КОМПАНИИ И ОТДЕЛЫ",
   "account.orgs.title": "Общий аккаунт для компании",
-  "account.orgs.desc": "Участники и роли, общие проекты, счета и акты для ООО и ИП, журнал действий и пилот на один отдел.",
+  "account.orgs.desc": "Участники и роли, общие проекты, счета и акты для ООО и ИП, журнал действий и бесплатный пробный период.",
   "account.orgs.open": "Открыть компании",
 } as const;

@@ -6,6 +6,7 @@ import { isLegalPath } from "./lib/legal";
 import { isBlogPath } from "./features/blog/blog-posts";
 import { isLandingPagePath } from "./features/landing-pages/landing-pages";
 import { isShowcasePath } from "./features/showcase/showcase";
+import { PRICING_PATH } from "./features/pricing/pricing-data";
 import { isStatusPath } from "./features/status/status";
 import { watchForNewBuild } from "./lib/app-build";
 import { loadCachedPreferences } from "./lib/preferences";
@@ -22,6 +23,8 @@ const BlogScreen = lazy(() => import("./features/blog/BlogScreen").then(module =
 const LandingPageScreen = lazy(() => import("./features/landing-pages/LandingPageScreen").then(module => ({ default: module.LandingPageScreen })));
 // Витрина примеров тоже открывается без входа и грузится отдельным чанком.
 const ShowcaseScreen = lazy(() => import("./features/showcase/ShowcaseScreen").then(module => ({ default: module.ShowcaseScreen })));
+// Страница тарифов открывается без входа и грузится отдельным чанком.
+const PricingScreen = lazy(() => import("./features/pricing/PricingScreen").then(module => ({ default: module.PricingScreen })));
 // Страница статуса публичная и лёгкая: отдельный чанк, без входа в аккаунт.
 const StatusPage = lazy(() => import("./features/status/StatusPage").then(module => ({ default: module.StatusPage })));
 // Страница о публикации тоже открывается без входа и тянется отдельным чанком: в стартовом
@@ -44,9 +47,13 @@ export function App(){
   const landingPage = isLandingPagePath(window.location.pathname);
   const showcase = isShowcasePath(window.location.pathname);
   const status = isStatusPath(window.location.pathname);
+  // Точное совпадение с `/pricing`: псевдонимы `/tarify` и `/tariffs` сервер отправляет 301 на него.
+  const pricing = (window.location.pathname.replace(/\/+$/, "") || "/") === PRICING_PATH;
   return <div className="app">
     {status
       ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><StatusPage/></Suspense>
+      : pricing
+      ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><PricingScreen/></Suspense>
       : showcase
       ? <Suspense fallback={<div className="app-loading"><HeartbeatLine width={400}/></div>}><ShowcaseScreen/></Suspense>
       : landingPage

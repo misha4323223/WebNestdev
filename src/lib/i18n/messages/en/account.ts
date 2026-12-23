@@ -101,6 +101,7 @@ export const account: Partial<Record<MessageKey, string>> = {
   "account.twofa.desc": "Connect an authenticator app (Google Authenticator, Yandex Key and others). Email sign-in will ask for a code.",
   "account.twofa.statusOn": "Enabled · recovery codes left: {count}",
   "account.twofa.statusOff": "Disabled",
+  "account.twofa.required": "Two-factor sign-in is required on Enterprise: it cannot be disabled.",
   "account.twofa.setup": "Set up",
   "account.twofa.cancel": "Cancel",
   "account.twofa.scanHint": "Add the key to your authenticator app manually or by link, then enter the code from the app.",
@@ -118,6 +119,6 @@ export const account: Partial<Record<MessageKey, string>> = {
   "account.twofa.copy": "Copy",
   "account.orgs.eyebrow": "COMPANIES AND DEPARTMENTS",
   "account.orgs.title": "Shared company account",
-  "account.orgs.desc": "Members and roles, shared projects, invoices and acts, an action journal and a one-department pilot.",
+  "account.orgs.desc": "Members and roles, shared projects, invoices and acts, an action journal and a free trial.",
   "account.orgs.open": "Open companies",
 };

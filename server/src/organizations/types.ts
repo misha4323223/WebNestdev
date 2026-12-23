@@ -50,6 +50,8 @@ export type OrganizationInvoice = {
   period: string;
   periodMonths: number;
   seats: number;
+  /** Сколько кредитов начисляется после оплаты; 0 — обычный счёт за тариф. */
+  credits: number;
   /** Снимок реквизитов продавца на момент выставления счёта. */
   seller: CompanySeller;
   status: InvoiceStatus;

@@ -97,6 +97,7 @@ export function TwoFactorCard() {
         <ShieldCheck size={14}/>
         {status.enabled ? t("account.twofa.statusOn", { count: status.recoveryCodesLeft }) : t("account.twofa.statusOff")}
       </div>
+      {status.required && <p className="account-muted">{t("account.twofa.required")}</p>}
 
       {recoveryCodes.length > 0 && <div className="twofa-recovery">
         <strong>{t("account.twofa.recoveryTitle")}</strong>
@@ -132,7 +133,7 @@ export function TwoFactorCard() {
         </div>
       </form>}
 
-      {status.enabled && <form className="twofa-form" onSubmit={submitDisable}>
+      {status.enabled && !status.required && <form className="twofa-form" onSubmit={submitDisable}>
         <label>{t("account.twofa.code")}<input value={code} onChange={event => setCode(event.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" maxLength={32} required/></label>
         <div className="account-pref-actions">
           <button type="submit" className="ghost-button" disabled={busy || code.trim().length < 6}>{t("account.twofa.disable")}</button>

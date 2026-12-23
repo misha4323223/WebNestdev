@@ -23,6 +23,7 @@ const {
 const {
   companyBillingSummary,
   companyLimits,
+  pilotPhaseStatus,
   PILOT_CREDITS,
   PILOT_LEVEL,
   PILOT_PROJECTS,
@@ -117,4 +118,13 @@ test("сводка компании в API отдаёт seats: 0 для уров
   const teamSummary = companyBillingSummary(org({ billingPlanId: "premium", billingSeats: 0 }), settings, Date.parse("2026-12-23T10:00:00.000Z"));
   assert.equal(teamSummary.level, "team");
   assert.equal(teamSummary.seats, 5);
+});
+
+test("пилот завершается после оплаты тарифа или окончания срока", () => {
+  const endsAt = "2027-01-06T10:00:00.000Z";
+  const now = Date.parse("2026-12-23T10:00:00.000Z");
+  assert.equal(pilotPhaseStatus(org(), { endsAt }, now), "active");
+  assert.equal(pilotPhaseStatus(org({ billingPlanId: "premium" }), { endsAt }, now), "finished", "после оплаты тарифа пилот больше не идёт");
+  assert.equal(pilotPhaseStatus(org({ billingPlanId: "manual" }), { endsAt }, now), "finished");
+  assert.equal(pilotPhaseStatus(org(), { endsAt }, Date.parse("2027-01-07T10:00:00.000Z")), "finished");
 });
