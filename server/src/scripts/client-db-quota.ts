@@ -9,8 +9,13 @@
  */
 import { accountPlanFor } from "../billing/store.js";
 import { applyClientDatabaseQuotas, closeClientDatabasePool } from "../database/client-db/service.js";
+import { closeStorage, initializeStorage } from "../storage/ydb.js";
 
 try {
+  // Без инициализации хранилища чтение подписок падает: в отдельном процессе нет пула
+  // PostgreSQL, который сервер создаёт при старте. Тарифы тогда не читались, и проверка
+  // ошибочно считала все базы бесплатными (квота 0, CONNECTION LIMIT 0).
+  await initializeStorage();
   const summary = await applyClientDatabaseQuotas(accountPlanFor);
   const over = summary.results.filter(item => item.readOnly);
   console.log(
@@ -40,4 +45,5 @@ try {
   process.exitCode = 1;
 } finally {
   await closeClientDatabasePool();
+  await closeStorage().catch(() => undefined);
 }

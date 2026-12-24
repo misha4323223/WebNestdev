@@ -317,8 +317,20 @@ export async function applyClientDatabaseQuotas(
   const results: Array<{ accountId: string; usedBytes: number; quotaBytes: number; readOnly: boolean }> = [];
   const failures: ClientDatabaseQuotaFailure[] = [];
   for (const tenant of tenants) {
+    let plan: PlanId;
     try {
-      const plan = await planFor(tenant.accountId).catch(() => "free" as PlanId);
+      plan = await planFor(tenant.accountId);
+    } catch (error) {
+      // Ошибка чтения тарифа (например, недоступно хранилище подписок) не означает
+      // бесплатный тариф. Раньше она молча превращалась в free с квотой 0 и закрывала
+      // базу платящего аккаунта; теперь база остаётся как была, а сбой виден в итогах.
+      failures.push({
+        accountId: tenant.accountId,
+        error: "не удалось определить тариф: " + (error instanceof Error ? error.message : String(error)),
+      });
+      continue;
+    }
+    try {
       const quotaBytes = databaseLimitFor(plan);
       const applied = await applyTenantQuota(db, tenant, quotaBytes);
       results.push({ accountId: tenant.accountId, ...applied });

@@ -59,17 +59,31 @@ test("сбой одной базы не обрывает проверку кво
   assert.match(summary.failures[0]?.error ?? "", /orders_id_seq/);
 });
 
-test("неизвестный тариф не считается ошибкой базы: квота free применяется как прежде", async () => {
+test("ошибка чтения тарифа не закрывает базу: квота не меняется, сбой виден в итогах", async () => {
   const plans: string[] = [];
+  const calls: string[] = [];
   const summary = await applyClientDatabaseQuotas(
     async accountId => {
       plans.push(accountId);
-      throw new Error("аккаунт не найден");
+      throw new Error("PostgreSQL pool is not initialized");
     },
-    { db: quotaDb("") },
+    {
+      db: {
+        query: async sql => {
+          calls.push(sql);
+          if (sql === LIST_TENANTS_SQL) {
+            return { rows: [tenantRow("user-a", "tenant_a"), tenantRow("user-b", "tenant_b")] };
+          }
+          return { rows: [] };
+        },
+      },
+    },
   );
 
   assert.deepEqual(plans, ["user-a", "user-b"]);
-  assert.equal(summary.failures.length, 0);
-  assert.equal(summary.results.length, 2);
+  assert.equal(summary.results.length, 0, "ни одна база не получила квоту 0 из-за сбоя тарифа");
+  assert.equal(summary.failures.length, 2);
+  assert.match(summary.failures[0]?.error ?? "", /не удалось определить тариф.*pool is not initialized/);
+  assert.ok(!calls.some(sql => /default_transaction_read_only|CONNECTION LIMIT/.test(sql)), "права роли не тронуты");
+  assert.ok(!calls.some(sql => /SET quota_bytes/.test(sql)), "сохранённая квота не перезаписана");
 });
