@@ -13,9 +13,17 @@
  */
 import { pathToFileURL } from "node:url";
 
+/**
+ * Контейнер одноразовый: после записи ответа процесс должен сразу завершиться.
+ * Иначе открытый пул `pg` или таймеры функции держат event loop до 10 секунд,
+ * ответ уже отправлен, а `docker run` всё ещё ждёт выхода контейнера.
+ */
+function finish(payload, code) {
+  process.stdout.write(payload, () => process.exit(code));
+}
+
 function fail(message) {
-  process.stdout.write(JSON.stringify({ ok: false, error: String(message).slice(0, 2000) }));
-  process.exitCode = 1;
+  finish(JSON.stringify({ ok: false, error: String(message).slice(0, 2000) }), 1);
 }
 
 function normalizeBody(value) {
@@ -81,7 +89,7 @@ try {
     delete response.__stream;
   }
   if (response.body && response.body.length > 3 * 1024 * 1024) throw new Error("Ответ функции больше 2 МиБ");
-  process.stdout.write(JSON.stringify({ ok: true, ...response, ...(jobs ? { jobs } : {}) }));
+  finish(JSON.stringify({ ok: true, ...response, ...(jobs ? { jobs } : {}) }), 0);
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }
