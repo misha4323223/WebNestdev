@@ -8,7 +8,8 @@ import path from "node:path";
  * Пользовательские статические сайты исторически вызывают относительный `/api`, и менять
  * каждый проект при публикации нельзя. Мост — маленький same-origin скрипт в релизе: он
  * переписывает только запросы к `/api` на API-хост, не трогая остальные URL. Так старый
- * `fetch("/api/orders")` продолжает работать без правок кода сайта.
+ * `fetch("/api/orders")` и нативная форма с `action="/api/..."` продолжают работать без правок
+ * кода сайта.
  *
  * Это именно мост совместимости, а не замена API-base в шаблоне: новые сайты могут читать
  * `window.__WEBNESTDEV_API_BASE__` напрямую. CSP сайта должен разрешать `connect-src`
@@ -67,6 +68,26 @@ export function apiBridgeSource(apiBase: string) {
       return nativeBeacon(rewrite(url), data);
     };
   }
+
+  // Нативная форма шлёт POST прямо на action и мимо fetch/XHR, поэтому без этого перехвата
+  // действие формы с /api/... получало 405 от CDN. Событие ловим в capture-фазе и правим
+  // action до того, как браузер начнёт навигацию.
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || form.tagName !== "FORM") return;
+    if ((form.getAttribute("method") || "get").toLowerCase() === "dialog") return;
+    var submitter = event.submitter;
+    if (submitter && submitter.hasAttribute && submitter.hasAttribute("formaction")) {
+      var raw = submitter.getAttribute("formaction");
+      var next = rewrite(raw);
+      if (next !== raw) submitter.setAttribute("formaction", next);
+      return;
+    }
+    var action = form.getAttribute("action");
+    if (!action) return;
+    var target = rewrite(action);
+    if (target !== action) form.setAttribute("action", target);
+  }, true);
 })();`;
 }
 

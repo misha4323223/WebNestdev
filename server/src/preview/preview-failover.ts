@@ -153,6 +153,9 @@ export type FailoverSweepDeps = {
 
 const MAX_PROJECTS_PER_NODE = 200;
 
+/** Последняя записанная ошибка переноса `node:project`: одинаковый отказ не спамит каждые 30 с. */
+const moveFailureLogged = new Map<string, string>();
+
 const defaultDeps: FailoverSweepDeps = {
   localNode: nodeId,
   listNodes,
@@ -236,7 +239,11 @@ export async function failoverPreviewCleanupOnce(
     let targetUnavailable = false;
     for (const project of projects) {
       const current = await deps.getProject(project.id).catch(() => null);
-      if (!current || current.node !== node.id) continue;
+      const failureKey = node.id + ":" + project.id;
+      if (!current || current.node !== node.id) {
+        moveFailureLogged.delete(failureKey);
+        continue;
+      }
       if (await deps.hydrate(project.id).catch(() => undefined)) {
         result.skippedProjects.push({ projectId: project.id, reason: "preview-remains" });
         continue;
@@ -267,13 +274,25 @@ export async function failoverPreviewCleanupOnce(
           // Сначала snapshot восстанавливается на цели, и только потом меняется pin.
           await deps.restoreLost(project.id, project.userId, target.id);
           result.movedProjects.push(project.id);
+          moveFailureLogged.delete(failureKey);
         } else {
           const moved = await deps.reassign(project.id, project.userId, target.id);
-          if (moved) result.movedProjects.push(project.id);
-          else result.skippedProjects.push({ projectId: project.id, reason: "move-failed" });
+          if (moved) {
+            result.movedProjects.push(project.id);
+            moveFailureLogged.delete(failureKey);
+          } else {
+            result.skippedProjects.push({ projectId: project.id, reason: "move-failed" });
+          }
         }
       } catch (error) {
-        deps.log("не удалось перенести проект " + project.id + ": " + describeError(error));
+        const message = describeError(error);
+        // Проект без snapshot будет падать на каждом проходе, пока snapshot не появится или
+        // ноду не вернут. Пишем причину один раз (и снова, только если она изменилась), а
+        // не 2880 строк в сутки на проект.
+        if (moveFailureLogged.get(failureKey) !== message) {
+          moveFailureLogged.set(failureKey, message);
+          deps.log("не удалось перенести проект " + project.id + ": " + message);
+        }
         result.skippedProjects.push({ projectId: project.id, reason: "move-failed" });
       }
     }

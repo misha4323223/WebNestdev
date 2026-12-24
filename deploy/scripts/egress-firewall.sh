@@ -11,16 +11,19 @@
 #      (порт 3128). Контейнеры предпросмотра больше не видят друг друга и внутренние порты API;
 #      наружу они ходят только через прокси, который проверяет allowlist. Для same-bridge
 #      трафика включаем br_netfilter: иначе DOCKER-USER его не увидит;
-#   2) сеть serverless-функций — разрешает публичный интернет, но отклоняет private, loopback,
-#      link-local, CGNAT и metadata. Функция не может дотянуться до API, PostgreSQL, Docker или
-#      облачного metadata, а внешние API и CDN продолжают работать;
+#   2) сеть serverless-функций — разрешает публичный интернет и PgBouncer клиентской БД проекта
+#      (только адреса нод и порт 6432), но отклоняет остальной private, loopback, link-local,
+#      CGNAT и metadata. Функция не может дотянуться до API, PostgreSQL, Docker или облачного
+#      metadata, а внешние API, CDN и выданная проекту DATABASE_URL продолжают работать;
 #   3) сеть bridge по умолчанию — те же запреты, что у функций: публичный интернет разрешён,
 #      private/metadata и связь между контейнерами закрыты. Брокер разрешает `bridge`, поэтому
 #      правило нужно даже там, где сейчас песочницы ходят в `none`;
-#   4) порты самой ВМ (5432 HAProxy, 5433 PostgreSQL) — отдельная цепочка в INPUT. Правила
-#      DOCKER-USER видят только транзитный трафик, а запрос контейнера на адрес хоста идёт через
-#      INPUT. Без этого проверка 12.12.2026 показала: из preview и bridge открыты 10.0.0.4:5432 и
-#      :5433, а подбор пароля к базе ничем не ограничен.
+#   4) порты самой ВМ (5432 HAProxy, 5433 PostgreSQL, 6432 PgBouncer клиентской БД) — отдельная
+#      цепочка в INPUT. Правила DOCKER-USER видят только транзитный трафик, а запрос контейнера на
+#      адрес хоста идёт через INPUT. Без этого проверка 12.12.2026 показала: из preview и bridge
+#      открыты 10.0.0.4:5432 и :5433, а подбор пароля к базе ничем не ограничен. Из Docker-сетей
+#      порт 6432 открыт только API, preview и функциям (по DATABASE_URL); preview, функции и
+#      bridge не могут ходить на остальные порты ВМ (SSH, внутренние двери, Caddy).
 #
 # DNS работает: контейнеры резолвят через встроенный DNS Docker, а запросы наружу делает демон на
 # хосте — вне этих правил. Это осознанно: иначе вместе с обходом прокси сломался бы и allowlist,
@@ -43,6 +46,10 @@ TAG="webnestdev-egress"
 ACTION="${1:-apply}"
 SERVER_SERVICE="${SERVER_SERVICE:-webnestdev-server}"
 FUNCTIONS_NETWORK="${FUNCTIONS_DOCKER_NETWORK:-webnestdev-functions}"
+# PgBouncer клиентской БД слушает приватные адреса нод. Функция может попасть на любую ноду
+# NLB, поэтому DATABASE_URL проекта должен открываться с обеих; порт только PgBouncer.
+FUNCTIONS_DB_HOSTS="${FUNCTIONS_DB_HOSTS:-10.0.0.4 10.0.0.5}"
+FUNCTIONS_DB_PORT="${FUNCTIONS_DB_PORT:-6432}"
 
 log() { printf '[egress-firewall] %s\n' "$*"; }
 
@@ -230,6 +237,27 @@ apply_functions_rules() {
     log "у сети функций $net нет IPv4-подсети — правила не ставлю"
     return 0
   fi
+  # Функции должны иметь доступ к публичным API и PgBouncer клиентской БД проекта. Исключение
+  # для БД ставим ДО deny-list: иначе 10.0.0.0/8 отклонит подключение раньше. Разрешаем только
+  # известные адреса нод и только порт PgBouncer, а не весь private-диапазон.
+  db_port="$FUNCTIONS_DB_PORT"
+  case "$db_port" in ''|*[!0-9]*) log "FUNCTIONS_DB_PORT=$db_port некорректен — правило PgBouncer не ставлю"; db_port="" ;; esac
+  allowed_db=0
+  if [ -n "$db_port" ]; then
+    for db_host in $FUNCTIONS_DB_HOSTS; do
+      case "$db_host" in
+        ''|*[!0-9.]*) log "пропускаю некорректный адрес FUNCTIONS_DB_HOSTS: $db_host"; continue ;;
+      esac
+      if ! printf '%s' "$db_host" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; then
+        log "пропускаю некорректный адрес FUNCTIONS_DB_HOSTS: $db_host"; continue
+      fi
+      add_rule -s "$cidr" -d "$db_host/32" -p tcp --dport "$db_port" -j RETURN
+      allowed_db=$((allowed_db + 1))
+    done
+  fi
+  if [ "$allowed_db" -gt 0 ]; then
+    log "сеть функций ($cidr): разрешён PgBouncer на $allowed_db адр. (порт $db_port)"
+  fi
   # Функции должны иметь доступ к публичным API. Поэтому политика не REJECT-all, а список
   # запрещённых назначений: он такой же, как у bridge (см. apply_deny_list).
   apply_deny_list "$cidr" "функций $net"
@@ -252,11 +280,16 @@ apply_bridge_rules() {
   apply_deny_list "$cidr" "bridge"
 }
 
-# Порты самой ВМ. DOCKER-USER видит только транзит, поэтому запрос контейнера на 10.0.0.4 (или на
+# Порты самой ВМ. DOCKER-USER видит только транзит, поэтому запрос контейнера на 10.0.0.5 (или на
 # адрес шлюза своей сети) до него не доходит. Закрываем его в INPUT отдельной цепочкой.
-# Исключение — сеть API: сервер сам ходит в базу через 10.0.0.4:5432 (проверено 12.12.2026:
-# источник 172.30.0.3). Сеть исключена целиком, а не по адресу контейнера: после перезапуска
-# адрес меняется, а починки правил без выкатки не было бы.
+# Исключения по источникам (сеть, а не адрес контейнера: после перезапуска адрес меняется):
+#   * сеть API — доверенный сервер: 5432/5433 (платформенная БД) и 6432 (PgBouncer клиентской БД);
+#     остальные порты ВМ для неё не ограничиваем, чтобы не сломать служебные обращения;
+#   * сеть preview — PgBouncer :6432 (DATABASE_URL проекта) и egress-прокси :3128;
+#   * сеть функций — только PgBouncer :6432;
+#   * bridge — только 5432/5433/6432 закрыты, как раньше.
+# Preview, функции и bridge дополнительно получают REJECT на все остальные порты ВМ: чужой код не
+# должен ходить в SSH, внутренние двери и Caddy по локальному адресу хоста в обход DOCKER-USER.
 apply_host_rules() {
   subnets=$(docker_subnets)
   if [ -z "$subnets" ]; then
@@ -279,20 +312,67 @@ apply_host_rules() {
     log "сеть API не найдена (контейнеры не подняты?) — порты ВМ не закрываю"
     return 0
   fi
+  preview_net=$(network_name || true)
+  preview_cidr=""
+  if [ -n "$preview_net" ]; then
+    preview_cidr=$(subnet_of "$preview_net")
+  fi
+  functions_cidr=""
+  case "$FUNCTIONS_NETWORK" in
+    ''|bridge|host|none|default) ;;
+    *)
+      if docker network inspect "$FUNCTIONS_NETWORK" >/dev/null 2>&1; then
+        functions_cidr=$(subnet_of "$FUNCTIONS_NETWORK")
+      fi
+      ;;
+  esac
+  bridge_cidr=""
+  if docker network inspect bridge >/dev/null 2>&1; then
+    bridge_cidr=$(subnet_of bridge)
+  fi
+  db_port="$FUNCTIONS_DB_PORT"
+  case "$db_port" in ''|*[!0-9]*) log "FUNCTIONS_DB_PORT=$db_port некорректен — правило 6432 на хосте не меняю"; db_port="" ;; esac
+  proxy_port="${EGRESS_PROXY_PORT:-3128}"
+  case "$proxy_port" in ''|*[!0-9]*) log "EGRESS_PROXY_PORT=$proxy_port некорректен — порт прокси на хосте не открываю"; proxy_port="" ;; esac
+
+  # API — доверенный источник: платформенная БД и PgBouncer клиентской БД.
   for port in 5432 5433; do
     add_host_rule -s "$api_cidr" -p tcp --dport "$port" -j RETURN
   done
+  if [ -n "$db_port" ]; then
+    add_host_rule -s "$api_cidr" -p tcp --dport "$db_port" -j RETURN
+  fi
+  # Preview и функции: только то, что им действительно нужно на хосте.
+  if [ -n "$preview_cidr" ]; then
+    if [ -n "$proxy_port" ]; then
+      add_host_rule -s "$preview_cidr" -p tcp --dport "$proxy_port" -j RETURN
+    fi
+    if [ -n "$db_port" ]; then
+      add_host_rule -s "$preview_cidr" -p tcp --dport "$db_port" -j RETURN
+    fi
+  fi
+  if [ -n "$functions_cidr" ] && [ -n "$db_port" ]; then
+    add_host_rule -s "$functions_cidr" -p tcp --dport "$db_port" -j RETURN
+  fi
+  # Прежний запрет для всех Docker-сетей: HAProxy/PostgreSQL и PgBouncer с хоста напрямую.
   for cidr in $subnets; do
-    for port in 5432 5433; do
+    for port in 5432 5433 $db_port; do
       add_host_rule -s "$cidr" -p tcp --dport "$port" -j REJECT --reject-with icmp-port-unreachable
     done
+  done
+  # Всё остальное на хосте закрыто для недоверенных сетей. RETURN выше срабатывает раньше,
+  # поэтому разрешённые порты (PgBouncer, прокси preview) продолжают работать.
+  for cidr in "$preview_cidr" "$functions_cidr" "$bridge_cidr"; do
+    [ -n "$cidr" ] || continue
+    [ "$cidr" != "$api_cidr" ] || continue
+    add_host_rule -s "$cidr" -j REJECT --reject-with icmp-port-unreachable
   done
   # Первое место в INPUT: иначе чужое правило ACCEPT успело бы пропустить пакет раньше.
   iptables -C INPUT -j "$HOST_CHAIN" 2>/dev/null || iptables -I INPUT 1 -j "$HOST_CHAIN" || {
     log "не удалось подключить $HOST_CHAIN к INPUT"
     return 1
   }
-  log "порты ВМ 5432/5433 закрыты для подсетей Docker ($(printf '%s\n' "$subnets" | wc -l) шт.), сеть API в исключении; цепочка $HOST_CHAIN"
+  log "порты ВМ 5432/5433${db_port:+/$db_port} закрыты для подсетей Docker ($(printf '%s\n' "$subnets" | wc -l) шт.); preview и функции — только PgBouncer${proxy_port:+ (preview ещё :$proxy_port)}, остальные порты ВМ для них закрыты; цепочка $HOST_CHAIN"
 }
 
 # Юнит systemd стартует после docker.service, но контейнеры compose поднимаются позже: сетей ещё

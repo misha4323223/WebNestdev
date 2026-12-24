@@ -32,9 +32,19 @@ function runtimeDir(projectId: string) {
 /** Сколько запусков проекта одновременно держат файл: источник убирает последний. */
 const active = new Map<string, number>();
 
+export type ClientDatabaseCaMountOptions = {
+  /**
+   * Создавать ли пустую точку `.webnestdev-db-ca.crt` в корне проекта. Предпросмотру она нужна,
+   * чтобы Docker смонтировал файл поверх неё; serverless-функция получает read-only релиз,
+   * и трогать его каталог нельзя.
+   */
+  placeholder?: boolean;
+};
+
 export async function clientDatabaseCaMount(
-  config: SandboxConfig,
+  config: Pick<SandboxConfig, "projectId"> & { root?: string },
   env: NodeJS.ProcessEnv = process.env,
+  options: ClientDatabaseCaMountOptions = {},
 ): Promise<ClientDatabaseCaMount> {
   const source = (env.CLIENT_DB_CA_FILE ?? "").trim() || CLIENT_DB_CA_DEFAULT_FILE;
   const info = await lstat(source).catch(() => null);
@@ -46,7 +56,8 @@ export async function clientDatabaseCaMount(
   const pem = await readFile(source);
   const dir = runtimeDir(config.projectId);
   const runtimeFile = path.join(dir, "ca.crt");
-  const targetInProject = path.join(config.root, PLACEHOLDER);
+  const placeholderMode = options.placeholder !== false;
+  const targetInProject = placeholderMode && config.root ? path.join(config.root, PLACEHOLDER) : null;
   let placeholder = false;
   try {
     // Родительский каталог создаётся здесь же: на ноде без sandbox-ownership.sh его нет, и
@@ -55,27 +66,29 @@ export async function clientDatabaseCaMount(
     await writeFile(runtimeFile, pem, { mode: 0o600 });
     await openFileForSandbox(runtimeFile);
 
-    const existing = await lstat(targetInProject).catch(() => null);
-    if (existing) {
-      if (!existing.isFile()) {
-        throw new Error(
-          "Точка монтирования CA клиентской базы не является обычным файлом: " + PLACEHOLDER,
-        );
+    if (targetInProject) {
+      const existing = await lstat(targetInProject).catch(() => null);
+      if (existing) {
+        if (!existing.isFile()) {
+          throw new Error(
+            "Точка монтирования CA клиентской базы не является обычным файлом: " + PLACEHOLDER,
+          );
+        }
+        // Пустая заготовка прошлого запуска — это наша точка монтирования. Файл с содержимым
+        // принадлежит проекту: молча перекрывать его нельзя.
+        if (existing.size > 0) {
+          throw new Error(
+            "В проекте есть " + PLACEHOLDER + " с содержимым — CA не монтируется поверх него",
+          );
+        }
+      } else {
+        await writeFile(targetInProject, "", { mode: 0o600 });
+        await openFileForSandbox(targetInProject);
+        placeholder = true;
       }
-      // Пустая заготовка прошлого запуска — это наша точка монтирования. Файл с содержимым
-      // принадлежит проекту: молча перекрывать его нельзя.
-      if (existing.size > 0) {
-        throw new Error(
-          "В проекте есть " + PLACEHOLDER + " с содержимым — CA не монтируется поверх него",
-        );
-      }
-    } else {
-      await writeFile(targetInProject, "", { mode: 0o600 });
-      await openFileForSandbox(targetInProject);
-      placeholder = true;
     }
   } catch (error) {
-    if (placeholder) await rm(targetInProject, { force: true }).catch(() => undefined);
+    if (placeholder && targetInProject) await rm(targetInProject, { force: true }).catch(() => undefined);
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
   }
@@ -94,7 +107,7 @@ export async function clientDatabaseCaMount(
     // Источник bind-mount удаляется после `docker run`: работающий контейнер уже держит
     // монтирование, а следующему запуску файл создаст эта же функция.
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    if (placeholder) await rm(targetInProject, { force: true }).catch(() => undefined);
+    if (placeholder && targetInProject) await rm(targetInProject, { force: true }).catch(() => undefined);
   };
   return {
     mounts: ["-v", hostPathFor(runtimeFile) + ":" + CLIENT_DB_CA_CONTAINER_PATH + ":ro"],

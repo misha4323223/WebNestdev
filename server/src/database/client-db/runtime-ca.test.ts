@@ -89,6 +89,30 @@ test("файл с содержимым в проекте не перекрыва
   );
 });
 
+test("функции получают CA без точки монтирования в каталоге проекта", async () => {
+  const ca = path.join(dataRoot, "pg-ca-fn.crt");
+  await writeFile(ca, PEM);
+  const projectRoot = path.join(sandboxRoot, "ca-fn");
+  const mounts = await clientDatabaseCaMount(
+    { projectId: "ca-fn", root: projectRoot },
+    { CLIENT_DB_CA_FILE: ca },
+    { placeholder: false },
+  );
+  const source = mounts.mounts[1]?.split(":")[0] ?? "";
+  try {
+    assert.equal(mounts.mounts.length, 2);
+    assert.equal(await readFile(source, "utf8"), PEM);
+    await assert.rejects(
+      () => readFile(path.join(projectRoot, ".webnestdev-db-ca.crt")),
+      /ENOENT/,
+      "в проекте не появляется лишний файл",
+    );
+  } finally {
+    await mounts.cleanup();
+  }
+  await assert.rejects(() => readFile(source), /ENOENT/);
+});
+
 test("после падения сервера временные CA убираются", async () => {
   const ca = path.join(dataRoot, "pg-ca-clear.crt");
   await writeFile(ca, PEM);

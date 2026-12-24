@@ -45,6 +45,7 @@ export async function runBackgroundJob(job: JobRecord): Promise<{ done: number; 
       bodyBase64: Buffer.from(JSON.stringify(payload), "utf8").toString("base64"),
     },
     env,
+    projectId: site.projectId,
     maxTimeoutMs: 60_000,
   });
   return {

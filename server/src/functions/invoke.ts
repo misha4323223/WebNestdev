@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { runDockerCli } from "../sandbox/docker/cli.js";
 import { sandboxImage, sandboxRuntimeArgs } from "../sandbox/config.js";
 import { hostingSitesDir } from "../hosting/config.js";
+import { CLIENT_DB_CA_CONTAINER_PATH } from "../database/client-db/config.js";
+import { clientDatabaseCaMount } from "../database/client-db/runtime-ca.js";
 import type { BuiltFunction } from "./build.js";
 import { functionsNetwork } from "./network.js";
 
@@ -53,9 +55,10 @@ export function normalizeBackgroundJobRequests(raw: unknown): BackgroundJobReque
  *
  * Контейнер не закреплён за сайтом: он создаётся на запрос, получает read-only артефакт,
  * живёт до ответа и удаляется. Это и есть serverless-модель без постоянного контейнера на
- * проект. Сеть — отдельная `FUNCTIONS_DOCKER_NETWORK`, подключённая только к интернету:
- * функция видит внешние API, но не сеть платформы, не PostgreSQL и не чужие preview. Хост
- * дополнительно отклоняет private/link-local/metadata (`egress-firewall.sh`).
+ * проект. Сеть — отдельная `FUNCTIONS_DOCKER_NETWORK`: функция видит внешние API и PgBouncer
+ * клиентской БД проекта (явное исключение egress на :6432), но не сеть платформы, не PostgreSQL
+ * и не чужие preview. Хост дополнительно отклоняет private/link-local/metadata
+ * (`egress-firewall.sh`).
  */
 
 export type FunctionRequest = {
@@ -132,6 +135,23 @@ function safeEnv(input: Record<string, string> | undefined) {
   return output;
 }
 
+const SECRET_ENV_KEY = /(?:PASS|SECRET|TOKEN|KEY|AUTH|COOKIE|SESSION|CREDENTIAL|PRIVATE|DATABASE_URL|DSN|CONNECTION_STRING)/i;
+
+/**
+ * Убирает значения env из текста ошибки: stderr функции видит и клиент, и лог. Секретные имена
+ * скрываем с 4 символов, остальные значения — с 8: секрет может лежать и в переменной с обычным
+ * именем. Короткие служебные значения (порт, флаг) не трогаем, чтобы не портить диагностику.
+ */
+function redactEnvSecrets(text: string, env: Record<string, string>) {
+  let output = text;
+  const values = Object.entries(env)
+    .filter(([key, value]) => (value.length >= 4 && SECRET_ENV_KEY.test(key)) || value.length >= 8)
+    .map(([, value]) => value)
+    .sort((left, right) => right.length - left.length);
+  for (const value of values) output = output.split(value).join("***");
+  return output;
+}
+
 function normalizeHeaders(input: Record<string, string>) {
   const output: Record<string, string> = {};
   for (const [key, value] of Object.entries(input)) {
@@ -147,6 +167,8 @@ export async function invokeFunction(input: {
   fn: InvokableFunction;
   request: FunctionRequest;
   env?: Record<string, string>;
+  /** Проект функции: в контейнер монтируется CA его клиентской БД. */
+  projectId: string;
   /** HTTP-функции ограничены 30 секундами, фоновые задания — 60. */
   maxTimeoutMs?: number;
   /** Точка подмены для тестов: по умолчанию настоящий Docker CLI. */
@@ -164,6 +186,13 @@ export async function invokeFunction(input: {
   const hostArtifact = dockerHostPathForSiteArtifact(input.artifactDir);
   const env = safeEnv(input.env);
   const envArgs = Object.entries(env).flatMap(([key, value]) => ["-e", key + "=" + value]);
+  // Тот же CA, что получает предпросмотр, но без пустой точки в релизе: каталог функции
+  // смонтирован read-only, а `sslrootcert` в DATABASE_URL указывает на этот путь.
+  const ca = await clientDatabaseCaMount(
+    { projectId: input.projectId, root: "" },
+    process.env,
+    { placeholder: false },
+  );
 
   const args = [
     "run", "-i", "--rm", "--init",
@@ -180,6 +209,7 @@ export async function invokeFunction(input: {
     "--name", name,
     "--label", "webnestdev.function=1",
     "-v", hostArtifact + ":/workspace:ro",
+    ...ca.mounts,
     "-w", "/workspace",
     ...envArgs,
     "-e", "HOME=/tmp",
@@ -189,40 +219,58 @@ export async function invokeFunction(input: {
     sandboxImage(),
     "node",
     "--permission",
+    // Node 25+ с `--permission` закрывает сеть без явного разрешения. Без него любая
+    // функция с `fetch` или БД падала с ERR_ACCESS_DENIED «Use --allow-net».
+    "--allow-net",
     "--allow-fs-read=/workspace/index.mjs",
+    ...(ca.mounts.length ? ["--allow-fs-read=" + CLIENT_DB_CA_CONTAINER_PATH] : []),
     "-e",
     worker,
   ];
 
-  let result: Awaited<ReturnType<typeof runDockerCli>>;
   try {
-    result = await run(args, timeoutMs + 5_000, JSON.stringify({ ...input.request, body: undefined }));
-  } catch (error) {
-    await run(["rm", "-f", name], 10_000).catch(() => undefined);
-    throw new FunctionInvokeError(error instanceof Error ? error.message : String(error), 504);
-  }
-  if (result.code !== 0 && !result.stdout.trim()) {
-    const reason = result.stderr.trim().slice(0, 2_000) || "контейнер функции завершился без ответа";
-    throw new FunctionInvokeError(reason, 502);
-  }
+    let result: Awaited<ReturnType<typeof runDockerCli>>;
+    try {
+      result = await run(args, timeoutMs + 5_000, JSON.stringify({ ...input.request, body: undefined }));
+    } catch (error) {
+      await run(["rm", "-f", name], 10_000).catch(() => undefined);
+      const message = error instanceof Error ? error.message : String(error);
+      throw new FunctionInvokeError(redactEnvSecrets(message, env), 504);
+    }
+    if (result.code !== 0 && !result.stdout.trim()) {
+      const reason = redactEnvSecrets(result.stderr.trim(), env).slice(0, 2_000) ||
+        "контейнер функции завершился без ответа";
+      throw new FunctionInvokeError(reason, 502);
+    }
 
-  let parsed: {
-    ok?: boolean;
-    status?: number;
-    headers?: Record<string, string>;
-    body?: string;
-    error?: string;
-    jobs?: unknown;
-  };
-  try {
-    parsed = JSON.parse(result.stdout.trim()) as typeof parsed;
-  } catch {
-    throw new FunctionInvokeError("Функция вернула не JSON: " + result.stdout.slice(0, 500), 502);
+    let parsed: {
+      ok?: boolean;
+      status?: number;
+      headers?: Record<string, string>;
+      body?: string;
+      error?: string;
+      jobs?: unknown;
+    };
+    try {
+      parsed = JSON.parse(result.stdout.trim()) as typeof parsed;
+    } catch {
+      throw new FunctionInvokeError(
+        "Функция вернула не JSON: " + redactEnvSecrets(result.stdout, env).slice(0, 500),
+        502,
+      );
+    }
+    if (!parsed.ok) {
+      throw new FunctionInvokeError(
+        redactEnvSecrets(String(parsed.error || "Функция завершилась с ошибкой"), env),
+        502,
+      );
+    }
+    const status = Number.isInteger(parsed.status) && parsed.status! >= 100 && parsed.status! <= 599 ? parsed.status! : 200;
+    const body = Buffer.from(parsed.body || "", "base64");
+    if (body.byteLength > 2 * 1024 * 1024) throw new FunctionInvokeError("Ответ функции больше 2 МиБ", 502);
+    const jobs = parsed.jobs === undefined ? undefined : normalizeBackgroundJobRequests(parsed.jobs);
+    return { status, headers: normalizeHeaders(parsed.headers ?? {}), body, ...(jobs?.length ? { jobs } : {}) };
+  } finally {
+    await ca.cleanup();
   }
-  if (!parsed.ok) throw new FunctionInvokeError(String(parsed.error || "Функция завершилась с ошибкой"), 502);
-  const status = Number.isInteger(parsed.status) && parsed.status! >= 100 && parsed.status! <= 599 ? parsed.status! : 200;
-  const body = Buffer.from(parsed.body || "", "base64");
-  if (body.byteLength > 2 * 1024 * 1024) throw new FunctionInvokeError("Ответ функции больше 2 МиБ", 502);
-  const jobs = parsed.jobs === undefined ? undefined : normalizeBackgroundJobRequests(parsed.jobs);
-  return { status, headers: normalizeHeaders(parsed.headers ?? {}), body, ...(jobs?.length ? { jobs } : {}) };
 }

@@ -256,3 +256,29 @@ test("no live node leaves preview cleared but project pin untouched", async () =
     { projectId: "p2", reason: "no-target" },
   ]);
 });
+
+test("повторный отказ переноса проекта без snapshot не спамит каждые 30 секунд", async () => {
+  const previous = process.env.WEBNESTDEV_WORKSPACE_MODE;
+  process.env.WEBNESTDEV_WORKSPACE_MODE = "local";
+  const logs: string[] = [];
+  try {
+    const base = baseDeps({
+      restoreLost: async () => {
+        throw new Error("У проекта нет snapshot: автоматический перенос после потери ноды невозможен");
+      },
+      log: message => logs.push(message),
+    });
+    const first = await failoverPreviewCleanupOnce(base);
+    const second = await failoverPreviewCleanupOnce(base);
+    assert.deepEqual(first[0]?.skippedProjects.map(item => item.reason), ["move-failed", "move-failed"]);
+    assert.deepEqual(second[0]?.skippedProjects.map(item => item.reason), ["move-failed", "move-failed"]);
+    assert.equal(
+      logs.filter(line => /не удалось перенести проект/.test(line)).length,
+      2,
+      "по одной строке на проект, а не на каждый проход",
+    );
+  } finally {
+    if (previous === undefined) delete process.env.WEBNESTDEV_WORKSPACE_MODE;
+    else process.env.WEBNESTDEV_WORKSPACE_MODE = previous;
+  }
+});

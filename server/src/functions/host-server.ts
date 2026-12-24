@@ -132,12 +132,39 @@ function sendRateLimited(reply: FastifyReply, retryAfter: number, message = "С�
   return sendError(reply, 429, message, { code: "RATE_LIMITED" });
 }
 
+function clip(value: string, max = 1_000) {
+  return value.length > max ? value.slice(0, max) + "…" : value;
+}
+
+/**
+ * Дверь работает с `logger: false`, поэтому `request.log` никуда не пишет. Ошибки функций
+ * выводим напрямую в stdout/stderr процесса: иначе `invokeFailed` виден в метриках, а причина
+ * в `docker logs` отсутствует. Значения секретов сюда не попадают — invoke.ts уже вычистил их
+ * из текста ошибки, а тело запроса и заголовки мы не логируем.
+ */
+function logFunctionEvent(
+  level: "warn" | "error",
+  event: string,
+  fields: Record<string, string | number> = {},
+  error?: unknown,
+) {
+  const details = Object.entries(fields)
+    .map(([key, value]) => key + "=" + JSON.stringify(String(value)))
+    .join(" ");
+  const line = "[functions] " + event + (details ? " " + details : "");
+  if (level === "warn") {
+    console.warn(line);
+    return;
+  }
+  const stack = error instanceof Error ? error.stack || error.message : String(error ?? "");
+  console.error(line + (stack ? "\n" + clip(stack, 4_000) : ""));
+}
+
 export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps): FastifyInstance {
   const budgetOptions = localBudgetOptions();
   const heldGates = new WeakMap<FastifyRequest, () => void>();
   const app = Fastify({
     bodyLimit: 1024 * 1024,
-    disableRequestLogging: true,
     logger: false,
     // Запрос приходит от Caddy: без trustProxy `request.ip` был бы одним адресом контейнера
     // для всех посетителей, и лимит API-двери считался бы на весь сайт сразу.
@@ -162,7 +189,7 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
         reply.header("retry-after", "1");
         return reply.code(error.statusCode).send({ error: error.message, code: error.code });
       }
-      request.log.error({ error }, "request gate failed");
+      logFunctionEvent("error", "request gate failed", {}, error);
       reply.header("retry-after", "1");
       return reply.code(503).send({ error: "Сервер временно перегружен", code: "API_BUSY" });
     }
@@ -282,6 +309,7 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
           fn,
           request: input,
           env,
+          projectId: site.projectId,
         });
         if (result.jobs?.length) {
           // Постановка до ответа: если очередь недоступна, клиент не должен получить 202
@@ -306,17 +334,27 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
       if (error instanceof FunctionInvokeError) {
         functionMetrics.recordInvokeFailure();
         metricStatus = error.statusCode;
-        request.log.warn({ error: error.message, function: fn.name, site: site.slug }, "function failed");
+        logFunctionEvent("warn", "function failed", {
+          site: site.slug,
+          function: fn.name,
+          status: error.statusCode,
+          error: clip(error.message),
+        });
         return sendError(reply, error.statusCode, error.message, { function: fn.name });
       }
       if (error instanceof HostingError) {
         functionMetrics.recordJobEnqueueFailure();
         metricStatus = error.statusCode;
-        request.log.warn({ error: error.message, function: fn.name, site: site.slug }, "function job enqueue failed");
+        logFunctionEvent("warn", "function job enqueue failed", {
+          site: site.slug,
+          function: fn.name,
+          status: error.statusCode,
+          error: clip(error.message),
+        });
         return sendError(reply, error.statusCode, error.message, { code: error.code, function: fn.name });
       }
       functionMetrics.recordCrash();
-      request.log.error({ error, function: fn.name, site: site.slug }, "function crashed");
+      logFunctionEvent("error", "function crashed", { site: site.slug, function: fn.name }, error);
       return sendError(reply, 502, "Функция завершилась с ошибкой", { function: fn.name });
     } finally {
       finishMetric(metricStatus, metricBytes);

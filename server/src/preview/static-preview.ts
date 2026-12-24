@@ -273,7 +273,7 @@ async function listenStatic(dir:string,functions?:FunctionsPreviewExecutor,apiUp
     });
     return {app:listener.app,port:listener.port,close:listener.close};
   }
-  const app=Fastify({logger:false,disableRequestLogging:true});
+  const app=Fastify({logger:false});
   await app.register(fastifyStatic,{root:dir,index:["index.html"],maxAge:0,cacheControl:true});
   app.setNotFoundHandler((request,reply)=>{
     if(request.method==="GET"||request.method==="HEAD"){

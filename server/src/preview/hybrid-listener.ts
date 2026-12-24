@@ -200,7 +200,7 @@ function looksLikeFile(url: string | undefined): boolean {
  * temporary static directory, without Docker or the rest of the preview manager.
  */
 export async function createHybridListener(options: HybridListenerOptions): Promise<HybridListener> {
-  const app = Fastify({ logger: false, disableRequestLogging: true, bodyLimit: MAX_BODY_BYTES });
+  const app = Fastify({ logger: false, bodyLimit: MAX_BODY_BYTES });
 
   // This hook must be registered before the static plugin. It hijacks backend paths before
   // Fastify parses a body or serves a client-side route. It is async because Fastify waits for

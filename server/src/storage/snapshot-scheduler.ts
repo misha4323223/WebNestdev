@@ -23,6 +23,9 @@ const DEFAULT_INTERVAL_MS = 15 * 60_000;
 const MIN_INTERVAL_MS = 60_000;
 const DEFAULT_MIN_AGE_MS = 10 * 60_000;
 
+/** Проекты, про пропажу которых уже написали: иначе каждый проход повторяет одни и те же строки. */
+const lostReported = new Set<string>();
+
 export function snapshotIntervalMs(value = process.env.WORKSPACE_SNAPSHOT_INTERVAL_MS): number {
   if (value?.trim() === "0") return 0;
   const parsed = Number(value);
@@ -76,17 +79,22 @@ export async function snapshotLocalProjectsOnce(now = Date.now()): Promise<{ sna
       const root = sandboxRootPath(project.id);
       const presence = await workspacePresence(root, () => readArchiveRecord(project.id));
       if (presence === "archived") {
+        lostReported.delete(project.id);
         result.skipped++;
         result.archivedSkipped++;
         continue;
       }
       if (presence === "lost") {
         result.failed++;
-        console.warn(
-          "[snapshot] рабочая папка пропала у активного проекта " + project.id + " (" + root + "): snapshot невозможен",
-        );
+        if (!lostReported.has(project.id)) {
+          lostReported.add(project.id);
+          console.warn(
+            "[snapshot] рабочая папка пропала у активного проекта " + project.id + " (" + root + "): snapshot невозможен",
+          );
+        }
         continue;
       }
+      lostReported.delete(project.id);
       await snapshotProject(project.id, project.userId);
       result.snapshotted++;
     } catch (error) {

@@ -48,6 +48,8 @@ export type PostgresNotificationOptions = {
   connectionString?: string;
   log?: PostgresNotificationLogger;
   reconnectDelayMs?: number;
+  /** Как часто проверять LISTEN-соединение запросом `SELECT 1`; по умолчанию 5 минут. */
+  keepAliveMs?: number;
 };
 
 /** Имя канала — SQL-идентификатор, а не пользовательская строка. */
@@ -71,11 +73,13 @@ export async function listenPostgresNotifications(
   const channel = assertNotificationChannel(options.channel);
   const log = options.log ?? (() => undefined);
   const reconnectDelayMs = Math.max(1_000, options.reconnectDelayMs ?? 5_000);
+  const keepAliveMs = Math.max(1_000, options.keepAliveMs ?? 5 * 60_000);
 
   let stopped = false;
   let ready = false;
   let client: Client | null = null;
   let reconnectTimer: NodeJS.Timeout | null = null;
+  let keepAliveTimer: NodeJS.Timeout | null = null;
   let connections = 0;
   let reconnects = 0;
   let lastError: string | null = null;
@@ -97,9 +101,42 @@ export async function listenPostgresNotifications(
     reconnectTimer.unref();
   };
 
+  const stopKeepAlive = () => {
+    if (keepAliveTimer) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = null;
+    }
+  };
+
+  // LISTEN — долгоживущая сессия без запросов. HAProxy/PgBouncer закрывают её по idle-таймауту
+  // (наблюдалось ровно через час), после чего кеш терял уведомления до реконнекта. TCP keepalive
+  // помогает только на прямом соединении, поэтому раз в 5 минут шлём лёгкий `SELECT 1`: он
+  // держит сессию живой и заодно обнаруживает мёртвое соединение раньше пользователя.
+  const startKeepAlive = (current: Client) => {
+    stopKeepAlive();
+    keepAliveTimer = setInterval(() => {
+      if (stopped || client !== current) return;
+      void current.query("SELECT 1").catch(error => {
+        if (stopped || client !== current) return;
+        stopKeepAlive();
+        lastError = errorMessage(error);
+        publishStats();
+        log("warn", "function cache invalidation keepalive failed: " + errorMessage(error));
+        client = null;
+        void current.end().catch(() => undefined);
+        if (ready) scheduleReconnect();
+      });
+    }, keepAliveMs);
+    keepAliveTimer.unref();
+  };
+
   const connect = async () => {
     if (stopped) return;
-    const current = new Client({ connectionString });
+    const current = new Client({
+      connectionString,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+    });
     client = current;
     current.on("notification", message => {
       if (message.channel !== channel) return;
@@ -112,12 +149,17 @@ export async function listenPostgresNotifications(
       }
     });
     current.on("error", error => {
+      if (client !== current) return;
+      stopKeepAlive();
       lastError = errorMessage(error);
       publishStats();
       log("warn", "function cache invalidation connection error: " + errorMessage(error));
     });
     current.on("end", () => {
-      if (client === current) client = null;
+      if (client === current) {
+        stopKeepAlive();
+        client = null;
+      }
       if (ready) scheduleReconnect();
     });
     try {
@@ -132,8 +174,12 @@ export async function listenPostgresNotifications(
       }
       publishStats();
       log("info", "function cache invalidation listening on " + channel);
+      startKeepAlive(current);
     } catch (error) {
-      if (client === current) client = null;
+      if (client === current) {
+        stopKeepAlive();
+        client = null;
+      }
       await current.end().catch(() => undefined);
       if (!ready) throw error;
       lastError = errorMessage(error);
@@ -150,6 +196,7 @@ export async function listenPostgresNotifications(
     close: async () => {
       stopped = true;
       currentStats = null;
+      stopKeepAlive();
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

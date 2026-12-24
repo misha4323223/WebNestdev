@@ -161,6 +161,9 @@ test("не разрешает метод вне манифеста", async () =>
 });
 
 test("отдаёт 502 с именем функции, когда исполнитель упал", async () => {
+  const logs: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
   const app = createFunctionsHostServer(
     deps({ invoke: async () => { throw new FunctionInvokeError("boom", 502); } }),
   );
@@ -169,17 +172,24 @@ test("отдаёт 502 с именем функции, когда исполни
     assert.equal(response.statusCode, 502);
     assert.match(response.body, /boom/);
     assert.match(response.body, /hello/);
+    assert.ok(
+      logs.some(line => /function failed/.test(line) && /site="demo"/.test(line) && /function="hello"/.test(line) && /status="502"/.test(line) && /boom/.test(line)),
+      "причина падения функции должна попадать в лог процесса",
+    );
   } finally {
+    console.warn = originalWarn;
     await app.close();
   }
 });
 
 test("передаёт функции исходное тело POST, включая JSON и query", async () => {
   let seen: { method?: string; path?: string; query?: Record<string, string>; search?: string; bodyBase64?: string } = {};
+  let seenProjectId = "";
   const app = createFunctionsHostServer(
     deps({
       invoke: async input => {
         seen = input.request;
+        seenProjectId = input.projectId;
         return { status: 200, headers: {}, body: Buffer.from("ok") };
       },
     }),
@@ -197,6 +207,7 @@ test("передаёт функции исходное тело POST, включ
     assert.deepEqual(seen.query, { x: "1" });
     assert.equal(seen.search, "?x=1");
     assert.equal(Buffer.from(seen.bodyBase64 ?? "", "base64").toString("utf8"), '{"name":"Ada"}');
+    assert.equal(seenProjectId, "project-1", "функция получает projectId для монтирования CA базы");
   } finally {
     await app.close();
   }

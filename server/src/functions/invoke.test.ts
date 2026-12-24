@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { FunctionInvokeError, invokeFunction, dockerHostPathForSiteArtifact } from "./invoke.js";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
 import type { BuiltFunction } from "./build.js";
-import { DEFAULT_FUNCTIONS_NETWORK } from "./network.js";
+
+// Корень песочницы читается при импорте config.ts: задаём его до загрузки invoke.
+const sandboxRoot = await mkdtemp(path.join(os.tmpdir(), "webnestdev-fn-invoke-"));
+process.env.WEBNESTDEV_SANDBOX_DIR = sandboxRoot;
+const { FunctionInvokeError, invokeFunction, dockerHostPathForSiteArtifact } = await import("./invoke.js");
+const { DEFAULT_FUNCTIONS_NETWORK } = await import("./network.js");
+const { hostPathFor } = await import("../sandbox/config.js");
+
+after(() => rm(sandboxRoot, { recursive: true, force: true }));
 
 const fn: BuiltFunction = {
   name: "hello",
@@ -32,6 +42,7 @@ test("разбирает ответ исполнителя и не пропус�
     artifactDir: "/srv/sites/demo/releases/abcdef01/.functions/hello",
     fn,
     request,
+    projectId: "project-1",
     env: { TOKEN: "secret", PATH: "/evil" },
     run: async (nextArgs, _timeout, input) => {
       args = nextArgs;
@@ -59,7 +70,41 @@ test("разбирает ответ исполнителя и не пропус�
   assert.ok(args.includes("TOKEN=secret"));
   assert.equal(args.includes("PATH=/evil"), false);
   assert.match(args.join(" "), /\/workspace:ro/);
+  assert.ok(args.includes("--allow-net"), "Node 25+ без --allow-net запрещает функции сеть");
+  assert.ok(args.includes("--allow-fs-read=/workspace/index.mjs"));
   assert.match(stdin, /"bodyBase64"/);
+});
+
+test("монтирует CA клиентской БД и разрешает его чтение, не трогая релиз", async () => {
+  const caFile = path.join(sandboxRoot, "pg-ca.crt");
+  await writeFile(caFile, "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n");
+  process.env.CLIENT_DB_CA_FILE = caFile;
+  let args: string[] = [];
+  try {
+    await invokeFunction({
+      artifactDir: "/srv/sites/demo/releases/abcdef01/.functions/hello",
+      fn,
+      request,
+      projectId: "project-ca",
+      run: async nextArgs => {
+        args = nextArgs;
+        return {
+          code: 0,
+          stderr: "",
+          stdout: JSON.stringify({ ok: true, status: 200, headers: {}, body: Buffer.from("ok").toString("base64") }),
+        };
+      },
+    });
+  } finally {
+    delete process.env.CLIENT_DB_CA_FILE;
+  }
+  const suffix = ":/workspace/.webnestdev-db-ca.crt:ro";
+  const mountIndex = args.findIndex(arg => arg.endsWith(suffix));
+  assert.ok(mountIndex > 0, "CA должен монтироваться в /workspace");
+  const source = args[mountIndex]!.slice(0, -suffix.length);
+  assert.equal(source, hostPathFor(path.join(sandboxRoot, ".secret-runtime-ca", "project-ca", "ca.crt")));
+  assert.ok(args.includes("--allow-fs-read=/workspace/.webnestdev-db-ca.crt"));
+  await assert.rejects(() => readFile(source), /ENOENT/, "временный CA удаляется после запуска");
 });
 
 test("возвращает задания из ответа функции для постановки в очередь", async () => {
@@ -67,6 +112,7 @@ test("возвращает задания из ответа функции дл�
     artifactDir: "/srv/sites/demo/releases/abcdef01/.functions/hello",
     fn,
     request,
+    projectId: "project-1",
     run: async () => ({
       code: 0,
       stderr: "",
@@ -89,9 +135,40 @@ test("превращает ошибку исполнителя в 502 и не о
       artifactDir: "/srv/sites/demo/releases/abcdef01/.functions/hello",
       fn,
       request,
-      run: async () => ({ code: 1, stderr: "", stdout: JSON.stringify({ ok: false, error: "boom" }) }),
+      projectId: "project-1",
+      env: { API_TOKEN: "super-secret-value", CUSTOM_VALUE: "another-hidden-secret" },
+      run: async () => ({
+        code: 1,
+        stderr: "",
+        stdout: JSON.stringify({ ok: false, error: "boom super-secret-value another-hidden-secret" }),
+      }),
     }),
-    (error: unknown) => error instanceof FunctionInvokeError && /boom/.test(error.message) && error.statusCode === 502,
+    (error: unknown) =>
+      error instanceof FunctionInvokeError &&
+      /boom/.test(error.message) &&
+      error.statusCode === 502 &&
+      !/super-secret-value/.test(error.message) &&
+      !/another-hidden-secret/.test(error.message) &&
+      /\*\*\*/.test(error.message),
+  );
+  await assert.rejects(
+    () => invokeFunction({
+      artifactDir: "/srv/sites/demo/releases/abcdef01/.functions/hello",
+      fn,
+      request,
+      projectId: "project-1",
+      env: { API_TOKEN: "super-secret-value", CUSTOM_VALUE: "another-hidden-secret" },
+      run: async () => ({
+        code: 1,
+        stderr: "fatal super-secret-value another-hidden-secret",
+        stdout: "",
+      }),
+    }),
+    (error: unknown) =>
+      error instanceof FunctionInvokeError &&
+      /fatal/.test(error.message) &&
+      !/super-secret-value/.test(error.message) &&
+      !/another-hidden-secret/.test(error.message),
   );
 });
 
