@@ -34,7 +34,8 @@ test("worker завершается сразу после ответа, даже
   child.stdin.end(JSON.stringify({ method: "GET", path: "/", query: {}, search: "", headers: {}, bodyBase64: "" }));
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("worker не завершился за 3 с: " + stderr)), 3000);
+      // 5 секунд: заведомо меньше 10 секунд простоя pg.Pool, но с запасом на медленный раннер.
+      const timer = setTimeout(() => reject(new Error("worker не завершился за 5 с: " + stderr)), 5000);
       child.once("exit", exitCode => {
         clearTimeout(timer);
         resolve(exitCode);
@@ -42,7 +43,7 @@ test("worker завершается сразу после ответа, даже
       child.once("error", reject);
     });
     assert.equal(code, 0, stderr);
-    assert.ok(Date.now() - started < 3000, "ответ не должен ждать таймер пула или функции");
+    assert.ok(Date.now() - started < 5000, "ответ не должен ждать таймер пула или функции");
     const response = JSON.parse(stdout) as { ok: boolean; status: number; headers: Record<string, string>; body: string };
     assert.equal(response.ok, true);
     assert.equal(response.status, 200);

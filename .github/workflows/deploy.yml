@@ -96,8 +96,18 @@ jobs:
         working-directory: server
 
       - name: Test server
-        run: npm test
+        id: server_tests
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee /tmp/server-test.log
         working-directory: server
+
+      - name: Report failed server tests
+        if: failure() && steps.server_tests.outcome == 'failure'
+        run: |
+          while IFS= read -r line; do
+            echo "::error title=Test server::${line//$'\r'/}"
+          done < <(grep -aE '^(✖|not ok)|AssertionError' /tmp/server-test.log | head -n 25 || true)
 
       - name: Test Docker broker
         run: npm run test:broker
