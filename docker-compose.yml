@@ -279,12 +279,16 @@ services:
       HOSTING_FUNCTIONS_PORT: ${HOSTING_FUNCTIONS_PORT:-8792}
       # Один вызов функции — контейнер до 0.5 CPU и 256 МБ. 0 означает «подобрать по CPU»:
       # 2 vCPU → 2 слота, 4 vCPU → 6, 8 vCPU → 12; один сайт занимает не больше трети пула.
-      FUNCTIONS_MAX_CONCURRENT: ${FUNCTIONS_MAX_CONCURRENT:-0}
-      FUNCTIONS_MAX_CONCURRENT_PER_SITE: ${FUNCTIONS_MAX_CONCURRENT_PER_SITE:-0}
+      # Но авто-пул на 2 vCPU (2 слота, 1 на сайт) не тянет админку сайта: она одновременно
+      # запрашивает контент и сессию, затем заявки, и второй запрос получал 503 «слишком много
+      # функций». Поэтому по умолчанию 4 слота (кратковременный всплеск до 2 vCPU) и 3 на сайт;
+      # остальные запросы ждут в очереди до 10 секунд, а не получают ошибку сразу.
+      FUNCTIONS_MAX_CONCURRENT: ${FUNCTIONS_MAX_CONCURRENT:-4}
+      FUNCTIONS_MAX_CONCURRENT_PER_SITE: ${FUNCTIONS_MAX_CONCURRENT_PER_SITE:-3}
       # API-хост идёт мимо CDN, поэтому частота с одного IP считается на двери функций.
       FUNCTIONS_API_RATE_LIMIT_PER_MINUTE: ${FUNCTIONS_API_RATE_LIMIT_PER_MINUTE:-120}
-      FUNCTIONS_MAX_QUEUE: ${FUNCTIONS_MAX_QUEUE:-0}
-      FUNCTIONS_MAX_WAIT_MS: ${FUNCTIONS_MAX_WAIT_MS:-0}
+      FUNCTIONS_MAX_QUEUE: ${FUNCTIONS_MAX_QUEUE:-64}
+      FUNCTIONS_MAX_WAIT_MS: ${FUNCTIONS_MAX_WAIT_MS:-10000}
       # Общий in-flight предел всей двери: 0 — по CPU (2 vCPU → 128, 4 vCPU → 256).
       FUNCTIONS_MAX_IN_FLIGHT: ${FUNCTIONS_MAX_IN_FLIGHT:-0}
       FUNCTIONS_MAX_IN_FLIGHT_QUEUE: ${FUNCTIONS_MAX_IN_FLIGHT_QUEUE:-0}

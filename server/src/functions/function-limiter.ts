@@ -73,7 +73,9 @@ export function functionLimiterOptions(
       1,
       64,
     )),
-    maxQueue: positiveInt(env.FUNCTIONS_MAX_QUEUE, Math.max(16, maxConcurrent * 16), 0, 1_000),
+    // 0 в env — «авто», как и у остальных лимитов: старый compose передавал 0 и случайно
+    // выключал очередь целиком, из-за чего второй одновременный запрос сразу получал 503.
+    maxQueue: positiveInt(env.FUNCTIONS_MAX_QUEUE, Math.max(16, maxConcurrent * 16), 1, 1_000),
     waitMs: positiveInt(env.FUNCTIONS_MAX_WAIT_MS, 5_000, 100, 120_000),
   };
 }

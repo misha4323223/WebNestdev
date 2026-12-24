@@ -63,6 +63,20 @@ test("лимиты читаются из env и не выходят за без�
   assert.equal(functionLimiterOptions({ FUNCTIONS_MAX_CONCURRENT: "0" } as NodeJS.ProcessEnv, 2).maxConcurrent, 2);
 });
 
+test("нулевые env-значения лимитов означают авто, а не отключение очереди", () => {
+  assert.deepEqual(functionLimiterOptions({
+    FUNCTIONS_MAX_CONCURRENT: "0",
+    FUNCTIONS_MAX_CONCURRENT_PER_SITE: "0",
+    FUNCTIONS_MAX_QUEUE: "0",
+    FUNCTIONS_MAX_WAIT_MS: "0",
+  } as NodeJS.ProcessEnv, 2), {
+    maxConcurrent: 2,
+    maxPerSite: 1,
+    maxQueue: 32,
+    waitMs: 5_000,
+  });
+});
+
 test("без явных env пул растёт вместе с CPU", () => {
   assert.deepEqual(functionLimiterOptions({} as NodeJS.ProcessEnv, 4), {
     maxConcurrent: 6,
