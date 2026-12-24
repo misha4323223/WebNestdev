@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   functionCacheKey,
+  functionCachePolicyForRequest,
   FunctionResponseCache,
   requestAllowsResponseCache,
 } from "./response-cache.js";
 
 function cache() {
-  return new FunctionResponseCache({ enabled: true, maxEntries: 10, maxBytes: 1024 });
+  return new FunctionResponseCache({ enabled: true, maxEntries: 10, maxBytes: 1024, defaultTtlSeconds: 15 });
 }
 
 const key = functionCacheKey({
@@ -51,6 +52,38 @@ test("cookie и Authorization обходят кеш", () => {
   assert.equal(requestAllowsResponseCache({}), true);
   assert.equal(requestAllowsResponseCache({ cookie: "session=1" }), false);
   assert.equal(requestAllowsResponseCache({ authorization: "Bearer token" }), false);
+});
+
+test("без cache в манифесте кешируются только read-only GET-функции без учётных данных", () => {
+  const base = { headers: {}, defaultTtlSeconds: 15 };
+  assert.deepEqual(
+    functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET" }),
+    { ttlSeconds: 15 },
+  );
+  assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET", "POST"], requestMethod: "GET" }), null);
+  assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "POST" }), null);
+  assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", defaultTtlSeconds: 0 }), null);
+  assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", cache: false }), null);
+  assert.deepEqual(
+    functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", cache: { ttlSeconds: 60 } }),
+    { ttlSeconds: 60 },
+  );
+  assert.equal(
+    functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", headers: { cookie: "session=1" } }),
+    null,
+  );
+  assert.equal(
+    functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", headers: { "x-admin-token": "t" } }),
+    null,
+  );
+  assert.equal(
+    functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET", headers: { range: "bytes=0-10" } }),
+    null,
+  );
+  assert.equal(
+    functionCachePolicyForRequest({ ...base, methods: ["GET", "POST"], requestMethod: "GET", cache: { ttlSeconds: 60 }, headers: { authorization: "Bearer t" } }),
+    null,
+  );
 });
 
 test("хранит только успешный публичный ответ и уважает TTL", () => {

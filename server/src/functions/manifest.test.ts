@@ -72,6 +72,11 @@ test("кеш ответа задаётся явно и ограничен сут
     functions: [{ ...valid.functions[0], cache: { ttlSeconds: 60 } }],
   });
   assert.deepEqual(manifest.functions[0]?.cache, { ttlSeconds: 60 });
+  const disabled = parseFunctionManifest({
+    ...valid,
+    functions: [{ ...valid.functions[0], cache: false }],
+  });
+  assert.equal(disabled.functions[0]?.cache, false);
   assert.throws(
     () => parseFunctionManifest({ ...valid, functions: [{ ...valid.functions[0], cache: { ttlSeconds: 0 } }] }),
     FunctionManifestError,

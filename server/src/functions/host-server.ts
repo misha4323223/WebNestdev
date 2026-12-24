@@ -18,7 +18,8 @@ import { checkFunctionsSharedBudget, describeFunctionsSharedBudget } from "./sha
 import { functionMetrics } from "./metrics.js";
 import { trustProxyOption } from "../security/client-ip.js";
 import type { RateLimitVerdict } from "../storage/rate-limit-store.js";
-import { functionCacheKey, functionResponseCache, requestAllowsResponseCache } from "./response-cache.js";
+import { functionCacheKey, functionCachePolicyForRequest, functionResponseCache } from "./response-cache.js";
+import { invalidateFunctionCache } from "./cache-invalidation.js";
 import type { FunctionReleaseManifest } from "./build.js";
 
 /**
@@ -47,6 +48,8 @@ export type FunctionsHostDeps = {
   acquireRequest?: () => Promise<() => void>;
   /** Общие окна на сайт/аккаунт в PostgreSQL; подменяются в тестах. */
   sharedBudget?: (input: { siteId: string; userId: string }) => Promise<RateLimitVerdict>;
+  /** Сброс кеша сайта после успешной записи через API; подменяется в тестах. */
+  invalidateCache?: (siteId: string) => Promise<unknown>;
 };
 
 const defaultDeps: FunctionsHostDeps = {
@@ -61,7 +64,10 @@ const defaultDeps: FunctionsHostDeps = {
   apiRateLimit: (siteId, ip) => checkFunctionsApiRateLimit(siteId, ip),
   acquireRequest: () => requestGate.acquire(),
   sharedBudget: input => checkFunctionsSharedBudget(input),
+  invalidateCache: siteId => invalidateFunctionCache(siteId),
 };
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function requestHost(request: FastifyRequest) {
   const raw = String(request.headers.host ?? "").trim().toLowerCase();
@@ -266,12 +272,17 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
       bodyBase64: body.toString("base64"),
     };
 
-    // Кеш — только явный opt-in функции и только для публичного GET/HEAD без cookie и
-    // Authorization. POST/PUT/PATCH/DELETE не кешируются независимо от манифеста.
-    const cachePolicy = fn.cache && functionResponseCache.enabled &&
-      (request.method === "GET" || request.method === "HEAD") &&
-      requestAllowsResponseCache(request.headers)
-      ? fn.cache
+    // Кеш — публичные GET/HEAD без cookie, Authorization, токенов и Range: явный
+    // `cache.ttlSeconds` из манифеста или TTL платформы для read-only функций.
+    // POST/PUT/PATCH/DELETE не кешируются независимо от манифеста.
+    const cachePolicy = functionResponseCache.enabled
+      ? functionCachePolicyForRequest({
+        cache: fn.cache,
+        methods: fn.methods,
+        requestMethod: request.method,
+        headers: request.headers,
+        defaultTtlSeconds: functionResponseCache.defaultTtlSeconds,
+      })
       : null;
     const cacheKey = cachePolicy
       ? functionCacheKey({
@@ -315,6 +326,16 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
           // Постановка до ответа: если очередь недоступна, клиент не должен получить 202
           // и решить, что задача принята.
           await deps.enqueueJobs?.({ site, requests: result.jobs });
+        }
+        if (MUTATING_METHODS.has(request.method) && result.status >= 200 && result.status < 400) {
+          // Успешная запись через API сайта (админка, заказ) меняет данные: сбрасываем кеш
+          // публичных GET этого сайта на всех нодах, чтобы правка была видна сразу.
+          await (deps.invalidateCache ?? invalidateFunctionCache)(site.id).catch(error => {
+            logFunctionEvent("warn", "function cache invalidation failed", {
+              site: site.slug,
+              error: clip(error instanceof Error ? error.message : String(error)),
+            });
+          });
         }
         return result;
       };

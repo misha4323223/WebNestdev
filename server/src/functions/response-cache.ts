@@ -1,21 +1,27 @@
+import type { FunctionCachePolicy, FunctionCacheSetting } from "./manifest.js";
 import type { FunctionResponse } from "./invoke.js";
 
 /**
  * Ответный кеш двери функций.
  *
- * Функция попадает сюда только по явному `cache.ttlSeconds` в `nestdev.functions.json`.
- * По умолчанию кеша нет: заказы, корзина, вход и платёжные запросы не должны получить
- * чужой ответ. Авторизованные запросы и запросы с cookie обходят кеш даже при включённой
- * политике — исключение делается только на уровне явного контракта функции, а не двери.
+ * Явный `cache.ttlSeconds` в `nestdev.functions.json` задаёт свой TTL, `cache: false`
+ * выключает кеш. Без поля платформа кеширует только публичные read-only функции (только
+ * методы GET/HEAD) на короткий TTL по умолчанию: заказы, корзина, вход и платёжные запросы
+ * не должны получить чужой ответ. Запросы с cookie, Authorization, токенами или Range
+ * обходят кеш.
  *
- * Кеш живёт в памяти процесса. На двух нодах у каждой свой экземпляр; это осознанно для
- * первого этапа, пока TTL короткий. Общая инвалидация между нодами будет отдельным этапом.
+ * Кеш живёт в памяти процесса. На двух нодах у каждой свой экземпляр; после публикации,
+ * отката и успешной записи через API сайта локальный кеш очищается, а другим нодам уходит
+ * `pg_notify`. TTL остаётся страховкой на случай пропущенного уведомления.
  */
+
+export const DEFAULT_FUNCTION_CACHE_TTL_SECONDS = 15;
 
 export type FunctionResponseCacheOptions = {
   enabled: boolean;
   maxEntries: number;
   maxBytes: number;
+  defaultTtlSeconds: number;
 };
 
 type CacheEntry = {
@@ -39,10 +45,14 @@ function positiveInt(value: string | undefined, fallback: number, min: number, m
 
 export function functionResponseCacheOptions(env: NodeJS.ProcessEnv = process.env): FunctionResponseCacheOptions {
   const disabled = (env.FUNCTIONS_CACHE_ENABLED ?? "").trim().toLowerCase();
+  const defaultTtl = Number(env.FUNCTIONS_CACHE_DEFAULT_TTL_SECONDS);
   return {
     enabled: disabled !== "0" && disabled !== "false" && disabled !== "off" && disabled !== "no",
     maxEntries: positiveInt(env.FUNCTIONS_CACHE_MAX_ENTRIES, 512, 1, 10_000),
     maxBytes: positiveInt(env.FUNCTIONS_CACHE_MAX_BYTES, 16 * 1024 * 1024, 1, 256 * 1024 * 1024),
+    defaultTtlSeconds: Number.isInteger(defaultTtl) && defaultTtl >= 0 && defaultTtl <= 86_400
+      ? defaultTtl
+      : DEFAULT_FUNCTION_CACHE_TTL_SECONDS,
   };
 }
 
@@ -79,6 +89,40 @@ export function requestAllowsResponseCache(headers: { authorization?: string | s
   return !headers.authorization && !headers.cookie;
 }
 
+/** Запрос с токеном, ключом или сессией в заголовке тоже не должен попасть в общий кеш. */
+export function requestHasCredentialHeaders(headers: Record<string, string | string[] | undefined>) {
+  return Object.keys(headers).some(raw => {
+    const name = raw.toLowerCase();
+    if (name === "authorization" || name === "proxy-authorization" || name === "cookie") return true;
+    return /(token|secret|session|api[-_]?key)/i.test(name);
+  });
+}
+
+/**
+ * Решает, кешировать ли этот запрос.
+ *
+ * Явная политика из манифеста действует для GET/HEAD без cookie и Authorization. Без неё
+ * кешируются только функции, у которых все методы — GET/HEAD, и только запросы без любых
+ * заголовков с учётными данными. `cache: false` выключает кеш полностью, `Range` всегда
+ * идёт мимо кеша.
+ */
+export function functionCachePolicyForRequest(input: {
+  cache?: FunctionCacheSetting;
+  methods: readonly string[];
+  requestMethod: string;
+  headers: Record<string, string | string[] | undefined>;
+  defaultTtlSeconds: number;
+}): FunctionCachePolicy | null {
+  if (input.requestMethod !== "GET" && input.requestMethod !== "HEAD") return null;
+  if (input.headers.range !== undefined) return null;
+  if (input.cache === false) return null;
+  if (input.cache) return requestAllowsResponseCache(input.headers) ? input.cache : null;
+  if (input.defaultTtlSeconds <= 0) return null;
+  if (!input.methods.every(method => method === "GET" || method === "HEAD")) return null;
+  if (requestHasCredentialHeaders(input.headers)) return null;
+  return { ttlSeconds: input.defaultTtlSeconds };
+}
+
 export class FunctionResponseCache {
   private readonly entries = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, Promise<FunctionResponse>>();
@@ -91,6 +135,10 @@ export class FunctionResponseCache {
 
   get enabled() {
     return this.options.enabled;
+  }
+
+  get defaultTtlSeconds() {
+    return this.options.defaultTtlSeconds;
   }
 
   lookup(key: string, now = Date.now()): FunctionResponse | null {

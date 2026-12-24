@@ -6,6 +6,7 @@ import { FunctionCapacityError } from "./function-limiter.js";
 import { RequestGateError } from "./request-gate.js";
 import { functionMetricsSnapshot, resetFunctionMetricsForTests } from "./metrics.js";
 import { resetFunctionResponseCacheForTests } from "./response-cache.js";
+import { localBudget } from "./local-budget.js";
 import type { HostingSite } from "../hosting/types.js";
 import type { FunctionReleaseManifest } from "./build.js";
 
@@ -113,6 +114,108 @@ test("кеширует GET с явной политикой и не кеширу
     assert.equal(withCookie.statusCode, 200);
     assert.equal(functionMetricsSnapshot().cache.hits, 1);
   } finally {
+    await app.close();
+  }
+});
+
+test("кеширует публичный GET по умолчанию, даже если в манифесте нет cache", async () => {
+  localBudget.reset();
+  resetFunctionResponseCacheForTests();
+  let calls = 0;
+  const readOnlyManifest: FunctionReleaseManifest = {
+    ...manifest,
+    functions: [{ ...manifest.functions[0]!, methods: ["GET"] }],
+  };
+  const app = createFunctionsHostServer(deps({
+    readManifest: async () => readOnlyManifest,
+    invoke: async () => {
+      calls += 1;
+      return { status: 200, headers: { "content-type": "application/json" }, body: Buffer.from("{\"ok\":true}") };
+    },
+  }));
+  try {
+    const headers = { host: "demo.host.nestdev.ru" };
+    const first = await app.inject({ method: "GET", url: "/api/hello", headers });
+    const second = await app.inject({ method: "GET", url: "/api/hello", headers });
+    const withToken = await app.inject({ method: "GET", url: "/api/hello", headers: { ...headers, "x-admin-token": "t" } });
+    const withRange = await app.inject({ method: "GET", url: "/api/hello", headers: { ...headers, range: "bytes=0-1" } });
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.headers["x-function-cache"], undefined);
+    assert.equal(second.headers["x-function-cache"], "HIT");
+    assert.equal(withToken.headers["x-function-cache"], undefined);
+    assert.equal(withRange.headers["x-function-cache"], undefined);
+    assert.equal(calls, 3, "второй публичный GET взят из кеша, запросы с токеном и Range идут в функцию");
+  } finally {
+    localBudget.reset();
+    resetFunctionResponseCacheForTests();
+    await app.close();
+  }
+});
+
+test("cache: false в манифесте выключает кеш публичного GET", async () => {
+  localBudget.reset();
+  resetFunctionResponseCacheForTests();
+  let calls = 0;
+  const noCacheManifest: FunctionReleaseManifest = {
+    ...manifest,
+    functions: [{ ...manifest.functions[0]!, methods: ["GET"], cache: false }],
+  };
+  const app = createFunctionsHostServer(deps({
+    readManifest: async () => noCacheManifest,
+    invoke: async () => {
+      calls += 1;
+      return { status: 200, headers: {}, body: Buffer.from("ok") };
+    },
+  }));
+  try {
+    const headers = { host: "demo.host.nestdev.ru" };
+    await app.inject({ method: "GET", url: "/api/hello", headers });
+    const second = await app.inject({ method: "GET", url: "/api/hello", headers });
+    assert.equal(second.headers["x-function-cache"], undefined);
+    assert.equal(calls, 2);
+  } finally {
+    localBudget.reset();
+    resetFunctionResponseCacheForTests();
+    await app.close();
+  }
+});
+
+test("успешный POST сбрасывает кеш сайта, ошибка записи не сбрасывает", async () => {
+  localBudget.reset();
+  resetFunctionResponseCacheForTests();
+  let calls = 0;
+  const invalidated: string[] = [];
+  const cachedManifest: FunctionReleaseManifest = {
+    ...manifest,
+    functions: [{ ...manifest.functions[0]!, cache: { ttlSeconds: 60 } }],
+  };
+  const app = createFunctionsHostServer(deps({
+    readManifest: async () => cachedManifest,
+    invoke: async () => {
+      calls += 1;
+      return { status: 200, headers: {}, body: Buffer.from("ok") };
+    },
+    invalidateCache: async siteId => {
+      invalidated.push(siteId);
+      resetFunctionResponseCacheForTests();
+    },
+  }));
+  try {
+    const headers = { host: "demo.host.nestdev.ru" };
+    await app.inject({ method: "GET", url: "/api/hello", headers });
+    const hit = await app.inject({ method: "GET", url: "/api/hello", headers });
+    assert.equal(hit.headers["x-function-cache"], "HIT");
+
+    const post = await app.inject({ method: "POST", url: "/api/hello", headers });
+    assert.equal(post.statusCode, 200);
+    assert.deepEqual(invalidated, [site.id]);
+
+    const afterPost = await app.inject({ method: "GET", url: "/api/hello", headers });
+    assert.equal(afterPost.headers["x-function-cache"], undefined);
+    assert.equal(calls, 3, "после POST публичный GET снова выполняет функцию");
+  } finally {
+    localBudget.reset();
+    resetFunctionResponseCacheForTests();
     await app.close();
   }
 });

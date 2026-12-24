@@ -49,9 +49,10 @@ const handlerSchema = z.string().trim().min(3).max(500).refine(value => {
 }, { message: "Обработчик задаётся как path/inside/project.ts#exportName" });
 
 /**
- * Кеш ответа — только явный opt-in. По умолчанию функция не кешируется: заказ, корзина и
- * авторизация не должны получить чужой ответ из общего кеша. TTL ограничен сутками, чтобы
- * случайный `ttlSeconds` не превратил витрину в вечную статику.
+ * Кеш ответа: `cache.ttlSeconds` задаёт свой TTL, `cache: false` выключает кеш для функции.
+ * Без поля платформа кеширует только публичные read-only функции (методы GET/HEAD) на короткий
+ * общий TTL. TTL ограничен сутками, чтобы случайный `ttlSeconds` не превратил витрину в
+ * вечную статику.
  */
 const cacheSchema = z.object({
   ttlSeconds: z.number().int().min(1).max(86_400),
@@ -64,7 +65,7 @@ const functionSchema = z.object({
   handler: handlerSchema,
   timeoutMs: z.number().int().min(100).max(30_000).default(10_000),
   memoryMb: z.number().int().min(128).max(1_024).default(256),
-  cache: cacheSchema.optional(),
+  cache: z.union([cacheSchema, z.literal(false)]).optional(),
 }).strict();
 
 /**
@@ -87,7 +88,8 @@ export const functionManifestSchema = z.object({
 }).strict();
 
 export type FunctionManifestEntry = z.infer<typeof functionSchema>;
-export type FunctionCachePolicy = NonNullable<FunctionManifestEntry["cache"]>;
+export type FunctionCachePolicy = z.infer<typeof cacheSchema>;
+export type FunctionCacheSetting = FunctionCachePolicy | false;
 export type FunctionManifestJob = z.infer<typeof jobSchema>;
 export type FunctionManifest = z.infer<typeof functionManifestSchema>;
 

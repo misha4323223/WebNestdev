@@ -304,11 +304,13 @@ services:
       # Общие окна на сайт/аккаунт в PostgreSQL: один сайт не выест обе ноды с разных IP.
       FUNCTIONS_SITE_RATE_LIMIT_PER_MINUTE: ${FUNCTIONS_SITE_RATE_LIMIT_PER_MINUTE:-0}
       FUNCTIONS_ACCOUNT_RATE_LIMIT_PER_MINUTE: ${FUNCTIONS_ACCOUNT_RATE_LIMIT_PER_MINUTE:-0}
-      # Ответный кеш функций включается только для функций с явным cache.ttlSeconds.
-      # Выключатель на весь процесс нужен для аварийного отката без пересборки образа.
+      # Ответный кеш функций: явный cache.ttlSeconds в манифесте или TTL платформы для
+      # публичных read-only функций (только GET/HEAD). Выключатель на весь процесс и
+      # нулевой TTL по умолчанию нужны для аварийного отката без пересборки образа.
       FUNCTIONS_CACHE_ENABLED: ${FUNCTIONS_CACHE_ENABLED:-1}
       FUNCTIONS_CACHE_MAX_ENTRIES: ${FUNCTIONS_CACHE_MAX_ENTRIES:-512}
       FUNCTIONS_CACHE_MAX_BYTES: ${FUNCTIONS_CACHE_MAX_BYTES:-16777216}
+      FUNCTIONS_CACHE_DEFAULT_TTL_SECONDS: ${FUNCTIONS_CACHE_DEFAULT_TTL_SECONDS:-15}
       FUNCTIONS_PREVIEW_MAX_CONTAINERS: ${FUNCTIONS_PREVIEW_MAX_CONTAINERS:-4}
       # Фоновые задания — отдельный пул на «Премиуме». 2 слота на ноду оставляют CPU API.
       BACKGROUND_JOBS_ENABLED: ${BACKGROUND_JOBS_ENABLED:-1}
