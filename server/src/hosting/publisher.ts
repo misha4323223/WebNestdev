@@ -9,6 +9,8 @@ import { detectProject } from "../preview/project-kind.js";
 import { readFunctionManifest, FunctionManifestError } from "../functions/manifest.js";
 import { buildFunctions, FunctionBuildError } from "../functions/build.js";
 import { invalidateFunctionCache } from "../functions/cache-invalidation.js";
+import { cloudFunctionsSiteEnabled } from "../functions/cloud/config.js";
+import { deploySiteRelease, removeReleaseDeployment } from "../functions/cloud/deploy.js";
 import { inspectHostingProject } from "./project-mode.js";
 import { accountPlanFor } from "../billing/store.js";
 import { planAllows } from "../account/entitlements.js";
@@ -432,6 +434,7 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
   let nextFiles: Array<{ path: string; sha256: string }> = [];
   let releaseStore: ReleaseStore | null = null;
   let stored: StoredRelease | null = null;
+  let cloudAttempted = false;
 
   try {
     releaseStore = hostingReleaseStore();
@@ -553,6 +556,18 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
           functions: functionCount,
           bytes: functionBytes,
         });
+        // Облачное развёртывание — до switchCurrent/finishPublish: если Yandex не принял
+        // версию, активным остаётся старый релиз и его тег, а новый релиз получает ошибку.
+        if (cloudFunctionsSiteEnabled(site.slug)) {
+          cloudAttempted = true;
+          await deploySiteRelease({
+            site: { siteId: site.id, slug: site.slug },
+            releaseId: release.id,
+            manifest: built,
+            functionsDir: hostingFunctionsDir(site.slug, release.id, config.sitesDir),
+          });
+          logLine("info", "functions deployed to cloud", { site: site.slug, release: release.id });
+        }
       }
 
       manifestPath = hostingManifestPath(site.slug, release.id, config.sitesDir);
@@ -705,6 +720,17 @@ async function runPublish(site: HostingSite, release: HostingRelease, project: P
         logLine("error", "current rollback failed", { site: site.slug, error: restoreError instanceof Error ? restoreError.message : String(restoreError) });
       }
     }
+    if (!committed && cloudAttempted) {
+      // Релиз не зафиксирован: созданная облачная версия/тег/пакет не должны остаться
+      // висеть в Yandex. Ошибка уборки не меняет исход публикации — её доведёт reconcile.
+      await removeReleaseDeployment(release.id).catch(cleanupError => {
+        logLine("warn", "cloud release cleanup failed", {
+          site: site.slug,
+          release: release.id,
+          error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+        });
+      });
+    }
     if (!committed && releaseStore) {
       // Релиз не записан в БД — его объекты никто не найдёт. Ключи детерминированные,
       // поэтому чистим и тот случай, когда put упал после загрузки архива.
@@ -756,6 +782,15 @@ export async function pruneOldReleases(site: HostingSite, activeReleaseId: strin
       // Сначала занимаем строку статусом `deleted`: иначе гонка с откатом могла сделать
       // этот релиз активным уже после удаления файлов. Если claim не удался — файлы целы.
       if (!(await markReleaseDeleted(release.id))) continue;
+      // Облачная версия старого релиза не нужна: дверь вызывает функцию по тегу
+      // активного релиза. Объект пакета и тег убираются до удаления строки релиза.
+      await removeReleaseDeployment(release.id).catch(error => {
+        logLine("warn", "old release cloud cleanup failed", {
+          site: site.slug,
+          release: release.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       await rm(dir, { recursive: true, force: true });
       await rm(hostingManifestPath(site.slug, release.id, sitesDir), { force: true });
       // Строка уже помечена deleted: активным этот релиз стать не может, объект больше

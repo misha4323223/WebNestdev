@@ -66,7 +66,7 @@ node_ip() {
 node_san() {
   local ip
   ip=$(node_ip "$1")
-  printf 'DNS:host.docker.internal,DNS:localhost,IP:127.0.0.1,IP:%s' "$ip"
+  printf 'DNS:host.docker.internal,DNS:localhost,DNS:db.nestdev.ru,IP:127.0.0.1,IP:%s' "$ip"
 }
 
 cert_days_left() {
@@ -312,6 +312,24 @@ reload_haproxy_remote() {
   log "HAProxy перечитан на node-2"
 }
 
+# PgBouncer отдаёт клиентам тот же лист, что PostgreSQL (SAN с IP ноды и db.nestdev.ru).
+# SIGHUP перечитывает конфиг и TLS-файлы без разрыва соединений.
+reload_pgbouncer_local() {
+  [ -f /etc/pgbouncer/pgbouncer.ini ] || return 0
+  if systemctl is-active --quiet pgbouncer; then
+    systemctl reload pgbouncer || fail "PgBouncer: reload не выполнен"
+    log "PgBouncer перечитал TLS-сертификат локально"
+  else
+    log "PgBouncer не запущен: сертификат применится при старте"
+  fi
+}
+
+reload_pgbouncer_remote() {
+  ssh2 "if systemctl is-active --quiet pgbouncer; then sudo -n systemctl reload pgbouncer; fi" || \
+    fail "node-2: PgBouncer reload не выполнен"
+  log "PgBouncer на node-2 перечитал TLS-сертификат"
+}
+
 check_streaming_local() {
   local recovery state
   recovery=$(sudo -u postgres psql -p "$PG_PORT" -d postgres -Atc 'select pg_is_in_recovery()' 2>/dev/null || true)
@@ -378,11 +396,13 @@ switch_node() {
     install_cert_local node-1
     reload_pg_local
     reload_haproxy_local
+    reload_pgbouncer_local
     check_streaming_local
   elif [ "$node" = "node-2" ]; then
     install_cert_remote
     reload_pg_remote
     reload_haproxy_remote
+    reload_pgbouncer_remote
     check_streaming_remote
   else
     fail "switch_node: неизвестная нода $node"

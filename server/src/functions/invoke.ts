@@ -121,7 +121,7 @@ async function workerSource() {
   return readFile(fileURLToPath(url), "utf8");
 }
 
-function safeEnv(input: Record<string, string> | undefined) {
+export function safeEnv(input: Record<string, string> | undefined) {
   const output: Record<string, string> = {};
   let bytes = 0;
   for (const [key, value] of Object.entries(input ?? {})) {
@@ -142,7 +142,7 @@ const SECRET_ENV_KEY = /(?:PASS|SECRET|TOKEN|KEY|AUTH|COOKIE|SESSION|CREDENTIAL|
  * скрываем с 4 символов, остальные значения — с 8: секрет может лежать и в переменной с обычным
  * именем. Короткие служебные значения (порт, флаг) не трогаем, чтобы не портить диагностику.
  */
-function redactEnvSecrets(text: string, env: Record<string, string>) {
+export function redactEnvSecrets(text: string, env: Record<string, string>) {
   let output = text;
   const values = Object.entries(env)
     .filter(([key, value]) => (value.length >= 4 && SECRET_ENV_KEY.test(key)) || value.length >= 8)
@@ -152,7 +152,7 @@ function redactEnvSecrets(text: string, env: Record<string, string>) {
   return output;
 }
 
-function normalizeHeaders(input: Record<string, string>) {
+export function normalizeHeaders(input: Record<string, string>) {
   const output: Record<string, string> = {};
   for (const [key, value] of Object.entries(input)) {
     if (!key || /[\r\n]/.test(key) || /[\r\n]/.test(value)) continue;

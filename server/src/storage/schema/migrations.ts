@@ -15,6 +15,7 @@ import { addCompanyBilling, dropCompanyBilling } from "./014-company-billing.js"
 import { addCompanyWorkspace, dropCompanyWorkspace } from "./015-company-workspace.js";
 import { addOrganizationCreditInvoices, dropOrganizationCreditInvoices } from "./016-organization-credit-invoices.js";
 import { addEnterpriseAccess, dropEnterpriseAccess } from "./017-enterprise-access.js";
+import { addSiteFunctionsFaas, dropSiteFunctionsFaas } from "./018-site-functions-faas.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -41,6 +42,7 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 15, name: "company-workspace", up: addCompanyWorkspace, down: dropCompanyWorkspace },
   { version: 16, name: "organization-credit-invoices", up: addOrganizationCreditInvoices, down: dropOrganizationCreditInvoices },
   { version: 17, name: "enterprise-access", up: addEnterpriseAccess, down: dropEnterpriseAccess },
+  { version: 18, name: "site-functions-faas", up: addSiteFunctionsFaas, down: dropSiteFunctionsFaas },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

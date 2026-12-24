@@ -63,6 +63,11 @@ export type BuildFunctionsInput = {
   nodePaths?: string[];
   /** Предел на один собранный файл; общий размер релиза проверяет хостинг. */
   maxFunctionBytes?: number;
+  /**
+   * Синтаксическая цель esbuild. По умолчанию `node22`: тот же бандл исполняется и в
+   * локальном контейнере, и в Yandex Cloud Functions (runtime nodejs22).
+   */
+  target?: "node22" | "node24";
 };
 
 export class FunctionBuildError extends Error {
@@ -156,7 +161,7 @@ export async function buildFunctions(input: BuildFunctionsInput): Promise<Functi
         bundle: true,
         platform: "node",
         format: "esm",
-        target: "node24",
+        target: input.target ?? "node22",
         sourcemap: false,
         minify: false,
         legalComments: "none",

@@ -219,6 +219,8 @@ RUNNER_SCRIPT_SRC="${RUNNER_SCRIPT_SRC:-}"
 RUNSC_VERSION="${RUNSC_VERSION:-}"
 RUNSC_SUMS_SHA256="${RUNSC_SUMS_SHA256:-}"
 APP_KEY_FILE="${APP_KEY_FILE:-}"
+# Ключ отдельного сервисного аккаунта для Yandex Cloud Functions (файл JSON, как APP_KEY_FILE).
+FUNCTIONS_KEY_FILE="${FUNCTIONS_KEY_FILE:-}"
 PLATFORM_ENV_FILE="${PLATFORM_ENV_FILE:-}"
 # Имя контейнера runner на этой ВМ. По умолчанию ищется node1-runner/node2-runner:
 # токен должен быть тот же, что у API, иначе удалённые песочницы остаются выключенными.
@@ -2368,13 +2370,13 @@ secrets_dir(){
 # процессов секрета нет.
 #
 install_key_as_root(){
-  local dir="$1" file="$2" image out
+  local dir="$1" file="$2" src="${3:-$APP_KEY_FILE}" image out
   image="${IMAGE_REF:-}"
   [ -n "$image" ] || image="$(running_image 2>/dev/null || true)"
   [ -n "$image" ] || return 1
   # Путь внутри контейнера произвольный: наружу он не выходит, важен только каталог на хосте.
   if ! out=$(docker run --rm -i -v "$dir":/run/webnestdev-key --entrypoint sh "$image" \
-      -c 'umask 077; cat > "$1"' sh "/run/webnestdev-key/$(basename "$file")" < "$APP_KEY_FILE" 2>&1); then
+      -c 'umask 077; cat > "$1"' sh "/run/webnestdev-key/$(basename "$file")" < "$src" 2>&1); then
     log "запись одноразовым контейнером не удалась: $(printf '%s' "$out" | tail -1)"
     return 1
   fi
@@ -2549,6 +2551,54 @@ install_app_secrets(){
     printf 'YANDEX_SA_KEY_FILE=%s\n' "$file" >> "$ENV_FILE"
   fi
   log "YANDEX_SA_KEY_FILE=$file (прежнее значение: ${current:-не было}; копия прежнего файла — рядом, с суффиксом .bak)"
+  return 0
+}
+
+#
+# Ключ отдельного сервисного аккаунта для облачных функций сайтов (Yandex Cloud Functions).
+# Файл кладётся в каталог секретов как yandex-functions-sa-key.json, а в .env — путь к нему
+# внутри контейнера (он совпадает с путём на хосте). Пустой секрет не стирает уже
+# установленный файл; без ключа облачные функции просто не включаются.
+#
+install_functions_key_file(){
+  local dir file current
+  [ -z "$FUNCTIONS_KEY_FILE" ] && return 0
+  dir=$(secrets_dir)
+  file="$dir/yandex-functions-sa-key.json"
+  if [ ! -s "$FUNCTIONS_KEY_FILE" ]; then
+    log "переданный ключ облачных функций пуст — оставляю прежний файл $file"
+    rm -f "$FUNCTIONS_KEY_FILE"
+    return 0
+  fi
+  if ! grep -q '"private_key"\|"privateKey"' "$FUNCTIONS_KEY_FILE"; then
+    log "переданный ключ облачных функций не похож на authorized key (нет private_key) — не устанавливаю"
+    rm -f "$FUNCTIONS_KEY_FILE"
+    return 0
+  fi
+  mkdir -p "$dir" 2>/dev/null || true
+  if [ -w "$dir" ]; then
+    if ! install -m 600 "$FUNCTIONS_KEY_FILE" "$file" 2>/dev/null; then
+      log "не удалось записать $file — ключ облачных функций не установлен"
+      rm -f "$FUNCTIONS_KEY_FILE"
+      return 0
+    fi
+  elif ! install_key_as_root "$dir" "$file" "$FUNCTIONS_KEY_FILE"; then
+    log "каталог $dir недоступен для записи, и ключ функций не удалось записать одноразовым контейнером"
+    rm -f "$FUNCTIONS_KEY_FILE"
+    return 0
+  fi
+  rm -f "$FUNCTIONS_KEY_FILE"
+  log "ключ облачных функций установлен: $file (права 600)"
+  [ -f "$ENV_FILE" ] || return 0
+  current=$(grep -m1 '^YANDEX_FUNCTIONS_SA_KEY_FILE=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- || true)
+  [ "$current" = "$file" ] && return 0
+  cp "$ENV_FILE" "$ENV_FILE.bak" 2>/dev/null || true
+  if grep -q '^YANDEX_FUNCTIONS_SA_KEY_FILE=' "$ENV_FILE"; then
+    sed -i "s|^YANDEX_FUNCTIONS_SA_KEY_FILE=.*|YANDEX_FUNCTIONS_SA_KEY_FILE=$file|" "$ENV_FILE"
+  else
+    printf 'YANDEX_FUNCTIONS_SA_KEY_FILE=%s\n' "$file" >> "$ENV_FILE"
+  fi
+  log "YANDEX_FUNCTIONS_SA_KEY_FILE=$file"
   return 0
 }
 
@@ -3005,6 +3055,7 @@ case "$MODE" in
     # slice ни одна команда не запустится. Ошибка здесь не должна переключать версию.
     install_sandbox_slice || { log "выкатка не принята: slice песочниц не установлен"; exit 3; }
     install_app_secrets
+    install_functions_key_file
     migrate_sandboxes
     # Образ песочницы скачивается до запуска сервера: проверка монтирования на старте идёт с
     # `--pull=never`, и без образа /api/health показывал бы «image» до следующего перезапуска.
@@ -3041,6 +3092,7 @@ case "$MODE" in
     ensure_host_tls_snippet || log "не удалось создать $HOST_TLS_FILE"
     apply_platform_env
     install_app_secrets
+    install_functions_key_file
     ensure_sandbox_image
     ensure_functions_network || { log "выкатка не принята: сеть функций не создана"; exit 3; }
     ensure_docker_log_limits || log "выкатка: предел логов Docker не применён"

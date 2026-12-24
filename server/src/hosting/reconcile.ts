@@ -8,6 +8,7 @@ import { localReleaseIds } from "./cache.js";
 import { pruneOldReleases } from "./publisher.js";
 import { withSiteLock } from "./site-lock.js";
 import { recordReconcileResult } from "./reconcile-health.js";
+import { reconcileCloudDeployments, removeSiteCloudFunction } from "../functions/cloud/deploy.js";
 
 /**
  * Startup/periodic reconciliation. Файловая система — источник истины для `current`, БД —
@@ -53,6 +54,14 @@ export async function reconcileHosting(): Promise<ReconcileResult> {
     console.warn("[hosting] markStaleBuilds failed:", error instanceof Error ? error.message : String(error));
     return 0;
   });
+  // Незавершённые облачные развёртывания (creating/deleting старше 10 минут) доводит
+  // уборка: при выключенном облаке шаг ничего не делает и в базу не ходит.
+  result.errors += await reconcileCloudDeployments()
+    .then(done => done.errors)
+    .catch(error => {
+      console.warn("[hosting] cloud deployments reconcile failed:", error instanceof Error ? error.message : String(error));
+      return 1;
+    });
 
   const sites = await listSites({ limit: 1_000 });
   const store = hostingReleaseStoreSafe();
@@ -73,6 +82,11 @@ export async function reconcileHosting(): Promise<ReconcileResult> {
       }).then(ok => { if (!ok) result.errors++; });
       await safely(async () => {
         if (store) await store.removeSite(site);
+      }).then(ok => { if (!ok) result.errors++; });
+      // Облачная функция удалённого сайта не должна остаться в Yandex: без этой
+      // уборки квота функций исчерпывалась бы удалёнными сайтами.
+      await safely(async () => {
+        await removeSiteCloudFunction(site.id);
       }).then(ok => { if (!ok) result.errors++; });
       continue;
     }
@@ -218,4 +232,7 @@ export async function reconcileSite(siteId: string): Promise<void> {
   // а следующий reconcile повторит уборку.
   const store = hostingReleaseStoreSafe();
   if (store) await store.removeSite(site);
+  await removeSiteCloudFunction(siteId).catch(error => {
+    console.warn("[hosting] cloud function cleanup failed:", error instanceof Error ? error.message : String(error));
+  });
 }

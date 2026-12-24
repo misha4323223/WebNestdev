@@ -7,7 +7,8 @@ import { isHostingSlug } from "../hosting/slug.js";
 import { getSite, getSiteBySlug } from "../hosting/site-store.js";
 import { HostingError } from "../hosting/types.js";
 import { enqueueBackgroundJobs } from "../hosting/background-jobs.js";
-import { invokeFunction, FunctionInvokeError, type BackgroundJobRequest, type FunctionRequest } from "./invoke.js";
+import { FunctionInvokeError, type BackgroundJobRequest, type FunctionRequest } from "./invoke.js";
+import { invokeSiteFunction, resolveFunctionExecutor } from "./cloud/executor.js";
 import { readReleaseManifest } from "./release-manifest.js";
 import { projectFunctionEnv } from "./runtime-env.js";
 import { functionLimiter, FunctionCapacityError } from "./function-limiter.js";
@@ -36,7 +37,10 @@ export type FunctionsHostDeps = {
   getSite: typeof getSite;
   getDomainByHostname: typeof getDomainByHostname;
   readManifest: (file: string) => Promise<FunctionReleaseManifest | null>;
-  invoke: typeof invokeFunction;
+  /** Вызов функции: по умолчанию диспетчер local/cloud (executor.ts). */
+  invoke: typeof invokeSiteFunction;
+  /** Выбранный исполнитель для сайта и релиза; облачный вызов не занимает слот Docker. */
+  resolveExecutor?: (input: { siteId: string; slug: string; releaseId: string }) => Promise<"local" | "cloud">;
   secrets: (projectId: string) => Promise<Record<string, string>>;
   /** Ставит задания из ответа функции в очередь до отправки ответа клиенту. */
   enqueueJobs?: (input: { site: NonNullable<Awaited<ReturnType<typeof getSiteBySlug>>>; requests: BackgroundJobRequest[] }) => Promise<unknown>;
@@ -57,7 +61,8 @@ const defaultDeps: FunctionsHostDeps = {
   getSite,
   getDomainByHostname,
   readManifest: readReleaseManifest,
-  invoke: invokeFunction,
+  invoke: invokeSiteFunction,
+  resolveExecutor: async input => (await resolveFunctionExecutor(input)).mode,
   secrets: projectFunctionEnv,
   enqueueJobs: enqueueBackgroundJobs,
   acquireSlot: siteId => functionLimiter.acquire(siteId),
@@ -313,7 +318,16 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
       if (cacheKey) functionMetrics.recordCacheMiss();
 
       const execute = async () => {
-        release = await (deps.acquireSlot ?? (siteId => functionLimiter.acquire(siteId)))(site.projectId);
+        // Облачная функция не занимает локальный слот Docker: лимиты Yandex считает сам,
+        // а лимиты двери (частота, бюджет, очередь ноды) проверены выше.
+        const mode = await (deps.resolveExecutor ?? (async target => (await resolveFunctionExecutor(target)).mode))({
+          siteId: site.id,
+          slug: site.slug,
+          releaseId: activeReleaseId,
+        });
+        if (mode === "local") {
+          release = await (deps.acquireSlot ?? (siteId => functionLimiter.acquire(siteId)))(site.projectId);
+        }
         const env = await deps.secrets(site.projectId);
         const result = await deps.invoke({
           artifactDir: hostingFunctionDir(site.slug, activeReleaseId, fn.name),
@@ -321,6 +335,9 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
           request: input,
           env,
           projectId: site.projectId,
+          siteId: site.id,
+          slug: site.slug,
+          releaseId: activeReleaseId,
         });
         if (result.jobs?.length) {
           // Постановка до ответа: если очередь недоступна, клиент не должен получить 202
@@ -341,7 +358,11 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
       };
 
       const result = cacheKey ? await functionResponseCache.load(cacheKey, execute) : await execute();
-      if (cachePolicy) functionResponseCache.store(cacheKey, result, cachePolicy.ttlSeconds);
+      if (cachePolicy) {
+        functionResponseCache.store(cacheKey, result, cachePolicy.ttlSeconds, undefined, {
+          allowNoStore: cachePolicy.allowNoStore === true,
+        });
+      }
       metricStatus = result.status;
       metricBytes = result.body.byteLength;
       return reply.code(result.status).headers(publicHeaders(result.headers)).send(result.body);

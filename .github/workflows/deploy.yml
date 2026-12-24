@@ -244,6 +244,17 @@ jobs:
           # Ключ сервисного аккаунта Yandex Cloud (файл JSON целиком). Необязательный: без него
           # выкатка идёт как раньше, а SMS остаётся нерабочим и говорит об этом в логе.
           YANDEX_SA_KEY_JSON: ${{ secrets.YANDEX_SA_KEY_JSON }}
+          # Ключ отдельного сервисного аккаунта для облачных функций сайтов (Yandex Cloud Functions).
+          # Пустой секрет не стирает файл ключа, уже установленный на ВМ. В .env ключ не пишется —
+          # только путь к файлу в каталоге секретов (его ставит vm-deploy.sh, права 600).
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
+          YANDEX_FUNCTIONS_FOLDER_ID: ${{ vars.YANDEX_FUNCTIONS_FOLDER_ID || secrets.YANDEX_FUNCTIONS_FOLDER_ID || vars.YANDEX_FOLDER_ID || secrets.YANDEX_FOLDER_ID }}
+          # 0 по умолчанию: код облачного исполнителя выкатывается выключенным, поведение не меняется.
+          YANDEX_FUNCTIONS_ENABLED: ${{ vars.YANDEX_FUNCTIONS_ENABLED || '0' }}
+          YANDEX_FUNCTIONS_SITE_SLUGS: ${{ vars.YANDEX_FUNCTIONS_SITE_SLUGS }}
+          YANDEX_FUNCTIONS_FALLBACK_LOCAL: ${{ vars.YANDEX_FUNCTIONS_FALLBACK_LOCAL || '1' }}
+          YANDEX_FUNCTIONS_BUCKET: ${{ vars.YANDEX_FUNCTIONS_BUCKET || vars.PLATFORM_S3_BUCKET }}
+          YANDEX_FUNCTIONS_PREFIX: ${{ vars.YANDEX_FUNCTIONS_PREFIX || 'functions-packages' }}
           # API reg.ru для wildcard-сертификата превью (DNS-01). Необязательные: без них превью
           # работает на сертификате на каждое имя. В .env не попадают — контейнерам они не нужны.
           REGRU_API_USERNAME: ${{ secrets.REGRU_API_USERNAME }}
@@ -513,6 +524,12 @@ jobs:
           add_platform_env GITVERSE_CLIENT_SECRET "$GITVERSE_CLIENT_SECRET"
           add_platform_env YANDEX_CLOUD_ID "$YANDEX_CLOUD_ID"
           add_platform_env YANDEX_FOLDER_ID "$YANDEX_FOLDER_ID"
+          add_platform_env YANDEX_FUNCTIONS_ENABLED "$YANDEX_FUNCTIONS_ENABLED"
+          add_platform_env YANDEX_FUNCTIONS_FOLDER_ID "$YANDEX_FUNCTIONS_FOLDER_ID"
+          add_platform_env YANDEX_FUNCTIONS_BUCKET "$YANDEX_FUNCTIONS_BUCKET"
+          add_platform_env YANDEX_FUNCTIONS_PREFIX "$YANDEX_FUNCTIONS_PREFIX"
+          add_platform_env YANDEX_FUNCTIONS_SITE_SLUGS "$YANDEX_FUNCTIONS_SITE_SLUGS"
+          add_platform_env YANDEX_FUNCTIONS_FALLBACK_LOCAL "$YANDEX_FUNCTIONS_FALLBACK_LOCAL"
           add_platform_env YANDEX_CLIENT_ID "$YANDEX_CLIENT_ID"
           add_platform_env YANDEX_CLIENT_SECRET "$YANDEX_CLIENT_SECRET"
           add_platform_env YANDEX_CALLBACK_URL "$YANDEX_CALLBACK_URL"
@@ -718,6 +735,17 @@ jobs:
               "$DEPLOY_USER@$DEPLOY_HOST" \
               "umask 077; cat > '$APP_KEY_FILE'"
           fi
+          # Ключ облачных функций — отдельным файлом и отдельным потоком: значения секретов
+          # не попадают в командную строку ssh.
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE="/tmp/.webnestdev-functions-key.json"
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' | ssh -i "$HOME/.ssh/deploy_key" \
+              -p "${DEPLOY_PORT:-22}" \
+              -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST" \
+              "umask 077; cat > '$FUNCTIONS_KEY_FILE'"
+          fi
           #
           # Переменные выкатки передаются файлом, а не аргументами ssh.
           #
@@ -750,6 +778,7 @@ jobs:
             emit_var CADDY_RELOAD_SERVICE_B64 "$CADDY_RELOAD_SERVICE_B64"
             emit_var CADDY_RELOAD_TIMER_B64 "$CADDY_RELOAD_TIMER_B64"
             emit_var APP_KEY_FILE "$APP_KEY_FILE"
+            emit_var FUNCTIONS_KEY_FILE "${FUNCTIONS_KEY_FILE:-}"
             emit_var PLATFORM_ENV_FILE "$PLATFORM_ENV_FILE"
             emit_var LOG_TAIL "$LOG_TAIL"
             emit_var CADDY_RELOAD_SRC "$STAGING_DIR/deploy/ha"
@@ -787,6 +816,17 @@ jobs:
           DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR }}
           AGENT_SSH_PUBKEY: ${{ vars.AGENT_SSH_PUBKEY || secrets.AGENT_SSH_PUBKEY }}
           YANDEX_SA_KEY_JSON: ${{ secrets.YANDEX_SA_KEY_JSON }}
+          # Ключ отдельного сервисного аккаунта для облачных функций сайтов (Yandex Cloud Functions).
+          # Пустой секрет не стирает файл ключа, уже установленный на ВМ. В .env ключ не пишется —
+          # только путь к файлу в каталоге секретов (его ставит vm-deploy.sh, права 600).
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
+          YANDEX_FUNCTIONS_FOLDER_ID: ${{ vars.YANDEX_FUNCTIONS_FOLDER_ID || secrets.YANDEX_FUNCTIONS_FOLDER_ID || vars.YANDEX_FOLDER_ID || secrets.YANDEX_FOLDER_ID }}
+          # 0 по умолчанию: код облачного исполнителя выкатывается выключенным, поведение не меняется.
+          YANDEX_FUNCTIONS_ENABLED: ${{ vars.YANDEX_FUNCTIONS_ENABLED || '0' }}
+          YANDEX_FUNCTIONS_SITE_SLUGS: ${{ vars.YANDEX_FUNCTIONS_SITE_SLUGS }}
+          YANDEX_FUNCTIONS_FALLBACK_LOCAL: ${{ vars.YANDEX_FUNCTIONS_FALLBACK_LOCAL || '1' }}
+          YANDEX_FUNCTIONS_BUCKET: ${{ vars.YANDEX_FUNCTIONS_BUCKET || vars.PLATFORM_S3_BUCKET }}
+          YANDEX_FUNCTIONS_PREFIX: ${{ vars.YANDEX_FUNCTIONS_PREFIX || 'functions-packages' }}
           REGRU_API_USERNAME: ${{ secrets.REGRU_API_USERNAME }}
           REGRU_API_PASSWORD: ${{ secrets.REGRU_API_PASSWORD }}
           # GitHub запрещает секреты и переменные с префиксом GITHUB_ (он зарезервирован под
@@ -1002,6 +1042,12 @@ jobs:
           add_platform_env GITVERSE_CLIENT_SECRET "$GITVERSE_CLIENT_SECRET"
           add_platform_env YANDEX_CLOUD_ID "$YANDEX_CLOUD_ID"
           add_platform_env YANDEX_FOLDER_ID "$YANDEX_FOLDER_ID"
+          add_platform_env YANDEX_FUNCTIONS_ENABLED "$YANDEX_FUNCTIONS_ENABLED"
+          add_platform_env YANDEX_FUNCTIONS_FOLDER_ID "$YANDEX_FUNCTIONS_FOLDER_ID"
+          add_platform_env YANDEX_FUNCTIONS_BUCKET "$YANDEX_FUNCTIONS_BUCKET"
+          add_platform_env YANDEX_FUNCTIONS_PREFIX "$YANDEX_FUNCTIONS_PREFIX"
+          add_platform_env YANDEX_FUNCTIONS_SITE_SLUGS "$YANDEX_FUNCTIONS_SITE_SLUGS"
+          add_platform_env YANDEX_FUNCTIONS_FALLBACK_LOCAL "$YANDEX_FUNCTIONS_FALLBACK_LOCAL"
           add_platform_env YANDEX_CLIENT_ID "$YANDEX_CLIENT_ID"
           add_platform_env YANDEX_CLIENT_SECRET "$YANDEX_CLIENT_SECRET"
           add_platform_env YANDEX_CALLBACK_URL "$YANDEX_CALLBACK_URL"
@@ -1147,6 +1193,12 @@ jobs:
             umask 077
             printf '%s\n' "$YANDEX_SA_KEY_JSON" | tr -d '\r' > "$APP_KEY_FILE"
           fi
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE=$(mktemp)
+            umask 077
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' > "$FUNCTIONS_KEY_FILE"
+          fi
           MODE="$MODE" IMAGE_REF="$image" APP_DIR="$DEPLOY_APP_DIR" \
             AGENT_SSH_PUBKEY="$AGENT_SSH_PUBKEY" \
             LOG_TAIL="$LOG_TAIL" \
@@ -1162,7 +1214,7 @@ jobs:
             CADDY_RELOAD_SCRIPT_B64="$CADDY_RELOAD_SCRIPT_B64" \
             CADDY_RELOAD_SERVICE_B64="$CADDY_RELOAD_SERVICE_B64" \
             CADDY_RELOAD_TIMER_B64="$CADDY_RELOAD_TIMER_B64" \
-            APP_KEY_FILE="$APP_KEY_FILE" PLATFORM_ENV_FILE="$PLATFORM_ENV_FILE" \
+            APP_KEY_FILE="$APP_KEY_FILE" FUNCTIONS_KEY_FILE="$FUNCTIONS_KEY_FILE" PLATFORM_ENV_FILE="$PLATFORM_ENV_FILE" \
             bash deploy/scripts/vm-deploy.sh
 
       #

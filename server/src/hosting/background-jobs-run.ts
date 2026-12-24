@@ -1,7 +1,7 @@
 import path from "node:path";
 import { getSite } from "./site-store.js";
 import { hostingFunctionDir, hostingFunctionsDir } from "./paths.js";
-import { invokeFunction } from "../functions/invoke.js";
+import { invokeSiteFunction } from "../functions/cloud/executor.js";
 import { readReleaseManifest } from "../functions/release-manifest.js";
 import { projectFunctionEnv } from "../functions/runtime-env.js";
 import type { JobRecord } from "../jobs/store.js";
@@ -33,7 +33,9 @@ export async function runBackgroundJob(job: JobRecord): Promise<{ done: number; 
     }
   }
   const env = await projectFunctionEnv(site.projectId);
-  const response = await invokeFunction({
+  // Тот же выбор local/cloud, что и у HTTP-функций: облачный релиз выполняет задание
+  // через конверт `kind: "job"`, локальный — одноразовым контейнером.
+  const response = await invokeSiteFunction({
     artifactDir: hostingFunctionDir(site.slug, job.releaseId, job.functionName),
     fn,
     request: {
@@ -47,6 +49,9 @@ export async function runBackgroundJob(job: JobRecord): Promise<{ done: number; 
     env,
     projectId: site.projectId,
     maxTimeoutMs: 60_000,
+    siteId: site.id,
+    slug: site.slug,
+    releaseId: job.releaseId,
   });
   return {
     done: 1,

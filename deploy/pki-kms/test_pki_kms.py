@@ -95,7 +95,7 @@ class CertificateTests(PkiTestBase):
         )
         self.assertEqual(
             san.get_values_for_type(x509.DNSName),
-            ["host.docker.internal", "localhost"],
+            ["host.docker.internal", "localhost", "db.nestdev.ru"],
         )
         self.assertNotIn("10.0.0.4", [str(value) for value in san])
 

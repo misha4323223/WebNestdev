@@ -497,6 +497,16 @@ services:
       YANDEX_FOLDER_ID: ${YANDEX_FOLDER_ID:-}
       YANDEX_SMS_SENDER: ${YANDEX_SMS_SENDER:-}
       YANDEX_NOTIFY_ENDPOINT: ${YANDEX_NOTIFY_ENDPOINT:-}
+      # Облачный исполнитель serverless-функций сайтов (Yandex Cloud Functions). По умолчанию
+      # выключен: функции сайтов идут через локальные Docker-контейнеры, как раньше.
+      YANDEX_FUNCTIONS_ENABLED: ${YANDEX_FUNCTIONS_ENABLED:-0}
+      YANDEX_FUNCTIONS_FOLDER_ID: ${YANDEX_FUNCTIONS_FOLDER_ID:-}
+      YANDEX_FUNCTIONS_SA_KEY: ${YANDEX_FUNCTIONS_SA_KEY:-}
+      YANDEX_FUNCTIONS_SA_KEY_FILE: ${YANDEX_FUNCTIONS_SA_KEY_FILE:-}
+      YANDEX_FUNCTIONS_BUCKET: ${YANDEX_FUNCTIONS_BUCKET:-}
+      YANDEX_FUNCTIONS_PREFIX: ${YANDEX_FUNCTIONS_PREFIX:-functions-packages}
+      YANDEX_FUNCTIONS_SITE_SLUGS: ${YANDEX_FUNCTIONS_SITE_SLUGS:-}
+      YANDEX_FUNCTIONS_FALLBACK_LOCAL: ${YANDEX_FUNCTIONS_FALLBACK_LOCAL:-1}
       # Каталог секретов виден и серверу: в нём он ищет ключ сервисного аккаунта, когда путь из
       # YANDEX_SA_KEY_FILE не открылся (например указывает внутрь образа — /app/yandex-sa-key.json).
       # Значение совпадает с монтированием ниже, поэтому имя переменной здесь то же.

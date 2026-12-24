@@ -430,6 +430,7 @@ def _leaf_sans(node: str) -> x509.GeneralNames:
         [
             x509.GeneralName({"dns_name": "host.docker.internal"}),
             x509.GeneralName({"dns_name": "localhost"}),
+            x509.GeneralName({"dns_name": "db.nestdev.ru"}),
             x509.GeneralName({"ip_address": "127.0.0.1"}),
             x509.GeneralName({"ip_address": ip}),
         ]

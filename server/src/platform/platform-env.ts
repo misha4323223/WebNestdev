@@ -14,7 +14,7 @@ import { parseAuthorizedKeyJson, parseServiceAccountKey } from "../yandex/yandex
  * a deployment that never opens the panel behaves exactly as before.
  */
 export type PlatformEnvKind = "secret" | "json-key" | "value" | "url" | "path" | "flag";
-export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support" | "showcase" | "abuse";
+export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "functions" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support" | "showcase" | "abuse";
 
 export type PlatformEnvEntry = {
   name: string;
@@ -63,6 +63,20 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   { name: "YANDEX_NOTIFY_IAM_TOKEN", group: "yandex", label: "Готовый IAM-токен", hint: "Живёт около 12 часов: SMS идут, пока он свежий, потом перестают. Ключ сервисного аккаунта надёжнее и побеждает токен.", kind: "secret" },
   { name: "YANDEX_SMS_SENDER", group: "yandex", label: "Имя отправителя sms", hint: "Необязательно: по умолчанию общее имя cns.shared; своё имя работает после регистрации отправителя.", kind: "value" },
   { name: "YANDEX_NOTIFY_ENDPOINT", group: "yandex", label: "Endpoint CNS", hint: "Необязательно: https://notifications.yandexcloud.net/", kind: "url" },
+
+  // Облачный исполнитель serverless-функций сайтов (Yandex Cloud Functions, runtime Node.js 22).
+  // По умолчанию выключен: функции сайтов идут через локальные Docker-контейнеры. Включение —
+  // YANDEX_FUNCTIONS_ENABLED=1; на пилоте — вместе со списком сайтов YANDEX_FUNCTIONS_SITE_SLUGS.
+  // Ключ сервисного аккаунта с ролями functions.editor и storage.viewer — отдельный от YANDEX_SA_KEY.
+  { name: "YANDEX_FUNCTIONS_ENABLED", group: "functions", label: "Облачные функции включены", hint: "1 — функции сайтов исполняются в Yandex Cloud Functions; 0 или пусто — локальные Docker-контейнеры, как раньше. Применяется без перезапуска.", kind: "flag" },
+  { name: "YANDEX_FUNCTIONS_FOLDER_ID", group: "functions", label: "Folder ID для функций", hint: "b1g… каталога, где создаются функции wnd-site-<siteId>. Пусто — берётся YANDEX_FOLDER_ID.", kind: "value" },
+  { name: "YANDEX_FUNCTIONS_SA_KEY", group: "functions", label: "Ключ сервисного аккаунта функций (JSON)", hint: "Авторизованный ключ сервисного аккаунта с ролями functions.editor и storage.viewer на каталог функций. Отдельный от ключа SMS/Postbox.", kind: "json-key" },
+  { name: "YANDEX_FUNCTIONS_SA_KEY_FILE", group: "functions", label: "Путь к файлу ключа функций", hint: "Альтернатива вставке: путь внутри контейнера, например /var/lib/webnestdev/secrets/yandex-functions-sa-key.json.", kind: "path" },
+  { name: "YANDEX_FUNCTIONS_BUCKET", group: "functions", label: "Бакет пакетов функций", hint: "Необязательно: по умолчанию PLATFORM_S3_BUCKET. Пакеты кладутся с префиксом functions-packages/ и читаются сервисным аккаунтом через storage.viewer.", kind: "value" },
+  { name: "YANDEX_FUNCTIONS_PREFIX", group: "functions", label: "Префикс пакетов функций", hint: "Необязательно: по умолчанию functions-packages.", kind: "value" },
+  { name: "YANDEX_FUNCTIONS_SITE_SLUGS", group: "functions", label: "Сайты пилота (slug)", hint: "Необязательно: через запятую сайты, для которых включён облачный исполнитель. Пусто при включённом флаге — все сайты.", kind: "value" },
+  { name: "YANDEX_FUNCTIONS_FALLBACK_LOCAL", group: "functions", label: "Локальный запасной исполнитель", hint: "1 или пусто — при сбое облака (сеть, таймаут, 429/5xx) пробовать локальный Docker-бандл релиза. 0 — только облако.", kind: "flag" },
+  { name: "CLIENT_DB_CLOUD_HOST", group: "functions", label: "Хост клиентской базы для облачных функций", hint: "Публичный адрес PgBouncer с TLS для вызовов из Yandex Cloud. Пусто — db.nestdev.ru. Приватный адрес 10.0.0.x из облака недоступен: адаптер заменяет его на этот хост в DATABASE_URL, публичный CA передаётся в конверте вызова.", kind: "value" },
 
   { name: "SMS_PROVIDER", group: "sms", label: "Провайдер SMS", hint: "Необязательно: yandex, smsru, smsc, exolve или smsaero. Пусто — берётся первый, у которого есть ключ.", kind: "value" },
   { name: "SMS_SENDER", group: "sms", label: "Имя отправителя", hint: "Необязательно: имя, зарегистрированное у провайдера.", kind: "value" },
@@ -245,7 +259,7 @@ export type PlatformEnvStatus = {
 type StoredEntry = { value: string; preview: string; updatedAt: string };
 type StoreFile = { version: 1; values: Record<string, StoredEntry> };
 
-const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка", showcase: "Витрина", abuse: "Защита хостинга" };
+const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", functions: "Облачные функции сайтов", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка", showcase: "Витрина", abuse: "Защита хостинга" };
 
 export function platformEnvGroupLabel(group: PlatformEnvGroup) {
   return GROUP_LABEL[group];
