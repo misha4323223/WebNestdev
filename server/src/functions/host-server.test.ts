@@ -130,7 +130,11 @@ test("кеширует публичный GET по умолчанию, даже 
     readManifest: async () => readOnlyManifest,
     invoke: async () => {
       calls += 1;
-      return { status: 200, headers: { "content-type": "application/json" }, body: Buffer.from("{\"ok\":true}") };
+      return {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        body: Buffer.from("{\"ok\":true}"),
+      };
     },
   }));
   try {
@@ -141,7 +145,7 @@ test("кеширует публичный GET по умолчанию, даже 
     const withRange = await app.inject({ method: "GET", url: "/api/hello", headers: { ...headers, range: "bytes=0-1" } });
     assert.equal(first.statusCode, 200);
     assert.equal(first.headers["x-function-cache"], undefined);
-    assert.equal(second.headers["x-function-cache"], "HIT");
+    assert.equal(second.headers["x-function-cache"], "HIT", "no-store от шаблона не мешает платформенному кешу read-only функций");
     assert.equal(withToken.headers["x-function-cache"], undefined);
     assert.equal(withRange.headers["x-function-cache"], undefined);
     assert.equal(calls, 3, "второй публичный GET взят из кеша, запросы с токеном и Range идут в функцию");

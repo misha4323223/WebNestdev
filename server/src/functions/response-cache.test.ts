@@ -58,7 +58,7 @@ test("без cache в манифесте кешируются только read-
   const base = { headers: {}, defaultTtlSeconds: 15 };
   assert.deepEqual(
     functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "GET" }),
-    { ttlSeconds: 15 },
+    { ttlSeconds: 15, allowNoStore: true },
   );
   assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET", "POST"], requestMethod: "GET" }), null);
   assert.equal(functionCachePolicyForRequest({ ...base, methods: ["GET"], requestMethod: "POST" }), null);
@@ -98,6 +98,11 @@ test("хранит только успешный публичный ответ �
   assert.equal(c.store(key, { ...response, headers: { "set-cookie": "a=1" } }, 60, 1_000), false);
   assert.equal(c.store(key, { ...response, headers: { "cache-control": "private, no-store" } }, 60, 1_000), false);
   assert.equal(c.store(key, { ...response, headers: { vary: "*" } }, 60, 1_000), false);
+
+  const noStore = { ...response, headers: { "cache-control": "no-store" } };
+  assert.equal(c.store(key, noStore, 15, 1_000), false);
+  assert.equal(c.store(key, noStore, 15, 1_000, { allowNoStore: true }), true);
+  assert.equal(c.store(key, { ...noStore, headers: { "cache-control": "private, no-store" } }, 15, 1_000, { allowNoStore: true }), false);
 });
 
 test("single-flight выполняет загрузчик один раз", async () => {

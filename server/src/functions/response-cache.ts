@@ -106,13 +106,18 @@ export function requestHasCredentialHeaders(headers: Record<string, string | str
  * заголовков с учётными данными. `cache: false` выключает кеш полностью, `Range` всегда
  * идёт мимо кеша.
  */
+export type ResolvedFunctionCachePolicy = FunctionCachePolicy & {
+  /** Для кеша по умолчанию запрет no-store от шаблона не мешает сохранить публичный ответ. */
+  allowNoStore?: boolean;
+};
+
 export function functionCachePolicyForRequest(input: {
   cache?: FunctionCacheSetting;
   methods: readonly string[];
   requestMethod: string;
   headers: Record<string, string | string[] | undefined>;
   defaultTtlSeconds: number;
-}): FunctionCachePolicy | null {
+}): ResolvedFunctionCachePolicy | null {
   if (input.requestMethod !== "GET" && input.requestMethod !== "HEAD") return null;
   if (input.headers.range !== undefined) return null;
   if (input.cache === false) return null;
@@ -120,7 +125,7 @@ export function functionCachePolicyForRequest(input: {
   if (input.defaultTtlSeconds <= 0) return null;
   if (!input.methods.every(method => method === "GET" || method === "HEAD")) return null;
   if (requestHasCredentialHeaders(input.headers)) return null;
-  return { ttlSeconds: input.defaultTtlSeconds };
+  return { ttlSeconds: input.defaultTtlSeconds, allowNoStore: true };
 }
 
 export class FunctionResponseCache {
@@ -163,6 +168,7 @@ export class FunctionResponseCache {
     response: FunctionResponse,
     ttlSeconds: number,
     now = Date.now(),
+    options: { allowNoStore?: boolean } = {},
   ): boolean {
     if (!this.options.enabled || ttlSeconds <= 0) return false;
     // Не кешируем ошибки, задания и персональные ответы. 2xx — только успешный публичный ответ.
@@ -170,7 +176,10 @@ export class FunctionResponseCache {
     if (response.jobs?.length) return false;
     if (Object.keys(response.headers).some(name => name.toLowerCase() === "set-cookie")) return false;
     const control = Object.entries(response.headers).find(([name]) => name.toLowerCase() === "cache-control")?.[1] ?? "";
-    if (/no-store|private/i.test(control)) return false;
+    // `private` и `no-store` из манифеста-политики уважаем всегда. Для платформенного кеша
+    // read-only функций `no-store` от шаблона не мешает: ответ уже проверен на отсутствие
+    // cookie/токенов, а свежесть обеспечивают TTL и сброс после записи через API сайта.
+    if (/private/i.test(control) || (!options.allowNoStore && /no-store/i.test(control))) return false;
     if (Object.entries(response.headers).some(([name, value]) => name.toLowerCase() === "vary" && value.trim() === "*")) return false;
     const bytes = response.body.byteLength;
     if (bytes > this.options.maxBytes) return false;
