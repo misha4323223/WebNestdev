@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -134,6 +134,29 @@ test("маршрут API панели: легаси-переменная, выб
     const offMap = await readFile(mapFile, "utf8");
     assert.doesNotMatch(offMap, /10\.0\.0\.\d/);
     assert.match(offMap, /^\tdefault "local"$/m);
+
+    // Выбор, сохранённый другой репликой (её процесс перезаписал общий env.json), должен
+    // быть виден GET сразу: перед чтением процесса сверяет кэш платформы с общим файлом.
+    const { encryptSecret } = await import("../storage/secret-crypto.js");
+    const envFile = path.join(root, "platform", "env.json");
+    await writeFile(envFile, JSON.stringify({
+      version: 1,
+      values: {
+        PANEL_API_ROUTE: {
+          value: encryptSecret(JSON.stringify({ version: 1, target: "node-1" })),
+          preview: "",
+          updatedAt: "2026-12-25T19:00:00.000Z",
+        },
+      },
+    }));
+    const future = new Date(Date.now() + 2000);
+    await utimes(envFile, future, future);
+    const fromOtherReplica = await app.inject({ method: "GET", url: "/api/admin/nodes/panel-api-route", headers: auth });
+    assert.equal(fromOtherReplica.statusCode, 200);
+    const replicaBody = fromOtherReplica.json() as View;
+    assert.equal(replicaBody.target, "node-1");
+    assert.equal(replicaBody.saved, true);
+    assert.equal(replicaBody.source, "admin");
   } finally {
     await app.close();
     await rm(root, { recursive: true, force: true });

@@ -1,4 +1,5 @@
 import { writePanelApiCaddy } from "../hosting/caddy-config-writer.js";
+import { refreshPlatformEnv } from "../platform/platform-env.js";
 import { panelApiNodes, type PanelApiNode } from "./addresses.js";
 import { legacyPanelApiTarget, savedPanelApiRoute } from "./settings.js";
 
@@ -90,6 +91,8 @@ export async function applyDefaultPanelApiMap(options: { dir?: string } = {}) {
  * только логирует: старт сервера из-за маршрута панели падать не должен.
  */
 export async function syncPanelApiMapOnStartup(options: { dir?: string } = {}): Promise<PanelApiMapResult | null> {
+  // Настройку мог записать другой процесс или соседняя нода: getPlatformEnv читает кэш процесса.
+  await refreshPlatformEnv();
   const saved = savedPanelApiRoute();
   if (saved) {
     const result = await applyPanelApiRoute(saved.target, options);

@@ -6,6 +6,7 @@ import { recordAudit } from "../security/audit-journal.js";
 import { nodeId } from "../nodes/identity.js";
 import { listNodes, type SandboxNode } from "../nodes/node-store.js";
 import { panelApiNodes } from "../panel-api/addresses.js";
+import { refreshPlatformEnv } from "../platform/platform-env.js";
 import {
   applyDefaultPanelApiMap,
   applyPanelApiRoute,
@@ -45,6 +46,8 @@ type RouteView = {
 async function buildView(registry?: SandboxNode[]): Promise<{ view: RouteView; registry: SandboxNode[] }> {
   const nodes = registry ?? await listNodes().catch(() => []);
   const options = await panelApiNodes(nodes);
+  // Выбор могли сохранить на другой ноде: перед чтением сверяем кэш платформы с общим файлом.
+  await refreshPlatformEnv();
   const route = effectivePanelApiRoute();
   const local = nodeId();
   const statusById = new Map(nodes.map(node => [node.id, node.status]));
@@ -90,6 +93,7 @@ export async function registerAdminPanelApiRouteRoutes(app: FastifyInstance) {
       });
     }
 
+    await refreshPlatformEnv();
     const before = effectivePanelApiRoute();
     const registry = await listNodes().catch(() => []);
     const options = await panelApiNodes(registry);
