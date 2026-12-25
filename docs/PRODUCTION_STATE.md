@@ -4,6 +4,30 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
+**24.12.2026, 21:00 UTC — разобраны алерты «Сбой платформы» и 502 внешней проверки.**
+Причины по логам: (1) 06:17 UTC `unattended-upgrades` обновил `libc6`/`locales`, и
+`needrestart` в режиме `a` перезапустил glusterd, PostgreSQL, containerd, haproxy и
+failover-контроллер; FUSE-моунты `/var/lib/webnestdev/*` на ~40 с отдали ESTALE.
+(2) 15:39:40 UTC контроллер node-1 перезаписывал `ha-status-node-1.json` через
+`os.replace`, меняя inode/gfid; FUSE node-2 кэшировал старый gfid и получал
+`Stale file handle`/`ENOENT`, поэтому health видел «нет снимка: node-1» и слал push/письмо.
+(3) 07:17:57 UTC письмо external-watch о 502 совпало с выкаткой (пересоздание контейнеров),
+а не с отказом платформы.
+Исправлено в рабочем дереве (в сервер вступит после коммита/выкатки): `deploy/ha/status.py`
+пишет снимок на месте с дополнением до 1024 байт (inode/gfid не меняются);
+`server/src/health/ha.ts` — 5 попыток чтения с шагом 50 мс; `deploy/ha/needrestart-webnestdev.conf`
+(`$nrconf{restart} = 'l'`) ставится в `/etc/needrestart/conf.d/` скриптами установки;
+`deploy/monitoring/external-watch.sh` повторяет проверку через 3 с при не-200;
+`server/src/functions/response-cache.ts` кеширует read-only GET-функции по умолчанию, даже
+если шаблон отвечает `cache-control: no-store` (при `private`, Set-Cookie и credential-заголовках
+запись по-прежнему запрещена); `server/src/organizations/store.ts` упорядочивает журнал JSON
+по индексу при равном `at` (флак CI `audit-export.test.ts`).
+На нодах вручную уже применены и проверены: `/opt/webnestdev-ha/status.py` (inode снимков
+постоянный, обновление каждые 5 с, `Stale file handle` после 20:56:50 UTC нет), конфиг
+needrestart загружается (`needrestart -v -b`), external-watch с повтором установлен на node-2.
+Проверки: 36 серверных тестов pass, `tsc` pass, 3 Python-теста pass, `bash -n` pass.
+Кэш на живом `/api/content` ещё не даёт HIT до выкатки правки про `no-store`.
+
 **19.12.2026, 21:35 UTC — добавлен IndexNow для ускорения индексации в Яндексе и Bing.**
 Ключ `2cbb45e8848bea640808247eb2cbd858` лежит в `public/2cbb45e8848bea640808247eb2cbd858.txt`
 (публичный адрес `https://nestdev.ru/2cbb45e8848bea640808247eb2cbd858.txt`). Скрипт

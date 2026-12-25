@@ -16,6 +16,8 @@ install -m 644 "${HA_RUNTIME_FILES[@]/#/$SRC/}" "$DST/"
 install -m 600 "$SRC/pg-guard-node1.env" /etc/webnestdev-ha/guard.env
 install -m 644 "$SRC/webnestdev-pg-guard.conf" /etc/systemd/system/postgresql@17-main.service.d/webnestdev-pg-guard.conf
 install -m 644 "$SRC/webnestdev-failover.service" /etc/systemd/system/webnestdev-failover.service
+install -d -m 755 /etc/needrestart/conf.d
+install -m 644 "$SRC/needrestart-webnestdev.conf" /etc/needrestart/conf.d/99-webnestdev.conf
 
 for file in mws.env replication.env; do
   if [ ! -r "/etc/webnestdev-ha/$file" ]; then

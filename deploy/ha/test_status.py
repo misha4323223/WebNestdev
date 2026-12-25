@@ -29,18 +29,27 @@ class StatusSnapshotTests(unittest.TestCase):
         self.assertEqual(value["role"], "standby")
         self.assertEqual(value["walReceiverStatus"], "streaming")
 
-    def test_write_is_atomic_file(self) -> None:
+    def test_write_updates_file_in_place_with_same_inode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with (
                 patch.object(status, "STATUS_DIR", Path(tmp)),
                 patch.object(status.postgres, "replication_streams", return_value=(1, 0)),
                 patch.object(status.postgres, "primary_reachable", return_value=True),
+                patch.object(status.postgres, "wal_receiver_status", return_value="streaming"),
             ):
-                path = status.write("node-1", {"phase": "passive"}, True)
-            self.assertIsNotNone(path)
-            value = json.loads(Path(tmp, "ha-status-node-1.json").read_text(encoding="utf-8"))
+                first = status.write("node-1", {"phase": "passive"}, True)
+                self.assertIsNotNone(first)
+                inode = Path(tmp, "ha-status-node-1.json").stat().st_ino
+                second = status.write("node-1", {"phase": "promote"}, False)
+                self.assertIsNotNone(second)
+                path = Path(tmp, "ha-status-node-1.json")
+                value = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(path.stat().st_ino, inode)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+                self.assertGreaterEqual(path.stat().st_size, status.STATUS_MIN_BYTES)
             self.assertEqual(value["node"], "node-1")
-            self.assertEqual(value["role"], "primary")
+            self.assertEqual(value["role"], "standby")
+            self.assertEqual(value["phase"], "promote")
 
 
 if __name__ == "__main__":

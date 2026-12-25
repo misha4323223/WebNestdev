@@ -18,6 +18,8 @@ install -m 644 "${HA_RUNTIME_FILES[@]/#/$SRC/}" "$DST/"
 install -m 600 "$SRC/pg-guard-node2.env" "$CONF/guard.env"
 install -m 644 "$SRC/webnestdev-pg-guard.conf" /etc/systemd/system/postgresql@17-main.service.d/webnestdev-pg-guard.conf
 install -m 644 "$SRC/webnestdev-failover-node2.service" /etc/systemd/system/webnestdev-failover-node2.service
+install -d -m 755 /etc/needrestart/conf.d
+install -m 644 "$SRC/needrestart-webnestdev.conf" /etc/needrestart/conf.d/99-webnestdev.conf
 
 if ! command -v haproxy >/dev/null 2>&1; then
   apt-get update -qq

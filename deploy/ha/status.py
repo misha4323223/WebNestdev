@@ -5,6 +5,11 @@
 юнитам: API читает общий `data/ha-status-<node>.json` и не дублирует SQL/проверки.
 
 Секретов здесь нет: только роль, лаг в байтах, статус WAL receiver и фаза контроллера.
+
+Файл обновляется на месте, без замены через rename: при замене каждые 5 секунд менялся
+inode/gfid, и Gluster FUSE на соседней ноде кешировал старый gfid. Чтение падало со
+Stale file handle/ENOENT, health видел «нет снимка» и слал ложную тревогу. JSON
+дополняется пробелами до фиксированной длины, поэтому читатель не видит обрезанный файл.
 """
 
 from __future__ import annotations
@@ -17,6 +22,8 @@ from pathlib import Path
 import postgres
 
 STATUS_DIR = Path(os.environ.get("HA_STATUS_DIR", "/var/lib/webnestdev/data"))
+# Текущий снимок ~270–290 байт; запас покрывает рост чисел лага и смену фазы.
+STATUS_MIN_BYTES = 1024
 
 
 def _role(local_primary: bool | None) -> str:
@@ -55,14 +62,22 @@ def snapshot(node: str, state: dict, local_primary: bool | None) -> dict:
 
 
 def write(node: str, state: dict, local_primary: bool | None) -> Path | None:
-    """Атомарно записать снимок; ошибка не должна останавливать failover-контроллер."""
+    """Обновить снимок на месте, не меняя inode; ошибка не должна ронять контроллер."""
     path = STATUS_DIR / f"ha-status-{node}.json"
     try:
         STATUS_DIR.mkdir(parents=True, exist_ok=True)
-        temp = STATUS_DIR / f".ha-status-{node}.{os.getpid()}.tmp"
-        temp.write_text(json.dumps(snapshot(node, state, local_primary), ensure_ascii=False), encoding="utf-8")
-        os.chmod(temp, 0o644)
-        os.replace(temp, path)
+        payload = json.dumps(snapshot(node, state, local_primary), ensure_ascii=False).encode("utf-8")
+        # Хвостовые пробелы допустимы в JSON. Одинаковая длина записи убирает окно, когда
+        # читатель на другой ноде видит пустой или недописанный файл.
+        padded = payload.ljust(STATUS_MIN_BYTES, b" ") if len(payload) <= STATUS_MIN_BYTES else payload
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
+        try:
+            os.pwrite(fd, padded, 0)
+            if os.fstat(fd).st_size != len(padded):
+                os.ftruncate(fd, len(padded))
+        finally:
+            os.close(fd)
+        os.chmod(path, 0o644)
         return path
     except OSError as error:
         print(f"[ha-status] не удалось записать {path}: {error}", flush=True)

@@ -29,8 +29,8 @@ function dataDir(): string {
   return process.env.WEBNESTDEV_DATA_DIR ?? path.resolve(".webnestdev");
 }
 
-const READ_ATTEMPTS = 3;
-const READ_RETRY_MS = 30;
+const READ_ATTEMPTS = 5;
+const READ_RETRY_MS = 50;
 
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -42,9 +42,9 @@ async function readOne(
   readText: (file: string) => Promise<string>,
 ): Promise<HaNodeStatus | null> {
   const file = path.join(dir, `ha-status-${node}.json`);
-  // Снимок заменяется атомарным переименованием каждые 5 секунд. На общем Gluster
-  // чтение с другого узла может в этот момент вернуть ESTALE или ENOENT. Короткий
-  // повтор не даёт разовой гонке превратиться в ложную тревогу «нет снимка».
+  // Снимок обновляется каждые 5 секунд на общем Gluster. Чтение с другого узла может
+  // кратко вернуть ESTALE, ENOENT или обрезанный JSON. Пять попыток за ~200 мс не дают
+  // разовой гонке превратиться в ложную тревогу «нет снимка».
   for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt++) {
     try {
       const parsed = JSON.parse(await readText(file));

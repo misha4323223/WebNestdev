@@ -84,8 +84,20 @@ send_mail() {
 
 mkdir -p "$STATE_DIR" || { log "каталог состояния не создан: $STATE_DIR"; exit 2; }
 
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time "$TIMEOUT" "$URL" 2>/dev/null || true)
-[ -n "$code" ] || code=000
+probe() {
+  local value
+  value=$(curl -s -o /dev/null -w '%{http_code}' --max-time "$TIMEOUT" "$URL" 2>/dev/null || true)
+  printf '%s' "${value:-000}"
+}
+
+code=$(probe)
+if [ "$code" != "200" ]; then
+  # При выкатке контейнеры на ноде пересоздаются, и один запрос может получить 502.
+  # Повтор через несколько секунд отличает короткий разрыв от настоящей аварии.
+  log "первая проверка вернула ${code}, повтор через ${WATCH_RETRY_DELAY_SECONDS:-3} с"
+  sleep "${WATCH_RETRY_DELAY_SECONDS:-3}"
+  code=$(probe)
+fi
 now=$(date +%s)
 node=$(hostname)
 
