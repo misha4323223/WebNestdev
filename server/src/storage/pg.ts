@@ -179,6 +179,8 @@ const PK_BY_TABLE: Record<string, string[]> = {
   credit_ledger: ["id"],
   referral_codes: ["user_id"],
   referrals: ["invited_user_id"],
+  platform_errors: ["id"],
+  platform_error_occurrences: ["id"],
 };
 
 /**
@@ -371,6 +373,15 @@ const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
   promo_redemptions: ["id", "code_id", "user_id", "inv_id", "status", "expires_at"],
   referral_codes: ["user_id", "code", "created_at"],
   referrals: ["invited_user_id", "inviter_user_id", "code", "status", "inv_id", "credits", "created_at", "rewarded_at"],
+  platform_errors: [
+    "id", "fingerprint", "title", "area", "severity", "status", "tool", "expected", "actual",
+    "workaround", "source", "occurrences", "first_seen_at", "last_seen_at", "last_user_id",
+    "last_project_id", "last_conversation_id", "last_run_id", "admin_note", "updated_at", "resolved_at",
+  ],
+  platform_error_occurrences: [
+    "id", "error_id", "at", "user_id", "actor_id", "project_id", "conversation_id", "run_id",
+    "tool", "message", "workaround", "source", "severity",
+  ],
 };
 
 /**

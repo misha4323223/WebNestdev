@@ -107,4 +107,8 @@ export type AgentAction={
    * An empty string means the file was known to be empty; undefined means unknown.
    */
   before?:string;
+  /** Действие текущего запуска ещё не попало в сохранённую историю (нужно ленте чата). */
+  live?:boolean;
+  /** После какой видимой реплики показать действие: индекс в списке реплик без служебных сообщений. */
+  anchorIndex?:number;
 };

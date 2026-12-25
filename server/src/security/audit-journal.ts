@@ -34,6 +34,8 @@ export const AUDIT_ACTIONS = {
   "platform.image.updated": "Изменена настройка генерации изображений",
   "platform.video.updated": "Изменена настройка генерации видео",
   "platform.search.updated": "Изменены провайдер или ключи интернет-поиска",
+  // Внутренний канал ошибок платформы: кто и когда перевёл ошибку в работу или закрыл её.
+  "platform.error.updated": "Изменён статус ошибки платформы",
   "platform.ai_model.created": "Добавлена модель платформы",
   "platform.ai_model.updated": "Изменена модель платформы",
   "platform.ai_model.deleted": "Удалена модель платформы",

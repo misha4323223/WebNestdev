@@ -135,7 +135,8 @@ export function FilePanel({
       setDraft(file.content);
       setSaved(false);
       setConflict(false);
-      setMobileFocus(!file.binary);
+      // На телефоне открытый файл занимает всю панель: дерево прячется, даже если это картинка.
+      setMobileFocus(true);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("workspace.files.readFileFailed"));
     }
@@ -198,6 +199,17 @@ export function FilePanel({
     setError("");
     try {
       await downloadProjectFile(projectId, entry.path);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("workspace.files.downloadFailed"));
+    }
+  }
+
+  /** Скачивание открытого бинарного файла из шапки редактора. */
+  async function downloadOpened() {
+    if (!opened) return;
+    setError("");
+    try {
+      await downloadProjectFile(projectId, opened.path);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t("workspace.files.downloadFailed"));
     }
@@ -379,6 +391,7 @@ export function FilePanel({
               onRevert={() => { setDraft(opened.content); setSaved(false); }}
               onClose={leaveEditor}
               onSavedChange={setSaved}
+              onDownload={() => void downloadOpened()}
               readOnly={readOnly}
               conflict={conflict}
               onReloadConflict={() => void reloadConflict()}

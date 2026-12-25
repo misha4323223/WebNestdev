@@ -1,17 +1,19 @@
-import { useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } from "react";
+import { Fragment,useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } from "react";
 import { AlertTriangle,ArrowDownToLine,Eye,EyeOff,ExternalLink,FileText,KeyRound,ListPlus,Paperclip,Play,RotateCcw,Send,ShieldCheck,Sparkles,Square,X } from "lucide-react";
 import { createAgentSocket } from "../../lib/agent-socket";
 import { apiJson } from "../../lib/api";
 import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getConversationStatus,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,saveConversationPlan,skipProjectQuestion,stopConversationRun,submitProjectSecret,uploadProjectFile,type Conversation,type PendingProjectSecret,type ProjectChanges } from "../../lib/project-api";
 import { deleteUploadedMedia,uploadProjectMedia } from "../../lib/media-api";
 import { cancelProjectAccess,submitProjectAccess } from "../../lib/deployment-api";
-import { ActionsDock,PlanPanel,actionStatusOf,actionTarget,chatImagesByMessage,contentBefore,deriveActions,readPlan,writePlan,type ChatImage,type PanelId,type PanelState } from "./agent-activity";
+import { PlanPanel,actionStatusOf,actionTarget,contentBefore,deriveActions,readPlan,writePlan,type PanelId,type PanelState } from "./agent-activity";
+import { AgentActionGroup } from "./AgentFeed";
+import { buildAgentFeed,lastSettledMessageIndex } from "./agent-feed";
+import { isAgentInternalTool } from "../../lib/agent-internal-tools";
 import { buildReasoningTraces } from "./reasoning-trace";
 import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
 import { parseUiBlocks } from "../../lib/ui-blocks";
 import { handOverUiBlocks } from "../../lib/ui-handover";
-import { interimAnswerIndexes } from "../../lib/interim-answers";
 import { UiBlocks } from "./ui/UiBlocks";
 import { MessageRow,type MessageRowHandlers } from "./MessageRow";
 import { appendDelta,DELTA_FLUSH_MS,type PendingDelta } from "./delta-buffer";
@@ -300,6 +302,18 @@ function withAttachments(text:string,attachments:Attachment[]){
   return prompt;
 }
 
+/** Вложения из сохранённой реплики пользователя: нужны, чтобы отправить её ещё раз или поправить. */
+function attachmentsOfUserMessage(content:string):Attachment[]{
+  return publicUserMessage(content).attachments.map(item=>({
+    id:nextId(),
+    name:item.path.split(/[\\/]/).filter(Boolean).pop()||item.path,
+    path:item.path,
+    bytes:0,
+    image:item.image,
+    remote:item.remote,
+  }));
+}
+
 /**
  * Запуск, оборвавшийся вместо завершения — перезагрузка вкладки, перезапуск сервера, потеря сети —
  * остаётся в истории ходом без финального ответа: последнее сообщение либо результат инструмента, либо
@@ -391,24 +405,14 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const [reasoningSupport,setReasoningSupport]=useState<ReasoningSupport|null>(null);
   const [plan,setPlan]=useState<PlanState|null>(()=>readPlan(conversationId));
   const [actions,setActions]=useState<AgentAction[]>([]);
-  /**
-   * Картинки, показанные в этом запуске: пока запуск идёт, результатов инструментов в списке
-   * сообщений ещё нет, а карточка должна появиться сразу. Привязаны к номеру ответа, поэтому
-   * остаются под ним и после завершения, а при открытии сохранённого чата их заменяет история.
-   */
-  const [liveImages,setLiveImages]=useState<Array<{messageIndex:number;image:ChatImage}>>([]);
+  /** Время каждого сохранённого сообщения: по нему считается длительность групп действий в ленте. */
+  const [messageTimes,setMessageTimes]=useState<string[]|undefined>(undefined);
   // Интерактивные блоки текущего запуска, по одному слоту на вызов ui.render. После
   // перезагрузки их заменяет chatUiByMessage: сохранённые вызовы лежат в истории.
   const [liveUi,setLiveUi]=useState<LiveUiCall[]>([]);
   // Тот же ряд для обработчика `run.completed`: там накопленные блоки нужны вне обновления состояния.
   const liveUiRef=useRef<LiveUiCall[]>([]);
-  // Раскрытые промежуточные итоги: по умолчанию они свёрнуты, раскрытие живёт до смены чата.
-  const [expandedInterim,setExpandedInterim]=useState<Set<number>>(new Set());
   const [panels,setPanels]=useState<PanelState>(readPanelState);
-  // Действия живут в доке под полем ввода: открытость — его собственное состояние, а не
-  // запомненное свёрнутое состояние панели.
-  const [actionsOpen,setActionsOpen]=useState(false);
-  const actionsDockRef=useRef<HTMLDivElement|null>(null);
   /**
    * Запрос ключа от агента. Само значение живёт только в этом состоянии до отправки и уходит прямо
    * в песочницу проекта: оно не попадает ни в переписку, ни в события, ни в ответы модели.
@@ -517,7 +521,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    * а вызов всегда идёт в свежий обработчик.
    */
   const rowHandlersRef=useRef<MessageRowHandlers>({
-    copyAnswer:()=>{},answerToTasks:()=>{},toggleInterim:()=>{},sendUiAction:()=>{},
+    copyAnswer:()=>{},answerToTasks:()=>{},resendUserMessage:()=>{},editUserMessage:()=>{},sendUiAction:()=>{},
     prepareRollback:()=>{},rollbackChanges:()=>{},cancelRollback:()=>{},
   });
 
@@ -709,7 +713,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    * Новые сообщения показываются сразу, но только тому, кто читает последнее: отлиставший вверх
    * человек не выдёргивается обратно на каждый ответ агента.
    */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: messages and loaded are triggers: they ask to keep the view pinned to the end
+  // biome-ignore lint/correctness/useExhaustiveDependencies: messages, loaded and actions are triggers: they ask to keep the view pinned to the end
   useEffect(()=>{
     const box=messagesBoxRef.current;
     if(!box||!pinnedToEndRef.current)return;
@@ -718,7 +722,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(messages.at(-1)?.role!=="user"&&reasoningIsScrolledBack(box))return;
     box.scrollTop=box.scrollHeight;
     chatEndRef.current?.(true);
-  },[messages,loaded]);
+  },[messages,loaded,actions]);
 
   function replaceMessages(next:ChatMessage[]){
     messagesRef.current=next;
@@ -729,24 +733,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     actionsRef.current=updater(actionsRef.current);
     setActions(actionsRef.current);
   }
-
-  // Док действий закрывается нажатием в любом месте вне него и по Escape: развёрнутый список —
-  // это поповер, а не панель, которую нужно убирать только стрелкой.
-  useEffect(()=>{
-    if(!actionsOpen)return;
-    const onPointer=(event:PointerEvent)=>{
-      const target=event.target instanceof Element?event.target:null;
-      if(target&&actionsDockRef.current?.contains(target))return;
-      setActionsOpen(false);
-    };
-    const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape")setActionsOpen(false)};
-    document.addEventListener("pointerdown",onPointer,true);
-    window.addEventListener("keydown",onKey);
-    return ()=>{
-      document.removeEventListener("pointerdown",onPointer,true);
-      window.removeEventListener("keydown",onKey);
-    };
-  },[actionsOpen]);
 
   function togglePanel(id:PanelId){
     setPanels(current=>{
@@ -835,6 +821,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   function applyStoredConversation(conversation:Conversation,overview?:ProjectChanges|null){
     const persisted=Array.isArray(conversation.messages)?conversation.messages:[];
     replaceMessages(persisted);
+    setMessageTimes(conversation.messageTimes);
     actionsRef.current=deriveActions(persisted);
     setActions(actionsRef.current);
     setPlan(conversation.plan??readPlan(conversationId));
@@ -1037,10 +1024,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setRunning(false);
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
     actionsRef.current=[];setActions([]);
-    // Картинки прошлого разговора к новому не относятся: их место заняла загруженная история.
-    setLiveImages([]);
+    setMessageTimes(undefined);
     updateLiveUi(()=>[]);
-    setExpandedInterim(new Set());
     setPlan(readPlan(conversationId));
     // Другой чат — своё окно планирования: у нового проекта оно открыто, у начатого — нет.
     const storedPlanning=readPlanning(conversationId);
@@ -1068,6 +1053,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // Пустой чат остаётся пустым: задача начинается на главной или с шаблона, и
       // приветственная реплика над полем ввода только занимала место.
       replaceMessages(persisted);
+      setMessageTimes(conversation.messageTimes);
       setCheckpointNotices(overview?checkpointCardsByMessage({
         checkpoints:overview.checkpoints,
         conversationId,
@@ -1465,7 +1451,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         retryNoticeRef.current=true;
         setNotice(tr("agent.notice.retry",{reason,wait,attempt:event.attempt??1,attempts:event.attempts??1}),{tone:"warning",sticky:true});
       }
-      if(event.type==="tool.started"&&event.name){
+      if(event.type==="tool.started"&&event.name&&!isAgentInternalTool(event.name)){
         const name=event.name;
         const id=event.toolCallId??nextId();
         // Текст этого шага, после которого модель ещё зовёт инструменты, — ход работы, а не
@@ -1485,13 +1471,16 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           const blocks=parseUiBlocks(event.input);
           if(blocks)updateLiveUi(current=>upsertLiveUiCall(current,id,blocks));
         }
+        // Где в ленте показать действие: после последней реплики с текстом (запрос,
+        // промежуточный или финальный ответ), перед следующим ответом агента.
+        const anchorIndex=lastSettledMessageIndex(messagesRef.current);
         // Publishing the plan already updates the plan card, so it is not repeated here.
         if(name!=="plan.update")updateActions(current=>{
           const before=contentBefore(current,name,event.input);
-          return [...current,{id,name,target:actionTarget(name,event.input).slice(0,160),status:"running",startedAt:Date.now(),input:event.input,...(before!==undefined?{before}:{})}];
+          return [...current,{id,name,target:actionTarget(name,event.input).slice(0,160),status:"running",startedAt:Date.now(),input:event.input,live:true,anchorIndex,...(before!==undefined?{before}:{})}];
         });
       }
-      if(event.type==="tool.finished"&&event.name){
+      if(event.type==="tool.finished"&&event.name&&!isAgentInternalTool(event.name)){
         const id=event.toolCallId??"";
         const output=event.output as {error?:unknown;ok?:unknown}|null;
         const status=actionStatusOf(output);
@@ -1502,37 +1491,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         if(event.name==="preview.start"&&!failed)onPreviewStarted?.();
         // Невалидный ui.render убирает только свои блоки; успешный соседний вызов остаётся.
         if(event.name==="ui.render"&&failed)updateLiveUi(current=>removeLiveUiCall(current,id));
-        // Картинка, нарисованная по просьбе пользователя, видна сразу: результата инструмента
-        // в списке сообщений ещё нет — он появится только в сохранённой истории.
-        if((event.name==="image.generate"||event.name==="video.generate")&&output&&typeof output==="object"){
-          const shown=output as Record<string,unknown>;
-          const url=typeof shown.url==="string"&&(shown.url.startsWith("/api/projects/")||/^https?:\/\//i.test(shown.url))?shown.url:"";
-          if(shown.shownInChat===true&&url){
-            // Номер в переписке считается без tool-сообщений: в загруженном чате они лежат в истории,
-            // но в списке видны только реплики.
-            const index=transcriptMessages(messagesRef.current).length-1;
-            const last=messagesRef.current.at(-1);
-            const input=actionsRef.current.find(action=>action.id===id)?.input as {prompt?:unknown}|undefined;
-            if(last?.role==="assistant")setLiveImages(current=>current.some(item=>item.image.url===url)
-              ?current
-              :[...current,{messageIndex:index,image:{url,path:typeof shown.name==="string"?shown.name:typeof shown.path==="string"?shown.path:"",prompt:typeof input?.prompt==="string"?input.prompt:"",...(event.name==="video.generate"?{kind:"video" as const}:{})}}]);
-          }
-        }
-        // Финальный снимок страницы показываем сразу под ответом, который модель сейчас
-        // допишет. Номер берём следующий после видимых реплик: tool-сообщение в списке
-        // не участвует, а assistant с вызовом инструмента ещё не содержит текста.
-        if(event.name==="browser.screenshot"&&output&&typeof output==="object"){
-          const shown=output as Record<string,unknown>;
-          const shot=shown.screenshot&&typeof shown.screenshot==="object"?shown.screenshot as Record<string,unknown>:{};
-          const url=typeof shot.bucketUrl==="string"?shot.bucketUrl:typeof shot.url==="string"?shot.url:"";
-          const pageUrl=typeof shown.pageUrl==="string"?shown.pageUrl:"";
-          if(shown.shownInChat===true&&url){
-            const index=transcriptMessages(messagesRef.current).length;
-            setLiveImages(current=>current.some(item=>item.image.url===url)
-              ?current
-              :[...current,{messageIndex:index,image:{url,path:typeof shot.path==="string"?shot.path:"",prompt:tr("agent.image.screenshot",{viewport:typeof shown.viewport==="string"?shown.viewport:"desktop"}),...(pageUrl.startsWith("/api/projects/")||/^https?:\/\//i.test(pageUrl)?{pageUrl}:{}),kind:"screenshot"}}]);
-          }
-        }
+        // Картинки, ролики и финальные снимки лента показывает сама по результату
+        // инструмента (`shownInChat`): результат уже лежит в действии, отдельное состояние не нужно.
       }
       if(event.type==="plan.updated"&&event.plan)updatePlan(event.plan);
       if(event.type==="secret.requested"&&event.requestId&&event.variable){
@@ -2156,9 +2116,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     () => new Set(Array.from(reasoningTraces.values()).flatMap(trace => trace.covers)),
     [reasoningTraces],
   );
-  // Картинки из сохранённой истории: их отмечает результат инструмента, поэтому после
-  // перезагрузки страницы они исчезают не вместе с состоянием запуска.
-  const chatImages=useMemo(()=>chatImagesByMessage(messages),[messages]);
+  // Группы действий в ленте: сохранённые вызовы из истории и текущие вызовы из сокета.
+  // Каждая группа встаёт после своей реплики: действия → промежуточный ответ → действия → ответ.
+  const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes}),[messages,actions,running,messageTimes]);
   // Сохранённые интерактивные блоки привязаны к следующему ответу агента; при загрузке чата
   // они приходят из аргументов ui.render, а не из отдельного поля сообщения.
   const chatUi=useMemo(()=>chatUiByMessage(messages),[messages]);
@@ -2176,7 +2136,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const liveUiBlocks=useMemo(()=>flattenLiveUi(liveUi),[liveUi]);
   // Ответ, после которого тот же ход сказал ещё один, — промежуточный итог: он сворачивается,
   // чтобы два «готово» подряд не выглядели как два разных результата одной задачи.
-  const interimAnswers=useMemo(()=>interimAnswerIndexes(visibleMessages),[visibleMessages]);
   // Служебный автозапуск (шаблон, импорт, знакомство) остаётся в истории для модели, но человек
   // видит только смысл — идею проекта или короткую подпись. В закладки такие сообщения не идут:
   // это не запросы пользователя, и метка на каждый автозапуск только путала бы навигацию.
@@ -2198,6 +2157,37 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setCopiedMessage(index);
     if(copiedMessageTimer.current)window.clearTimeout(copiedMessageTimer.current);
     copiedMessageTimer.current=window.setTimeout(()=>setCopiedMessage(null),1800);
+  }
+
+  /** Круглая стрелка под репликой: отправляет тот же текст ещё раз, как будто его снова написали в поле ввода. */
+  function resendUserMessage(_index:number,content:string){
+    if(readOnly||operationBlocked){onCollaborationRefresh?.();return}
+    if(!loaded||uploading)return;
+    const shown=publicUserMessage(content);
+    if(shown.internal)return;
+    const item:QueuedMessage={id:nextId(),text:shown.text,attachments:attachmentsOfUserMessage(content)};
+    setNotice("");
+    if(running){
+      queueRef.current=[...queueRef.current,item];
+      setQueue(queueRef.current);
+      return;
+    }
+    startRun(item);
+  }
+
+  /** Карандаш под репликой: возвращает её текст (и вложения) в поле ввода, чтобы поправить и отправить. */
+  function editUserMessage(_index:number,content:string){
+    if(readOnly||operationBlocked)return;
+    const shown=publicUserMessage(content);
+    if(shown.internal)return;
+    setPrompt(shown.text);
+    setAttachments(attachmentsOfUserMessage(content));
+    window.requestAnimationFrame(()=>{
+      const box=promptBoxRef.current;
+      if(!box)return;
+      box.focus({preventScroll:true});
+      box.selectionStart=box.selectionEnd=box.value.length;
+    });
   }
 
   /**
@@ -2268,11 +2258,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   rowHandlersRef.current={
     copyAnswer:(index,content)=>void copyAnswer(index,content),
     answerToTasks:(index,content)=>void answerToTasks(index,content),
-    toggleInterim:index=>setExpandedInterim(current=>{
-      const next=new Set(current);
-      if(next.has(index))next.delete(index);else next.add(index);
-      return next;
-    }),
+    resendUserMessage:(index,content)=>resendUserMessage(index,content),
+    editUserMessage:(index,content)=>editUserMessage(index,content),
     sendUiAction:text=>sendUiAction(text),
     prepareRollback:notice=>void prepareRollback(notice),
     rollbackChanges:()=>void rollbackChanges(),
@@ -2306,30 +2293,29 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         своя точка в переписке, и она должна оставаться на месте при прокрутке. */}
     <div className="messages-wrap">
     <div className="messages" ref={messagesBoxRef} onScroll={trackMessagesScroll}>
-      {visibleMessages.map((m,i)=><MessageRow
-        key={i}
-        message={m}
-        index={i}
-        live={running&&i===visibleMessages.length-1}
-        trace={reasoningTraces.get(i)}
-        covered={coveredReasoning.has(i)}
-        interim={m.role==="assistant"&&(m.interim===true||interimAnswers.has(i))}
-        expanded={expandedInterim.has(i)}
-        copied={copiedMessage===i}
-        tasks={tasksMessage===i}
-        tasksBusy={tasksMessage!==null}
-        jumped={jumpedIndex===i}
-        checkpoint={checkpointsByMessage.get(m)}
-        rollbackTarget={rollbackTarget??undefined}
-        rollbackBusy={rollbackBusy}
-        chatImages={chatImages}
-        chatUi={chatUi}
-        liveImages={liveImages}
-        projectId={projectId}
-        running={running}
-        showAuthor={showAuthors}
-        handlers={rowHandlersRef}
-      />)}
+      {feed.byAnchor.get(-1)?.map(group=><AgentActionGroup key={group.id} group={group}/>)}
+      {visibleMessages.map((m,i)=><Fragment key={i}>
+        <MessageRow
+          message={m}
+          index={i}
+          live={running&&i===visibleMessages.length-1}
+          trace={reasoningTraces.get(i)}
+          covered={coveredReasoning.has(i)}
+          copied={copiedMessage===i}
+          tasks={tasksMessage===i}
+          tasksBusy={tasksMessage!==null}
+          jumped={jumpedIndex===i}
+          checkpoint={checkpointsByMessage.get(m)}
+          rollbackTarget={rollbackTarget??undefined}
+          rollbackBusy={rollbackBusy}
+          chatUi={chatUi}
+          projectId={projectId}
+          running={running}
+          showAuthor={showAuthors}
+          handlers={rowHandlersRef}
+        />
+        {feed.byAnchor.get(i)?.map(group=><AgentActionGroup key={group.id} group={group}/>)}
+      </Fragment>)}
       {liveUiBlocks.length>0&&<div className="message-row assistant ui-live-row">
         <div className="message-content">
           <UiBlocks blocks={liveUiBlocks} projectId={projectId} busy={running} onAction={sendUiAction}/>
@@ -2549,11 +2535,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         </div>
         {(dragActive||uploading||mode==="planner")&&<div className="composer-hint">{t(dragActive?"agent.hint.drop":uploading?"agent.hint.uploading":"agent.hint.planner")}</div>}
       </div>
-      {/* Док действий — под полем ввода: это statusbar текущей работы. Развёрнутый список
-          поднимается вверх, поверх переписки. */}
-      {(actions.length>0||running)&&<div className="actions-dock" ref={actionsDockRef}>
-        <ActionsDock actions={actions} running={running} open={actionsOpen} onOpenChange={setActionsOpen}/>
-      </div>}
       <ComposerNotice notice={notice} onDismiss={clearNotice}/>
     </div>
 

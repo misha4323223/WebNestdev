@@ -14,42 +14,69 @@
 .ui-action-secondary:hover{border-color:#596675;background:#1a222b;color:#e9edf1}
 .ui-action-danger{border-color:#5a3732;background:#201412;color:#e3aaa1}
 .ui-action-danger:hover{border-color:#8d5148;background:#2a1816;color:#ffd1ca}
-.ui-choice-options{display:grid;gap:5px;margin-top:9px}
-.ui-choice-option{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:1px solid #29323b;border-radius:8px;background:#0d141a;color:#cbd2d9;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease}
-.ui-choice-option:hover{border-color:var(--camo-line);background:#121a21}
-.ui-choice-option.is-selected{border-color:var(--camo-line-strong);background:#1d211d;color:#f2efe8}
-.ui-choice-option:disabled{opacity:.55;cursor:default}
-.ui-choice-mark{flex:none;width:14px;height:14px;margin-top:1px;display:grid;place-items:center;border:1px solid #45515d;border-radius:4px;color:#d9cfbd}
-.ui-choice-option.is-selected .ui-choice-mark{border-color:var(--camo-line-strong);background:#2b291f}
-.ui-choice-copy{display:grid;gap:1px;min-width:0}
-.ui-choice-copy strong{font-size:11.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.ui-choice-copy span{color:#8e98a3;font-size:10px;line-height:1.4}
-/* Быстрый выбор команд: подсказки идут чипами в одну-две строки, а не столбиком крупных
-   кнопок. Отдельный класс-контекст, чтобы плотность не переехала на кнопки форм и чек-листов. */
-.ui-actions{padding:7px 8px 8px;border-radius:9px}
-.ui-actions .ui-block-head{gap:1px}
-.ui-actions .ui-block-head strong{font-size:11px;font-weight:650;letter-spacing:.01em;color:#ded7c9}
-.ui-actions .ui-block-head p{font-size:9.5px;color:#8c8678}
-.ui-actions-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.ui-actions .ui-block-submit{min-height:23px;padding:0 9px;border-radius:6px;border-color:#3b332a;background:linear-gradient(180deg,#1a1611,#131010);color:#ded5c5;font-size:10.5px;font-weight:550;line-height:1;transition:border-color .14s ease,background .14s ease,color .14s ease}
-.ui-actions .ui-block-submit:hover{border-color:#8a6f3c;background:#1c1711;color:#f2e7d4}
-.ui-actions .ui-block-submit:active{background:#221b13}
-.ui-actions .ui-action-secondary{border-color:#39424c;background:#12171c;color:#b6bec8}
-.ui-actions .ui-action-secondary:hover{border-color:#5a6875;background:#171f26;color:#e8edf2}
-.ui-actions .ui-action-danger{border-color:#55352f;background:#1c1210;color:#dfa79e}
-.ui-actions .ui-action-danger:hover{border-color:#8d5148;background:#241614;color:#ffd1ca}
-.ui-checklist-items{display:grid;gap:5px;margin-top:9px}
-.ui-checklist-item{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:34px;padding:6px 8px;border:1px solid #29323b;border-radius:8px;background:#0d141a;color:#cbd2d9;text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease}
-.ui-checklist-item:hover{border-color:var(--camo-line);background:#121a21}
-.ui-checklist-item.is-selected{border-color:var(--camo-line-strong);background:#1d211d;color:#f2efe8}
-.ui-checklist-item:disabled{opacity:.55;cursor:default}
-.ui-checklist-mark{flex:none;width:14px;height:14px;margin-top:1px;display:grid;place-items:center;border:1px solid #45515d;border-radius:4px;color:#d9cfbd}
-.ui-checklist-item.is-selected .ui-checklist-mark{border-color:var(--camo-line-strong);background:#2b291f}
-.ui-checklist-copy{display:grid;gap:1px;min-width:0}
-.ui-checklist-copy strong{font-size:11.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.ui-checklist-copy span{color:#8e98a3;font-size:10px;line-height:1.4}
-.ui-checklist .ui-block-foot{align-items:center;justify-content:space-between}
-.ui-checklist-count{color:#7e8994;font-size:9.5px;font-variant-numeric:tabular-nums}
+/* Выбор и чек-лист — такие же тёплые карточки, как быстрые команды: заголовок, плитки
+   с маркером-иконкой и золотая подсветка выбранного пункта. */
+.ui-choice,.ui-checklist{position:relative;padding:11px 12px 12px;border:1px solid #3a2f21;border-radius:14px;background:radial-gradient(120% 160% at 0% 0%,rgba(207,188,156,.1),transparent 46%),linear-gradient(160deg,#15140f 0%,#101318 58%,#0c0f13 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 12px 30px -22px rgba(0,0,0,.85);overflow:hidden}
+.ui-choice::before,.ui-checklist::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(224,196,148,.45),transparent);pointer-events:none}
+.ui-choice .ui-block-head strong,.ui-checklist .ui-block-head strong{color:#f2ebe0;font-size:12px;font-weight:650;line-height:1.4;letter-spacing:.005em}
+.ui-choice .ui-block-head p,.ui-checklist .ui-block-head p{color:#9b9283;font-size:10.5px}
+.ui-choice-options,.ui-checklist-items{display:grid;gap:7px;margin-top:10px}
+.ui-choice-option,.ui-checklist-item{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:8px 11px;border:1px solid #3a3329;border-radius:11px;background:linear-gradient(180deg,#1a1813,#121317);color:#d8cdbc;text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.035);transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease}
+.ui-choice-option:hover:not(:disabled),.ui-checklist-item:hover:not(:disabled){border-color:#6f5b3d;background:linear-gradient(180deg,#241f16,#17181b);color:#f4ead9;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 6px 16px -12px rgba(224,190,136,.45)}
+.ui-choice-option.is-selected,.ui-checklist-item.is-selected{border-color:#a88144;background:radial-gradient(120% 150% at 0% 0%,rgba(225,192,138,.16),transparent 55%),linear-gradient(180deg,#2b2214,#1b1710);color:#fff3df;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px rgba(168,129,68,.18),0 6px 18px -14px rgba(224,190,136,.5)}
+.ui-choice-option:disabled,.ui-checklist-item:disabled{opacity:.5;cursor:default;transform:none}
+.ui-choice-option.is-selected:disabled,.ui-checklist-item.is-selected:disabled{opacity:1}
+.ui-choice-mark,.ui-checklist-mark{flex:none;display:grid;place-items:center;width:18px;height:18px;border:1px solid #5a5040;border-radius:6px;background:rgba(8,10,13,.4);color:#1b140c;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.ui-choice-option.is-single .ui-choice-mark{border-radius:50%}
+.ui-choice-option.is-selected .ui-choice-mark,.ui-checklist-item.is-selected .ui-checklist-mark{border-color:#c39a5a;background:linear-gradient(180deg,#e0bb7f,#b58a4d);color:#1b140c;box-shadow:0 0 10px -2px rgba(224,190,136,.55)}
+.ui-choice-copy,.ui-checklist-copy{display:grid;gap:2px;min-width:0;flex:1}
+.ui-choice-copy strong,.ui-checklist-copy strong{font-size:11.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.ui-choice-copy span,.ui-checklist-copy span{color:#9b9283;font-size:10px;line-height:1.4}
+.ui-choice-option.is-selected .ui-choice-copy span,.ui-checklist-item.is-selected .ui-checklist-copy span{color:#c8b79b}
+.ui-choice-arrow{flex:none;margin-left:auto;opacity:.45;color:#b9a688;transition:transform .16s ease,opacity .16s ease}
+.ui-choice-option:hover:not(:disabled) .ui-choice-arrow,.ui-choice-option:focus-visible .ui-choice-arrow{opacity:.95;transform:translateX(2px)}
+.ui-choice-option.is-sending .ui-choice-arrow{display:none}
+/* Быстрые команды под ответом: тёплая карточка только с кнопками-пилюлями, без заголовка.
+   У каждой пилюли свой цвет по варианту, светящаяся точка и стрелка, которая сдвигается
+   при наведении; форма и чек-лист сохраняют свой плотный стиль. */
+.ui-actions{position:relative;padding:10px;border:1px solid #3a2f21;border-radius:14px;background:radial-gradient(120% 160% at 0% 0%,rgba(207,188,156,.1),transparent 46%),linear-gradient(160deg,#15140f 0%,#101318 58%,#0c0f13 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 12px 30px -22px rgba(0,0,0,.85);overflow:hidden}
+.ui-actions::before{content:"";position:absolute;left:14px;right:14px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(224,196,148,.45),transparent);pointer-events:none}
+/* Кнопки делят ширину контейнера на равные колонки: чётное число — ровная сетка, нечётное —
+   последняя кнопка занимает всю строку, чтобы в карточке не оставалось одинокой кнопки сбоку. */
+.ui-actions-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ui-actions .ui-block-submit{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:7px 11px 7px 12px;border-radius:10px;border:1px solid #4a3a24;background:linear-gradient(180deg,#2c2113,#1c150c);color:#f3e5cc;font-size:11px;font-weight:600;line-height:1.3;letter-spacing:.005em;text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 8px -6px rgba(0,0,0,.8);transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease}
+.ui-actions .ui-block-submit:last-child:nth-child(odd){grid-column:1/-1}
+.ui-actions .ui-block-submit::before{content:"";flex:none;width:5px;height:5px;border-radius:50%;background:#d7b47b;box-shadow:0 0 8px rgba(231,197,140,.7)}
+.ui-actions .ui-block-submit:hover{border-color:#a88144;background:linear-gradient(180deg,#382917,#241b10);color:#fff6e6;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 6px 16px -10px rgba(224,190,136,.55)}
+.ui-actions .ui-block-submit:active{transform:translateY(0);background:linear-gradient(180deg,#241b10,#1b140c)}
+.ui-actions .ui-block-submit:disabled{opacity:.45;transform:none;cursor:default}
+.ui-actions .ui-action-secondary{border-color:#35404b;background:linear-gradient(180deg,#182029,#11161c);color:#c8d0d9;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.ui-actions .ui-action-secondary::before{background:#7f93a8;box-shadow:none}
+.ui-actions .ui-action-secondary:hover{border-color:#67798b;background:linear-gradient(180deg,#1e2832,#151c24);color:#eef2f6;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 16px -10px rgba(130,160,190,.35)}
+.ui-actions .ui-action-danger{border-color:#5a352e;background:linear-gradient(180deg,#251512,#18100e);color:#ecb2a6}
+.ui-actions .ui-action-danger::before{background:#d18c7f;box-shadow:0 0 8px rgba(224,139,123,.55)}
+.ui-actions .ui-action-danger:hover{border-color:#9a5a4d;background:linear-gradient(180deg,#301a16,#1f1310);color:#ffd6ce}
+.ui-action-arrow{flex:none;margin-left:0;opacity:.55;transition:transform .16s ease,opacity .16s ease}
+.ui-actions .ui-block-submit .ui-action-arrow{margin-left:auto}
+.ui-actions .ui-block-submit:hover .ui-action-arrow,.ui-actions .ui-block-submit:focus-visible .ui-action-arrow{opacity:1;transform:translateX(2px)}
+.ui-action-pulse,.ui-submit-pulse,.ui-choice-pulse{flex:none;display:grid;place-items:center}
+.ui-action-pulse,.ui-choice-pulse{margin-left:auto}
+.ui-action-pulse .pulse-trace,.ui-submit-pulse .pulse-trace,.ui-choice-pulse .pulse-trace{width:16px;height:16px;color:#ecd7b1}
+.ui-actions .ui-block-submit.is-sending:disabled,
+.ui-choice .ui-block-submit.is-sending:disabled,
+.ui-checklist .ui-block-submit.is-sending:disabled,
+.ui-form .ui-block-submit.is-sending:disabled{opacity:1;border-color:#a88144;background:linear-gradient(180deg,#382917,#241b10);color:#fff6e6;transform:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(168,129,68,.18),0 6px 16px -12px rgba(224,190,136,.45)}
+.ui-choice .ui-block-foot{justify-content:flex-end;margin-top:11px}
+.ui-checklist .ui-block-foot{align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
+.ui-checklist-count{color:#9b9283;font-size:10px;font-variant-numeric:tabular-nums}
+.ui-choice .ui-block-submit,.ui-checklist .ui-block-submit,.ui-form .ui-block-submit{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:7px 12px;border-radius:10px;border:1px solid #4a3a24;background:linear-gradient(180deg,#2c2113,#1c150c);color:#f3e5cc;font-size:11px;font-weight:600;line-height:1.3;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 2px 8px -6px rgba(0,0,0,.8);transition:border-color .16s ease,background .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease}
+.ui-choice .ui-block-submit:hover:not(:disabled),.ui-checklist .ui-block-submit:hover:not(:disabled),.ui-form .ui-block-submit:hover:not(:disabled){border-color:#a88144;background:linear-gradient(180deg,#382917,#241b10);color:#fff6e6;transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 6px 16px -10px rgba(224,190,136,.55)}
+.ui-choice .ui-block-submit:disabled,.ui-checklist .ui-block-submit:disabled,.ui-form .ui-block-submit:disabled{opacity:.45;transform:none;cursor:default}
+/* Свёрнутая строка отработанного блока: «Выбрано: …» или «Отправлено: …». */
+.ui-outcome{display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;padding:6px 10px;border:1px solid #3a2f21;border-radius:10px;background:linear-gradient(160deg,#15140f,#101318);color:#d7c7ae;font-size:11px;line-height:1.35}
+.ui-outcome-check{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid rgba(216,178,122,.35);background:rgba(216,178,122,.12);color:#e7c98f}
+.ui-outcome-kind{flex:none;color:#9b9283;font-weight:550}
+.ui-outcome-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f0e7d8;font-weight:600}
 .ui-form-fields{display:grid;gap:8px;margin-top:10px}
 .ui-form-field{display:grid;gap:4px;min-width:0}
 .ui-form-field>span{color:#9ca6b0;font-size:10px;font-weight:600;letter-spacing:.02em}
@@ -92,11 +119,19 @@
 .ui-preview-page:hover{color:#f0e8da;text-decoration:underline}
 @media(max-width:650px){
   .ui-block{padding:9px 10px}
-  .ui-actions{padding:7px 8px 8px}
-  .ui-actions .ui-block-submit{min-height:26px}
+  .ui-actions{padding:9px}
+  .ui-actions-row{gap:7px}
+  .ui-actions .ui-block-submit{min-height:36px;padding:7px 11px}
+  .ui-choice-options,.ui-checklist-items{gap:6px;margin-top:9px}
+  .ui-choice .ui-block-submit,.ui-checklist .ui-block-submit,.ui-form .ui-block-submit{min-height:36px;padding:7px 12px}
   .ui-diff-head code{max-width:120px}
   .ui-preview-frame img{max-height:240px}
 }
+@media(max-width:430px){
+  .ui-actions-row{grid-template-columns:1fr}
+  .ui-actions .ui-block-submit:last-child:nth-child(odd){grid-column:auto}
+}
 @media(prefers-reduced-motion:reduce){
   .ui-preview-frame img{transition:none}
+  .ui-actions .ui-block-submit,.ui-action-arrow,.ui-choice-option,.ui-checklist-item,.ui-choice .ui-block-submit,.ui-checklist .ui-block-submit,.ui-form .ui-block-submit{transition:none}
 }

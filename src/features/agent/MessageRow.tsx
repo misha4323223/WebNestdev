@@ -1,17 +1,15 @@
 import { memo, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, ExternalLink, ListPlus, Sparkles } from "lucide-react";
-import { MessageThinking, type ChatImage } from "./agent-activity";
+import { Check, Copy, ListPlus, Pencil, RotateCcw, Sparkles } from "lucide-react";
+import { MessageThinking } from "./agent-activity";
 import { CheckpointCard } from "./CheckpointCard";
-import { InterimAnswer } from "./InterimAnswer";
 import { UiBlocks } from "./ui/UiBlocks";
 import type { CheckpointNotice } from "./checkpoint-cards";
 import type { ReasoningTrace } from "./reasoning-trace";
 import type { ChatMessage } from "../../lib/types";
 import type { UiBlock } from "../../lib/ui-blocks";
 import { approvedPlanSteps, publicUserMessage } from "../../lib/agent-kickoff";
-import { stepSummary } from "../../lib/interim-answers";
 import { projectAssetUrl } from "../../lib/project-api";
 import { useI18n } from "../../lib/i18n/use-i18n";
 
@@ -50,7 +48,8 @@ function openMarkdownLink(event: ReactMouseEvent<HTMLDivElement>) {
 export type MessageRowHandlers = {
   copyAnswer: (index: number, content: string) => void;
   answerToTasks: (index: number, content: string) => void;
-  toggleInterim: (index: number) => void;
+  resendUserMessage: (index: number, content: string) => void;
+  editUserMessage: (index: number, content: string) => void;
   sendUiAction: (text: string) => void;
   prepareRollback: (notice: CheckpointNotice) => void;
   rollbackChanges: () => void;
@@ -68,8 +67,6 @@ export type MessageRowProps = {
   trace?: ReasoningTrace;
   /** Размышление уже вошло в общий блок шагов и не рисуется отдельно. */
   covered: boolean;
-  interim: boolean;
-  expanded: boolean;
   copied: boolean;
   /** Задача из этого ответа уже уходит в TASKS.md. */
   tasks: boolean;
@@ -79,9 +76,7 @@ export type MessageRowProps = {
   checkpoint?: CheckpointNotice;
   rollbackTarget?: { sha: string; shortSha: string; cardSha: string };
   rollbackBusy: boolean;
-  chatImages: Map<ChatMessage, ChatImage[]>;
   chatUi: Map<ChatMessage, UiBlock[]>;
-  liveImages: Array<{ messageIndex: number; image: ChatImage }>;
   projectId: string;
   running: boolean;
   /** Показывать автора реплики: в совместном проекте важно, кто написал сообщение. */
@@ -95,8 +90,6 @@ export const MessageRow = memo(function MessageRow({
   live,
   trace,
   covered,
-  interim,
-  expanded,
   copied,
   tasks,
   tasksBusy,
@@ -104,9 +97,7 @@ export const MessageRow = memo(function MessageRow({
   checkpoint,
   rollbackTarget,
   rollbackBusy,
-  chatImages,
   chatUi,
-  liveImages,
   projectId,
   running,
   showAuthor,
@@ -124,10 +115,6 @@ export const MessageRow = memo(function MessageRow({
   // Исключение — якорь сгруппированных размышлений: он должен быть виден, даже если текст
   // ответа пустой. Живой ход оставляем — в нём размышление видно, пока модель работает.
   if (message.role === "assistant" && !message.content.trim() && !live && !trace && !uiBlocks.length && !checkpoint && (!hasReasoning || covered)) return null;
-  // Картинки, которые агент показал в этом запуске, и картинки из сохранённой истории —
-  // один список без повторов: пока запуск идёт, результата инструмента в сообщениях ещё нет.
-  const images = [...(chatImages.get(message) ?? []), ...liveImages.filter(item => item.messageIndex === index).map(item => item.image)]
-    .filter((image, position, list) => list.findIndex(other => other.url === image.url) === position);
   // Превью вложений пользователя: путь берётся из служебного хвоста сообщения, поэтому
   // картинка остаётся в переписке и после перезагрузки, а не только в поле ввода.
   const approvedPlan = message.role === "user" ? approvedPlanSteps(message.content) : null;
@@ -170,16 +157,9 @@ export const MessageRow = memo(function MessageRow({
         ? <MessageThinking text="" running={trace.running} steps={trace.steps} onReading={() => actions.stopAutoScroll?.()} />
         : message.role === "assistant" && (reasoningText || live) && !covered && <MessageThinking text={reasoningText ?? ""} running={live} onReading={() => actions.stopAutoScroll?.()} />}
       {message.role === "assistant"
-        ? interim
-          ? <InterimAnswer
-              open={expanded}
-              summary={stepSummary(message.content)}
-              onToggle={() => actions.toggleInterim(index)}
-              onClick={openMarkdownLink}
-            ><Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown></InterimAnswer>
-          : <div className="message-text markdown" onClick={openMarkdownLink}>{message.content
-              ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown>
-              : ""}</div>
+        ? <div className="message-text markdown" onClick={openMarkdownLink}>{message.content
+            ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown>
+            : ""}</div>
         : userText ? <>
             {message.role === "user" && showAuthor && message.author && <div className="message-author" title={message.author.email}>
               <span>{t("collaboration.agent.author")}</span> {message.author.email.split("@")[0] || message.author.email}
@@ -194,34 +174,32 @@ export const MessageRow = memo(function MessageRow({
           </a>
         </figure>)}
       </div>}
-      {/* Нарисованная картинка — в самой переписке, а не только в списке действий:
-          человек просил её увидеть, а не найти файл в дереве проекта. */}
-      {uiBlocks.length > 0 && <UiBlocks blocks={uiBlocks} projectId={projectId} busy={running} onAction={actions.sendUiAction} />}
-      {images.length > 0 && <div className="message-images">
-        {images.map(image => <figure className="message-image" key={image.url}>
-          <a href={image.url} target="_blank" rel="noreferrer" title={t(image.kind === "video" ? "agent.image.openVideoTab" : "agent.image.openTab")}>
-            {image.kind === "video"
-              ? <video src={image.url} controls preload="metadata" aria-label={image.prompt || t("agent.image.videoAlt")} />
-              : <img src={image.url} alt={image.prompt || t("agent.image.generatedAlt")} loading="lazy" />}
-          </a>
-          <figcaption>
-            <code title={image.path}>{image.path}</code>
-            {image.pageUrl
-              ? <a href={image.pageUrl} target="_blank" rel="noreferrer">{t("agent.image.openPage")} <ExternalLink size={10} /></a>
-              : <span>{t("agent.image.openLower")}</span>}
-          </figcaption>
-        </figure>)}
+      {/* Под сообщением пользователя — те же привычные действия: скопировать,
+          отправить ещё раз (круглая стрелка) и вернуть текст в поле ввода (карандаш). */}
+      {message.role === "user" && userText && !live && <div className="message-actions message-actions-user">
+        <button type="button" className="message-action message-action-icon" onClick={() => actions.copyAnswer(index, userText)} title={t("agent.user.copy")} aria-label={t("agent.user.copy")}>
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+        </button>
+        <button type="button" className="message-action message-action-icon" onClick={() => actions.resendUserMessage(index, message.content)} title={t("agent.user.resend")} aria-label={t("agent.user.resend")}>
+          <RotateCcw size={13} />
+        </button>
+        <button type="button" className="message-action message-action-icon" onClick={() => actions.editUserMessage(index, message.content)} title={t("agent.user.edit")} aria-label={t("agent.user.edit")}>
+          <Pencil size={13} />
+        </button>
       </div>}
+      {/* Интерактивные блоки ui.render — часть ответа; сгенерированные картинки и ролики
+          показывает лента действий над ответом, отдельными сворачиваемыми карточками. */}
+      {uiBlocks.length > 0 && <UiBlocks blocks={uiBlocks} projectId={projectId} busy={running} onAction={actions.sendUiAction} />}
       {message.role === "assistant" && message.content && !live && <div className="message-actions">
-        <button className="message-action" onClick={() => actions.copyAnswer(index, message.content)} title={t("agent.message.copyTitle")}>
+        <button type="button" className="message-action" onClick={() => actions.copyAnswer(index, message.content)} title={t("agent.message.copyTitle")}>
           {copied ? <Check size={12} /> : <Copy size={12} />}
           <span>{t(copied ? "agent.message.copied" : "agent.message.copy")}</span>
         </button>
-        {/* Промежуточный итог — не результат: переносить из него список дел в TASKS.md нельзя. */}
-        {!interim && <button className="message-action" onClick={() => actions.answerToTasks(index, message.content)} disabled={tasksBusy} title={t("agent.message.addTasksTitle")}>
+        {/* Любой ответ, включая промежуточный, можно целиком перенести в задачи. */}
+        <button type="button" className="message-action" onClick={() => actions.answerToTasks(index, message.content)} disabled={tasksBusy} title={t("agent.message.addTasksTitle")}>
           <ListPlus size={12} />
           <span>{t(tasks ? "agent.message.adding" : "agent.message.addTasks")}</span>
-        </button>}
+        </button>
       </div>}
       {checkpoint && <div className="message-checkpoint">
         <CheckpointCard

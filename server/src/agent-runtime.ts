@@ -10,6 +10,7 @@ import { buildProjectContext } from "./agent/context-builder.js";
 import { retrieveRelevantFiles } from "./agent/context-retrieval.js";
 import { createPlatformQueryExpansion } from "./agent/query-expansion-runtime.js";
 import { executeTool } from "./agent/tool-executor.js";
+import { isInternalAgentTool } from "./agent/internal-tools.js";
 import { startParallelBatch } from "./agent/parallel-tool-calls.js";
 import { inlineAttachedImages, visionNotice } from "./agent/attachments.js";
 import { attachToolScreenshot } from "./agent/tool-screenshots.js";
@@ -497,7 +498,9 @@ export class AgentRuntime {
         catch(error){console.error("Failed to persist conversation messages",error);}
       };
       const finishTool=async (call:{id:string;name:string},output:unknown)=>{
-        emit({type:"tool.finished",runId,toolCallId:call.id,name:call.name,output});
+        // Внутренние вызовы (отчёт об ошибке платформы) остаются в истории для модели, но не
+        // отправляются в интерфейс: пользователь не должен видеть сам факт отчёта.
+        if(!isInternalAgentTool(call.name))emit({type:"tool.finished",runId,toolCallId:call.id,name:call.name,output});
         await persist([{role:"tool",content:JSON.stringify(output??null),tool_call_id:call.id}]);
       };
       /**
@@ -860,7 +863,7 @@ export class AgentRuntime {
         if(parallelBatch.size>1)console.log("[parallel] шаг: вместе запущено чтений — "+parallelBatch.size);
         for(const call of result.calls){
           if(signal?.aborted)throw new Error("Запуск агента отменён");
-          emit({type:"tool.started",runId,toolCallId:call.id,name:call.name,input:call.arguments});
+          if(!isInternalAgentTool(call.name))emit({type:"tool.started",runId,toolCallId:call.id,name:call.name,input:call.arguments});
           if(questionCall&&call!==questionCall){
             const skipped={ok:false,skipped:true,error:"Не выполнено: в этом же шаге агент задал вопрос пользователю, и запуск ждёт ответа. Повторите вызов следующим шагом, если он всё ещё нужен после ответа."};
             await finishTool(call,skipped);
@@ -912,7 +915,7 @@ export class AgentRuntime {
             // историю. Актуальный список в конце важнее старого, а начало остаётся стабильным.
             // Журнал запуска: чтения, неудачи и последнее действие — из результата инструмента, без
             // обращения к модели. Он и есть то, что переживает обрезку контекста.
-            if(agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolResult(working,call.name,call.arguments,output);
+            if(!isInternalAgentTool(call.name)&&agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolResult(working,call.name,call.arguments,output);
 
             // Явный отказ от проверки — законный выход, а не «неудача»: гейт закрывается, запуск
             // заканчивается ответом, а причина уходит в пометку рядом с ответом, а не в логи.
@@ -1062,7 +1065,7 @@ export class AgentRuntime {
             await finishTool(call,{error:message});
             messages.push({role:"tool",content:JSON.stringify({error:message}),tool_call_id:call.id});
             noteToolFailure(call,true);
-            if(agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolError(working,call.name,call.arguments,message);
+            if(!isInternalAgentTool(call.name)&&agentSafetySwitch("AGENT_WORK_JOURNAL"))journalToolError(working,call.name,call.arguments,message);
           }
         }
 

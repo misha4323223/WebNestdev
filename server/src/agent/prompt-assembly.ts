@@ -16,6 +16,7 @@ import { ENGINEERING_RULES } from "./engineering-rules.js";
 import { agentSafetySwitch } from "./features.js";
 import { MOBILE_TOOL_RULES } from "./expo-tool-rules.js";
 import { PLATFORM_PUBLISH_RULES } from "./platform-publish-rules.js";
+import { PLATFORM_ERROR_RULES } from "./platform-error-rules.js";
 
 /**
  * Chromium-инструменты: только они приходят вместе с `browserCheck`, в отличие от `browser.open` и
@@ -55,10 +56,12 @@ export function systemPromptFor(toolNames: readonly string[], task = "", now: Da
   let expo = false;
   let browser = false;
   let waive = false;
+  let platformReport = false;
   for (const name of toolNames) {
     if (name.startsWith("deploy.")) deploy = true;
     else if (name.startsWith("expo.")) expo = true;
     else if (name === "verification.waive") waive = true;
+    else if (name === "platform.report") platformReport = true;
     else if (BROWSER_CHECK_TOOLS.has(name)) browser = true;
   }
   const seoRules = !agentSafetySwitch("AGENT_PROMPT_SLIM") || deploy || wantsPublicPages(task);
@@ -76,6 +79,7 @@ export function systemPromptFor(toolNames: readonly string[], task = "", now: Da
     INTERACTIVE_UI_BASE_RULES +
     (browser ? CHAT_SCREENSHOT_RULES : "") +
     PLATFORM_RULES +
+    (platformReport ? PLATFORM_ERROR_RULES : "") +
     PREVIEW_RUNTIME_RULES +
     (seoRules ? SEO_RULES : "");
 }

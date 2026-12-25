@@ -215,11 +215,9 @@ button,textarea{font:inherit}button{color:inherit}
 /* Бегунок в переписке спрятан: прокрутка живёт на полоске закладок справа, она и есть ползунок. */
 .messages{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:22px 7%;scrollbar-width:none}
 .messages::-webkit-scrollbar{display:none}.message-row{margin:0 auto 18px;max-width:760px}
-.message-content{min-width:0;max-width:min(660px,88%);padding:10px 13px;border:1px solid var(--edge);border-radius:14px;background:#0f1319}
-/* Агент слева, пользователь справа: фон у обоих общий, различие — сторона и цвет контура:
-   у ответа агента холодный стальной, у сообщения пользователя — тёплое золото сайта. */
-.message-row.assistant .message-content{border-bottom-left-radius:5px;border-color:#5b6875;box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 0 0 3px rgba(145,168,192,.07),0 1px 0 rgba(0,0,0,.3)}
-.message-row.user .message-content{border-color:#947138;border-bottom-right-radius:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 0 0 3px rgba(187,147,78,.08),0 1px 0 rgba(0,0,0,.3)}
+.message-content{min-width:0;max-width:min(660px,88%);padding:0;border:0;border-radius:0;background:transparent}
+/* Сообщения без рамок: у агента текст слева, у пользователя — справа; рамку не рисуем. */
+.message-row.assistant .message-content,.message-row.user .message-content{border:0;border-radius:0;background:transparent;box-shadow:none}
 .message-text{font-size:13px;line-height:1.65;color:#d5d8dd;white-space:pre-wrap;overflow-wrap:anywhere}
 .user .message-text{color:#f0f1f3}
 /*
@@ -403,19 +401,6 @@ button,textarea{font:inherit}button{color:inherit}
 .thinking-step-body{padding:0 8px 8px 35px}
 .thinking-step-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:0;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
 .thinking-step-children{margin:5px 0 0 4px;padding-left:8px;border-left:1px solid #332b22}
-/* Промежуточный итог: текст, после которого запуск продолжился. По умолчанию свёрнут и подписан,
-   чтобы два «готово» подряд не читались как два разных результата одной задачи. */
-.message-interim{margin:0 0 2px}
-.message-interim-head{display:flex;width:100%;align-items:center;gap:6px;padding:1px 3px 1px 0;border:0;background:transparent;color:#c0b9ac;font-size:11.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;text-align:left}
-/* Статус шага, а не ответ: одна строка с выжимкой, подробности — по нажатию. */
-.message-interim-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7f8792;font-size:11px;font-weight:400}
-.message-interim-head:hover{color:#d9d7d2}
-.message-interim-toggle{display:grid;place-items:center;color:#8e7f66;transition:transform .18s ease}
-.message-interim.is-open .message-interim-toggle{transform:rotate(180deg)}
-.message-interim-body{position:relative;max-height:88px;overflow:hidden}
-.message-interim.is-open .message-interim-body{max-height:none;overflow:visible}
-/* Растворение вместо фона: цвет переписки бывает разным, маска от него не зависит. */
-.message-interim:not(.is-open) .message-interim-body{-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent);mask-image:linear-gradient(180deg,#000 52%,transparent)}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -453,10 +438,16 @@ button,textarea{font:inherit}button{color:inherit}
 .plan-title{color:#d5d8dd;overflow-wrap:anywhere}
 .plan-note{color:#6f7884;font-size:9.5px}
 .plan-now{flex:none;font-size:9px;color:#c8bca7;border:1px solid #534226;background:#251d0f;border-radius:999px;padding:1px 7px}
-.plan-done .plan-icon{color:#9f814c}
+.plan-done .plan-icon{color:#7fbf82}
 .plan-done .plan-title{color:#7b838d;text-decoration:line-through}
-.plan-in_progress .plan-icon{color:#e6e9ed}
+.plan-in_progress .plan-icon{color:#b89652}
 .plan-in_progress .plan-title{color:#f0f1f3;font-weight:600}
+/* Пункт плана в работе: жёлтая галочка рисуется, замирает и пропадает, пока задача не готова. */
+.plan-progress-check{display:block;overflow:visible;color:#b89652}
+.plan-progress-check__ring{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.plan-progress-check__beat{fill:none;stroke:#f0d27e;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:plan-check-draw 1.9s ease-in-out infinite;filter:drop-shadow(0 0 2px rgba(240,210,126,.45))}
+@keyframes plan-check-draw{0%{stroke-dashoffset:1;opacity:0}12%{opacity:1}52%{stroke-dashoffset:0;opacity:1}80%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@media(prefers-reduced-motion:reduce){.plan-progress-check__beat{animation:none;stroke-dashoffset:0;opacity:1}}
 .action-row{border-bottom:1px solid var(--line-warm-soft);font-size:11px;color:#a9b0ba}
 .action-row:last-child{border-bottom:0}
 .action-summary{width:100%;display:flex;align-items:center;gap:7px;padding:7px 12px 7px 8px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -2107,8 +2098,8 @@ button,textarea{font:inherit}button{color:inherit}
 .chat-bookmark-label{position:absolute;right:20px;top:50%;transform:translateY(-50%);width:max-content;max-width:min(168px,calc(100vw - 72px));max-height:min(132px,34vh);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#4a443a transparent;padding:7px 9px;border:1px solid var(--line-warm-strong);border-radius:8px;background:rgba(17,22,28,.97);box-shadow:0 12px 28px rgba(0,0,0,.5);color:#e2ddd2;font-size:10.5px;line-height:1.35;text-align:left;white-space:normal;overflow-wrap:anywhere;display:block;pointer-events:auto;cursor:pointer}
 .chat-bookmark-label::-webkit-scrollbar{width:3px}
 .chat-bookmark-label::-webkit-scrollbar-thumb{border-radius:2px;background:#4a443a}
-.message-row.is-jumped .message-content{border-color:var(--camo-line-strong);box-shadow:0 0 0 3px var(--camo-glow)}
-.message-content{transition:border-color .3s ease,box-shadow .3s ease}
+.message-row.is-jumped .message-text{background:var(--camo-glow);border-radius:8px}
+.message-text{transition:background .3s ease}
 /* На телефоне закладки остаются прежними кружками: точки по запросу или группа из десяти
    раскрывается в свои точки. Бегунок у края и полоски — только для десктопа. */
 @media(max-width:650px){
@@ -2328,7 +2319,7 @@ button,textarea{font:inherit}button{color:inherit}
 /* Карточка ответа занимает ту же ширину, что и панели, поэтому левый и правый края
    колонки агента совпадают с «Планом задач» и «Действиями»; сообщение пользователя — справа. */
 .message-row.user{display:flex;justify-content:flex-end}
-.message-content{max-width:100%;border-color:var(--line-warm)}
+.message-content{max-width:100%}
 .message-row.user .message-content{max-width:min(84%,660px)}
 .run-panel{border-color:var(--line-warm)}
 .run-panel-body{border-top-color:var(--line-warm-soft)}
@@ -2922,34 +2913,72 @@ button,textarea{font:inherit}button{color:inherit}
  * сдвигает ни сообщения, ни поле ввода. Закрывается кликом вне и Escape, стрелка — лишь один из
  * способов.
  */
-.actions-dock{position:relative;max-width:760px;margin:8px auto 0}
-.actions-dock-trigger{width:100%;height:28px;display:flex;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--line-warm);border-radius:7px;background:linear-gradient(180deg,#12161b,#0e1116);color:#98a1ab;font-size:10px;text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.03);transition:background .16s ease,border-color .16s ease,color .16s ease}
-.actions-dock-trigger:hover,.actions-dock-trigger.open{background:#171d24;border-color:var(--line-warm-strong);color:#e8eaed}
-.actions-dock-trigger strong{color:#dfe5eb;font-size:10.5px;font-weight:650;white-space:nowrap}
-.actions-dock-trigger svg{flex:none}
-.actions-dock-meta{color:#7f8994;white-space:nowrap}
-.actions-dock-state{margin-left:auto;min-width:0;display:flex;align-items:center;gap:5px;color:#8f9aa5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.actions-dock-state>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.actions-dock-state.live{color:#d8c5a2}
-.actions-dock-pulse{flex:none;width:5px;height:5px;border-radius:50%;background:#cfbc9c;box-shadow:0 0 0 0 rgba(207,188,156,.5);animation:actions-dock-pulse 1.5s ease-out infinite}
-@keyframes actions-dock-pulse{0%{box-shadow:0 0 0 0 rgba(207,188,156,.45)}70%{box-shadow:0 0 0 5px rgba(207,188,156,0)}100%{box-shadow:0 0 0 0 rgba(207,188,156,0)}}
-@media(prefers-reduced-motion:reduce){.actions-dock-pulse{animation:none}}
-.actions-dock-error{display:flex;align-items:center;gap:4px;color:#c98d84;white-space:nowrap}
-.actions-dock-live{color:#cfbc9c}
-.actions-dock-chevron{color:#6f7883;transition:transform .16s ease}
-.actions-dock-trigger.open .actions-dock-chevron{transform:rotate(180deg)}
-.actions-popover{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:30;display:flex;flex-direction:column;max-height:min(52vh,440px);border:1px solid var(--line-warm);border-radius:10px;background:linear-gradient(168deg,#121820,#0c0f13 60%);box-shadow:0 26px 60px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05);overflow:hidden;animation:actions-pop .14s ease both}
-.actions-popover::before{content:"";position:absolute;left:10px;right:10px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(207,188,156,.45),transparent)}
-.actions-popover-head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px 9px;border-bottom:1px solid var(--line-warm-soft)}
-.actions-popover-head .eyebrow{color:#a39378;font:700 8.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em}
-.actions-popover-count{color:#7f8994;font-size:9.5px;white-space:nowrap}
-.actions-popover-head .icon-button{width:24px;height:24px;margin-left:auto;color:#8b939e}
-.actions-popover-list{flex:1;min-height:0;margin:0;padding:2px 0;overflow:auto;list-style:none;scrollbar-width:thin}
-.actions-popover .action-summary{padding:7px 10px}
-@keyframes actions-pop{from{opacity:0;transform:translateY(6px)}}
-@media(prefers-reduced-motion:reduce){.actions-popover{animation:none}}
-@media(max-width:650px){.actions-dock{margin-top:6px}.actions-dock-trigger{height:30px;padding:0 8px;gap:6px}.actions-dock-trigger strong{font-size:10px}}
-@media(max-width:430px){.actions-dock-meta{display:none}}
+/*
+ * Действия агента в ленте чата — по образцу рабочего журнала: группа «Работал 1 ч 2 мин»
+ * с тихой шапкой и строками действий, каждая строка раскрывается в подробности (правка,
+ * чтение, команда, результаты поиска). Медиа — отдельные сворачиваемые карточки.
+ */
+.agent-feed-group{max-width:760px;margin:-8px auto 18px;padding:0 2px}
+.agent-feed-head{display:flex;align-items:center;gap:7px;max-width:100%;padding:4px 6px 4px 3px;border:0;border-radius:7px;background:transparent;color:#e2ded8;font-size:12.5px;font-weight:600;letter-spacing:.005em;line-height:1.4;cursor:pointer;text-align:left;transition:background .14s ease,color .14s ease}
+.agent-feed-head:hover{background:rgba(255,255,255,.03);color:#f4f1ec}
+.agent-feed-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-feed-head-chevron{flex:none;color:#8d867d;transition:transform .18s ease}
+.agent-feed-head[aria-expanded="false"] .agent-feed-head-chevron{transform:rotate(-90deg)}
+.agent-feed-live-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#cfbc9c;box-shadow:0 0 0 0 rgba(207,188,156,.5);animation:agent-feed-pulse 1.5s ease-out infinite}
+@keyframes agent-feed-pulse{0%{box-shadow:0 0 0 0 rgba(207,188,156,.45)}70%{box-shadow:0 0 0 5px rgba(207,188,156,0)}100%{box-shadow:0 0 0 0 rgba(207,188,156,0)}}
+.agent-feed-group.is-running .agent-feed-title{color:#f2ede4}
+.agent-feed-meta{flex:none;margin-left:auto;color:#7d8590;font-size:10.5px;font-weight:450;white-space:nowrap}
+.agent-feed-errors{color:#b08a82}
+.agent-feed-body{margin-top:2px}
+.agent-feed-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1px}
+.agent-feed-row{min-width:0}
+.agent-feed-row-head{display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:6px 6px 6px 3px;border:0;border-radius:7px;background:transparent;color:#d6d1ca;font-size:12px;line-height:1.45;text-align:left;cursor:pointer;transition:background .14s ease,color .14s ease}
+.agent-feed-row-head:hover,.agent-feed-row.is-open>.agent-feed-row-head{background:rgba(255,255,255,.035);color:#f1eee8}
+.agent-feed-row-icon{flex:none;display:grid;place-items:center;width:16px;height:16px;color:#a6a096}
+.agent-feed-row-icon.cat-fs{color:#d8b566}
+.agent-feed-row-icon.cat-web{color:#93c97f}
+.agent-feed-row-icon.cat-term{color:#d698d4}
+.agent-feed-row-icon.cat-browser{color:#82c4bd}
+.agent-feed-row-icon.cat-media{color:#8aaee8}
+.agent-feed-row-icon.cat-project{color:#d9a36a}
+.agent-feed-row-icon.cat-preview{color:#e0906e}
+.agent-feed-row-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-feed-row-pulse{flex:none;display:inline-flex;align-items:center;color:#cfbc9c}
+.agent-feed-row-pulse .pulse-trace{width:16px;height:16px;color:#cfbc9c}
+.agent-feed-row-error{flex:none;color:#c98d84}
+.agent-feed-row-warn{flex:none;color:#c9a96f}
+.agent-feed-row-skip{flex:none;color:#7f8792}
+.agent-feed-row-chevron{flex:none;color:#6f7883;opacity:0;transition:transform .16s ease,opacity .14s ease}
+.agent-feed-row-head:hover .agent-feed-row-chevron,.agent-feed-row.is-open>.agent-feed-row-head .agent-feed-row-chevron{opacity:1}
+.agent-feed-row.is-open>.agent-feed-row-head .agent-feed-row-chevron{transform:rotate(180deg)}
+.agent-feed-row-body{padding:0 0 6px}
+.agent-feed-row-body .action-detail{border-top:0;background:transparent;padding:2px 8px 8px 28px}
+.agent-feed-media{display:grid;gap:8px;margin-top:8px;padding-left:25px}
+.agent-feed-media-card{border:1px solid var(--line-warm);border-radius:10px;background:#0d1116;overflow:hidden}
+.agent-feed-media-head{display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:8px 10px;border:0;background:transparent;color:#e1ded8;font-size:11.5px;font-weight:600;line-height:1.4;text-align:left;cursor:pointer;transition:background .14s ease}
+.agent-feed-media-head:hover{background:rgba(255,255,255,.03)}
+.agent-feed-media-title{flex:none}
+.agent-feed-media-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8b949f;font:500 10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+.agent-feed-media-hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#7f8792;font-size:10.5px;font-weight:400}
+.agent-feed-media-head .agent-feed-row-chevron{opacity:.65}
+.agent-feed-media-card.is-open .agent-feed-media-head .agent-feed-row-chevron{opacity:.9;transform:rotate(180deg)}
+.agent-feed-media-body{border-top:1px solid var(--line-warm-soft);padding:10px}
+.agent-feed-media-frame{display:block;line-height:0;border:1px solid var(--line-warm-soft);border-radius:8px;overflow:hidden;background:#080b0e}
+.agent-feed-media-frame img,.agent-feed-media-frame video{display:block;width:auto;max-width:100%;max-height:460px;height:auto;margin:0 auto;background:#000}
+.agent-feed-media-frame img{object-fit:contain}
+.agent-feed-media-caption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;color:#8f98a2;font-size:10.5px;line-height:1.5}
+.agent-feed-media-prompt{flex:1 1 220px;min-width:0;overflow-wrap:anywhere;color:#aaa39a}
+.agent-feed-media-caption a{display:inline-flex;align-items:center;gap:4px;flex:none;color:#c2b08f;text-decoration:none;font-size:10.5px}
+.agent-feed-media-caption a:hover{color:#f0e5d2;text-decoration:underline}
+/* Результаты поиска в интернете: найденные сайты отдельными строками с заголовком и адресом. */
+.action-links{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.action-links li{display:grid;gap:2px;padding:7px 9px;border:1px solid var(--line-warm-soft);border-radius:7px;background:#0a0e12}
+.action-links a{display:inline-flex;align-items:center;gap:4px;justify-self:start;color:#cfbd9c;font-size:11px;font-weight:600;line-height:1.45;text-decoration:none;overflow-wrap:anywhere}
+.action-links a:hover{color:#f0e4cf;text-decoration:underline}
+.action-links span{color:#76818d;font:10px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.action-links p{margin:2px 0 0;color:#98a1ac;font-size:10.5px;line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:650px){.agent-feed-group{margin-top:-6px}.agent-feed-media{padding-left:0}.agent-feed-row-body .action-detail{padding-left:8px}}
+@media(prefers-reduced-motion:reduce){.agent-feed-live-dot{animation:none}.agent-feed-head-chevron,.agent-feed-row-chevron{transition:none}}
 /* На телефоне две кнопки GitHub не помещаются рядом с заголовком «Изменений»: они переезжают
    на свою строку целиком, а не сжимают название до пары букв. */
 /* Короткие подписи кнопок GitHub: на телефоне полные названия переносятся на вторую строку
@@ -3334,6 +3363,17 @@ button,textarea{font:inherit}button{color:inherit}
 .file-editor{display:flex;flex-direction:column;overflow:hidden;min-height:0}
 .editor-head{justify-content:space-between;gap:10px}
 .editor-head>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editor-toolbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 10px;border-bottom:1px solid var(--line-warm-soft);background:#0d1115}
+.editor-tool{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 8px;border:1px solid var(--line-warm-soft);border-radius:6px;background:#12161b;color:#aeb4bd;font:inherit;font-size:9.5px;font-weight:550;line-height:1;white-space:nowrap;cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.editor-tool svg{flex:none}
+.editor-tool:hover{border-color:var(--line-warm-strong);background:#191e25;color:#eef0f2}
+.editor-tool.is-active{border-color:#6b5835;background:#231c12;color:#e6d4b0}
+.editor-tool.is-done{border-color:#4d6144;background:#151c13;color:#c9d9bd}
+.editor-tool:focus-visible{outline:2px solid var(--camo-line-strong);outline-offset:2px}
+.editor-tool-error{color:#d99b9b;font-size:9.5px}
+.editor-copy-live{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.file-editor-body.is-wrap .file-gutter{display:none}
+.file-editor-body.is-wrap .file-source{padding-left:14px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden}
 .editor-actions{display:flex;align-items:center;gap:8px;flex:none}
 .editor-dirty{font-size:9.5px;color:#c9a86a}
 .editor-saved{display:flex;align-items:center;gap:3px;font-size:9.5px;color:#bfa87f}
@@ -3467,7 +3507,8 @@ button,textarea{font:inherit}button{color:inherit}
 .tooltip-bubble{position:fixed;z-index:140;max-width:min(240px,calc(100vw - 16px));padding:5px 8px;border:1px solid #4a4235;border-radius:6px;background:linear-gradient(180deg,#201b13,#16130e);color:#e5e4e2;font-size:9.5px;line-height:1.45;letter-spacing:.003em;box-shadow:0 8px 20px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.04);pointer-events:none;animation:tooltip-in .12s ease both}
 .tooltip-bubble code{padding:0 3px;border-radius:3px;background:#120f0a;color:#d3cdc2;font-size:8.5px}
 @keyframes tooltip-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.tooltip-bubble{animation:none}.hint-trigger{transition:none}}
+@media(prefers-reduced-motion:reduce){
+  .tooltip-bubble{animation:none}.hint-trigger{transition:none}.editor-tool{transition:none}}
 @media(max-width:650px){.tooltip-bubble{max-width:min(220px,calc(100vw - 16px));padding:5px 7px;font-size:9px}}
 
 @media(max-width:650px){
@@ -3544,12 +3585,14 @@ button,textarea{font:inherit}button{color:inherit}
 .tasks-undo .icon-button{width:24px;height:24px;color:#7f8792}
 .tasks-panel{position:relative}
 
-/* Действия под ответом агента: не конкурируют с текстом — тонкая строка, видна всегда, но
-   гаснет до наведения. Так «Копировать» не нужно искать в контекстном меню, а «В задачи»
-   объясняет, что список уйдёт в общий TASKS.md, который агент прочитает по запросу. */
-.message-actions{display:flex;align-items:center;gap:2px;margin:9px 0 -2px;padding-top:7px;border-top:1px solid var(--line-warm-soft);opacity:.62;transition:opacity .16s ease}
+/* Действия под репликой: не конкурируют с текстом — тонкая строка без рамки, видна всегда,
+   но гаснет до наведения. У агента это «Копировать» и «В задачи», у пользователя — значки
+   «скопировать», «отправить ещё раз» и «редактировать». */
+.message-actions{display:flex;align-items:center;gap:2px;margin:6px 0 0;opacity:.62;transition:opacity .16s ease}
+.message-actions-user{justify-content:flex-end}
 .message-row:hover .message-actions,.message-actions:focus-within{opacity:1}
 .message-action{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:transparent;color:#858e99;font-size:10px;cursor:pointer;transition:background .14s ease,border-color .14s ease,color .14s ease}
+.message-action-icon{width:24px;padding:0;justify-content:center}
 .message-action:hover{background:#171b21;border-color:var(--line-warm);color:#e2e6ea}
 .message-action:disabled{cursor:default;opacity:.65}
 .message-action svg{flex:none;color:#a69578}
@@ -4948,14 +4991,25 @@ button,textarea{font:inherit}button{color:inherit}
   .file-browser .file-tree{width:100%;max-height:none;border-right:0;border-bottom:0;flex:1;min-height:0}
   .file-browser.is-browsing .file-editor-pane{display:none}
   .file-browser.editing .file-tree{display:none}
-  .file-browser.editing .file-editor-pane{flex:1;height:auto;min-height:0}
+  .file-browser.editing .file-editor-pane{flex:1;height:auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
   .file-editor-pane{height:auto;min-height:0}
-  .file-editor{height:auto!important;min-height:0}
+  /* Редактор занимает всю оставшуюся высоту: иначе textarea упиралась в min-height и код обрезался. */
+  .file-editor{flex:1 1 auto;height:auto!important;min-height:0}
+  .file-editor-body{flex:1 1 auto;min-height:0}
+  .editor-head{height:auto;min-height:38px;padding:5px 8px;gap:6px}
+  .editor-path{font-size:11px}
+  .editor-actions{gap:5px}
+  .editor-dirty,.editor-saved{display:none}
+  .editor-revert{height:28px!important;padding:0 8px!important;font-size:10px!important}
+  .editor-save{height:28px;padding:0 10px;font-size:10.5px}
+  .editor-toolbar{padding:6px 8px;gap:5px}
+  .editor-tool{height:30px;padding:0 9px;font-size:10px}
   .file-placeholder{padding:26px 16px}
   .file-statusbar{font-size:9px;gap:8px}
-  .file-source{font-size:16px;line-height:1.55;padding:10px 10px 10px 8px}
-  .file-gutter{font-size:10px;line-height:1.55}
-  .file-gutter span{height:24.8px}
+  .file-source{min-height:0;font-size:16px;line-height:1.55;padding:10px 10px 10px 8px}
+  .file-gutter{font-size:10px;line-height:24.8px;padding:10px 6px}
+  .file-gutter span{height:24.8px;line-height:24.8px}
+  .file-editor-body.is-wrap .file-source{padding-left:10px}
   .file-dialog{width:100%;max-height:calc(100dvh - 32px);overflow:auto}
   .file-dialog-field input{font-size:16px}
 }
@@ -5635,3 +5689,25 @@ button,textarea{font:inherit}button{color:inherit}
 .invite-actions{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center}
 .invite-actions .send-button,.invite-actions .ghost-button{width:auto;min-width:0;height:32px;padding:0 13px;font-size:12px}
 @media(max-width:800px){.collaboration-grid{grid-template-columns:1fr;padding-bottom:8px}.collaboration-panel{padding:12px 12px 20px}.file-conflict{flex-direction:column;align-items:stretch}.collaboration-link-row{flex-wrap:wrap}.collaboration-link-row input{flex-basis:100%}}
+/* Превью ленты действий (agent-preview.html): только локальный просмотр, в приложение не входит. */
+.agent-preview-app{background:#0b0d10}
+.agent-preview-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;padding:10px 18px;border-bottom:1px solid var(--line-warm);background:#0e1217}
+.agent-preview-bar-title{display:flex;align-items:center;gap:10px;min-width:0}
+.agent-preview-badge{flex:none;display:grid;place-items:center;width:28px;height:28px;border:1px solid rgba(216,178,122,.32);border-radius:9px;background:rgba(216,178,122,.1);color:#e0bc7c}
+.agent-preview-bar-title strong{display:block;color:#f0f2f5;font-size:12.5px;font-weight:650;line-height:1.35}
+.agent-preview-bar-title small{display:block;color:#808995;font-size:10.5px;line-height:1.4}
+.agent-preview-tabs{display:flex;gap:4px;padding:3px;border:1px solid var(--line-warm);border-radius:9px;background:#0a0d11}
+.agent-preview-tabs button{height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#8f98a3;font-size:11px;font-weight:550;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease}
+.agent-preview-tabs button:hover{color:#d8dde3}
+.agent-preview-tabs button.active{background:#1d1810;color:#e7d6b7;box-shadow:inset 0 0 0 1px rgba(207,188,156,.22)}
+.agent-preview-workspace{flex:1;min-height:0;display:flex;flex-direction:column}
+.agent-preview-projectbar{flex:none;display:flex;align-items:center;gap:10px;padding:9px 18px;border-bottom:1px solid var(--line-warm-soft);background:#0c0f13;font-size:11px}
+.agent-preview-project-name{color:#e4e7ea;font-weight:600}
+.agent-preview-project-meta{color:#737c87}
+.agent-preview-app .chat{background:radial-gradient(900px 420px at 72% -10%,rgba(140,96,48,.09),transparent 62%),#0b0d10}
+.agent-preview-app .messages{padding-top:26px;padding-bottom:26px}
+.agent-preview-composer textarea{color:#e8eaed}
+.agent-preview-demo-notice{font-size:11px;line-height:1.5}
+.agent-preview-app .send-button:disabled{opacity:.45;cursor:default}
+@media(max-width:650px){.agent-preview-bar{padding:9px 12px}.agent-preview-bar-title small{display:none}.agent-preview-projectbar{padding:8px 12px}.agent-preview-app .messages{padding:18px 12px}}
+

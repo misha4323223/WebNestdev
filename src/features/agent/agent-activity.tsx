@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState, type UIEvent } from "react";
+import { useEffect, useState, type UIEvent } from "react";
 import { stepParts } from "./step-parts";
+import { isAgentInternalTool } from "../../lib/agent-internal-tools";
 import { useStickToBottom } from "./use-stick-to-bottom";
 import {
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
-  CircleAlert,
   CircleCheck,
   CircleDashed,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FileSymlink,
   FileText,
@@ -26,7 +27,6 @@ import {
   LayoutPanelTop,
   ListChecks,
   ListTree,
-  LoaderCircle,
   MonitorCheck,
   MousePointerClick,
   Newspaper,
@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import type { AgentAction, ChatMessage, PlanState } from "../../lib/types";
 import { NestLoader } from "../../components/NestLoader";
-import { PulseTrace } from "../../components/PulseTrace";
+import { PlanProgressCheck } from "./PlanProgressCheck";
 import { commandLines, diffLines, fileLines, previewToText, readLines, textLines, type CodePreview } from "./agent-diff";
 import { t as tr, tp as trp, formatNumber } from "../../lib/i18n/translate";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -88,6 +88,7 @@ const TOOL_ICONS: Record<string, ActionEntry> = {
   "browser.inspect": { icon: ScanSearch, labelKey: "agent.tool.browser.inspect" },
   "browser.runtime": { icon: MonitorCheck, labelKey: "agent.tool.browser.runtime" },
   "browser.scenario": { icon: MousePointerClick, labelKey: "agent.tool.browser.scenario" },
+  "browser.screenshot": { icon: Camera, labelKey: "agent.tool.browser.screenshot" },
   // Поиск и чтение страниц — тот же интернет, но разные действия: лупа и газета, как у остальных
   // инструментов, чтобы в списке было видно, что агент искал, а что читал найденное.
   "web.search": { icon: Search, labelKey: "agent.tool.web.search" },
@@ -174,7 +175,7 @@ export function deriveActions(messages: ChatMessage[]): AgentAction[] {
   for (const message of messages) {
     if (message.role !== "assistant" || !message.tool_calls) continue;
     for (const call of message.tool_calls) {
-      if (call.name === "plan.update") continue;
+      if (call.name === "plan.update" || isAgentInternalTool(call.name)) continue;
       const result = results.get(call.id);
       const before = call.name === "fs.write" || call.name === "fs.edit" || call.name === "fs.delete"
         ? knownFileContent(actions, filePathOf(call.arguments))
@@ -430,7 +431,7 @@ export function PlanPanel({ plan, collapsed, onToggle }: { plan: PlanState } & P
           {item.status === "done"
             ? <CircleCheck size={14}/>
             : item.status === "in_progress"
-              ? <LoaderCircle size={14} className="agent-spin"/>
+              ? <PlanProgressCheck/>
               : <CircleDashed size={14}/>}
         </span>
         <span className="plan-text">
@@ -454,6 +455,8 @@ type ActionDetailData = {
   imageAlt?: string;
   /** Ролик из результата video.generate: показывается плеером, а не картинкой. */
   videoUrl?: string;
+  /** Найденные сайты: заголовок, адрес и краткое описание результата поиска. */
+  links?: Array<{ title: string; url: string; snippet?: string }>;
 };
 
 /**
@@ -629,13 +632,185 @@ function actionDetail(action: AgentAction): ActionDetailData {
     };
   }
 
-  if (action.name === "fs.list" && Array.isArray(action.output)) {
-    const text = action.output.map(item => {
-      const entry = asRecord(item);
-      const name = stringValue(entry.name);
-      return (entry.type === "directory" ? "📁 " : "📄 ") + name;
+  if (action.name === "fs.grep") {
+    const pattern = stringValue(input.pattern);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.grep"),
+      note: pattern || undefined,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    const matches = Array.isArray(output.matches) ? output.matches.map(asRecord) : [];
+    const files = typeof output.fileCount === "number" ? output.fileCount : new Set(matches.map(match => stringValue(match.file))).size;
+    const text = matches.map(match => {
+      const file = stringValue(match.file);
+      const line = typeof match.line === "number" ? ":" + match.line : "";
+      const column = typeof match.column === "number" ? ":" + match.column : "";
+      return (file ? file + line + column + "  " : "") + stringValue(match.text);
     }).join("\n");
-    return { title: tr("agent.detail.directory"), note: trp("agent.unit.items", action.output.length), preview: textLines(text), copyText: text };
+    return {
+      title: tr("agent.feed.detail.grep"),
+      note: tr("agent.feed.detail.grepNote", { pattern, count: matches.length, files }),
+      ...(text ? { preview: textLines(text), copyText: text } : {}),
+      empty: matches.length ? undefined : tr("agent.feed.detail.noMatches"),
+    };
+  }
+
+  if (action.name === "fs.outline") {
+    const file = stringValue(input.path);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.outline"),
+      note: file || undefined,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    if (output.supported === false) return {
+      title: tr("agent.feed.detail.outline"),
+      note: file || undefined,
+      empty: stringValue(output.hint) || tr("agent.detail.noText"),
+    };
+    const symbols = Array.isArray(output.symbols) ? output.symbols.map(asRecord) : [];
+    const sources = symbols.map(symbol => stringValue(symbol.source)).filter(Boolean);
+    const text = sources.length
+      ? sources.join("\n\n")
+      : symbols.map(symbol => {
+          const container = stringValue(symbol.container);
+          const line = typeof symbol.line === "number" ? symbol.line + ": " : "";
+          const kind = stringValue(symbol.kind);
+          return line + (kind ? kind + " " : "") + (container ? container + "." : "") + stringValue(symbol.name);
+        }).join("\n");
+    return {
+      title: tr("agent.feed.detail.outline"),
+      note: [file, trp("agent.unit.items", symbols.length)].filter(Boolean).join(" · "),
+      ...(text ? { preview: textLines(text), copyText: text } : {}),
+      empty: symbols.length ? undefined : tr("agent.feed.detail.noMatches"),
+    };
+  }
+
+  if (action.name === "web.search") {
+    const query = stringValue(input.query);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.webSearch"),
+      note: query || undefined,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    const results = Array.isArray(output.results) ? output.results.map(asRecord) : [];
+    const links = results.map(result => ({
+      title: stringValue(result.title) || stringValue(result.url),
+      url: stringValue(result.url),
+      snippet: stringValue(result.snippet),
+    })).filter(link => /^https?:\/\//i.test(link.url));
+    const copyText = links.map(link => link.title + "\n" + link.url + (link.snippet ? "\n" + link.snippet : "")).join("\n\n");
+    return {
+      title: tr("agent.feed.detail.webSearch"),
+      note: query ? tr("agent.feed.detail.webSearchNote", { query, count: links.length }) : undefined,
+      ...(links.length ? { links } : {}),
+      ...(copyText ? { copyText } : {}),
+      empty: links.length ? undefined : tr("agent.feed.detail.noMatches"),
+    };
+  }
+
+  if (action.name === "web.read") {
+    const pageUrl = stringValue(output.url) || stringValue(input.url);
+    const text = stringValue(output.text);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.page"),
+      note: stringValue(input.url) || undefined,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    return {
+      title: tr("agent.feed.detail.page"),
+      note: [stringValue(output.title), pageUrl].filter(Boolean).join(" · "),
+      ...(text ? { preview: textLines(text), copyText: text } : {}),
+      empty: text ? undefined : tr("agent.detail.noText"),
+    };
+  }
+
+  if (action.name === "browser.open") {
+    const pageUrl = stringValue(output.url) || stringValue(input.path) || "/";
+    const status = typeof output.status === "number" ? "HTTP " + output.status : "";
+    const body = stringValue(output.body);
+    const imageUrl = screenshotUrlOf(output);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.browserOpen"),
+      note: pageUrl,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    return {
+      title: tr("agent.feed.detail.browserOpen"),
+      note: [pageUrl, status].filter(Boolean).join(" · "),
+      ...(body ? { preview: textLines(body), copyText: body } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      empty: body || imageUrl ? undefined : tr("agent.detail.noText"),
+    };
+  }
+
+  if (action.name === "browser.inspect") {
+    const pageUrl = stringValue(output.url) || stringValue(input.path) || "/";
+    const status = typeof output.status === "number" ? "HTTP " + output.status : "";
+    const payload = action.output !== undefined ? action.output : action.input;
+    const text = prettyValue(payload);
+    return {
+      title: tr("agent.feed.detail.browserInspect"),
+      note: [pageUrl, status].filter(Boolean).join(" · "),
+      preview: text ? textLines(text) : undefined,
+      copyText: text || undefined,
+      empty: tr("agent.detail.noText"),
+    };
+  }
+
+  if (action.name === "browser.runtime") {
+    const pageUrl = stringValue(output.url) || stringValue(input.path) || "/";
+    const imageUrl = screenshotUrlOf(output);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.browserCheck"),
+      note: pageUrl,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    const text = [
+      stringValue(output.diagnostic),
+      ...(Array.isArray(output.failures) ? output.failures.map(stringValue).filter(Boolean).map(item => "! " + item) : []),
+      ...(Array.isArray(output.pageErrors) ? output.pageErrors.map(stringValue).filter(Boolean).map(item => "! " + item) : []),
+    ].filter(Boolean).join("\n");
+    return {
+      title: tr("agent.feed.detail.browserCheck"),
+      note: [stringValue(output.title), pageUrl].filter(Boolean).join(" · "),
+      ...(text ? { preview: textLines(text), copyText: text } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      empty: text || imageUrl ? undefined : tr("agent.detail.noText"),
+    };
+  }
+
+  if (action.name === "browser.screenshot") {
+    const imageUrl = screenshotUrlOf(output);
+    const diagnostic = stringValue(output.diagnostic);
+    if (action.output === undefined) return {
+      title: tr("agent.feed.detail.screenshot"),
+      note: stringValue(input.path) || "/",
+      empty: tr("agent.detail.waitingResult"),
+    };
+    return {
+      title: tr("agent.feed.detail.screenshot"),
+      note: [stringValue(output.viewport), stringValue(output.path) || stringValue(input.path)].filter(Boolean).join(" · "),
+      ...(imageUrl ? { imageUrl, imageAlt: tr("agent.detail.screenshotAlt") } : {}),
+      ...(diagnostic ? { preview: textLines(diagnostic), copyText: diagnostic } : {}),
+      empty: imageUrl || diagnostic ? undefined : tr("agent.detail.noText"),
+    };
+  }
+
+  if (action.name === "fs.list") {
+    const dir = stringValue(input.path) || ".";
+    if (action.output === undefined) return {
+      title: tr("agent.detail.directory"),
+      note: dir,
+      empty: tr("agent.detail.waitingResult"),
+    };
+    if (Array.isArray(action.output)) {
+      const text = action.output.map(item => {
+        const entry = asRecord(item);
+        const name = stringValue(entry.name);
+        return (entry.type === "directory" ? "📁 " : "📄 ") + name;
+      }).join("\n");
+      return { title: tr("agent.detail.directory"), note: [dir, trp("agent.unit.items", action.output.length)].filter(Boolean).join(" · "), preview: textLines(text), copyText: text };
+    }
   }
 
   const payload = action.output !== undefined ? action.output : action.input;
@@ -685,15 +860,7 @@ function AsyncScreenshot({ src, alt }: { src: string; alt: string }) {
   </a>;
 }
 
-/** Миниатюра в строке действия: если файла нет, строку показываем без картинки. */
-function ActionThumb({ src, alt }: { src: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [src]);
-  if (failed) return null;
-  return <img className="action-thumb" src={src} alt={alt} loading="lazy" onError={() => setFailed(true)}/>;
-}
-
-function ActionDetailView({ action }: { action: AgentAction }) {
+export function ActionDetailView({ action }: { action: AgentAction }) {
   const detail = actionDetail(action);
   const [copied, setCopied] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: action.id is a trigger: opening another action resets the copied state
@@ -719,6 +886,13 @@ function ActionDetailView({ action }: { action: AgentAction }) {
     {detail.videoUrl && <div className="action-screenshot">
       <video src={detail.videoUrl} controls preload="metadata" aria-label={tr("agent.image.videoAlt")}/>
     </div>}
+    {detail.links && detail.links.length > 0 && <ul className="action-links">
+      {detail.links.map((link, index) => <li key={link.url + ":" + index}>
+        <a href={link.url} target="_blank" rel="noreferrer">{link.title || link.url} <ExternalLink size={10}/></a>
+        <span>{link.url}</span>
+        {link.snippet && <p>{link.snippet}</p>}
+      </li>)}
+    </ul>}
     {detail.preview && lines.length > 0 && <div className="action-code" role="region" aria-label={detail.title}>
       {lines.map((line, index) => <div key={line.line + ":" + index} className={"code-line code-" + line.kind}>
         <span className="code-no">{line.line}</span>
@@ -729,93 +903,6 @@ function ActionDetailView({ action }: { action: AgentAction }) {
     </div>}
     {detail.empty && (!detail.preview || lines.length === 0) && <p className="action-detail-empty">{detail.empty}</p>}
   </div>;
-}
-
-/** «1 действие / 2 действия / 5 действий»: счётчик в шапке читается как фраза, а не как число. */
-function actionCountLabel(count: number) {
-  return trp("agent.unit.actions", count);
-}
-
-/**
- * Действия агента — док под полем ввода, а не панель над ним: это статус текущей работы, и он
- * должен стоять там, где уже находится рука. Разворачивается вверх, поверх переписки, и
- * закрывается нажатием в любом месте вне дока — не только своей стрелкой.
- */
-export function ActionsDock({ actions, running, open, onOpenChange }: {
-  actions: AgentAction[];
-  running: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { t } = useI18n();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const listRef = useRef<HTMLUListElement | null>(null);
-  const failed = actions.filter(action => action.status === "failed").length;
-  // В свёрнутой строке показываем не абстрактное «выполняется», а последнее действие агента:
-  // так видно, что именно он делает прямо сейчас, не раскрывая весь список.
-  const current = [...actions].reverse().find(action => action.status === "running");
-  const currentLabel = current ? describeAction(current.name).label + (current.target ? " · " + current.target : "") : t("agent.dock.starting");
-  // Открытый список держится у последнего действия: агент пишет сверху вниз, и новое должно быть
-  // видно без ручной прокрутки.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: actions.length is a trigger: a new action should scroll the open list to the end
-  useEffect(() => {
-    if (!open) return;
-    const box = listRef.current;
-    if (box) box.scrollTop = box.scrollHeight;
-  }, [open, actions.length]);
-
-  return <>
-    {open && <div className="actions-popover" id="agent-actions-popover" role="region" aria-label={t("agent.dock.aria")}>
-      <div className="actions-popover-head">
-        <span className="eyebrow">{t("agent.dock.eyebrow")}</span>
-        <span className="actions-popover-count">{actions.length ? actionCountLabel(actions.length) : t("agent.dock.empty")}</span>
-        <button type="button" className="icon-button" onClick={() => onOpenChange(false)} title={t("agent.dock.collapse")} aria-label={t("agent.dock.collapseAria")}><ChevronDown size={14}/></button>
-      </div>
-      <ul className="actions-popover-list" ref={listRef}>
-      {actions.map(action => {
-        const { icon: Icon, label } = describeAction(action.name);
-        const expanded = openId === action.id;
-        const detailId = "action-detail-" + action.id;
-        // Снимок виден в самой строке действия: человек не должен раскрывать вызов, чтобы
-        // посмотреть, как выглядит страница после проверки.
-        // У ролика миниатюры нет: <img> по адресу mp4 показал бы битую картинку.
-        const thumbUrl = screenshotUrlOf(asRecord(action.output)) || (action.name === "video.generate" ? "" : generatedImageUrlOf(asRecord(action.output)));
-        return <li key={action.id} className={"action-row action-" + action.status + (expanded ? " action-open" : "")}>
-          <button type="button" className="action-summary" onClick={() => setOpenId(expanded ? null : action.id)} aria-expanded={expanded} aria-controls={detailId}>
-            <span className="action-chevron">{expanded ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}</span>
-            <span className="action-icon"><Icon size={13}/></span>
-            <span className="action-label">{label}</span>
-            {action.target && <code className="action-target" title={action.target}>{action.target}</code>}
-            {thumbUrl && <ActionThumb src={thumbUrl} alt={t(action.name === "image.generate" ? "agent.dock.generatedImage" : "agent.detail.screenshot")}/>}
-            <span className="action-status">
-              {action.status === "running"
-                ? <LoaderCircle size={12} className="agent-spin"/>
-                : action.status === "failed"
-                  ? <CircleAlert size={12}/>
-                  : action.status === "skipped"
-                    ? <CircleDashed size={12}/>
-                    : <CircleCheck size={12}/>}
-              {action.status !== "running" && typeof action.durationMs === "number" && <small>{t("agent.unit.seconds", { value: (action.durationMs / 1000).toFixed(1) })}</small>}
-            </span>
-          </button>
-          {expanded && <div id={detailId}><ActionDetailView action={action}/></div>}
-        </li>;
-      })}
-      </ul>
-    </div>}
-    <button type="button" className={"actions-dock-trigger" + (open ? " open" : "")} onClick={() => onOpenChange(!open)} aria-expanded={open} aria-controls="agent-actions-popover" title={t(open ? "agent.dock.hide" : "agent.dock.show")}>
-      <PulseTrace className={running ? "actions-dock-live" : ""}/>
-      <strong>{t("agent.dock.title")}</strong>
-      {actions.length > 0 && <span className="actions-dock-meta">{actionCountLabel(actions.length)}</span>}
-      <span className={"actions-dock-state" + (running ? " live" : "")} aria-live="polite">
-        {running
-          ? <><i className="actions-dock-pulse"/><span>{currentLabel}</span></>
-          : t("agent.dock.done")}
-      </span>
-      {failed > 0 && <span className="actions-dock-error" title={t("agent.dock.errors", { count: failed })} aria-label={t("agent.dock.errors", { count: failed })}><CircleAlert size={12}/>{failed}</span>}
-      <ChevronUp size={13} className="actions-dock-chevron"/>
-    </button>
-  </>;
 }
 
 /**

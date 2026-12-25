@@ -51,3 +51,4 @@ import "./seo-tools.js";
 import "./seo-check.js";
 import "./view-image-tools.js";
 import "./ui-tools.js";
+import "./platform-report-tools.js";

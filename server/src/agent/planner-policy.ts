@@ -32,6 +32,8 @@ const PLANNER_READ_TOOLS = new Set([
   "note.find", "chat.history",
   "plan.update", "plan.milestones", "question.ask",
   "ui.render", "agent.scout",
+  // Внутренний отчёт об ошибке платформы не меняет проект, аккаунт, план или внешние системы.
+  "platform.report",
 ]);
 
 /**

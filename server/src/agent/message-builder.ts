@@ -3,6 +3,7 @@ import type { MobileBuildIntent } from "../expo/mobile-build-intent.js";
 import { CHAT_SCREENSHOT_RULES } from "./chat-screenshot-rules.js";
 import { MOBILE_TOOL_RULES } from "./expo-tool-rules.js";
 import { PLATFORM_PUBLISH_RULES } from "./platform-publish-rules.js";
+import { PLATFORM_ERROR_RULES } from "./platform-error-rules.js";
 
 /**
  * Развёртывание нельзя вести только по `plan.update`: тот живёт один запуск. Этот блок делает
@@ -114,7 +115,7 @@ export const VERIFICATION_STOP_RULES =
  * инструменты без самой группы не отправляется.
  */
 export const SYSTEM_PROMPT = CORE_PROMPT + MOBILE_TOOL_RULES + DEPLOYMENT_RULES + PLATFORM_PUBLISH_RULES +
-  SCOUT_RULES + MEDIA_RULES + INTERACTIVE_UI_RULES + PLATFORM_RULES + PREVIEW_RUNTIME_RULES + SEO_RULES + SELF_CHECK_RULES + VERIFICATION_STOP_RULES;
+  SCOUT_RULES + MEDIA_RULES + INTERACTIVE_UI_RULES + PLATFORM_RULES + PLATFORM_ERROR_RULES + PREVIEW_RUNTIME_RULES + SEO_RULES + SELF_CHECK_RULES + VERIFICATION_STOP_RULES;
 
 /**
  * Planner mode is a real product mode: the user asked for a plan, so the run must not

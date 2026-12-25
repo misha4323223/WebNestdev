@@ -31,7 +31,7 @@ const CORE_TOOLS = [
   "browser.open", "browser.inspect",
   "image.view", "image.inspect", "image.generate", "video.generate", "ui.render",
   "note.remember", "note.find", "chat.history",
-  "plan.update", "question.ask", "design.theme", "secrets.request",
+  "plan.update", "question.ask", "design.theme", "secrets.request", "platform.report",
   "agent.scout",
 ] as const;
 

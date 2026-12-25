@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { RefObject } from "react";
 import { MessageRow, type MessageRowHandlers, type MessageRowProps } from "./MessageRow";
-import type { ChatImage } from "./agent-activity";
 import type { ChatMessage } from "../../lib/types";
 import type { UiBlock } from "../../lib/ui-blocks";
 
@@ -11,7 +10,8 @@ function messageHandlers(overrides: Partial<MessageRowHandlers> = {}): RefObject
     current: {
       copyAnswer: vi.fn(),
       answerToTasks: vi.fn(),
-      toggleInterim: vi.fn(),
+      resendUserMessage: vi.fn(),
+      editUserMessage: vi.fn(),
       sendUiAction: vi.fn(),
       prepareRollback: vi.fn(),
       rollbackChanges: vi.fn(),
@@ -27,16 +27,12 @@ function rowProps(overrides: Partial<MessageRowProps> = {}): MessageRowProps {
     index: 0,
     live: false,
     covered: false,
-    interim: false,
-    expanded: false,
     copied: false,
     tasks: false,
     tasksBusy: false,
     jumped: false,
     rollbackBusy: false,
-    chatImages: new Map<ChatMessage, ChatImage[]>(),
     chatUi: new Map<ChatMessage, UiBlock[]>(),
-    liveImages: [],
     projectId: "p1",
     running: false,
     handlers: messageHandlers(),
@@ -78,15 +74,37 @@ describe("MessageRow", () => {
     expect(container.querySelector(".message-row")).toBeTruthy();
   });
 
-  it("отдаёт текст ответа обработчику копирования", () => {
+  it("под ответом показывает «Копировать» и «В задачи», в том числе для промежуточного текста", () => {
     const copyAnswer = vi.fn();
+    const answerToTasks = vi.fn();
     const { container } = render(<MessageRow {...rowProps({
-      message: { role: "assistant", content: "готово" },
-      handlers: messageHandlers({ copyAnswer }),
+      message: { role: "assistant", content: "Промежуточный текст шага" },
+      handlers: messageHandlers({ copyAnswer, answerToTasks }),
     })}/>);
-    const button = container.querySelector(".message-actions button");
-    expect(button).toBeTruthy();
-    fireEvent.click(button as HTMLElement);
-    expect(copyAnswer).toHaveBeenCalledWith(0, "готово");
+    expect(screen.queryByText("Промежуточный ответ")).toBeNull();
+    const copy = screen.getByTitle("Скопировать ответ целиком");
+    fireEvent.click(copy);
+    expect(copyAnswer).toHaveBeenCalledWith(0, "Промежуточный текст шага");
+    const tasks = screen.getByTitle("Добавить список из ответа в TASKS.md — агент прочитает его по запросу");
+    expect(tasks.textContent).toContain("В задачи");
+    fireEvent.click(tasks);
+    expect(answerToTasks).toHaveBeenCalledWith(0, "Промежуточный текст шага");
+    expect(container.querySelector(".message-interim")).toBeNull();
+  });
+
+  it("под сообщением пользователя показывает значки копировать, отправить ещё раз и редактировать", () => {
+    const copyAnswer = vi.fn();
+    const resendUserMessage = vi.fn();
+    const editUserMessage = vi.fn();
+    render(<MessageRow {...rowProps({
+      message: { role: "user", content: "Сделай кнопку" },
+      handlers: messageHandlers({ copyAnswer, resendUserMessage, editUserMessage }),
+    })}/>);
+    fireEvent.click(screen.getByRole("button", { name: "Скопировать сообщение" }));
+    expect(copyAnswer).toHaveBeenCalledWith(0, "Сделай кнопку");
+    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение ещё раз" }));
+    expect(resendUserMessage).toHaveBeenCalledWith(0, "Сделай кнопку");
+    fireEvent.click(screen.getByRole("button", { name: "Редактировать: вернуть текст в поле ввода" }));
+    expect(editUserMessage).toHaveBeenCalledWith(0, "Сделай кнопку");
   });
 });
