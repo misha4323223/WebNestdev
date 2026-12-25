@@ -56,7 +56,7 @@ export type CloudVersionInput = {
   executionTimeout: string;
   /** Пакет из бакета Yandex Object Storage (большие ZIP). */
   package?: { bucketName: string; objectName: string; sha256: string };
-  /** ZIP целиком в base64 (до 3,5 МБ) — без бакета. */
+  /** ZIP целиком в base64 (до 50 МБ строки) — без бакета. */
   content?: string;
   description?: string;
 };

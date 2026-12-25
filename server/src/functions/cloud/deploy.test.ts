@@ -11,6 +11,7 @@ import {
 import type { FunctionReleaseManifest } from "../build.js";
 import type { CloudFunctionsClient } from "./api.js";
 import type { CloudFunctionsConfig } from "./config.js";
+import { CLOUD_PACKAGE_INLINE_MAX_BYTES } from "./package.js";
 import {
   deploySiteRelease,
   reconcileCloudDeployments,
@@ -157,7 +158,7 @@ test("deploySiteRelease создаёт функцию, версию с тего�
 
 test("маленький пакет уходит версией в content, без загрузки в бакет", async () => {
   await withWorkspace(async functionsDir => {
-    const h = harness(2.5 * 1024 * 1024);
+    const h = harness(CLOUD_PACKAGE_INLINE_MAX_BYTES);
     const result = await deploySiteRelease({
       site: { siteId: "site-1", slug: "demo" }, releaseId: "rel-1", manifest, functionsDir,
     }, h.deps);
