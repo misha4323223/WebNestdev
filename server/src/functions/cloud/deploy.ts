@@ -14,7 +14,7 @@ import {
   type ReleaseCloudDeployment,
 } from "../../hosting/cloud-deployments.js";
 import type { FunctionReleaseManifest } from "../build.js";
-import { CloudApiError, createCloudFunctionsClient, type CloudFunctionsClient } from "./api.js";
+import { CloudApiError, createCloudFunctionsClient, type CloudFunctionResource, type CloudFunctionsClient } from "./api.js";
 import { cloudFunctionsConfig, type CloudFunctionsConfig } from "./config.js";
 import { getCloudFunctionsIamToken, resetCloudIamTokenCache } from "./iam.js";
 import {
@@ -107,10 +107,16 @@ function errorText(error: unknown) {
 
 async function ensureFunction(deps: CloudDeployDeps, siteId: string): Promise<string> {
   const record = await getSiteCloudFunction(siteId);
-  if (record?.functionId) return record.functionId;
   const name = "wnd-site-" + siteId;
+  let listed: CloudFunctionResource[] | null = null;
+  if (record?.functionId) {
+    // Запись могла остаться от прежнего каталога: функция из неё в текущем каталоге
+    // не видна, и версия ушла бы в чужое облако. При сбое списка доверяем записи.
+    listed = await deps.client.listFunctions(deps.config.folderId).catch(() => null);
+    if (!listed || listed.some(item => item.id === record.functionId)) return record.functionId;
+  }
   let functionId = "";
-  const existing = (await deps.client.listFunctions(deps.config.folderId).catch(() => [])).find(item => item.name === name);
+  const existing = (listed ?? await deps.client.listFunctions(deps.config.folderId).catch(() => [])).find(item => item.name === name);
   if (existing?.id) {
     functionId = existing.id;
   } else {

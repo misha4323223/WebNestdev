@@ -7,6 +7,7 @@ import {
   getReleaseCloudDeployment,
   getSiteCloudFunction,
   setReleaseCloudDeployment,
+  setSiteCloudFunction,
 } from "../../hosting/cloud-deployments.js";
 import type { FunctionReleaseManifest } from "../build.js";
 import type { CloudFunctionsClient } from "./api.js";
@@ -57,11 +58,14 @@ function harness(inlineMaxBytes = 0): Harness {
     calls.push(step);
     if (failOn.step === step) throw new Error("fake failure in " + step);
   };
+  const functions: { id: string; name: string }[] = [];
   const client: CloudFunctionsClient = {
-    listFunctions: async () => [],
+    listFunctions: async () => functions.map(item => ({ ...item })),
     createFunction: async input => {
       check("createFunction");
-      return { id: "fn-" + input.name.replace("wnd-site-", "") };
+      const created = { id: "fn-" + input.name.replace("wnd-site-", ""), name: input.name };
+      functions.push(created);
+      return created;
     },
     createVersion: async input => {
       const source = input.content !== undefined ? "inline:" + input.content.length : input.package?.objectName;
@@ -186,6 +190,20 @@ test("повторная публикация использует ту же ф�
     assert.ok(h.calls.some(call => call === "setTag:ver-2:r-rel-2"));
     assert.equal((await getReleaseCloudDeployment("rel-1"))?.versionId, "ver-1");
     assert.equal((await getReleaseCloudDeployment("rel-2"))?.versionId, "ver-2");
+  });
+});
+
+test("смена каталога: привязка на функцию не из текущего каталога заменяется новой функцией", async () => {
+  await withWorkspace(async functionsDir => {
+    const h = harness();
+    await setSiteCloudFunction({ siteId: "site-1", functionId: "fn-old-folder", functionName: "wnd-site-site-1" });
+    const result = await deploySiteRelease({
+      site: { siteId: "site-1", slug: "demo" }, releaseId: "rel-1", manifest, functionsDir,
+    }, h.deps);
+    assert.equal(result.status, "ready");
+    assert.equal(result.functionId, "fn-site-1");
+    assert.ok(h.calls.includes("createFunction"));
+    assert.equal((await getSiteCloudFunction("site-1"))?.functionId, "fn-site-1");
   });
 });
 
