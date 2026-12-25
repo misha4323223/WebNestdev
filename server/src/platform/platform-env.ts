@@ -14,7 +14,7 @@ import { parseAuthorizedKeyJson, parseServiceAccountKey } from "../yandex/yandex
  * a deployment that never opens the panel behaves exactly as before.
  */
 export type PlatformEnvKind = "secret" | "json-key" | "value" | "url" | "path" | "flag";
-export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "functions" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support" | "showcase" | "abuse";
+export type PlatformEnvGroup = "github" | "gitlab" | "gitverse" | "yandex" | "functions" | "vk" | "sms" | "ai" | "search" | "billing" | "plans" | "mail" | "support" | "showcase" | "abuse" | "nodes";
 
 export type PlatformEnvEntry = {
   name: string;
@@ -228,6 +228,10 @@ export const PLATFORM_ENV_CATALOG: PlatformEnvEntry[] = [
   { name: "SUPPORT_SMTP_PORT", group: "support", label: "Порт SMTP", hint: "Необязательно: по умолчанию 465 (шифрование сразу). Порт 587 с STARTTLS не поддерживается.", kind: "value" },
   { name: "SUPPORT_SMTP_USER", group: "support", label: "Логин SMTP", hint: "Обычно полный адрес ящика.", kind: "value" },
   { name: "SUPPORT_SMTP_PASSWORD", group: "support", label: "Пароль SMTP", hint: "Пароль приложения, а не пароль от почты: Яндекс — «Безопасность» → «Пароли приложений», Mail.ru — «Пароли для внешних приложений», Gmail — «Пароли приложений» (нужна 2FA).", kind: "secret" },
+
+  // Маршрут API панели: какую ноду обслуживает Caddy каждой ноды (docs/ADMIN_API.md). Не
+  // секрет и в форме ключей не показывается: меняется только через /api/admin/nodes/panel-api-route.
+  { name: "PANEL_API_ROUTE", group: "nodes", label: "Маршрут API панели", hint: "Нода, на API которой Caddy отправляет запросы панели, или выключено. Меняется через API админки.", kind: "value", hidden: true },
 ];
 
 /** Names the deployment owns: they are read before the app starts or by compose, so the panel cannot apply them. */
@@ -259,7 +263,7 @@ export type PlatformEnvStatus = {
 type StoredEntry = { value: string; preview: string; updatedAt: string };
 type StoreFile = { version: 1; values: Record<string, StoredEntry> };
 
-const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", functions: "Облачные функции сайтов", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка", showcase: "Витрина", abuse: "Защита хостинга" };
+const GROUP_LABEL: Record<PlatformEnvGroup, string> = { github: "GitHub", gitlab: "GitLab", gitverse: "GitVerse", yandex: "Yandex Cloud", functions: "Облачные функции сайтов", vk: "VK ID", sms: "SMS-провайдеры", ai: "AI-провайдер платформы", search: "Веб-поиск агента", billing: "Оплата (Robokassa)", plans: "Тарифы", mail: "Почта (Yandex Cloud Postbox)", support: "Поддержка", showcase: "Витрина", abuse: "Защита хостинга", nodes: "Узлы" };
 
 export function platformEnvGroupLabel(group: PlatformEnvGroup) {
   return GROUP_LABEL[group];

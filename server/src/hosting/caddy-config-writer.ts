@@ -17,6 +17,8 @@ export const CUSTOM_DOMAINS_CADDY_FILE = "custom-domains.caddy";
 export const HOSTING_MODES_CADDY_FILE = "hosting-modes.map";
 /** Импортируется внутрь wildcard-блока платформенных сайтов. */
 export const HOSTING_REDIRECTS_CADDY_FILE = "hosting-redirects.map";
+/** Маршрут API панели: импортируется внутрь site-блока панели (server/src/panel-api/caddy-map.ts). */
+export const PANEL_API_CADDY_FILE = "panel-api.map";
 
 export function customDomainsCaddyDir(): string {
   const raw = (process.env.CUSTOM_DOMAINS_CADDY_DIR ?? "/srv/caddy-custom").trim();
@@ -37,6 +39,10 @@ export function hostingModesCaddyPath(): string {
 
 export function hostingRedirectsCaddyPath(): string {
   return path.join(customDomainsCaddyDir(), HOSTING_REDIRECTS_CADDY_FILE);
+}
+
+export function panelApiCaddyPath(): string {
+  return path.join(customDomainsCaddyDir(), PANEL_API_CADDY_FILE);
 }
 
 export type WriteCaddyConfigResult = {
@@ -93,4 +99,11 @@ export async function writeHostingRedirectsCaddy(
   options: { dir?: string } = {},
 ): Promise<WriteCaddyConfigResult> {
   return writeCaddyTextFile(HOSTING_REDIRECTS_CADDY_FILE, content, options);
+}
+
+export async function writePanelApiCaddy(
+  content: string,
+  options: { dir?: string } = {},
+): Promise<WriteCaddyConfigResult> {
+  return writeCaddyTextFile(PANEL_API_CADDY_FILE, content, options);
 }

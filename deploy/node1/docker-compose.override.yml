@@ -8,9 +8,9 @@ services:
     # Дверь публичных предпросмотров должна быть доступна с node-2 по приватной сети:
     # вторая реплика проксирует запрос владельцу preview (см. preview/peer-door.ts).
     ports:
-      # API node-1 по приватной сети: Caddy на node-2 отправляет сюда запросы панели,
-      # когда включён PANEL_API_VIA_NODE1=1 (см. deploy/Caddyfile). Порт виден только
-      # на 10.0.0.4 и только между нодами.
+      # API node-1 по приватной сети: сюда идут запросы панели с других нод, когда в админке
+      # выбран API node-1 (или включён прежний PANEL_API_VIA_NODE1=1, см. deploy/Caddyfile
+      # и server/src/panel-api/). Порт виден только на 10.0.0.4 и только между нодами.
       - "10.0.0.4:8787:8787"
       - "10.0.0.4:8788:8788"
       # Приватный внутренний API для owner-routing. Пока routing выключен, дверь не слушает.
@@ -119,3 +119,6 @@ services:
 
   caddy:
     depends_on: []
+    environment:
+      # id ноды для map-файла маршрута API панели (panel-api.map, см. deploy/Caddyfile).
+      WEBNESTDEV_NODE_ID: node-1

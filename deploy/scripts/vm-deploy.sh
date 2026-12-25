@@ -1169,6 +1169,7 @@ ensure_custom_domains_dir(){
   local dir="$CUSTOM_DOMAINS_CADDY_DIR" file="$CUSTOM_DOMAINS_CADDY_DIR/custom-domains.caddy"
   local modes="$CUSTOM_DOMAINS_CADDY_DIR/hosting-modes.map"
   local redirects="$CUSTOM_DOMAINS_CADDY_DIR/hosting-redirects.map"
+  local panelmap="$CUSTOM_DOMAINS_CADDY_DIR/panel-api.map"
   if ! mkdir -p "$dir" 2>/dev/null; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
       sudo -n mkdir -p "$dir"
@@ -1212,11 +1213,29 @@ ensure_custom_domains_dir(){
       fi
     fi
   fi
+  # Маршрут API панели: Caddyfile импортирует map внутри site-блока панели. default "" —
+  # выбор в админке ещё не сохранён, работает прежняя PANEL_API_VIA_NODE1; API перезапишет файл,
+  # когда администратор выберет ноду. Без файла caddy validate отвергнет конфиг.
+  if [ ! -f "$panelmap" ]; then
+    local panelmap_content='# Маршрут API панели: выбор в админке ещё не сохранён — решает PANEL_API_VIA_NODE1 в Caddyfile.
+# Таймер webnestdev-caddy-reload замечает изменение *.map и перечитывает Caddy (до ~30 с).
+map {env.WEBNESTDEV_NODE_ID} {panel_api_upstream} {
+\tdefault ""
+}'
+    if ! printf '%s\n' "$panelmap_content" > "$panelmap" 2>/dev/null; then
+      if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        printf '%s\n' "$panelmap_content" | sudo -n tee "$panelmap" >/dev/null
+      else
+        log "не удалось создать $panelmap"
+        return 1
+      fi
+    fi
+  fi
   # API работает от uid 1000: ему нужна запись в каталог для атомарного rename. Caddy читает
   # файл как root, поэтому группе достаточно чтения. Не понижаем права молча, если команда
   # не разрешена — выкатка продолжается, но первый проход API сообщит об ошибке в журнале.
   chmod 775 "$dir" 2>/dev/null || true
-  chmod 664 "$file" "$modes" "$redirects" 2>/dev/null || true
+  chmod 664 "$file" "$modes" "$redirects" "$panelmap" 2>/dev/null || true
   # API пишет от uid 1000. Если каталог уже создан root'ом другим установщиком, вернуть
   # владельца; без этого ошибка записи выглядела бы как «Caddy не перечитывает домены».
   chown "${WEBNESTDEV_UID:-1000}:${WEBNESTDEV_GID:-1000}" "$dir" 2>/dev/null || \
@@ -1732,6 +1751,7 @@ validate_caddyfile(){
     printf '# empty\n' > "$custom_tmp/custom-domains.caddy"
     printf 'map {http.request.host} {hosting_mode} {hosting_canonical} {hosting_slash} {\n\tdefault "spa" "" "ignore"\n}\n' > "$custom_tmp/hosting-modes.map"
     printf '# empty\n' > "$custom_tmp/hosting-redirects.map"
+    printf 'map {env.WEBNESTDEV_NODE_ID} {panel_api_upstream} {\n\tdefault ""\n}\n' > "$custom_tmp/panel-api.map"
     extra+=(-v "$custom_tmp:/etc/caddy/custom:ro")
   fi
   if [ -f "$APP_DIR/$PREVIEW_TLS_FILE" ]; then

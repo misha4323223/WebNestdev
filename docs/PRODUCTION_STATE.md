@@ -4,6 +4,37 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
+**25.12.2026, 18:34 UTC — маршрут API панели выбирается в удалённой админке (код готов, ждёт выкатки).**
+Пока не выкачено и не включено; текущий прод работает по записи ниже (`PANEL_API_VIA_NODE1=1` на `node-2`).
+
+- Выбор в админке: `GET/PUT /api/admin/nodes/panel-api-route` (`server/src/routes/admin-panel-api-route.ts`,
+  `server/src/panel-api/`): `target` = id ноды (`node-1`, `node-2`, `node-3`) или `null` — выключено.
+  Контракт и тексты экрана — `docs/ADMIN_API.md`, раздел 7.11.2. Админ-приложение отдельное,
+  экран в нём добавляется по этому контракту; веб-панель не меняется.
+- Хранение: общий секрет платформы `PANEL_API_ROUTE` (скрыт в каталоге ключей); API пишет
+  map-файл `panel-api.map` в `CUSTOM_DOMAINS_CADDY_DIR`; таймер `webnestdev-caddy-reload` уже
+  хеширует `*.map` и перечитывает Caddy на всех нодах в пределах ~30 с. Выкатка ничего не
+  делает с выбором: без сохранённого выбора работает прежняя `PANEL_API_VIA_NODE1` (как сейчас).
+- `deploy/Caddyfile`: `import /etc/caddy/custom/panel-api.map` в блоке панели; отдельные
+  статические `handle` для `10.0.0.4:8787`, `10.0.0.5:8787`, `10.0.0.6:8787` (активный
+  health-check `/api/ready` Caddy не работает для upstream-placeholder'а), второй upstream —
+  локальный `webnestdev-server:8787`. Старый `handle` для `PANEL_API_VIA_NODE1=1` остался для
+  случая, когда выбор ещё не сохранён (`{panel_api_upstream}` пуст, нода не `node-1`).
+- Ноды: `deploy/node2/docker-compose.override.yml` публикует `10.0.0.5:8787:8787` и
+  `WEBNESTDEV_NODE_ID: node-2` в `caddy`; `deploy/node1/...` — `WEBNESTDEV_NODE_ID: node-1`;
+  `node-3` получает то же из override `node-2` (sed). `WEBNESTDEV_TRUSTED_PROXIES` на node-2:
+  `172.30.0.0/24,10.0.0.4,10.0.0.5,10.0.0.6`.
+- Выкатка создаёт `panel-api.map` по умолчанию (`vm-deploy.sh`, `node2-sync.sh`).
+- Проверено до выкатки (25.12.2026, 18:20–18:35 UTC, на `node-1`, образ `caddy:2.11.8-alpine`):
+  полный `deploy/Caddyfile` — `Valid configuration` для map «не сохранён», «выбран node-1»,
+  «выключено»; функционально — `node-2` с `PANEL_API_VIA_NODE1=1` и пустым map уходит по
+  старому маршруту на node-1, `node-1` — локально; сохранённый выбор важнее переменной;
+  `docker compose config` для node-1/node-2/node-3 — нужные env/порты сливаются верно;
+  `panel-api` тесты и `tsc -p server/tsconfig.json --noEmit` — зелёные.
+- После выкатки: открыть в админке экран маршрута (выбор «node-1», затем «выключено» и снова
+  «node-1»), проверить `https://nestdev.ru/api/version` и `GET` ответ; затем можно убрать
+  `PANEL_API_VIA_NODE1=1` из `node2.env` — сохранённый выбор главнее.
+
 **25.12.2026, 17:13 UTC — API панели направлен на `node-1` с `node-2` (переключается `PANEL_API_VIA_NODE1`).**
 Выкачено 25.12.2026, 17:21–17:25 UTC, сборка `d8238377`; на `node-2` переключатель включён в 17:28 UTC.
 

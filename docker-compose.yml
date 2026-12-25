@@ -71,8 +71,11 @@ services:
       HOSTING_API_HOST: ${HOSTING_API_HOST:-api.nestdev.ru}
       ACME_EMAIL: ${ACME_EMAIL:-nestdev@mail.ru}
       # 1 — на node-2 Caddy отправляет API панели на API node-1 (см. deploy/Caddyfile).
-      # Пусто или 0 — прежнее поведение: API отвечает локальный контейнер этой ноды.
+      # Пусто или 0 — локальный API. Это прежний способ; теперь маршрут выбирается в удалённой
+      # админке (panel-api.map), и сохранённый выбор важнее этой переменной.
       PANEL_API_VIA_NODE1: ${PANEL_API_VIA_NODE1:-0}
+      # id этой ноды для map-файла маршрута API панели; на нодах переопределяется в override.
+      WEBNESTDEV_NODE_ID: ${WEBNESTDEV_NODE_ID:-local}
     ports:
       - "80:80"
       - "443:443"

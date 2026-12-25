@@ -102,6 +102,8 @@ import { registerAdminAuditRoutes } from "./routes/admin-audit.js";
 import { registerAdminInfraRoutes } from "./routes/admin-infra.js";
 import { registerAdminCloudRoutes } from "./routes/admin-cloud.js";
 import { registerAdminNodeRoutes } from "./routes/admin-nodes.js";
+import { registerAdminPanelApiRouteRoutes } from "./routes/admin-panel-api-route.js";
+import { syncPanelApiMapOnStartup } from "./panel-api/caddy-map.js";
 import { registerAdminPruneRoutes } from "./routes/admin-prune.js";
 import { registerAdminReleasesRoutes } from "./routes/admin-releases.js";
 import { registerAdminMailRoutes } from "./routes/admin-mail.js";
@@ -510,6 +512,15 @@ await registerAdminInfraRoutes(app);
 await registerAdminCloudRoutes(app);
 // Реестр узлов и drain: администратор видит размещение и может вывести машину из обслуживания.
 await registerAdminNodeRoutes(app);
+// Маршрут API панели: выбор ноды или выключение из удалённой админки (map-файл Caddy).
+await registerAdminPanelApiRouteRoutes(app);
+// При старте применяем сохранённый выбор маршрута API панели (или PANEL_API_VIA_NODE1, пока
+// выбора нет). Ошибка записи не роняет старт: Caddy остаётся на прежнем map-файле.
+try {
+  await syncPanelApiMapOnStartup();
+} catch (error) {
+  console.warn("[panel-api] не удалось применить маршрут API панели: " + (error instanceof Error ? error.message : String(error)));
+}
 // Безопасная очистка Docker: кэш сборки и висячие образы. Контейнеры и тома не трогает.
 await registerAdminPruneRoutes(app);
 // Версии выкатки на диске: активная, окно откката, зависшая под контейнерами, старая — и удаление.

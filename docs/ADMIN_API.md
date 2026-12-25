@@ -1354,6 +1354,91 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 повреждён или содержит неизвестное состояние, контроллер пишет ошибку и не начинает
 непредусмотренный promotion.
 
+### 7.11.2. Маршрут API панели: выбор ноды или выключение
+
+Код: `server/src/panel-api/` (`addresses.ts`, `settings.ts`, `caddy-map.ts`),
+`server/src/routes/admin-panel-api-route.ts`. Тесты: `server/src/panel-api/caddy-map.test.ts`,
+`server/src/routes/admin-panel-api-route.test.ts`.
+
+Удалённая админка выбирает, API какой ноды обслуживает панель, или выключает маршрут —
+тогда каждая нода отвечает своим локальным API. Проекты, превью, терминалы и база остаются
+на своих нодах: меняется только путь запросов API панели на Caddy каждой ноды.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/nodes/panel-api-route'
+```
+
+```json
+{
+  "localNodeId": "node-2",
+  "target": "node-1",
+  "saved": true,
+  "source": "admin",
+  "upstream": "10.0.0.4:8787",
+  "reloadSeconds": 30,
+  "nodes": [
+    { "id": "node-1", "upstream": "10.0.0.4:8787", "local": false, "status": "online" },
+    { "id": "node-2", "upstream": "10.0.0.5:8787", "local": true, "status": "online" },
+    { "id": "node-3", "upstream": "10.0.0.6:8787", "local": false, "status": "offline" }
+  ]
+}
+```
+
+- `target` — выбранная нода или `null` (выключено); `source` — откуда действует выбор:
+  `admin` (сохранён в админке), `env` (прежняя `PANEL_API_VIA_NODE1=1`, пока выбора нет),
+  `default` (выключено). `saved` — сохранял ли администратор выбор.
+- `upstream` — куда эта нода (`localNodeId`) шлёт запросы панели; `null` — отвечает локальный API.
+- `nodes` — варианты для выбора; `local` помечает ноду, на которой сейчас работает API,
+  `status` — статус из реестра (`null`, если ноды нет в реестре).
+- `reloadSeconds` — через сколько секунд после сохранения Caddy перечитает конфиг
+  (таймер `webnestdev-caddy-reload` проверяет map-файл раз в 30 с).
+
+Выбор ноды (или выключение) — один запрос; `confirm: true` обязателен, чтобы случайный клик не
+перенаправил весь API панели:
+
+```bash
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"target":"node-1","confirm":true}' \
+  'https://nestdev.ru/api/admin/nodes/panel-api-route'
+# → тот же JSON с "saved": true
+
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"target":null,"confirm":true}' \
+  'https://nestdev.ru/api/admin/nodes/panel-api-route'
+# → маршрут выключен: каждая нода отвечает своим API
+```
+
+Ответ содержит `warning`, если выбранная нода сейчас `offline` (Caddy будет отвечать
+локальным API, пока она не поднимется) или `draining` (API она обслуживает, но новые
+проекты туда не размещаются). Ошибки: `400 BAD_REQUEST` (нет `confirm` или `target` не
+строка/null), `400 UNKNOWN_TARGET` (нода не найдена или у неё нет приватного адреса API),
+`502 CADDY_MAP_FAILED` (не удалось записать map-файл Caddy), `500 SAVE_FAILED` (не удалось
+сохранить выбор — прежний map возвращается). Каждый выбор пишется в журнал аудита
+(`node.panel_api_route`, `from` → `to`).
+
+Как это работает: выбор сохраняется в общем хранилище платформы (`PANEL_API_ROUTE`), API
+пишет map-файл `panel-api.map` в `CUSTOM_DOMAINS_CADDY_DIR` (общий Gluster-каталог),
+таймер `webnestdev-caddy-reload` перечитывает Caddy на нодах в пределах ~30 с. Caddyfile
+импортирует `panel-api.map` в блоке панели: для каждой ноды свой статический `handle` с
+активным health-check `/api/ready` и локальным API вторым upstream (`lb_policy first`,
+`lb_try_duration 3s`). Если выбранная нода упала, запросы сами уходят на локальный API этой
+ноды; когда она снова жива — возвращаются на неё за пару проверок (проверено на стенде).
+Пока выбора нет, работает прежняя `PANEL_API_VIA_NODE1=1`; сохранённый выбор её перекрывает.
+Новая нода с другим приватным IP требует строки `handle` в `deploy/Caddyfile` и порта
+`10.0.0.N:8787` в её override.
+
+Экран удалённой админки (тексты):
+
+- Заголовок: «Маршрут API панели».
+- Пояснение: «Куда Caddy отправляет запросы панели. Проекты, превью, терминалы и база
+  остаются на своих нодах. Если выбранная нода упадёт, запросы сами вернутся на локальный
+  API. Изменение применится в течение ~30 секунд.»
+- Варианты: `Выключено — каждая нода отвечает своим API` и по строке на ноду из `nodes`
+  (локальная помечается «эта нода»; для неё `upstream` — её API).
+- Кнопка: «Сохранить», подтверждение: «Перевести API панели на node-1?» / «Выключить
+  маршрут API панели?». После сохранения показать `warning`, если он есть, и обновить
+  экран из ответа.
+
 ### 7.12. Главный AI-провайдер
 
 Код: `server/src/routes/admin-ai.ts`. Тесты: `server/src/routes/admin-ai.test.ts`. Управление

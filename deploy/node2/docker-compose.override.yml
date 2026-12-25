@@ -5,6 +5,9 @@ services:
     # Вторая реплика принимает публичный трафик и должна уметь отдать preview, запущенный
     # на node-1: её дверь проксирует запрос на приватную дверь владельца.
     ports:
+      # API node-2 по приватной сети: сюда идут запросы панели с других нод, когда в админке
+      # выбран API node-2 (см. server/src/panel-api/). Порт виден только на 10.0.0.5.
+      - "10.0.0.5:8787:8787"
       - "10.0.0.5:8788:8788"
       # Приватный внутренний API для owner-routing. Пока routing выключен, дверь не слушает.
       - "10.0.0.5:8791:8791"
@@ -49,7 +52,9 @@ services:
       HOSTING_CDN_PURGE: "1"
       HOSTING_CDN_RESOURCE: hosting
       HOSTING_CDN_PROJECT: project-pimashin2015
-      WEBNESTDEV_TRUSTED_PROXIES: 172.30.0.0/24
+      # 10.0.0.4 и 10.0.0.6 — Caddy соседних нод, когда API панели идёт на node-2:
+      # без них все клиенты выглядели бы как адрес прокси, и лимиты входа были бы общими.
+      WEBNESTDEV_TRUSTED_PROXIES: 172.30.0.0/24,10.0.0.4,10.0.0.5,10.0.0.6
       # Клиентская база (пилот): административная строка приходит из локального env_file.
       # Без неё фича выключена и маршрут отвечает 503. Публичный адрес — PgBouncer этой ноды.
       CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-10.0.0.5}
@@ -114,6 +119,9 @@ services:
   caddy:
     depends_on: []
     environment:
-      # 1 — Caddy node-2 отправляет API панели на API node-1; пусто или 0 — локальный API,
-      # как раньше. Включается строкой PANEL_API_VIA_NODE1=1 в runtime.env или node2.env.
+      # id ноды для map-файла маршрута API панели (panel-api.map, см. deploy/Caddyfile).
+      WEBNESTDEV_NODE_ID: node-2
+      # Прежний способ: 1 — Caddy node-2 отправляет API панели на API node-1; пусто или 0 —
+      # локальный API. Строка в runtime.env или node2.env. Теперь маршрут выбирается в
+      # удалённой админке (panel-api.map), и сохранённый выбор важнее этой переменной.
       PANEL_API_VIA_NODE1: ${PANEL_API_VIA_NODE1:-0}
