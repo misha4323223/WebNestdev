@@ -14,8 +14,13 @@ export const HEALTH_THRESHOLDS = {
   backupMaxAgeHours: 30,
   /** 16 МБ — заметный разрыв, после которого standby уже не «почти догнал». */
   replicationLagBytes: 16 * 1024 * 1024,
-  /** Контроллер пишет снимок раз в CHECK_INTERVAL_SECONDS; минута — запас на паузу. */
-  haStatusMaxAgeSeconds: 60,
+  /**
+   * Контроллер пишет снимок раз в CHECK_INTERVAL_SECONDS (5 с). Запас в 3 минуты покрывает
+   * медленный такт (docker inspect с таймаутом 15 с) и лаг чтения через FUSE/Gluster. Проверка
+   * алертов и так идёт раз в 5 минут, поэтому мёртвый контроллер всё равно виден на следующем
+   * цикле.
+   */
+  haStatusMaxAgeSeconds: 180,
 } as const;
 
 export type HealthCheckId =

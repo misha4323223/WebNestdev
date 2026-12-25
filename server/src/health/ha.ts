@@ -31,6 +31,11 @@ function dataDir(): string {
 
 const READ_ATTEMPTS = 5;
 const READ_RETRY_MS = 50;
+// Снимок соседней ноды может кратко читаться старым из кэша FUSE/Gluster даже после
+// успешного обновления на той ноде. Перечитываем устаревший снимок, чтобы не поднимать
+// ложную тревогу, но окно короткое: реально остановившийся контроллер всё равно виден.
+const STALE_RETRY_ATTEMPTS = 3;
+const STALE_RETRY_MS = 300;
 
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -86,9 +91,20 @@ function nodeList(items: HaNodeStatus[]): string {
  *
  * Свежесть обязательна: старый файл на выключенной ноде выглядел бы как живая пара.
  */
-export async function collectHaChecks(now = Date.now(), dir = dataDir()): Promise<HealthCheck[]> {
-  const statuses = (await readHaStatuses(dir)).filter((item): item is HaNodeStatus => Boolean(item));
+export async function collectHaChecks(
+  now = Date.now(),
+  dir = dataDir(),
+  readText: (file: string) => Promise<string> = file => readFile(file, "utf8"),
+): Promise<HealthCheck[]> {
+  let statuses = (await readHaStatuses(dir, readText)).filter((item): item is HaNodeStatus => Boolean(item));
   if (!statuses.length) return [];
+
+  for (let attempt = 1; attempt < STALE_RETRY_ATTEMPTS; attempt++) {
+    if (!statuses.some(item => !fresh(item, now))) break;
+    await wait(STALE_RETRY_MS);
+    const retried = (await readHaStatuses(dir, readText)).filter((item): item is HaNodeStatus => Boolean(item));
+    if (retried.length === statuses.length) statuses = retried;
+  }
 
   const freshStatuses = statuses.filter(item => fresh(item, now));
   const staleStatuses = statuses.filter(item => !fresh(item, now));

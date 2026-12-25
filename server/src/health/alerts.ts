@@ -414,8 +414,10 @@ export function startAlertScheduler(): () => void {
     );
   }, 10_000);
   confirm.unref();
-  // Первое письмо не в момент старта: сервер ещё поднимается, метрики могут быть не готовы.
-  const first = setTimeout(tick, 30_000);
+  // Первое письмо не в момент старта: сервер ещё поднимается, метрики могут быть не готовы,
+  // а при выкатке соседняя нода и её HA-скрипты обновляются через несколько минут после
+  // первой. Проверка через 30 с давала ложный алерт «нет свежего standby: node-2».
+  const first = setTimeout(tick, 5 * 60_000);
   first.unref();
   const timer = setInterval(tick, alertCheckIntervalMs());
   timer.unref();

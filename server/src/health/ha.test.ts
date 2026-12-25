@@ -112,6 +112,22 @@ test("старый снимок standby не считается живой но�
   });
 });
 
+test("кратковременно устаревший снимок перечитывается и не даёт тревогу", async () => {
+  const staleStandby = {
+    ...standby,
+    updatedAtUnix: Math.floor(now / 1000) - HEALTH_THRESHOLDS.haStatusMaxAgeSeconds - 1,
+  };
+  let standbyReads = 0;
+  const readText = async (file: string) => {
+    if (file.endsWith("ha-status-node-1.json")) return JSON.stringify(primary);
+    standbyReads += 1;
+    return JSON.stringify(standbyReads === 1 ? staleStandby : standby);
+  };
+  const checks = await collectHaChecks(now, "/any", readText);
+  assert.equal(standbyReads, 2);
+  assert.ok(checks.every(check => check.ok === true), JSON.stringify(checks));
+});
+
 test("WAL-архив не готов — тревога контроллера", async () => {
   await withDir(async dir => {
     await writeStatus(dir, "node-1", { ...primary, archiveReady: false });
