@@ -224,6 +224,20 @@ test("invokeCloudFunction: конверт уходит в функцию по т
   assert.equal(envelope.env.WEBNESTDEV_X, undefined);
 });
 
+test("invokeCloudFunction: прямой JSON-конверт в теле ответа Yandex разбирается без обёртки", async () => {
+  const envelope = {
+    ok: true,
+    status: 200,
+    headers: { "content-type": "text/plain" },
+    bodyBase64: Buffer.from("ответ облака").toString("base64"),
+  };
+  const client = fakeClient(async () => ({ status: 200, requestId: "req-2", text: JSON.stringify(envelope) }));
+  const result = await invokeCloudFunction({ fn, request, env: {}, deployment, config }, client);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers["content-type"], "text/plain");
+  assert.equal(result.body.toString("utf8"), "ответ облака");
+});
+
 test("invokeCloudFunction: HTTP-ответы Yandex превращаются в понятные ошибки", async () => {
   const call = (invoke: CloudFunctionsClient["invoke"]) =>
     invokeCloudFunction({ fn, request, env: { SECRET_TOKEN: "top-secret-value-1" }, deployment, config }, fakeClient(invoke));

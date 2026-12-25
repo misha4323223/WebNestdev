@@ -169,16 +169,7 @@ export async function invokeCloudFunction(input: CloudInvokeInput, clientOverrid
     );
   }
 
-  let outer: { statusCode?: number; body?: string; isBase64Encoded?: boolean };
-  try {
-    outer = JSON.parse(response.text) as typeof outer;
-  } catch {
-    throw new CloudInvokeError("Облачная функция вернула не JSON", 502, false);
-  }
-  const innerText = typeof outer?.body === "string"
-    ? (outer.isBase64Encoded ? Buffer.from(outer.body, "base64").toString("utf8") : outer.body)
-    : "";
-  let parsed: {
+  type Envelope = {
     ok?: boolean;
     status?: number;
     headers?: Record<string, string>;
@@ -186,10 +177,28 @@ export async function invokeCloudFunction(input: CloudInvokeInput, clientOverrid
     error?: string;
     jobs?: unknown;
   };
+  let payload: unknown;
   try {
-    parsed = JSON.parse(innerText) as typeof parsed;
+    payload = JSON.parse(response.text);
   } catch {
-    throw new CloudInvokeError("Облачная функция вернула не JSON-конверт", 502, false);
+    throw new CloudInvokeError("Облачная функция вернула не JSON", 502, false);
+  }
+  // HTTPS-вызов Yandex отдаёт телом ответа `body` обработчика, то есть готовый конверт.
+  // Старый формат с обёрткой `{ statusCode, body, isBase64Encoded }` тоже принимаем.
+  let parsed: Envelope;
+  if (payload && typeof payload === "object" && typeof (payload as Envelope).ok === "boolean") {
+    parsed = payload as Envelope;
+  } else {
+    const outer = payload as { body?: string; isBase64Encoded?: boolean } | null;
+    if (typeof outer?.body !== "string") {
+      throw new CloudInvokeError("Облачная функция вернула не JSON-конверт", 502, false);
+    }
+    const innerText = outer.isBase64Encoded ? Buffer.from(outer.body, "base64").toString("utf8") : outer.body;
+    try {
+      parsed = JSON.parse(innerText) as Envelope;
+    } catch {
+      throw new CloudInvokeError("Облачная функция вернула не JSON-конверт", 502, false);
+    }
   }
   if (!parsed?.ok) {
     const message = redactEnvSecrets(String(parsed?.error || "Функция завершилась с ошибкой"), env);
