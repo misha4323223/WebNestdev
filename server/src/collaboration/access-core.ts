@@ -13,10 +13,21 @@ export type ProjectAccessAction = "read" | "edit" | "owner";
  * длительной просрочке проект скрывается (billing_only).
  */
 export async function organizationProjectMode(projectId: string): Promise<"readonly" | "billing_only" | null> {
-  const link = await getOrganizationProject(projectId).catch(() => null);
+  let link: Awaited<ReturnType<typeof getOrganizationProject>>;
+  try {
+    link = await getOrganizationProject(projectId);
+  } catch {
+    // Сбой хранилища не должен превращать проект компании в личный: доступ закрываем.
+    return "billing_only";
+  }
   if (!link) return null;
-  const mode = await organizationAccessMode(link.orgId).catch(() => "full" as const);
-  return mode === "full" ? null : mode;
+  try {
+    const mode = await organizationAccessMode(link.orgId);
+    return mode === "full" ? null : mode;
+  } catch {
+    // Режим оплаты компании неизвестен — считаем доступ ограниченным, а не оплаченным.
+    return "billing_only";
+  }
 }
 
 /**
@@ -29,7 +40,14 @@ export async function roleForProject(
   userId: string,
 ): Promise<ProjectRole | null> {
   if (!userId) return null;
-  const link = await getOrganizationProject(project.id).catch(() => null);
+  let link: Awaited<ReturnType<typeof getOrganizationProject>>;
+  try {
+    link = await getOrganizationProject(project.id);
+  } catch {
+    // Не знаем, принадлежит ли проект компании. При сбое хранилища отказываем в доступе:
+    // иначе исключённый из компании создатель снова получил бы права владельца.
+    return null;
+  }
   let baseRole: ProjectRole | null;
   if (link) {
     // Проект компании принадлежит компании: доступ даёт только членство в ней.

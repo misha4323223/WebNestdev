@@ -112,6 +112,45 @@ test("renameInside не переносит файл через ссылку на
   }
 });
 
+test("writeFileInside очищает файл только после проверки и заменяет содержимое", async () => {
+  const { base, root } = await fixture();
+  try {
+    const target = path.join(root, "file.txt");
+    await writeFile(target, "ДЛИННОЕ СОДЕРЖИМОЕ", "utf8");
+    await writeFileInside(root, target, "x");
+    assert.equal(await readFile(target, "utf8"), "x");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("deleteInside рекурсивно удаляет каталог и не трогает цель ссылки", async () => {
+  const { base, root, outside } = await fixture();
+  try {
+    await writeFile(path.join(outside, "keep.txt"), "KEEP", "utf8");
+    await mkdir(path.join(root, "tree", "sub"), { recursive: true });
+    await writeFile(path.join(root, "tree", "sub", "inner.txt"), "INNER", "utf8");
+    await symlink(outside, path.join(root, "tree", "link"));
+    assert.equal(await deleteInside(root, path.join(root, "tree")), true);
+    await assert.rejects(stat(path.join(root, "tree")));
+    assert.equal(await readFile(path.join(outside, "keep.txt"), "utf8"), "KEEP");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("renameInside переносит файл в новый вложенный каталог", async () => {
+  const { base, root } = await fixture();
+  try {
+    await writeFile(path.join(root, "source.txt"), "SOURCE", "utf8");
+    await renameInside(root, path.join(root, "source.txt"), path.join(root, "nested", "dir", "moved.txt"));
+    await assert.rejects(stat(path.join(root, "source.txt")));
+    assert.equal(await readFile(path.join(root, "nested", "dir", "moved.txt"), "utf8"), "SOURCE");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
 test("listInside не показывает ссылки", async () => {
   const { base, root, outside } = await fixture();
   try {
