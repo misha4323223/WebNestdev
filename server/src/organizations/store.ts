@@ -762,6 +762,18 @@ export async function appendOrgAudit(input: {
   await writeData(data);
 }
 
+/**
+ * Журнал JSON-режима от новых к старым. При одинаковом `at` (несколько записей в одну
+ * миллисекунду) новые идут первыми: порядок массива — это порядок добавления записей.
+ */
+function auditNewestFirst(entries: OrganizationAuditEntry[], orgId: string): OrganizationAuditEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(item => item.entry.orgId === orgId)
+    .sort((a, b) => b.entry.at.localeCompare(a.entry.at) || b.index - a.index)
+    .map(item => item.entry);
+}
+
 export async function listOrgAudit(orgId: string, limit = 100): Promise<OrganizationAuditEntry[]> {
   if (isPostgresEnabled()) {
     const sql = ydbQuery();
@@ -775,7 +787,7 @@ export async function listOrgAudit(orgId: string, limit = 100): Promise<Organiza
     return rows.map(auditFromRow);
   }
   const data = await readData();
-  return data.audit.filter(entry => entry.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+  return auditNewestFirst(data.audit, orgId).slice(0, limit);
 }
 
 /** Весь журнал компании без ограничения: нужен для выгрузки CSV. */
@@ -791,7 +803,7 @@ export async function listOrgAuditAll(orgId: string): Promise<OrganizationAuditE
     return rows.map(auditFromRow);
   }
   const data = await readData();
-  return data.audit.filter(entry => entry.orgId === orgId).sort((a, b) => b.at.localeCompare(a.at));
+  return auditNewestFirst(data.audit, orgId);
 }
 
 // ─── Пилот ─────────────────────────────────────────────────────────────────────
