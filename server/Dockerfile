@@ -75,6 +75,9 @@ COPY --from=build /app/server/src/functions/worker.mjs ./server/dist/functions/w
 # functions-preview не может поднять контейнер сессии.
 COPY --from=build /app/server/src/functions/preview-runtime.mjs ./server/dist/functions/preview-runtime.mjs
 COPY --from=build /app/server/src/functions/preview-supervisor.mjs ./server/dist/functions/preview-supervisor.mjs
+# Router облачной функции: tsc не копирует .mjs, а без него релиз сайта падает
+# с «Не найден router облачной функции (adapter/router.mjs)».
+COPY --from=build /app/server/src/functions/cloud/adapter/router.mjs ./server/dist/functions/cloud/adapter/router.mjs
 COPY --from=build /app/server/certs ./server/certs
 # Docker-брокер едет в том же образе и запускается другой командой (docker-compose.yml). Так у него
 # нет отдельного тега и отдельной выкатки: обновление и откат сервера возвращают обе части вместе.
