@@ -190,12 +190,41 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
 
+      # Выбор цели выкатки: обычно node-1 (DEPLOY_HOST). Если она выключена и не отвечает по SSH,
+      # режим image (push/workflow_dispatch) идёт напрямую на node-2 по её внешнему адресу.
+      - name: Choose deploy target
+        id: target
+        if: ${{ vars.DEPLOY_RUNNER == '' }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_EVENT: ${{ github.event_name }}
+          DEPLOY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event_name == 'schedule' && 'cert' || 'image') }}
+        run: |
+          set -euo pipefail
+          host=$(printf '%s' "${DEPLOY_HOST:-}" | tr -d '[:space:]')
+          user=$(printf '%s' "${DEPLOY_USER:-}" | tr -d '[:space:]')
+          port=$(printf '%s' "${DEPLOY_PORT:-22}" | tr -d '[:space:]')
+          if ssh -i "$HOME/.ssh/deploy_key" -p "$port" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
+            "$user@$host" true 2>/dev/null; then
+            echo "target=node1" >> "$GITHUB_OUTPUT"
+            echo "[deploy] node-1 доступна — выкатываю как обычно"
+          elif [ "$DEPLOY_EVENT" = "push" ] || [ "$DEPLOY_MODE" = "image" ]; then
+            echo "target=node2" >> "$GITHUB_OUTPUT"
+            echo "::warning::node-1 недоступна — выкатываю напрямую на node-2"
+          else
+            echo "::error::node-1 недоступна, а режим $DEPLOY_MODE не выкатывает образ на node-2"
+            exit 1
+          fi
+
       # Origin-сертификат `*.host.nestdev.ru`: CDN ходит на NLB, поэтому он нужен обеим нодам.
       # Сертификат выпускает MWS Certificate Manager; здесь только забираем копию, чтобы origin
       # переживал продление автоматически. Ошибка обновления не блокирует выкатку кода: на нодах
       # остаётся прежний сертификат, а шаг виден как warning.
       - name: Refresh origin host certificate
-        if: ${{ vars.DEPLOY_RUNNER == '' }}
+        if: ${{ vars.DEPLOY_RUNNER == '' && steps.target.outputs.target == 'node1' }}
         continue-on-error: true
         env:
           MWS_SA_KEY: ${{ secrets.MWS_SA_KEY }}
@@ -225,7 +254,7 @@ jobs:
             "${app_dir:+APP_DIR='$app_dir'} bash /tmp/install-host-cert.sh '$remote_dir'"
 
       - name: Deploy over SSH
-        if: ${{ vars.DEPLOY_RUNNER == '' }}
+        if: ${{ vars.DEPLOY_RUNNER == '' && steps.target.outputs.target == 'node1' }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -1227,7 +1256,7 @@ jobs:
       # По умолчанию node-2 обязательна: недоступность — ошибка выкатки, иначе HA-контур
       # остаётся на старом коде. Для осознанного одиночного режима задайте SYNC_NODE2=0.
       - name: Deploy to node-2 over SSH
-        if: ${{ vars.DEPLOY_RUNNER == '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image')) }}
+        if: ${{ vars.DEPLOY_RUNNER == '' && steps.target.outputs.target == 'node1' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image')) }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -1302,6 +1331,91 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "rm -rf '$STAGING_DIR'; [ -z '$FUNCTIONS_KEY_FILE' ] || rm -f '$FUNCTIONS_KEY_FILE'" || true
 
+      # Обход выключенной node-1: у node-2 есть внешний адрес (2.59.82.160), и при недоступной
+      # первой ноде тот же node2-sync.sh запускается прямо с runner'а GitHub. Локальные шаги для
+      # node-1 в скрипте пропускаются (REMOTE_SYNC_ONLY=1), образ перед этим скачивается в runner.
+      - name: Deploy directly to node-2 (node-1 is down)
+        if: ${{ vars.DEPLOY_RUNNER == '' && steps.target.outputs.target == 'node2' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image')) }}
+        env:
+          IMAGE_INPUT: ${{ inputs.image }}
+          BUILT_IMAGE: ${{ needs.build.outputs.image }}
+          NODE2_DEPLOY_HOST: ${{ vars.NODE2_DEPLOY_HOST || '2.59.82.160' }}
+          NODE2_KNOWN_HOSTS: ${{ vars.NODE2_KNOWN_HOSTS || secrets.NODE2_KNOWN_HOSTS }}
+          NODE2_SSH_KEY: ${{ secrets.NODE2_SSH_KEY || secrets.DEPLOY_SSH_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUSTOM_DOMAINS_ENABLED: ${{ vars.CUSTOM_DOMAINS_ENABLED || secrets.CUSTOM_DOMAINS_ENABLED || '1' }}
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
+          YANDEX_FUNCTIONS_ENABLED: ${{ vars.YANDEX_FUNCTIONS_ENABLED || '0' }}
+          YANDEX_FUNCTIONS_FOLDER_ID: ${{ vars.YANDEX_FUNCTIONS_FOLDER_ID || secrets.YANDEX_FUNCTIONS_FOLDER_ID || vars.YANDEX_FOLDER_ID || secrets.YANDEX_FOLDER_ID }}
+          YANDEX_FUNCTIONS_BUCKET: ${{ vars.YANDEX_FUNCTIONS_BUCKET || vars.PLATFORM_S3_BUCKET }}
+          YANDEX_FUNCTIONS_PREFIX: ${{ vars.YANDEX_FUNCTIONS_PREFIX || 'functions-packages' }}
+          YANDEX_FUNCTIONS_SITE_SLUGS: ${{ vars.YANDEX_FUNCTIONS_SITE_SLUGS }}
+          YANDEX_FUNCTIONS_FALLBACK_LOCAL: ${{ vars.YANDEX_FUNCTIONS_FALLBACK_LOCAL || '1' }}
+        run: |
+          set -euo pipefail
+          image="$IMAGE_INPUT"
+          [ -n "$image" ] || image="$BUILT_IMAGE"
+          if [ -z "$image" ]; then
+            echo "[node2] образ неизвестен — вторую ноду пропускаю"
+            exit 0
+          fi
+          if ! printf '%s' "$image" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]*:[A-Za-z0-9._-]+$'; then
+            echo "Недопустимый тег образа: $image" >&2
+            exit 1
+          fi
+          node2_host=$(printf '%s' "$NODE2_DEPLOY_HOST" | tr -d '[:space:]')
+          node2_user=ubuntu
+          node2_key="$HOME/.ssh/node2_direct_key"
+          umask 077
+          printf '%s\n' "$NODE2_SSH_KEY" | tr -d '\r' > "$node2_key"
+          chmod 600 "$node2_key"
+          # Ключ хоста node-2: из Variables/Secrets, а если их нет — закреплённый публичный ключ
+          # node-2 (2.59.82.160), чтобы не доверять первому контакту.
+          if [ -n "${NODE2_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$NODE2_KNOWN_HOSTS" | tr -d '\r' >> "$HOME/.ssh/known_hosts"
+          else
+            printf '%s\n' "$node2_host ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJLhe6lziiIX6geLzxiPSLz3cwzn/Ub9GnXOs28DWbnz" >> "$HOME/.ssh/known_hosts"
+          fi
+          if ! ssh -i "$node2_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 \
+            "$node2_user@$node2_host" true; then
+            echo "::error::node-2 недоступна по SSH ($node2_user@$node2_host). Проверьте ключ NODE2_SSH_KEY/DEPLOY_SSH_KEY и ключ хоста NODE2_KNOWN_HOSTS."
+            exit 1
+          fi
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull "$image"
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE=$(mktemp)
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' > "$FUNCTIONS_KEY_FILE"
+          fi
+          # node2-sync.sh переносит YANDEX_FUNCTIONS_* в runtime.env node-2 из $APP_DIR/.env.
+          ENV_FILE="$PWD/.env"
+          created_env=0
+          [ -f "$ENV_FILE" ] || created_env=1
+          {
+            [ -n "${YANDEX_FUNCTIONS_ENABLED:-}" ] && printf 'YANDEX_FUNCTIONS_ENABLED=%s\n' "$YANDEX_FUNCTIONS_ENABLED"
+            [ -n "${YANDEX_FUNCTIONS_FOLDER_ID:-}" ] && printf 'YANDEX_FUNCTIONS_FOLDER_ID=%s\n' "$YANDEX_FUNCTIONS_FOLDER_ID"
+            [ -n "${YANDEX_FUNCTIONS_BUCKET:-}" ] && printf 'YANDEX_FUNCTIONS_BUCKET=%s\n' "$YANDEX_FUNCTIONS_BUCKET"
+            [ -n "${YANDEX_FUNCTIONS_PREFIX:-}" ] && printf 'YANDEX_FUNCTIONS_PREFIX=%s\n' "$YANDEX_FUNCTIONS_PREFIX"
+            [ -n "${YANDEX_FUNCTIONS_SITE_SLUGS:-}" ] && printf 'YANDEX_FUNCTIONS_SITE_SLUGS=%s\n' "$YANDEX_FUNCTIONS_SITE_SLUGS"
+            [ -n "${YANDEX_FUNCTIONS_FALLBACK_LOCAL:-}" ] && printf 'YANDEX_FUNCTIONS_FALLBACK_LOCAL=%s\n' "$YANDEX_FUNCTIONS_FALLBACK_LOCAL"
+            true
+          } >> "$ENV_FILE"
+          IMAGE_REF="$image" APP_DIR="$PWD" NODE2_HOST="$node2_host" NODE2_USER="$node2_user" \
+            NODE2_SSH_KEY="$node2_key" NODE2_APP_DIR="/home/ubuntu/webnestdev/src" \
+            SYNC_NODE2=1 REMOTE_SYNC_ONLY=1 \
+            CUSTOM_DOMAINS_ENABLED="$CUSTOM_DOMAINS_ENABLED" FUNCTIONS_KEY_FILE="$FUNCTIONS_KEY_FILE" \
+            COMPOSE_SRC="$PWD/docker-compose.yml" CADDY_SRC="$PWD/deploy/Caddyfile" \
+            PREVIEW_TLS_SRC="$PWD/deploy/preview-tls.caddy" CADDY_RELOAD_SRC="$PWD/deploy/ha" \
+            HA_CODE_SRC="$PWD/deploy/ha" \
+            NODE2_OVERRIDE_SRC="$PWD/deploy/node2/docker-compose.override.yml" \
+            RUNNER_SCRIPT_SRC="$PWD/deploy/scripts/update-runner.sh" \
+            DEPLOY_SCRIPT_SRC="$PWD/deploy/scripts/vm-deploy.sh" \
+            EGRESS_FIREWALL_B64="$(base64 -w0 deploy/scripts/egress-firewall.sh)" \
+            bash deploy/scripts/node2-sync.sh
+          rm -f "$FUNCTIONS_KEY_FILE"
+          if [ "$created_env" = "1" ]; then rm -f "$ENV_FILE"; fi
+
       # Тот же обязательный контракт для self-hosted runner.
       - name: Deploy to node-2 (self-hosted runner)
         if: ${{ vars.DEPLOY_RUNNER != '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image')) }}
@@ -1344,7 +1458,7 @@ jobs:
       # «недоступна — пропустить с предупреждением». Конфиги и код арбитра передаём из этого
       # чекаута (staging): копия на node-1 может отставать от сборки.
       - name: Deploy to node-3 (capacity + witness)
-        if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image') }}
+        if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'image')) && (vars.DEPLOY_RUNNER != '' || steps.target.outputs.target == 'node1') }}
         env:
           DEPLOY_RUNNER: ${{ vars.DEPLOY_RUNNER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}

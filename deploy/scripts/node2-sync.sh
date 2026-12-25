@@ -58,6 +58,9 @@ NODE2_SERVICES="${NODE2_SERVICES:-webnestdev-server docker-broker caddy}"
 NODE2_HEALTH_URL="${NODE2_HEALTH_URL:-http://127.0.0.1:8787/api/ready}"
 NODE2_HEALTH_TRIES="${NODE2_HEALTH_TRIES:-30}"
 SYNC_NODE2="${SYNC_NODE2:-1}"
+# 1 — скрипт запущен с runner'а GitHub, а не с node-1 (первая нода выключена): локальные
+# шаги для node-1 (HA-код, runner, pg TLS) пропускаются, выкатывается только node-2.
+REMOTE_SYNC_ONLY="${REMOTE_SYNC_ONLY:-0}"
 CUSTOM_DOMAINS_ENABLED="${CUSTOM_DOMAINS_ENABLED:-}"
 RUNNER_SCRIPT_B64="${RUNNER_SCRIPT_B64:-}"
 RUNNER_SCRIPT_SRC="${RUNNER_SCRIPT_SRC:-}"
@@ -244,7 +247,9 @@ sync_pg_tls(){
 }
 
 load_ha_files || exit 1
-if [ "$DRY_RUN" = "1" ]; then
+if [ "$REMOTE_SYNC_ONLY" = "1" ]; then
+  log "REMOTE_SYNC_ONLY=1 — HA-код node-1 не трогаю"
+elif [ "$DRY_RUN" = "1" ]; then
   log "dry-run: HA-код node-1 и node-2 не устанавливаю"
 else
   install_ha_node1 || { log "HA-код node-1 не установлен"; exit 1; }
@@ -300,7 +305,7 @@ elif [ -n "$RUNNER_SCRIPT_SRC" ] && [ -f "$RUNNER_SCRIPT_SRC" ]; then
   runner_script="$RUNNER_SCRIPT_SRC"
 fi
 
-if [ -n "$runner_script" ] && [ "$DRY_RUN" != "1" ]; then
+if [ -n "$runner_script" ] && [ "$DRY_RUN" != "1" ] && [ "$REMOTE_SYNC_ONLY" != "1" ]; then
   # node-1 к этому моменту уже выкачена vm-deploy, и slice песочниц установлен: runner должен
   # попадать в тот же cgroup-потолок, иначе его контейнеры идут мимо MemoryMax.
   IMAGE_REF="$IMAGE_REF" SANDBOX_CGROUP_PARENT="webnestdev-sandbox.slice" bash "$runner_script" || {
@@ -308,6 +313,7 @@ if [ -n "$runner_script" ] && [ "$DRY_RUN" != "1" ]; then
     exit 1
   }
 fi
+[ "$REMOTE_SYNC_ONLY" = "1" ] && log "REMOTE_SYNC_ONLY=1 — runner node-1 не трогаю"
 
 #
 # Файлы конфигурации. compose и Caddyfile на node-2 раньше обновлялись только руками, поэтому
@@ -924,7 +930,11 @@ if [ "$DRY_RUN" = "1" ]; then
   log "dry-run: HA-код node-2 не устанавливаю"
 else
   install_ha_node2 || { log "HA-код node-2 не установлен"; exit 1; }
-  sync_pg_tls || { log "PostgreSQL TLS на node-2 не применён"; exit 1; }
+  if [ "$REMOTE_SYNC_ONLY" = "1" ]; then
+    log "REMOTE_SYNC_ONLY=1 — PostgreSQL TLS на node-2 не трогаю (ключи PKI есть только на node-1)"
+  else
+    sync_pg_tls || { log "PostgreSQL TLS на node-2 не применён"; exit 1; }
+  fi
 fi
 
 # Runner на node-2: тот же шаг, что и на первой ноде, но скрипт выполняется на второй машине.
