@@ -4,6 +4,51 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
+**25.12.2026, 17:13 UTC — API панели можно направить на `node-1` с `node-2` (по умолчанию выключено).**
+В рабочем дереве, не выкачено:
+
+- API `node-1` опубликован по приватной сети: `10.0.0.4:8787` (только между нодами, плюс
+  прежний `127.0.0.1:8787`). Доступность с `node-2` проверена временным слушателем: `200`.
+- `deploy/Caddyfile`, блок домена панели: при `PANEL_API_VIA_NODE1=1` Caddy отправляет API
+  на `10.0.0.4:8787` и держит локальный `webnestdev-server:8787` вторым upstream
+  (`lb_policy first`, health `/api/ready` каждые 3 с, `lb_try_duration 3s`). На стенде
+  проверено: живой первый upstream отвечает; после его остановки первый же запрос уходит
+  на второй за ~1 с; после возврата первого трафик возвращается через пару проверок (~4 с).
+  Переменная пустая или `0` (значение по умолчанию) — прежнее поведение, без обращений
+  к `node-1`.
+- Переменная проброшена в `docker-compose.yml` (caddy) и `deploy/node2/docker-compose.override.yml`
+  (caddy) со значением по умолчанию `0`. `node-3` получает то же через свой override.
+- `node-1`: в `WEBNESTDEV_TRUSTED_PROXIES` добавлены `10.0.0.5,10.0.0.6` — Caddy соседних нод
+  ходит на API по приватной сети; без этого все клиенты выглядели бы как адрес прокси.
+- Проверка конфигурации: `caddy validate` с `PANEL_API_VIA_NODE1=1`, `0`, пустой и без
+  переменной — `Valid configuration`; `docker compose config` для node-1 и node-2 — слияние
+  портов и env верное. Проекты, превью, терминалы и БД остаются на своих нодах; меняется
+  только путь запросов API панели.
+
+Как включить (после выкатки): на `node-2` дописать `PANEL_API_VIA_NODE1=1` в
+`/home/ubuntu/webnestdev/src/runtime.env` или `node2.env` и пересоздать caddy:
+`cd /home/ubuntu/webnestdev/src && docker compose --env-file runtime.env --env-file node2.env
+-f docker-compose.yml -f docker-compose.override.yml up -d --no-deps caddy`.
+Проверка: админка показывает `localNodeId = node-1`; в логах Caddy `node-2` запросы
+`/api/*` идут на `10.0.0.4:8787`; `/api/ready` на обеих нодах и публичный — `200`.
+
+Как отвязать: убрать строку `PANEL_API_VIA_NODE1=1` (или поставить `=0`) в том же env-файле
+и пересоздать caddy той же командой. Выкатка не нужна; переменной нет или она пустая —
+прежнее поведение. Аварийно Caddy сам уходит на локальный API `node-2`, если `node-1` не
+проходит health-check. Порт `10.0.0.4:8787` при отвязке можно оставить: без переменной
+Caddy его не использует.
+
+**25.12.2026, 14:48 UTC — primary возвращён на `node-1`, `node-2` снова standby.**
+`node-1` не выключали: его PostgreSQL был остановлен при switchover. Rejoin в 14:46:48–14:46:56
+(`standby.sh 10.0.0.5 5433 node1`), streaming, лаг 0. Плановый switchover `node-2 → node-1`
+через `control.py`: `requested` 14:47:32 → `target_ready` 14:47:35 → `source_stopped`
+14:47:44 → `promoted` 14:47:45. Проверено: `node-1` — `pg_is_in_recovery()=f`, temp insert/
+select проходит, `archive_mode=on`, `pg_stat_archiver` — 6 архивов, 0 ошибок, `/api/ready` на
+обеих нодах и публичный — 200, `build` `c7086628`. Затем rejoin `node-2` в 14:48:05–14:48:14
+(`standby.sh 10.0.0.4 5433 node2`), слот `node2` создан, streaming, лаг 0. Снимки HA: `node-1`
+primary/done, `node-2` standby/passive. Gluster: `quorum-type=auto` на `data`/`sites`/`sandboxes`,
+`heal ... info` — 0 записей.
+
 **25.12.2026, 13:20 UTC — разобран повторный алерт «нет свежего standby: node-2».**
 После выкатки `a673edc` письмо снова сообщило: «Резервная нода: 0 при пороге 1 (нет свежего
 статуса: node-2)» и «HA-контроллер: 1 при пороге 0 (нет свежего статуса: node-2)». По логам

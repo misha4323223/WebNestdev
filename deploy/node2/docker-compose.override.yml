@@ -113,3 +113,7 @@ services:
 
   caddy:
     depends_on: []
+    environment:
+      # 1 — Caddy node-2 отправляет API панели на API node-1; пусто или 0 — локальный API,
+      # как раньше. Включается строкой PANEL_API_VIA_NODE1=1 в runtime.env или node2.env.
+      PANEL_API_VIA_NODE1: ${PANEL_API_VIA_NODE1:-0}

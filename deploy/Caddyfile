@@ -43,7 +43,29 @@ import /etc/caddy/custom/*.caddy
 	redir @www https://{$WEBNESTDEV_SITE_DOMAIN:localhost}{uri} permanent
 
 	encode zstd gzip
-	reverse_proxy webnestdev-server:8787
+
+	# API панели. По умолчанию отвечает локальный контейнер этой ноды — как раньше.
+	# На node-2 включается PANEL_API_VIA_NODE1=1: запросы панели уходят на API node-1
+	# (10.0.0.4:8787), а если он недоступен — возвращаются на локальный API node-2:
+	# lb_policy first берёт первый живой upstream, health_uri /api/ready проверяет
+	# готовность node-1 каждые 3 с и снимает упавший с баланса, а lb_try_duration
+	# повторяет запрос на втором upstream без ошибки клиенту. Когда node-1 снова жив,
+	# трафик возвращается на него в течение пары проверок (проверено на стенде).
+	# Переменная пустая или 0 — прежнее поведение без обращения к node-1.
+	@panel_api_via_node1 expression '{$PANEL_API_VIA_NODE1:0}' == '1'
+	handle @panel_api_via_node1 {
+		reverse_proxy 10.0.0.4:8787 webnestdev-server:8787 {
+			lb_policy first
+			lb_try_duration 3s
+			lb_try_interval 250ms
+			health_uri /api/ready
+			health_interval 3s
+			health_timeout 2s
+		}
+	}
+	handle {
+		reverse_proxy webnestdev-server:8787
+	}
 }
 
 # Публичный адрес предпросмотра проекта: `<проект>.preview.nestdev.ru`. Приложение отдаётся в корне
