@@ -215,7 +215,9 @@ if [ -n "$secrets" ] && [ -d "$secrets" ]; then
     export WEBNESTDEV_SECRETS_DIR="$runtime_secrets"
     # Явные пути из .env (YANDEX_SA_KEY_FILE и т.п.) должны указывать на копию, а не на
     # root-only оригинал. Значение переменной не печатается: это путь, не секрет.
-    for name in YANDEX_SA_KEY_FILE POSTBOX_SA_KEY_FILE; do
+    # YANDEX_FUNCTIONS_SA_KEY_FILE — тот же случай: ключ функций лежит в secrets с 600 root,
+    # а сервер работает от uid 1000 и без подмены пути получал EACCES при публикации сайта.
+    for name in YANDEX_SA_KEY_FILE YANDEX_FUNCTIONS_SA_KEY_FILE POSTBOX_SA_KEY_FILE; do
       eval "value=\${$name:-}"
       case "$value" in
         "$secrets"/*)
