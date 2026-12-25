@@ -47,7 +47,7 @@ type Harness = {
   versionCounter: number;
 };
 
-function harness(): Harness {
+function harness(inlineMaxBytes = 0): Harness {
   const calls: string[] = [];
   const stored = new Map<string, number>();
   const failOn: { step: string | null } = { step: null };
@@ -63,7 +63,8 @@ function harness(): Harness {
       return { id: "fn-" + input.name.replace("wnd-site-", "") };
     },
     createVersion: async input => {
-      check("createVersion:" + input.runtime + ":" + input.memoryBytes + ":" + input.executionTimeout + ":" + input.package.objectName);
+      const source = input.content !== undefined ? "inline:" + input.content.length : input.package?.objectName;
+      check("createVersion:" + input.runtime + ":" + input.memoryBytes + ":" + input.executionTimeout + ":" + source);
       state.versionCounter += 1;
       return { id: "ver-" + state.versionCounter };
     },
@@ -100,6 +101,7 @@ function harness(): Harness {
     objects: objects as unknown as CloudDeployDeps["objects"],
     bucket: "bucket",
     objectKeyPrefix: "webnestdev/functions-packages",
+    inlineMaxBytes,
   };
   return state;
 }
@@ -150,6 +152,27 @@ test("deploySiteRelease создаёт функцию, версию с тего�
     const record = await getReleaseCloudDeployment("rel-1");
     assert.equal(record?.status, "ready");
     assert.equal((await getSiteCloudFunction("site-1"))?.functionId, "fn-site-1");
+  });
+});
+
+test("маленький пакет уходит версией в content, без загрузки в бакет", async () => {
+  await withWorkspace(async functionsDir => {
+    const h = harness(2.5 * 1024 * 1024);
+    const result = await deploySiteRelease({
+      site: { siteId: "site-1", slug: "demo" }, releaseId: "rel-1", manifest, functionsDir,
+    }, h.deps);
+    assert.equal(result.status, "ready");
+    assert.equal(result.packageBucket, "");
+    assert.equal(result.packageObject, "");
+    assert.equal(result.packageSha256.length, 64);
+    assert.equal(h.stored.size, 0, "в бакет ничего не загружается");
+    assert.equal(h.calls.length, 3);
+    assert.equal(h.calls[0], "createFunction");
+    assert.match(h.calls[1]!, /^createVersion:nodejs22:268435456:65s:inline:\d+$/);
+    assert.equal(h.calls[2], "setTag:ver-1:r-rel-1");
+    const record = await getReleaseCloudDeployment("rel-1");
+    assert.equal(record?.status, "ready");
+    assert.equal(record?.packageObject, "");
   });
 });
 

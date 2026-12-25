@@ -54,7 +54,10 @@ export type CloudVersionInput = {
   entrypoint: string;
   memoryBytes: number;
   executionTimeout: string;
-  package: { bucketName: string; objectName: string; sha256: string };
+  /** Пакет из бакета Yandex Object Storage (большие ZIP). */
+  package?: { bucketName: string; objectName: string; sha256: string };
+  /** ZIP целиком в base64 (до 3,5 МБ) — без бакета. */
+  content?: string;
   description?: string;
 };
 
@@ -244,11 +247,15 @@ export function createCloudFunctionsClient(options: CloudFunctionsClientOptions)
           entrypoint: input.entrypoint,
           resources: { memory: String(input.memoryBytes) },
           executionTimeout: input.executionTimeout,
-          package: {
-            bucketName: input.package.bucketName,
-            objectName: input.package.objectName,
-            sha256: input.package.sha256,
-          },
+          ...(input.content !== undefined
+            ? { content: input.content }
+            : input.package
+              ? { package: {
+                  bucketName: input.package.bucketName,
+                  objectName: input.package.objectName,
+                  sha256: input.package.sha256,
+                } }
+              : {}),
           ...(input.description ? { description: input.description } : {}),
         },
       });

@@ -69,6 +69,27 @@ test("создаёт версию из S3-пакета и ставит тег р
   assert.deepEqual(tagCall.body, { tag: "r-rel-1" });
 });
 
+test("создаёт версию из content в base64 без бакета", async () => {
+  const { calls, fetchImpl } = fakeFetch(call => {
+    if (call.url.endsWith("/functions/v1/versions") && call.method === "POST") return json({ id: "op-ver", done: true, response: { id: "ver-2" } });
+    return json({ message: "unexpected" }, 404);
+  });
+  const client = createCloudFunctionsClient({ token: async () => "t1.token", fetch: fetchImpl, sleep: async () => undefined });
+  const content = Buffer.from("zip-bytes").toString("base64");
+  const version = await client.createVersion({
+    functionId: "fn-1",
+    runtime: "nodejs22",
+    entrypoint: "index.handler",
+    memoryBytes: 134_217_728,
+    executionTimeout: "15s",
+    content,
+  });
+  assert.equal(version.id, "ver-2");
+  const body = calls[0]!.body as Record<string, unknown>;
+  assert.equal(body.content, content);
+  assert.equal(body.package, undefined);
+});
+
 test("401 обновляет IAM-токен и повторяет запрос один раз", async () => {
   let refreshed = 0;
   let attempts = 0;

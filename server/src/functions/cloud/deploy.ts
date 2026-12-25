@@ -17,7 +17,13 @@ import type { FunctionReleaseManifest } from "../build.js";
 import { CloudApiError, createCloudFunctionsClient, type CloudFunctionsClient } from "./api.js";
 import { cloudFunctionsConfig, type CloudFunctionsConfig } from "./config.js";
 import { getCloudFunctionsIamToken, resetCloudIamTokenCache } from "./iam.js";
-import { CLOUD_ENTRYPOINT, CLOUD_RUNTIME, cloudPackageObjectKey, createCloudPackage } from "./package.js";
+import {
+  CLOUD_ENTRYPOINT,
+  CLOUD_PACKAGE_INLINE_MAX_BYTES,
+  CLOUD_RUNTIME,
+  cloudPackageObjectKey,
+  createCloudPackage,
+} from "./package.js";
 
 /**
  * Публикация и уборка облачных функций сайта в Yandex Cloud Functions.
@@ -38,6 +44,8 @@ export type CloudDeployDeps = {
   objects: Pick<ObjectStore, "putFile" | "remove" | "head">;
   bucket: string;
   objectKeyPrefix: string;
+  /** Порог inline-пакета; по умолчанию CLOUD_PACKAGE_INLINE_MAX_BYTES, 0 — всегда через бакет. */
+  inlineMaxBytes?: number;
 };
 
 export function cloudReleaseTag(releaseId: string) {
@@ -147,24 +155,28 @@ export async function deploySiteRelease(
   const memoryMb = cloudMemoryMb(Math.max(...input.manifest.functions.map(entry => entry.memoryMb || 128), 0));
   const timeout = cloudExecutionTimeout(input.manifest);
   const pkg = await createCloudPackage({ functionsDir: input.functionsDir, manifest: input.manifest });
-  const objectKey = cloudPackageObjectKey(deps.objectKeyPrefix, input.site.siteId, input.releaseId);
+  const inlineMaxBytes = deps.inlineMaxBytes ?? CLOUD_PACKAGE_INLINE_MAX_BYTES;
+  const inline = pkg.zip.byteLength <= inlineMaxBytes;
+  const objectKey = inline ? "" : cloudPackageObjectKey(deps.objectKeyPrefix, input.site.siteId, input.releaseId);
   const functionId = await ensureFunction(deps, input.site.siteId);
 
-  // Пакет загружается до создания версии: версия из S3 читает уже готовый объект.
-  const work = await mkdtemp(path.join(tmpdir(), "wnd-fn-package-"));
-  try {
-    const zipFile = path.join(work, "package.zip");
-    await writeFile(zipFile, pkg.zip, { mode: 0o600 });
-    await deps.objects.putFile(objectKey, zipFile, "application/zip");
-  } catch (error) {
-    throw new Error("Не удалось загрузить пакет функций в бакет: " + errorText(error));
-  } finally {
-    await rm(work, { recursive: true, force: true }).catch(() => undefined);
-  }
-  const head = await deps.objects.head(objectKey).catch(() => null);
-  if (head && head.size !== pkg.zip.byteLength) {
-    await deps.objects.remove(objectKey).catch(() => undefined);
-    throw new Error("Бакет принял пакет функций не целиком: " + head.size + " из " + pkg.zip.byteLength + " байт");
+  if (!inline) {
+    // Пакет загружается до создания версии: версия из S3 читает уже готовый объект.
+    const work = await mkdtemp(path.join(tmpdir(), "wnd-fn-package-"));
+    try {
+      const zipFile = path.join(work, "package.zip");
+      await writeFile(zipFile, pkg.zip, { mode: 0o600 });
+      await deps.objects.putFile(objectKey, zipFile, "application/zip");
+    } catch (error) {
+      throw new Error("Не удалось загрузить пакет функций в бакет: " + errorText(error));
+    } finally {
+      await rm(work, { recursive: true, force: true }).catch(() => undefined);
+    }
+    const head = await deps.objects.head(objectKey).catch(() => null);
+    if (head && head.size !== pkg.zip.byteLength) {
+      await deps.objects.remove(objectKey).catch(() => undefined);
+      throw new Error("Бакет принял пакет функций не целиком: " + head.size + " из " + pkg.zip.byteLength + " байт");
+    }
   }
 
   const base: Omit<ReleaseCloudDeployment, "updatedAt"> = {
@@ -176,7 +188,7 @@ export async function deploySiteRelease(
     runtime: CLOUD_RUNTIME,
     memoryMb,
     timeoutMs: timeout.timeoutMs,
-    packageBucket: deps.bucket,
+    packageBucket: inline ? "" : deps.bucket,
     packageObject: objectKey,
     packageSha256: pkg.sha256,
     status: "creating",
@@ -191,7 +203,9 @@ export async function deploySiteRelease(
       entrypoint: CLOUD_ENTRYPOINT,
       memoryBytes: memoryMb * 1024 * 1024,
       executionTimeout: timeout.text,
-      package: { bucketName: deps.bucket, objectName: objectKey, sha256: pkg.sha256 },
+      ...(inline
+        ? { content: pkg.zip.toString("base64") }
+        : { package: { bucketName: deps.bucket, objectName: objectKey, sha256: pkg.sha256 } }),
       description: "release " + input.releaseId,
     });
     versionId = version.id;
@@ -200,7 +214,7 @@ export async function deploySiteRelease(
     return await setReleaseCloudDeployment({ ...base, versionId, status: "ready" });
   } catch (error) {
     await removeVersion(deps, functionId, versionId, tag).catch(() => undefined);
-    await deps.objects.remove(objectKey).catch(() => undefined);
+    if (objectKey) await deps.objects.remove(objectKey).catch(() => undefined);
     const message = errorText(error);
     await setReleaseCloudDeployment({ ...base, versionId, status: "failed", error: message.slice(0, 1000) }).catch(() => undefined);
     throw new Error("Не удалось развернуть функцию в Yandex Cloud Functions: " + message);

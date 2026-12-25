@@ -21,6 +21,8 @@ export const CLOUD_RUNTIME = "nodejs22";
 export const CLOUD_ENTRYPOINT = "index.handler";
 /** Распакованный пакет Yandex принимает до 680 МБ, ZIP — до 128 МБ; держим запас. */
 export const CLOUD_PACKAGE_MAX_BYTES = 100 * 1024 * 1024;
+/** Yandex принимает ZIP прямо в запросе версии до 3,5 МБ; base64 добавляет 33%, поэтому держим 2,5 МиБ. */
+export const CLOUD_PACKAGE_INLINE_MAX_BYTES = 2.5 * 1024 * 1024;
 
 const NAME = /^[a-z][a-z0-9-]{0,62}$/;
 const ROUTER_FILE = fileURLToPath(new URL("./adapter/router.mjs", import.meta.url));
