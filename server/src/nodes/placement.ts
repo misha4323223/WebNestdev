@@ -27,7 +27,7 @@ export function nodeStaleMs(setting: string | undefined = process.env.WEBNESTDEV
   return Number.isFinite(raw) && raw >= 10_000 ? Math.round(raw) : DEFAULT_NODE_STALE_MS;
 }
 
-export function isNodeFresh(node: SandboxNode, now = Date.now(), staleMs = nodeStaleMs()): boolean {
+export function isNodeFresh(node: Pick<SandboxNode, "lastSeenAt">, now = Date.now(), staleMs = nodeStaleMs()): boolean {
   const seen = Date.parse(node.lastSeenAt);
   return Number.isFinite(seen) && now - seen <= staleMs;
 }

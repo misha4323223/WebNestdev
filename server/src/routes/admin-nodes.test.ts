@@ -45,6 +45,24 @@ test("nodes are visible to an admin and drain is an explicit status change", asy
       updatedAt: now,
     });
 
+    // Выключенная ВМ оставляет в реестре status: online, но heartbeat устарел: админка должна
+    // видеть её offline, а не включённой.
+    await upsertNode({
+      id: "node-3",
+      address: "10.0.0.6:8790",
+      apiAddress: "10.0.0.6:8787",
+      workspaceMode: "shared",
+      status: "online",
+      memoryTotalMb: 4096,
+      memoryUsedMb: 0,
+      containers: 0,
+      diskTotalMb: 19_000,
+      diskFreeMb: 10_000,
+      lastSeenAt: "2026-12-18T10:35:50.000Z",
+      createdAt: now,
+      updatedAt: now,
+    });
+
     const anonymous = await app.inject({ method: "GET", url: "/api/admin/nodes" });
     assert.equal(anonymous.statusCode, 401);
 
@@ -52,9 +70,13 @@ test("nodes are visible to an admin and drain is an explicit status change", asy
     for (let index = 1; index <= 20; index += 1) recordPreviewStart("local", index * 10, index !== 20);
     const listed = await app.inject({ method: "GET", url: "/api/admin/nodes", headers: auth });
     assert.equal(listed.statusCode, 200);
-    const listBody = listed.json() as { localNodeId: string; nodes: Array<{ id: string; status: string; projects: number; previews: number; previewStarts: { count: number; p95Ms: number | null; failures: number }; freeMemoryMb: number }> };
+    const listBody = listed.json() as { localNodeId: string; nodes: Array<{ id: string; status: string; registryStatus: string; fresh: boolean; projects: number; previews: number; previewStarts: { count: number; p95Ms: number | null; failures: number }; freeMemoryMb: number }> };
     assert.equal(listBody.localNodeId, "local");
     assert.equal(listBody.nodes[0]?.status, "online");
+    const staleNode = listBody.nodes.find(node => node.id === "node-3");
+    assert.equal(staleNode?.status, "offline", "stale online-узел приходит offline");
+    assert.equal(staleNode?.registryStatus, "online", "сохранённый статус реестра виден отдельно");
+    assert.equal(staleNode?.fresh, false);
     assert.equal(listBody.nodes[0]?.freeMemoryMb, 3072);
     assert.equal(listBody.nodes[0]?.previews, 0);
     assert.deepEqual(listBody.nodes[0]?.previewStarts, { count: 20, p95Ms: 190, failures: 1 });

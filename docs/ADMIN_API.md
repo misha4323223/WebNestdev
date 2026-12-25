@@ -531,10 +531,11 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://panel.example.com/api/admin/u
 - `docker.available: false` — Docker не установлен или недоступен; `containers`, `images` и
   `reclaimableBytes` тогда не выдумываются. `dockerBytes`/`reclaimableBytes` считаются по
   `docker system df`; если хоть одна строка не разобрана, сумма приходит `null`.
-- `nodes` — реестр исполняющих узлов: `status`, `memoryTotalMb`, `memoryUsedMb`, `containers`,
-  `projects`, `freeMemoryMb`, `fresh`, `lastSeenAt`. Выведенный из обслуживания узел остаётся в списке, но
-  новые проекты на него не размещаются. Если реестр не прочитан, секции нет, а причина лежит в
-  `unavailable`.
+- `nodes` — реестр исполняющих узлов: `status`, `registryStatus`, `memoryTotalMb`, `memoryUsedMb`, `containers`,
+  `projects`, `freeMemoryMb`, `fresh`, `lastSeenAt`. `status` — эффективный: `online` без свежего
+  heartbeat приходит как `offline` (`fresh: false`), а сохранённый статус реестра лежит в
+  `registryStatus`. Выведенный из обслуживания узел остаётся в списке, но новые проекты на него
+  не размещаются. Если реестр не прочитан, секции нет, а причина лежит в `unavailable`.
 - `sandboxes.running` — живой предпросмотр (контейнер или статическая раздача), `cold` — проект
   известен, но не работает: рабочая папка на диске, архив в бакете или остановленный контейнер.
   `neverStarted` — проекта нет ни на диске, ни в бакете. В этой платформе контейнер предпросмотра
@@ -1266,12 +1267,21 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/nodes'
 {
   "localNodeId": "local",
   "nodes": [
-    { "id": "local", "address": "", "status": "online", "memoryTotalMb": 3968,
-      "memoryUsedMb": 1200, "containers": 4, "projects": 12, "freeMemoryMb": 2768,
-      "fresh": true, "lastSeenAt": "2026-10-30T12:00:00.000Z" }
+    { "id": "local", "address": "", "status": "online", "registryStatus": "online",
+      "memoryTotalMb": 3968, "memoryUsedMb": 1200, "containers": 4, "projects": 12,
+      "freeMemoryMb": 2768, "fresh": true, "lastSeenAt": "2026-10-30T12:00:00.000Z" }
   ]
 }
 ```
+
+`status` в ответах админки (`GET /api/admin/nodes`, `GET /api/admin/infra`, ответы на смену
+статуса и регистрацию) — **эффективный**: если в реестре у узла `online`, но heartbeat старше
+окна свежести (`fresh: false`), приходит `offline`. Сохранённый статус реестра — в
+`registryStatus`. Это лечит случай выключенной ВМ (например, `node-3`): её запись осталась
+`online` с прошлого heartbeat, но показывать её включённой нельзя. Размещение и перенос уже
+требуют `fresh`, так что поведение выбора узлов не меняется; когда ВМ поднимется и heartbeat
+придёт, `status` сам станет `online`, без действий оператора. Реальное питание ВМ смотри в
+`GET /api/admin/nodes/:id/power` (`power: "ON" | "OFF"`), а не по одному `online`.
 
 `POST /api/admin/nodes/:id/status` меняет статус и требует `confirm: true`:
 
@@ -1389,7 +1399,9 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/nodes/pa
   `default` (выключено). `saved` — сохранял ли администратор выбор.
 - `upstream` — куда эта нода (`localNodeId`) шлёт запросы панели; `null` — отвечает локальный API.
 - `nodes` — варианты для выбора; `local` помечает ноду, на которой сейчас работает API,
-  `status` — статус из реестра (`null`, если ноды нет в реестре).
+  `status` — эффективный статус (`online`/`draining`/`offline`; `null`, если ноды нет в реестре):
+  `online` без свежего heartbeat отдаётся как `offline`, поэтому выключенная ВМ не выглядит
+  включённой.
 - `reloadSeconds` — через сколько секунд после сохранения Caddy перечитает конфиг
   (таймер `webnestdev-caddy-reload` проверяет map-файл раз в 30 с).
 
@@ -2673,7 +2685,9 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
   `/showcase/<siteId>` и `/showcase`; новая жалоба → `abuse`/`/abuse/<id>`; автопроверка нашла
   нарушение или сняла сайт → `abuse`/`/hosting`; компания нажала «Я оплатил» по счёту →
   `payments`/`/money` (`company.invoice.claimed`); оплата компании подтверждена и создан акт →
-  `payments`/`/money` (`company.invoice.paid`).
+  `payments`/`/money` (`company.invoice.paid`); ошибка платформы из внутреннего канала →
+  `incidents`/`/failures` (`platform.error.reported`, `platform.error.reopened`; только первый
+  случай группы или возврат исправленной ошибки, см. раздел 18).
 - `data.route` — только внутренние пути админки; для новых экранов (`/hosting`, `/showcase`,
   `/abuse`, `/onboarding`) клиент должен знать эти маршруты. Неизвестный маршрут заменяется
   базовым путём темы.
@@ -3233,3 +3247,137 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   `410 REVOKED`, `409 USED` (ссылка использована другим аккаунтом).
 - Журнал безопасности: `enterprise.access.invited`, `enterprise.access.resent`,
   `enterprise.access.revoked`, `enterprise.access.accepted`.
+
+## 18. Ошибки платформы (внутренний канал)
+
+Агент сообщает о сбоях самой платформы (предпросмотр, песочница, браузерная проверка, хостинг,
+деплой, база, интеграции, генерация медиа, рантайм агента, интерфейс) через инструмент
+`platform.report`. Вызов не показывается пользователю в ленте действий и не упоминается в ответе:
+сервер не отправляет для него события `tool.started`/`tool.finished`, а клиент не строит по нему
+действие из истории. Если агент нашёл обход, он молча продолжает работу; если задача действительно
+заблокирована — коротко объясняет пользователю, что не удалось сделать, без внутренних деталей.
+
+Дополнительно сервер сам записывает (`source: "auto"`) неожиданные исключения платформенных
+инструментов (`preview.status|stop|logs`, `browser.runtime|scenario|screenshot|perf`, `hosting.*`,
+`deploy.plan|status|check`, `project.verify`, `image.generate`, `video.generate`) и результаты с
+кодом `internal_*`/`platform_*` или `platformError: true`. Ошибки кода пользователя, неверный
+ввод, отказы доступа/квот, отмена и обычные `ok:false` в канал не попадают. `preview.start`,
+`project.check` и `project.test` намеренно не автособираются: их исключения часто означают
+ошибку сборки или кода пользователя, поэтому о таком сбое агент сообщает сам через
+`platform.report`, когда видит именно поломку платформы.
+
+Перед записью сервер вырезает пароли, токены, заголовки Authorization/Cookie, строки подключения,
+JWT, приватные ключи и почту (метки `[скрыто]`, `[email]`). В отчёт попадают id пользователя,
+проекта, разговора и запуска, но не содержимое переписки и не файлы проекта. Одинаковые ошибки
+группируются по отпечатку (область, инструмент и нормализованный заголовок без id, чисел, URL и
+цитат), поэтому одна поломка у всех пользователей — одна строка со счётчиком повторов.
+
+### 18.1. Список групп
+
+`GET /api/admin/platform-errors`
+
+Заголовок: `Authorization: Bearer <admin session token>`. Ответы не кэшируются
+(`Cache-Control: no-store`).
+
+| Параметр | Тип | По умолчанию | Что значит |
+|---|---|---|---|
+| `status` | `active` \| `all` \| `open` \| `in_progress` \| `resolved` \| `ignored` | `active` | `active` — это `open` + `in_progress` |
+| `area` | значение из `catalog.areas` | — | фильтр по подсистеме |
+| `source` | `agent` \| `auto` | — | кто нашёл ошибку |
+| `query` | строка до 120 символов | — | поиск без учёта регистра по заголовку, описанию, инструменту и ожиданию |
+| `days` | 0…365 | `0` | только ошибки, встречавшиеся за последние N суток (`0` — без ограничения) |
+| `sort` | `last_seen` \| `occurrences` \| `first_seen` | `last_seen` | `last_seen` — новые сверху; `occurrences` — самые частые сверху; `first_seen` — новые группы сверху |
+| `limit` | 1…200 | `50` | размер страницы |
+| `offset` | 0…100000 | `0` | смещение |
+
+Ответ:
+
+```json
+{
+  "items": ["PlatformErrorItem"],
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "summary": {
+    "total": 3, "open": 2, "inProgress": 0, "resolved": 0, "ignored": 1,
+    "active": 2, "affectedUsers": 6, "autoCaptured": 1
+  },
+  "range": {
+    "status": "active", "area": null, "source": null, "query": "",
+    "days": 0, "sort": "last_seen", "limit": 50, "offset": 0
+  },
+  "catalog": {
+    "areas": [{ "value": "preview", "label": "Предпросмотр" }],
+    "severities": [], "statuses": [], "sources": [], "sorts": [], "statusFilters": []
+  }
+}
+```
+
+- `total` — число групп под фильтр запроса; `summary` — всегда по всем группам (для бейджей
+  вкладок). `autoCaptured` — сколько групп впервые пришли из автоматического сбора.
+- `catalog` — русские подписи и допустимые значения для экрана внешней админки.
+- Неизвестные `status`, `area`, `source`, `sort`, лишние значения или выход за границы дают `400`
+  с `{ error, catalog }`.
+
+`PlatformErrorItem`:
+
+| Поле | Тип | Что значит |
+|---|---|---|
+| `id` | string | id группы |
+| `title` | string | короткий заголовок первой формулировки |
+| `area` | string | подсистема из `catalog.areas` |
+| `severity` | `blocker` \| `degraded` \| `minor` | худшая оценка среди отчётов группы |
+| `status` | `open` \| `in_progress` \| `resolved` \| `ignored` | статус разбора |
+| `tool` | string | инструмент платформы (может быть пустым) |
+| `source` | `agent` \| `auto` | `agent`, если о ошибке сообщил агент (даже если был и автосбор) |
+| `expected`, `actual`, `workaround` | string | ожидание, последнее наблюдение и последний обход (текст очищен) |
+| `adminNote` | string | заметка администратора |
+| `occurrences` | number | сколько раз встречалась |
+| `affectedUsers`, `affectedProjects` | number | сколько разных пользователей и проектов затронуто |
+| `firstSeenAt`, `lastSeenAt`, `updatedAt`, `resolvedAt` | ISO string (UTC) | `resolvedAt` пустой, пока ошибка не исправлена |
+| `lastUserId`, `lastProjectId`, `lastConversationId`, `lastRunId` | string | последний случай — чтобы открыть аккаунт, проект или разговор |
+
+### 18.2. Детали и случаи
+
+`GET /api/admin/platform-errors/:id` → `{ item, occurrences, occurrencesTotal, catalog }`.
+
+`occurrences` — до 100 последних случаев, новые первыми: `id`, `errorId`, `at`, `userId`,
+`actorId`, `projectId`, `conversationId`, `runId`, `tool`, `source`, `severity`, `message`,
+`workaround`. `occurrencesTotal` равен `item.occurrences`. Неизвестный id → `404`, некорректный id
+→ `400`.
+
+### 18.3. Смена статуса и заметка
+
+`PATCH /api/admin/platform-errors/:id`
+
+```json
+{ "status": "in_progress", "note": "смотрю логи публикации" }
+```
+
+- `status` обязателен: `open`, `in_progress`, `resolved`, `ignored`. `note` — до 1000 символов:
+  без `note` заметка сохраняется, пустая строка очищает её. Лишние поля запрещены (`400`).
+- Ответ: `{ "ok": true, "item": PlatformErrorItem }`.
+- При переводе в `resolved` заполняется `resolvedAt`; при выходе из `resolved` — очищается. Новый
+  случай исправленной ошибки автоматически открывает её снова (`open`, `resolvedAt: ""`); новый
+  случай `ignored` статус не меняет.
+- Изменение статуса или заметки пишется в журнал безопасности действием `platform.error.updated`
+  (`previousStatus`, `status`, `noteChanged`, `occurrences`).
+- Ошибки: `400` (неверное тело/лишние поля/id), `401`, `404`.
+
+### 18.4. Push и хранение
+
+- Push: тема `incidents`, маршрут `/failures`, события `platform.error.reported` и
+  `platform.error.reopened`. Уведомление уходит только на первый случай группы или на возврат
+  исправленной ошибки; повторы не спамят. Ночью 23:00–08:00 МСК — в общем дайджесте `incidents`.
+- PostgreSQL: таблицы `platform_errors` и `platform_error_occurrences`, миграция
+  `019-platform-errors`; проверка схемы на старте требует обе таблицы. Локально и в тестах —
+  `admin/platform-errors.json` в `WEBNESTDEV_DATA_DIR`.
+- Код: `server/src/platform-errors/`, `server/src/tools/platform-report-tools.ts`,
+  `server/src/routes/admin-platform-errors.ts`, `server/src/push/platform-error-events.ts`,
+  `server/src/agent/platform-error-rules.ts`. Тесты: `platform-errors.test.ts`,
+  `auto-capture.test.ts`, `platform-report-tools.test.ts`, `admin-platform-errors.test.ts`.
+- Внешняя админка: нужен экран со списком (`items`, вкладки по `summary`, фильтры из `catalog`),
+  карточкой (`item` + `occurrences`) и кнопками смены статуса через `PATCH`. В этом репозитории
+  веб-админки нет; после выкатки нужно проверить SQL на живом PostgreSQL (в песочнице его нет).
+- Задание для агента удалённой админки — `docs/ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md`,
+  раздел 13 («Ошибки платформы»).

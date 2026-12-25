@@ -12,6 +12,7 @@ import {
   type SandboxNodeStatus,
 } from "../nodes/node-store.js";
 import { isNodeFresh } from "../nodes/placement.js";
+import { effectiveNodeStatus } from "../nodes/effective-status.js";
 import { getProject, reassignProjectNode, WorkspaceMigrationRequiredError } from "../project-store.js";
 import { migrateProjectToNode } from "../storage/workspace-migration.js";
 import { isLocalWorkspace } from "../sandbox/workspace-mode.js";
@@ -73,6 +74,8 @@ async function nodesWithProjects() {
   const starts = previewStartStats();
   return nodes.map(node => ({
     ...node,
+    status: effectiveNodeStatus(node),
+    registryStatus: node.status,
     projects: projectsByNode.get(node.id) ?? 0,
     previews: previewsByNode.get(node.id) ?? 0,
     previewStarts: starts.get(node.id) ?? { count: 0, p95Ms: null, failures: 0 },
@@ -136,7 +139,7 @@ export async function registerAdminNodeRoutes(app: FastifyInstance) {
       ip: request.ip,
       details: { status: node.status },
     });
-    return reply.code(existing ? 200 : 201).send({ node: { ...node, projects: 0, previews: 0, previewStarts: { count: 0, p95Ms: null, failures: 0 }, freeMemoryMb: Math.max(0, node.memoryTotalMb - node.memoryUsedMb), fresh: isNodeFresh(node) } });
+    return reply.code(existing ? 200 : 201).send({ node: { ...node, status: effectiveNodeStatus(node), registryStatus: node.status, projects: 0, previews: 0, previewStarts: { count: 0, p95Ms: null, failures: 0 }, freeMemoryMb: Math.max(0, node.memoryTotalMb - node.memoryUsedMb), fresh: isNodeFresh(node) } });
   });
 
   app.get("/api/admin/nodes/switchover", async (request, reply) => {

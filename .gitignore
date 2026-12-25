@@ -21,6 +21,12 @@ deploy/diag-ydb-token.py
 .tmp/
 artifacts/
 tmp-preview/
+screenshots/
+file_*.png
+agent-preview.html
+public/preview-demo/
+src/preview-agent.tsx
+vite.preview.config.ts
 
 # --- Временные файлы диагностики и бэкапы в корне ---
 auth-ts.b64

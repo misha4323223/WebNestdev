@@ -8,8 +8,9 @@ import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { isPostgresEnabled, ydbQuery } from "../storage/ydb.js";
 import { listProjectOwners, type ProjectOwner } from "../project-store.js";
-import { countProjectsByNode, listNodes, type SandboxNode } from "../nodes/node-store.js";
+import { countProjectsByNode, listNodes, type SandboxNode, type SandboxNodeStatus } from "../nodes/node-store.js";
 import { isNodeFresh } from "../nodes/placement.js";
+import { effectiveNodeStatus } from "../nodes/effective-status.js";
 import { nodeId } from "../nodes/identity.js";
 import { readProjectSizes } from "../account/storage-quota.js";
 import { sandboxRootDir } from "../sandbox/config.js";
@@ -193,6 +194,8 @@ export type InfraMonitoring = {
 };
 
 export type InfraNode = SandboxNode & {
+  /** Сохранённый статус реестра: `status` здесь эффективный (stale online → offline). */
+  registryStatus: SandboxNodeStatus;
   projects: number;
   freeMemoryMb: number;
   fresh: boolean;
@@ -821,6 +824,8 @@ async function collectNodes(): Promise<{ nodes: InfraNode[] | null; issues: Infr
     return {
       nodes: nodes.map(node => ({
         ...node,
+        status: effectiveNodeStatus(node),
+        registryStatus: node.status,
         projects: projectsByNode.get(node.id) ?? 0,
         freeMemoryMb: Math.max(0, node.memoryTotalMb - node.memoryUsedMb),
         fresh: isNodeFresh(node),

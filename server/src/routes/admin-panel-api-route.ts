@@ -5,6 +5,7 @@ import { applyNoStoreToReply } from "./cache-headers.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { nodeId } from "../nodes/identity.js";
 import { listNodes, type SandboxNode } from "../nodes/node-store.js";
+import { effectiveNodeStatus } from "../nodes/effective-status.js";
 import { panelApiNodes } from "../panel-api/addresses.js";
 import { refreshPlatformEnv } from "../platform/platform-env.js";
 import {
@@ -50,7 +51,9 @@ async function buildView(registry?: SandboxNode[]): Promise<{ view: RouteView; r
   await refreshPlatformEnv();
   const route = effectivePanelApiRoute();
   const local = nodeId();
-  const statusById = new Map(nodes.map(node => [node.id, node.status]));
+  // У выключенной ВМ в реестре может остаться `online` без свежего heartbeat: показываем
+  // эффективный статус, иначе админка считает выключенную node-3 включённой.
+  const statusById = new Map(nodes.map(node => [node.id, effectiveNodeStatus(node)]));
   const targetNode = route.target ? options.find(node => node.id === route.target) : undefined;
   const upstream = route.target && route.target !== local ? targetNode?.upstream ?? null : null;
   return {
@@ -141,7 +144,7 @@ export async function registerAdminPanelApiRouteRoutes(app: FastifyInstance) {
     });
 
     const { view } = await buildView(registry);
-    const targetStatus = target !== null ? registry.find(node => node.id === target)?.status : undefined;
+    const targetStatus = target !== null ? view.nodes.find(node => node.id === target)?.status : undefined;
     const warning = targetStatus === "offline"
       ? "Узел " + target + " сейчас offline: Caddy будет отвечать локальным API, пока он не поднимется."
       : targetStatus === "draining"

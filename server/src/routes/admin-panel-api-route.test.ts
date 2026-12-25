@@ -21,6 +21,7 @@ const Fastify = (await import("fastify")).default;
 const { registerAdminPanelApiRouteRoutes } = await import("./admin-panel-api-route.js");
 const { createAdmin, createAdminSession } = await import("../admin/admin-store.js");
 const { syncPanelApiMapOnStartup } = await import("../panel-api/caddy-map.js");
+const { upsertNode } = await import("../nodes/node-store.js");
 const { ZodError } = await import("zod");
 
 const admin = await createAdmin("route-admin@example.test", "correct-horse-battery");
@@ -42,7 +43,7 @@ type View = {
   source: string;
   upstream: string | null;
   reloadSeconds: number;
-  nodes: Array<{ id: string; upstream: string; local: boolean }>;
+  nodes: Array<{ id: string; upstream: string; local: boolean; status: string | null }>;
 };
 
 test("маршрут API панели: легаси-переменная, выбор ноды, выключение и отказы", async () => {
@@ -89,6 +90,34 @@ test("маршрут API панели: легаси-переменная, выб
     // Отказ не должен менять map-файл.
     assert.match(await readFile(mapFile, "utf8"), /^\tnode-2 "10\.0\.0\.4:8787"$/m);
 
+    // В реестре у выключенной node-3 остался online, но heartbeat старый: экран и предупреждение
+    // должны видеть offline.
+    const now = new Date().toISOString();
+    await upsertNode({
+      id: "node-3",
+      address: "10.0.0.6:8790",
+      apiAddress: "10.0.0.6:8787",
+      workspaceMode: "shared",
+      status: "online",
+      memoryTotalMb: 4096,
+      memoryUsedMb: 0,
+      containers: 0,
+      diskTotalMb: 19_000,
+      diskFreeMb: 10_000,
+      lastSeenAt: "2026-12-18T10:35:50.000Z",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const staleView = await app.inject({ method: "GET", url: "/api/admin/nodes/panel-api-route", headers: auth });
+    assert.equal(staleView.statusCode, 200);
+    assert.equal((staleView.json() as View).nodes.find(node => node.id === "node-3")?.status, "offline");
+    const pickStale = await app.inject({
+      method: "PUT", url: "/api/admin/nodes/panel-api-route", headers: auth,
+      payload: { target: "node-3", confirm: true },
+    });
+    assert.equal(pickStale.statusCode, 200);
+    assert.match((pickStale.json() as { warning?: string }).warning ?? "", /offline/);
+
     const pickNode1 = await app.inject({
       method: "PUT", url: "/api/admin/nodes/panel-api-route", headers: auth,
       payload: { target: "node-1", confirm: true },
@@ -99,6 +128,7 @@ test("маршрут API панели: легаси-переменная, выб
     assert.equal(picked.target, "node-1");
     assert.equal(picked.source, "admin");
     assert.equal(picked.upstream, "10.0.0.4:8787");
+    assert.equal(picked.nodes.find(node => node.id === "node-3")?.status, "offline");
     const node1Map = await readFile(mapFile, "utf8");
     assert.match(node1Map, /^\tnode-1 "local"$/m);
     assert.match(node1Map, /^\tnode-2 "10\.0\.0\.4:8787"$/m);
