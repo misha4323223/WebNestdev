@@ -1237,6 +1237,7 @@ jobs:
           BUILT_IMAGE: ${{ needs.build.outputs.image }}
           SYNC_NODE2: ${{ vars.SYNC_NODE2 || '1' }}
           CUSTOM_DOMAINS_ENABLED: ${{ vars.CUSTOM_DOMAINS_ENABLED || secrets.CUSTOM_DOMAINS_ENABLED || '1' }}
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
         run: |
           set -euo pipefail
           image="$IMAGE_INPUT"
@@ -1277,18 +1278,29 @@ jobs:
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "umask 077; cat > '$DEPLOY_SCRIPT_FILE'" < deploy/scripts/vm-deploy.sh
+          # Ключ функций — отдельным файлом на node-1 и потом через stdin на node-2:
+          # значения секретов не попадают в командную строку ssh.
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE="/tmp/.webnestdev-node2-functions-key.json"
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' | ssh -i "$HOME/.ssh/deploy_key" \
+              -p "${DEPLOY_PORT:-22}" \
+              -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              "$DEPLOY_USER@$DEPLOY_HOST" \
+              "umask 077; cat > '$FUNCTIONS_KEY_FILE'"
+          fi
           ssh -i "$HOME/.ssh/deploy_key" \
             -p "${DEPLOY_PORT:-22}" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ServerAliveInterval=30 -o ServerAliveCountMax=30 \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "IMAGE_REF='$image' APP_DIR='$DEPLOY_APP_DIR' SYNC_NODE2='$SYNC_NODE2' DEPLOY_SCRIPT_SRC='$DEPLOY_SCRIPT_FILE' RUNNER_SCRIPT_B64='$RUNNER_SCRIPT_B64' EGRESS_FIREWALL_B64='$EGRESS_FIREWALL_B64' CUSTOM_DOMAINS_ENABLED='$CUSTOM_DOMAINS_ENABLED' COMPOSE_SRC='$STAGING_DIR/docker-compose.yml' CADDY_SRC='$STAGING_DIR/deploy/Caddyfile' PREVIEW_TLS_SRC='$STAGING_DIR/deploy/preview-tls.caddy' CADDY_RELOAD_SRC='$STAGING_DIR/deploy/ha' bash -s" \
+            "IMAGE_REF='$image' APP_DIR='$DEPLOY_APP_DIR' SYNC_NODE2='$SYNC_NODE2' FUNCTIONS_KEY_FILE='$FUNCTIONS_KEY_FILE' DEPLOY_SCRIPT_SRC='$DEPLOY_SCRIPT_FILE' RUNNER_SCRIPT_B64='$RUNNER_SCRIPT_B64' EGRESS_FIREWALL_B64='$EGRESS_FIREWALL_B64' CUSTOM_DOMAINS_ENABLED='$CUSTOM_DOMAINS_ENABLED' COMPOSE_SRC='$STAGING_DIR/docker-compose.yml' CADDY_SRC='$STAGING_DIR/deploy/Caddyfile' PREVIEW_TLS_SRC='$STAGING_DIR/deploy/preview-tls.caddy' CADDY_RELOAD_SRC='$STAGING_DIR/deploy/ha' bash -s" \
             < deploy/scripts/node2-sync.sh
           ssh -i "$HOME/.ssh/deploy_key" \
             -p "${DEPLOY_PORT:-22}" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "rm -rf '$STAGING_DIR'" || true
+            "rm -rf '$STAGING_DIR'; [ -z '$FUNCTIONS_KEY_FILE' ] || rm -f '$FUNCTIONS_KEY_FILE'" || true
 
       # Тот же обязательный контракт для self-hosted runner.
       - name: Deploy to node-2 (self-hosted runner)
@@ -1299,6 +1311,7 @@ jobs:
           BUILT_IMAGE: ${{ needs.build.outputs.image }}
           SYNC_NODE2: ${{ vars.SYNC_NODE2 || '1' }}
           CUSTOM_DOMAINS_ENABLED: ${{ vars.CUSTOM_DOMAINS_ENABLED || secrets.CUSTOM_DOMAINS_ENABLED || '1' }}
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
         run: |
           set -euo pipefail
           image="$IMAGE_INPUT"
@@ -1307,13 +1320,21 @@ jobs:
             echo "[node2] образ неизвестен — вторую ноду пропускаю"
             exit 0
           fi
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE=$(mktemp)
+            umask 077
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' > "$FUNCTIONS_KEY_FILE"
+          fi
           IMAGE_REF="$image" APP_DIR="$DEPLOY_APP_DIR" SYNC_NODE2="$SYNC_NODE2" CUSTOM_DOMAINS_ENABLED="$CUSTOM_DOMAINS_ENABLED" \
+            FUNCTIONS_KEY_FILE="$FUNCTIONS_KEY_FILE" \
             EGRESS_FIREWALL_B64="$(base64 -w0 deploy/scripts/egress-firewall.sh)" \
             COMPOSE_SRC="$PWD/docker-compose.yml" CADDY_SRC="$PWD/deploy/Caddyfile" \
             PREVIEW_TLS_SRC="$PWD/deploy/preview-tls.caddy" CADDY_RELOAD_SRC="$PWD/deploy/ha" \
             RUNNER_SCRIPT_SRC="$PWD/deploy/scripts/update-runner.sh" \
             DEPLOY_SCRIPT_SRC="$PWD/deploy/scripts/vm-deploy.sh" \
             bash deploy/scripts/node2-sync.sh
+          rm -f "$FUNCTIONS_KEY_FILE"
 
       #
       # Третья нода: ёмкость и арбитр кворума.
@@ -1333,6 +1354,7 @@ jobs:
           IMAGE_INPUT: ${{ inputs.image }}
           BUILT_IMAGE: ${{ needs.build.outputs.image }}
           SYNC_NODE3: ${{ vars.SYNC_NODE3 || '1' }}
+          YANDEX_FUNCTIONS_SA_KEY_JSON: ${{ secrets.YANDEX_FUNCTIONS_SA_KEY_JSON }}
         run: |
           set -euo pipefail
           if [ "${SYNC_NODE3:-1}" = "0" ]; then
@@ -1352,13 +1374,21 @@ jobs:
           if [ -n "${DEPLOY_RUNNER:-}" ]; then
             # Self-hosted runner уже на node-1: файлы берём из чекаута этого шага, а не из
             # APP_DIR — там лежат только deploy/node2 и deploy/scripts, кода арбитра нет.
+            FUNCTIONS_KEY_FILE=""
+            if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+              FUNCTIONS_KEY_FILE=$(mktemp)
+              umask 077
+              printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' > "$FUNCTIONS_KEY_FILE"
+            fi
             IMAGE_REF="$image" APP_DIR="$DEPLOY_APP_DIR" NODE3_ALLOW_ABSENT=1 \
+              FUNCTIONS_KEY_FILE="$FUNCTIONS_KEY_FILE" \
               COMPOSE_SRC="$PWD/docker-compose.yml" CADDY_SRC="$PWD/deploy/Caddyfile" \
               PREVIEW_TLS_SRC="$PWD/deploy/preview-tls.caddy" \
               OVERRIDE_SRC="$PWD/deploy/node2/docker-compose.override.yml" \
               HA_SRC="$PWD/deploy/ha" \
               EGRESS_FIREWALL_B64="$(base64 -w0 deploy/scripts/egress-firewall.sh)" \
               bash deploy/scripts/node3-sync.sh
+            rm -f "$FUNCTIONS_KEY_FILE"
             exit 0
           fi
           STAGING="/tmp/.webnestdev-node3-src-$$"
@@ -1369,15 +1399,23 @@ jobs:
             deploy/node1/docker-compose.override.yml deploy/node2/docker-compose.override.yml \
             deploy/ha deploy/scripts/egress-firewall.sh \
             | ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "tar -xf - -C '$STAGING'"
+          FUNCTIONS_KEY_FILE=""
+          if [ -n "${YANDEX_FUNCTIONS_SA_KEY_JSON:-}" ]; then
+            FUNCTIONS_KEY_FILE="/tmp/.webnestdev-node3-functions-key.json"
+            printf '%s\n' "$YANDEX_FUNCTIONS_SA_KEY_JSON" | tr -d '\r' | ssh "${ssh_args[@]}" \
+              "$DEPLOY_USER@$DEPLOY_HOST" "umask 077; cat > '$FUNCTIONS_KEY_FILE'"
+          fi
           ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
             "IMAGE_REF='$image' APP_DIR='$DEPLOY_APP_DIR' NODE3_ALLOW_ABSENT='1' \
+             FUNCTIONS_KEY_FILE='$FUNCTIONS_KEY_FILE' \
              COMPOSE_SRC='$STAGING/docker-compose.yml' CADDY_SRC='$STAGING/deploy/Caddyfile' \
              PREVIEW_TLS_SRC='$STAGING/deploy/preview-tls.caddy' \
              OVERRIDE_SRC='$STAGING/deploy/node2/docker-compose.override.yml' \
              HA_SRC='$STAGING/deploy/ha' \
              EGRESS_SCRIPT_SRC='$STAGING/deploy/scripts/egress-firewall.sh' bash -s" \
             < deploy/scripts/node3-sync.sh
-          ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "rm -rf '$STAGING'" || true
+          ssh "${ssh_args[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "rm -rf '$STAGING'; [ -z '$FUNCTIONS_KEY_FILE' ] || rm -f '$FUNCTIONS_KEY_FILE'" || true
 
       # IndexNow: после успешной выкатки адреса из sitemap уходят Яндексу и Bing (общий адрес
       # api.indexnow.org). Google IndexNow не поддерживает. Ошибка оповещения не отменяет

@@ -37,6 +37,8 @@
 #                              если node-2 недоступна
 #   RUNNER_SCRIPT_B64=…        содержимое deploy/scripts/update-runner.sh в base64
 #   RUNNER_SCRIPT_SRC=<путь>   тот же скрипт файлом
+#   FUNCTIONS_KEY_FILE=<путь>  временный файл с JSON-ключом сервисного аккаунта функций
+#                              (создаёт выкатка; содержимое уходит на node-2 через stdin)
 #   DEPLOY_SCRIPT_SRC=<путь>   deploy/scripts/vm-deploy.sh файлом: его MODE=prune убирает
 #                              старые образы на node-2 по тому же правилу, что и на node-1
 #   KEEP_IMAGES=2              сколько версий образа оставлять на node-2
@@ -79,6 +81,7 @@ KEEP_IMAGES="${KEEP_IMAGES:-2}"
 NODE2_SWAP_MB="${NODE2_SWAP_MB:-4096}"
 IMAGE_REPO_PATTERN="${IMAGE_REPO_PATTERN:-webnestdev}"
 DRY_RUN="${DRY_RUN:-0}"
+FUNCTIONS_KEY_FILE="${FUNCTIONS_KEY_FILE:-}"
 
 log(){ printf '[node2] %s\n' "$*"; }
 run(){ if [ "$DRY_RUN" = "1" ]; then log "dry-run: $*"; else "$@"; fi; }
@@ -496,6 +499,74 @@ sync_autocheck_env(){
   done
 }
 sync_autocheck_env
+
+# Облачные функции сайтов: флаги приходят из GitHub в .env node-1 (apply_platform_env), а
+# node-2 читает свой runtime.env. Переносим только непустые значения: пустое значение не
+# стирает настроенное, как и на node-1. YANDEX_FUNCTIONS_SA_KEY_FILE берётся оттуда же —
+# файл ключа кладётся по тому же пути, что и на node-1.
+FUNCTIONS_ENV_NAMES="YANDEX_FUNCTIONS_ENABLED YANDEX_FUNCTIONS_FOLDER_ID YANDEX_FUNCTIONS_BUCKET YANDEX_FUNCTIONS_PREFIX YANDEX_FUNCTIONS_SITE_SLUGS YANDEX_FUNCTIONS_FALLBACK_LOCAL YANDEX_FUNCTIONS_SA_KEY_FILE"
+FUNCTIONS_KEY_TARGET="/var/lib/webnestdev/secrets/yandex-functions-sa-key.json"
+
+# Значение передаётся только через stdin; в лог пишется лишь имя переменной.
+sync_functions_env(){
+  local name value file_list first_file
+  [ "$DRY_RUN" = "1" ] && return 0
+  [ -f "$APP_DIR/.env" ] || return 0
+  file_list="$NODE2_ENV_FILES"
+  first_file="${NODE2_ENV_FILES%% *}"
+  for name in $FUNCTIONS_ENV_NAMES; do
+    value=$(grep -m1 "^${name}=" "$APP_DIR/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)
+    [ -n "$value" ] || continue
+    if printf '%s\n' "$value" | ssh2_stdin "umask 077; IFS= read -r value || true; found=0; for file in $file_list; do target='$NODE2_APP_DIR/'\$file; if [ -f \"\$target\" ] && grep -q '^${name}=' \"\$target\" 2>/dev/null; then found=1; current=\$(grep -m1 '^${name}=' \"\$target\" | cut -d= -f2- || true); [ \"\$current\" = \"\$value\" ] && continue; tmp=\"\$target.new.\$\$\"; grep -v '^${name}=' \"\$target\" > \"\$tmp\" || true; printf '%s=%s\\n' '${name}' \"\$value\" >> \"\$tmp\"; chmod 600 \"\$tmp\"; mv \"\$tmp\" \"\$target\"; fi; done; if [ \"\$found\" = \"0\" ]; then target='$NODE2_APP_DIR/$first_file'; printf '%s=%s\\n' '${name}' \"\$value\" >> \"\$target\"; chmod 600 \"\$target\"; fi"; then
+      log "$name синхронизирован на node-2"
+    else
+      log "$name не удалось синхронизировать на node-2"
+    fi
+  done
+}
+sync_functions_env
+
+# Ключ сервисного аккаунта функций: из временного файла выкатки (stdin) в каталог секретов
+# node-2. Каталог принадлежит root — запись через sudo -n install. Пустой или неподходящий
+# файл не стирает прежний ключ.
+sync_functions_key(){
+  [ -n "$FUNCTIONS_KEY_FILE" ] || return 0
+  if [ ! -s "$FUNCTIONS_KEY_FILE" ]; then
+    log "переданный ключ облачных функций пуст — оставляю прежний файл на node-2"
+    return 0
+  fi
+  if ! grep -q '"private_key"\|"privateKey"' "$FUNCTIONS_KEY_FILE"; then
+    log "переданный ключ облачных функций не похож на authorized key — не устанавливаю на node-2"
+    return 0
+  fi
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: ключ облачных функций → $NODE2_USER@$NODE2_HOST:$FUNCTIONS_KEY_TARGET"
+    return 0
+  fi
+  if ssh2_stdin "umask 077; tmp=\$(mktemp); cat > \"\$tmp\"; sudo -n install -d -m 700 -o root -g root /var/lib/webnestdev/secrets >/dev/null 2>&1 || true; if sudo -n install -m 600 -o root -g root \"\$tmp\" '$FUNCTIONS_KEY_TARGET'; then rm -f \"\$tmp\"; else rm -f \"\$tmp\"; exit 1; fi" < "$FUNCTIONS_KEY_FILE"; then
+    log "ключ облачных функций установлен на node-2: $FUNCTIONS_KEY_TARGET"
+  else
+    log "ключ облачных функций на node-2 установить не удалось"
+  fi
+}
+sync_functions_key
+
+# Публичный CA клиентской БД нужен облачной функции: сервер читает его из secrets и кладёт
+# в конверт вызова. Копия с node-1, чтобы node-2 не зависела от ручной настройки.
+sync_client_db_ca(){
+  local src="${CLIENT_DB_CA_SRC:-/var/lib/webnestdev/secrets/pg-ca.crt}"
+  [ -s "$src" ] || return 0
+  if [ "$DRY_RUN" = "1" ]; then
+    log "dry-run: pg-ca.crt → $NODE2_USER@$NODE2_HOST:$FUNCTIONS_KEY_TARGET"
+    return 0
+  fi
+  if ssh2_stdin "umask 077; tmp=\$(mktemp); cat > \"\$tmp\"; if sudo -n install -m 644 -o root -g root \"\$tmp\" /var/lib/webnestdev/secrets/pg-ca.crt; then rm -f \"\$tmp\"; else rm -f \"\$tmp\"; exit 1; fi" < "$src"; then
+    log "CA клиентской БД синхронизирован на node-2"
+  else
+    log "CA клиентской БД на node-2 синхронизировать не удалось"
+  fi
+}
+sync_client_db_ca
 
 # pin_platform_flag тоже пишет env-файлы; повторить chmod после последней правки.
 harden_env_files
