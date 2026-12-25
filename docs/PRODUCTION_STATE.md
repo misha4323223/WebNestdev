@@ -4,8 +4,8 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
-**25.12.2026, 17:13 UTC — API панели можно направить на `node-1` с `node-2` (по умолчанию выключено).**
-В рабочем дереве, не выкачено:
+**25.12.2026, 17:13 UTC — API панели направлен на `node-1` с `node-2` (переключается `PANEL_API_VIA_NODE1`).**
+Выкачено 25.12.2026, 17:21–17:25 UTC, сборка `d8238377`; на `node-2` переключатель включён в 17:28 UTC.
 
 - API `node-1` опубликован по приватной сети: `10.0.0.4:8787` (только между нодами, плюс
   прежний `127.0.0.1:8787`). Доступность с `node-2` проверена временным слушателем: `200`.
@@ -25,12 +25,17 @@
   портов и env верное. Проекты, превью, терминалы и БД остаются на своих нодах; меняется
   только путь запросов API панели.
 
-Как включить (после выкатки): на `node-2` дописать `PANEL_API_VIA_NODE1=1` в
-`/home/ubuntu/webnestdev/src/runtime.env` или `node2.env` и пересоздать caddy:
-`cd /home/ubuntu/webnestdev/src && docker compose --env-file runtime.env --env-file node2.env
--f docker-compose.yml -f docker-compose.override.yml up -d --no-deps caddy`.
-Проверка: админка показывает `localNodeId = node-1`; в логах Caddy `node-2` запросы
-`/api/*` идут на `10.0.0.4:8787`; `/api/ready` на обеих нодах и публичный — `200`.
+Включено на `node-2`: в `/home/ubuntu/webnestdev/src/node2.env` добавлена строка
+`PANEL_API_VIA_NODE1=1`, caddy пересоздан (`docker compose --env-file runtime.env
+--env-file node2.env -f docker-compose.yml -f docker-compose.override.yml up -d --no-deps caddy`).
+Проверено 25.12.2026, 17:30 UTC: caddy `node-2` держит соединение `10.0.0.4:8787`, запрос
+`https://nestdev.ru/api/version` через caddy `node-2` попал в лог API `node-1` (`host: nestdev.ru`),
+а локальный API `node-2` внешних запросов не получил; `/api/ready` и `/api/version` на обеих
+нодах и публичный — `200`, `build` `d8238377`. В админке `localNodeId = node-1` не проверялся
+(нужен вход администратора) — смотреть вручную.
+
+Как включить на другой ноде (после выкатки): дописать `PANEL_API_VIA_NODE1=1` в env-файл
+этой ноды (`node2.env` на `node-2`, `node3.env` на `node-3`) и пересоздать caddy той же командой.
 
 Как отвязать: убрать строку `PANEL_API_VIA_NODE1=1` (или поставить `=0`) в том же env-файле
 и пересоздать caddy той же командой. Выкатка не нужна; переменной нет или она пустая —
