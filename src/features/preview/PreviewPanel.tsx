@@ -1,14 +1,15 @@
 import { Check, Copy, ExternalLink, Eye, Loader2, Monitor, Pencil, RefreshCw, ScrollText, Smartphone, Square, Tablet, Terminal, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { getPreviewLogs,getPreviewStatus,requestPreviewTicket,startPreview,stopPreview,touchPreview } from "../../lib/project-api";
-import type { PreviewStartProgress, PreviewState } from "../../lib/types";
+import type { PreviewState } from "../../lib/types";
 import { canvasEditorPath, type CanvasSelection } from "../../lib/canvas-types";
 import { createCanvasTask } from "../../lib/canvas-api";
 import { Hint } from "../../components/Hint";
-import { NestLoader } from "../../components/NestLoader";
 import { CanvasDraftPanel } from "../canvas/CanvasDraftPanel";
 import { useCanvasSelection } from "../canvas/useCanvasSelection";
 import { crossOriginAddress, previewAddress, previewUrl } from "./preview-urls";
+import { StartProgress } from "./PreviewStart";
+import type { PreviewLoaderVariant } from "./PreviewLoaderArt";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 
@@ -25,14 +26,7 @@ const DEVICES:Record<Device,{labelKey:MessageKey;width:number;height:number}> = 
   phone:{labelKey:"preview.device.phone",width:390,height:844},
 };
 const deviceKey="webnestdev.previewDevice";
-/** Доля полосы для каждого этапа: текст не нужен, движение само показывает прогресс. */
-const START_PERCENT:Record<PreviewStartProgress["phase"],number> = {
-  checking:8,
-  installing:34,
-  building:66,
-  starting:88,
-  waiting:96,
-};
+const loaderKey="webnestdev.previewLoaderVariant";
 
 export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,onRunningChange}:{projectId:string;reloadToken?:number;open?:boolean;onClose?:()=>void;onHide?:()=>void;onRunningChange?:(running:boolean)=>void}){
   const { t } = useI18n();
@@ -47,6 +41,9 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
   const [loadingLogs,setLoadingLogs]=useState(false);
   // Выбор устройства переживает закрытие панели: обычно его ставят один раз под проверку вёрстки.
   const [device,setDevice]=useState<Device>(()=>{try{const stored=localStorage.getItem(deviceKey);return stored==="tablet"||stored==="phone"?stored:"desktop"}catch{return "desktop"}});
+  // Вариант заставки запуска выбирается на странице просмотра и запоминается браузером.
+  // По умолчанию — «Сборка интерфейса» (вариант 3); другой вариант можно задать в localStorage.
+  const [loaderVariant]=useState<PreviewLoaderVariant>(()=>{try{const stored=Number(localStorage.getItem(loaderKey));return stored>=1&&stored<=5?stored as PreviewLoaderVariant:3}catch{return 3}});
   const canvasRef=useRef<HTMLDivElement|null>(null);
   const [canvas,setCanvas]=useState({width:0,height:0});
   // Живой канвас: режим редактирования по умолчанию выключен, страница работает как обычно.
@@ -442,7 +439,7 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
       <div className={"preview-stage"+(face==="logs"?" flipped":"")}>
         <div className="preview-face preview-front">
           {showStarting
-            ? <StartProgress progress={startProgress}/>
+            ? <StartProgress progress={startProgress} variant={loaderVariant}/>
             : ownerUnavailable
             ? <div className="preview-empty"><div className="preview-icon"><Terminal size={20}/></div><strong>{t("preview.ownerUnavailableTitle")}</strong><span>{preview.hint??t("preview.ownerUnavailableText")}</span><button className="ghost-button" onClick={()=>void refresh()}>{t("preview.checkAgain")}</button></div>
             : preview.running
@@ -488,24 +485,3 @@ export function PreviewPanel({projectId,reloadToken=0,open=false,onClose,onHide,
   </>;
 }
 
-/**
- * Экран запуска вместо пустого кадра: человек видит, на каком этапе сейчас preview, а не
- * решает, что кнопка не сработала, и не жмёт её второй раз.
- */
-function StartProgress({progress}:{progress?:PreviewStartProgress}){
-  const { t } = useI18n();
-  const percent=progress?START_PERCENT[progress.phase]:6;
-  // Видимого текста нет: этапы читаются движением полосы, а для экранного диктора
-  // состояние остаётся в aria-label — человек не теряет обратную связь.
-  const label=progress?progress.message+(progress.detail?". "+progress.detail:""):t("preview.startProgress");
-  // Контейнер — режим «Премиума»: его останавливает короткий таймер. Статика и статика
-  // с функциями (hybrid) живут дольше, поэтому подпись должна совпадать с фактическим таймером.
-  const idleLabel=progress?.mode==="container" ? t("preview.idleContainer") : progress?.mode ? t("preview.idleOther") : "";
-  return <div className="preview-starting" role="status" aria-live="polite" aria-label={label}>
-    <div className="preview-starting-icon" aria-hidden="true"><NestLoader size={140}/></div>
-    <div className="preview-start-track" aria-hidden="true">
-      <span className="preview-start-fill" style={{width:percent+"%"}}/>
-    </div>
-    {idleLabel&&<span className="preview-start-note">{idleLabel}</span>}
-  </div>;
-}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { History, Monitor, PanelLeftClose, PanelLeftOpen, Rocket } from "lucide-react";
+import { Eye, History, PanelLeftClose, PanelLeftOpen, Rocket } from "lucide-react";
 import { GitHubMark } from "../../components/GitHubMark";
 import { getProjectChanges, type ProjectChanges } from "../../lib/project-api";
 import { getGitHubStatus } from "../../lib/github-api";
@@ -79,7 +79,7 @@ export function Topbar({projectId,sidebarOpen,onMenu,onHome,onOpenChanges,onDepl
       {/* Кнопка предпросмотра есть на любой ширине: на телефоне она открывает и закрывает шторку,
           на десктопе — скрывает и раскрывает правую колонку. */}
       <button className={"icon-button preview-toggle"+(previewOpen?" active":"")} onClick={onPreviewToggle} aria-expanded={previewOpen} aria-controls="preview-panel" aria-label={previewOpen?t("layout.topbar.hidePreview"):t("layout.topbar.showPreview")} title={previewOpen?t("layout.topbar.hidePreview"):t("layout.topbar.showPreview")}>
-        <Monitor size={16}/>
+        <Eye size={16}/>
         {previewRunning&&<span className="preview-toggle-dot" aria-hidden="true"/>}
       </button>
       <span className="topbar-divider" aria-hidden="true"/>
