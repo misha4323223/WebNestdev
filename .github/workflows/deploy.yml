@@ -124,7 +124,7 @@ jobs:
 
       # sitemap.xml передаётся в job deploy: после успешной выкатки он сообщает адреса в IndexNow.
       - name: Upload sitemap for IndexNow
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sitemap-for-indexnow
           path: dist/sitemap.xml
