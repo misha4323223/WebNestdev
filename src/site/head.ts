@@ -33,6 +33,8 @@ function metaTags(page: PublicPage): string[] {
     `<meta property="og:description" content="${escapeHtml(page.description)}"/>`,
     `<meta property="og:url" content="${escapeHtml(page.canonical)}"/>`,
     `<meta property="og:image" content="${escapeHtml(image)}"/>`,
+    ...(page.article?.published ? [`<meta property="article:published_time" content="${escapeHtml(page.article.published)}"/>`] : []),
+    ...(page.article?.published && page.lastmod ? [`<meta property="article:modified_time" content="${escapeHtml(page.lastmod)}"/>`] : []),
     `<meta name="twitter:card" content="summary_large_image"/>`,
     `<meta name="twitter:title" content="${escapeHtml(page.title)}"/>`,
     `<meta name="twitter:description" content="${escapeHtml(page.description)}"/>`,

@@ -59,6 +59,10 @@ describe("SEO-шапка всех публичных страниц", () => {
     const article = graph.find(item => item["@type"] === "Article");
     expect(article?.headline).toBe("Компании в NestDev для вашего бизнеса");
     expect(article?.image).toEqual(["https://nestdev.ru/blog/companies.webp"]);
+    expect(article?.datePublished).toBe("2026-12-23");
+    expect(article?.dateModified).toBe("2026-12-23");
+    expect(head).toContain('<meta property="article:published_time" content="2026-12-23"/>');
+    expect(head).toContain('<meta property="article:modified_time" content="2026-12-23"/>');
     const crumbs = graph.find(item => item["@type"] === "BreadcrumbList");
     expect((crumbs?.itemListElement as { name: string }[]).at(-1)?.name).toBe("Компании в NestDev для вашего бизнеса");
   });

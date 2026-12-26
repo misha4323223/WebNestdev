@@ -26,13 +26,13 @@ export function PublicFooter({ linkTo, onCookieSettings }: {
       <FooterGroup id="public-footer-platform" title={t("footer.platform")}>
         <a href="/blog">{t("footer.blog")}</a>
         <a {...to(legalPath("payments"))}>{legalDoc("payments").short}</a>
+        <a {...to("/status")}>{t("footer.status")}</a>
       </FooterGroup>
       <FooterGroup id="public-footer-documents" title={t("footer.documents")}>
         {documents.map(id => <a key={id} {...to(legalPath(id))}>{legalDoc(id).short}</a>)}
       </FooterGroup>
       <FooterGroup id="public-footer-support" title={t("footer.support")}>
         {support.map(id => <a key={id} {...to(legalPath(id))}>{legalDoc(id).short}</a>)}
-        <a {...to("/status")}>{t("footer.status")}</a>
       </FooterGroup>
       <FooterGroup id="public-footer-contacts" title={t("footer.contacts")}>
         <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>

@@ -67,7 +67,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/editor.webp",
     tag: "Editor",
     minutes: 5,
-    date: "December 20, 2026",
+    date: "December 23, 2026",
     blocks: [
       { p: "Now you can show the agent exactly what to fix on the page: open the preview, click “Edit” and select an element or area. You do not have to explain in words where the block is — the selection and your comment become a task for the agent." },
       { p: "The editor works over the live page. By default the preview opens in “View” mode: links, buttons and forms work as usual. “Edit” mode turns on selection, and “View” or the Esc key brings back the normal page behaviour." },
@@ -152,7 +152,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/build.webp",
     tag: "Overview",
     minutes: 6,
-    date: "November 29, 2026",
+    date: "December 20, 2026",
     blocks: [
       { p: "NestDev is a workspace for building digital projects with an AI agent. You describe the task, the agent writes code, works with the project files and helps develop it from the first idea to a finished product. You see the result in the preview right away and can make changes as the work goes." },
       { p: "This is not just a website builder. In NestDev you can create web apps, games, interactive interfaces, 2D and 3D projects, and work with both the client and the server side." },
@@ -221,7 +221,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/publish.webp",
     tag: "Publishing",
     minutes: 6,
-    date: "November 29, 2026",
+    date: "December 20, 2026",
     blocks: [
       { p: "When the project is ready, you can publish it on the NestDev platform and make it available to visitors." },
       { p: "Before publishing you can freely edit the site, check pages, test features and make any changes in preview mode. Visitors do not see those changes until you publish a new version." },
@@ -293,7 +293,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/draft-approval.webp",
     tag: "Workflow",
     minutes: 4,
-    date: "November 29, 2026",
+    date: "December 18, 2026",
     blocks: [
       { p: "You do not have to start with a finished site. The first draft is the main screen and the section structure: it is cheaper to redo than a built project, and the client already sees the direction." },
       { h2: "What to show in the draft" },
@@ -334,7 +334,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/connectors.webp",
     tag: "Integrations",
     minutes: 6,
-    date: "November 29, 2026",
+    date: "December 16, 2026",
     blocks: [
       { p: "Integrations let you connect external services to your NestDev account and use their capabilities while building projects. To connect one, add an access key or connection details to the matching form once." },
       { note: "Important: do not send API keys, passwords and other secrets into the chat with the AI agent and do not put them into project files. There is a dedicated integrations section for this. Enter secrets directly into the connection form so the platform can store them safely and use them later." },
@@ -396,7 +396,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/nestdev-hosting.webp",
     tag: "Plans",
     minutes: 8,
-    date: "December 23, 2026",
+    date: "December 14, 2026",
     blocks: [
       { p: "The plan determines the available resources of the whole account, not of a single site. Project, storage, database, credit and connection limits are counted across all your projects in NestDev." },
       { p: "Below we look at how the plans differ and how each limit is calculated." },
@@ -520,7 +520,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/check.webp",
     tag: "How it works",
     minutes: 6,
-    date: "November 29, 2026",
+    date: "December 12, 2026",
     blocks: [
       { p: "After a build the agent can open the project preview in a browser and check how the page actually looks and works. The report is based on the rendered page, not only on the file contents." },
       { p: "This catches situations where the code is formally there but the result renders incorrectly: styles were not applied, scripts failed or some elements ended up off-screen." },
@@ -577,7 +577,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     cover: "/blog/own-cloud.webp",
     tag: "Data",
     minutes: 6,
-    date: "November 29, 2026",
+    date: "December 10, 2026",
     blocks: [
       { p: "A landing page, a business-card site or a blog usually does not need a database: texts, images and other materials can live directly in the project files." },
       { p: "A database becomes necessary when the app has to store and process dynamic data: leads, orders, users, settings or action history." },

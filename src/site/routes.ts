@@ -119,11 +119,11 @@ const BLOG_HUB: PublicPage = {
 
 const STATUS_PAGE: PublicPage = {
   path: STATUS_PATH,
-  title: "Статус сервиса — " + SITE.name,
-  description: "Текущее состояние NestDev: доступность панели и API. Страница сама проверяет сервер каждые 30 секунд.",
+  title: "Статус сервиса — доступность панели и API — " + SITE.name,
+  description: "Статус NestDev: доступность панели, API, хранилища и песочницы, время ответа и история проверок за 24 часа. Проверка каждые 30 секунд.",
   canonical: SITE.url + STATUS_PATH,
   type: "website",
-  lastmod: "2026-12-22",
+  lastmod: "2026-12-26",
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Статус сервиса", path: STATUS_PATH }],
 };
 

@@ -568,6 +568,7 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 <a href="/pricing">{t("home.footer.pricing")}</a>
                 <a href="/blog">{t("home.footer.blog")}</a>
                 <a href={legalPath("payments")} target="_blank" rel="noopener noreferrer">{legalDoc("payments").short}</a>
+                <a href="/status" target="_blank" rel="noopener noreferrer">{t("home.footer.status")}</a>
               </FooterGroup>
               <FooterGroup id="home-footer-documents" title={t("home.footer.documents")}>
                 {(["offer", "terms", "ai", "publishing", "privacy", "subprocessors", "cookies"] as const).map(id => (
@@ -578,7 +579,6 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
                 {(["abuse", "vulnerability", "security"] as const).map(id => (
                   <a key={id} href={legalPath(id)} target="_blank" rel="noopener noreferrer">{legalDoc(id).short}</a>
                 ))}
-                <a href="/status" target="_blank" rel="noopener noreferrer">{t("home.footer.status")}</a>
               </FooterGroup>
               <FooterGroup id="home-footer-contacts" title={t("home.footer.contacts")}>
                 <a className="home-footer-contact" href={"mailto:" + SELLER.email}>{SELLER.email}</a>

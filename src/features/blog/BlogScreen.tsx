@@ -5,6 +5,7 @@ import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
 import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
+import { blogDateIso } from "./blog-date";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
 import { useI18n } from "../../lib/i18n/use-i18n";
@@ -95,6 +96,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
       <img src={featured.cover} width="1392" height="752" alt="" loading="eager" />
       <div className="blog-featured-body">
+        <time className="blog-card-date" dateTime={blogDateIso(featured.date) ?? undefined}>{featured.date}</time>
         <h2>{featured.title}</h2>
         <p>{featured.summary}</p>
         <span className="blog-more">{t("blog.read")} <ArrowUpRight size={12}/></span>
@@ -105,6 +107,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
       {rest.map(item => <a className="blog-card" key={item.slug} {...linkProps(blogPath(item.slug))}>
         <img src={item.cover} width="1392" height="752" alt="" loading="lazy" />
         <div className="blog-card-body">
+          <time className="blog-card-date" dateTime={blogDateIso(item.date) ?? undefined}>{item.date}</time>
           <h3>{item.title}</h3>
           <p>{item.summary}</p>
           <span className="blog-more">{t("blog.read")} <ArrowUpRight size={12}/></span>
@@ -141,7 +144,7 @@ function BlogArticle({ post, posts, linkProps }: {
     <header className="blog-post-head">
       <h1>{post.title}</h1>
       <div className="blog-post-meta">
-        <span>{post.date}</span>
+        <time dateTime={blogDateIso(post.date) ?? undefined}>{post.date}</time>
         <span className="blog-post-time"><Clock size={11}/> {t("blog.minutes", { minutes: post.minutes })}</span>
       </div>
     </header>
@@ -170,6 +173,7 @@ function BlogArticle({ post, posts, linkProps }: {
         {related.map(item => <a key={item.slug} className="blog-related-card" {...linkProps(blogPath(item.slug))}>
           <img src={item.cover} width="1392" height="752" alt="" loading="lazy"/>
           <span className="blog-related-body">
+            <time className="blog-card-date" dateTime={blogDateIso(item.date) ?? undefined}>{item.date}</time>
             <strong>{item.title}</strong>
             <span className="blog-related-more">{t("blog.read")} <ArrowUpRight size={11}/></span>
           </span>
