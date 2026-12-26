@@ -70,6 +70,9 @@ jobs:
       image: ${{ steps.tag.outputs.image }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Нужна история коммитов: по ней считается дата изменения страниц (lastmod в sitemap).
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -78,6 +81,10 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Compute page lastmod
+        id: lastmod
+        run: echo "map=$(node scripts/page-lastmod.mjs --json)" >> "$GITHUB_OUTPUT"
 
       - name: Install Playwright Chromium
         # Ставим только браузер. `--with-deps` тянет шрифты и X-библиотеки через apt, а на
@@ -147,6 +154,7 @@ jobs:
           # проверяет по нему, что на ВМ поднялась именно эта версия.
           build-args: |
             GIT_SHA=${{ github.sha }}
+            PAGE_LASTMOD=${{ steps.lastmod.outputs.map }}
           tags: |
             ${{ env.IMAGE_NAME }}:latest
             ${{ steps.tag.outputs.image }}

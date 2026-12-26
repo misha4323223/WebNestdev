@@ -22,9 +22,9 @@ describe("посадочные страницы", () => {
     expect(new Set(LANDING_PAGES.map(page => page.h1)).size).toBe(LANDING_PAGES.length);
     expect(new Set(LANDING_PAGES.map(page => page.title)).size).toBe(LANDING_PAGES.length);
     for (const page of LANDING_PAGES) {
-      expect(page.title.length, page.path).toBeLessThanOrEqual(80);
-      expect(page.description.length, page.path).toBeGreaterThan(40);
-      expect(page.description.length, page.path).toBeLessThanOrEqual(200);
+      expect(page.title.length, page.path).toBeLessThanOrEqual(60);
+      expect(page.description.length, page.path).toBeGreaterThanOrEqual(70);
+      expect(page.description.length, page.path).toBeLessThanOrEqual(160);
       expect(page.image.startsWith("/landing/"), page.path).toBe(true);
       expect(page.faq.length, page.path).toBeGreaterThanOrEqual(3);
       expect(page.prompts.length, page.path).toBeGreaterThanOrEqual(4);

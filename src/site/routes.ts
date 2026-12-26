@@ -45,10 +45,10 @@ export type PublicPage = {
 const HOME_PAGE: PublicPage = {
   path: "/",
   title: "NestDev — создать сайт с помощью нейросети или ИИ за 5 минут",
-  description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию. Работайте над проектом вместе с командой.",
+  description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию.",
   canonical: SITE.url + "/",
   type: "website",
-  lastmod: "2026-12-23",
+  lastmod: "2026-12-26",
   image: SITE.url + "/landing/hero.webp",
   faq: HOME_FAQ,
 };
@@ -67,11 +67,11 @@ const PRICING_PAGE: PublicPage = {
 
 const SHOWCASE_PAGE: PublicPage = {
   path: SHOWCASE_PATH,
-  title: "Витрина NestDev — примеры сайтов и приложений, созданных с ИИ",
-  description: "Примеры сайтов, интернет-магазинов, приложений и игр, созданных с ИИ-агентом NestDev, и проекты пользователей в разделе «Создано в NestDev». Запустите свой проект по описанию.",
+  title: "Витрина NestDev — примеры сайтов и приложений с ИИ",
+  description: "Примеры сайтов, магазинов, приложений и игр, созданных с ИИ-агентом NestDev, и проекты пользователей в разделе «Создано в NestDev».",
   canonical: SITE.url + SHOWCASE_PATH,
   type: "website",
-  lastmod: "2026-12-20",
+  lastmod: "2026-12-26",
   image: SITE.url + "/landing/card-sites.webp",
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Витрина", path: SHOWCASE_PATH }],
   itemList: SHOWCASE_PROJECTS.map(project => ({ name: project.title, url: SITE.url + SHOWCASE_PATH + "#" + project.slug })),
@@ -101,7 +101,7 @@ const LOGIN_PAGE: PublicPage = {
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
-const BLOG_DESCRIPTION = "Материалы о платформе NestDev: компании и команды, совместная работа над проектом, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
+const BLOG_DESCRIPTION = "Материалы NestDev: компании и команды, совместная работа, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
 const BLOG_LASTMOD = BLOG_POSTS
   .map(post => ruDateToIso(post.date))
   .filter((date): date is string => Boolean(date))
@@ -110,7 +110,7 @@ const LEGAL_DESCRIPTION = "Правила и документы NestDev: дог�
 
 const BLOG_HUB: PublicPage = {
   path: "/blog",
-  title: "Блог — " + SITE.name,
+  title: "Блог о создании сайтов и приложений с ИИ — " + SITE.name,
   description: BLOG_DESCRIPTION,
   canonical: SITE.url + "/blog",
   type: "website",
@@ -129,7 +129,7 @@ const STATUS_PAGE: PublicPage = {
 
 const LEGAL_HUB: PublicPage = {
   path: "/legal",
-  title: "Документы — " + SITE.name,
+  title: "Документы и правила сервиса — " + SITE.name,
   description: LEGAL_DESCRIPTION,
   canonical: SITE.url + "/legal",
   type: "website",

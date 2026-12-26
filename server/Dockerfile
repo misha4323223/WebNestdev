@@ -25,8 +25,11 @@ COPY server/certs ./server/certs
 
 # Пререндер публичных страниц вызывается из `npm run build`, поэтому файл нужен внутри образа:
 # без него сборка падает на MODULE_NOT_FOUND, хотя локальная сборка проходит.
-COPY scripts/prerender.mjs ./scripts/prerender.mjs
+COPY scripts/prerender.mjs scripts/page-lastmod.mjs ./scripts/
 
+# Даты изменения страниц из истории git: CI считает их до сборки образа и передаёт сюда.
+# Без аргумента (локальная сборка) остаются даты из данных.
+ARG PAGE_LASTMOD={}
 RUN npm run build
 
 # Только production-зависимости. В образ не должны попадать vite, typescript, tsx и React:

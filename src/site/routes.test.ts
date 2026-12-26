@@ -20,8 +20,15 @@ describe("карта публичных страниц", () => {
 
   it("у каждой страницы есть описание, которое влезает в сниппет", () => {
     for (const page of pages) {
-      expect(page.description.length).toBeGreaterThan(40);
-      expect(page.description.length).toBeLessThanOrEqual(200);
+      expect(page.description.length, page.path).toBeGreaterThanOrEqual(70);
+      expect(page.description.length, page.path).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it("заголовок каждой страницы помещается в выдачу и не слишком короткий", () => {
+    for (const page of pages) {
+      expect(page.title.length, page.path).toBeGreaterThanOrEqual(20);
+      expect(page.title.length, page.path).toBeLessThanOrEqual(60);
     }
   });
 
@@ -76,7 +83,7 @@ describe("карта публичных страниц", () => {
     expect(page?.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(page?.image?.startsWith(SITE.url + "/")).toBe(true);
     expect(page?.description).toContain("Создано в NestDev");
-    expect(page?.lastmod).toBe("2026-12-20");
+    expect(page?.lastmod).toBe("2026-12-26");
     expect(page?.itemList?.length).toBe(6);
     for (const item of page?.itemList ?? []) {
       expect(item.url.startsWith(SITE.url + "/showcase#")).toBe(true);
@@ -93,7 +100,7 @@ describe("карта публичных страниц", () => {
     expect(page?.image).toBe(SITE.url + "/blog/companies.webp");
     expect(page?.article?.section).toBe("Компании");
     expect(pageMeta("/blog")?.lastmod).toBe("2026-12-23");
-    expect(pageMeta("/")?.lastmod).toBe("2026-12-23");
+    expect(pageMeta("/")?.lastmod).toBe("2026-12-26");
   });
 
   it("страница тарифов есть в карте, с FAQ и без исключения из sitemap", () => {

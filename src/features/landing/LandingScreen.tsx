@@ -7,6 +7,7 @@ import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
 import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
 import { LANDING_PAGES } from "../landing-pages/landing-pages";
+import { blogPath, blogPosts } from "../blog/blog-posts";
 import { HOME_FAQ } from "../../site/home-faq";
 
 // Ссылки на все посадочные страницы видны в карточках направлений: с главной поисковик
@@ -190,6 +191,9 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
 
   const closeMenu = () => setMenuOpen(false);
   const selectedKindMeta = KINDS.find(kind => kind.id === selectedKind);
+  // Свежие статьи на главной: ссылка с главной сокращает путь робота до новой статьи.
+  // Блог публикуется на русском, поэтому в английской версии лендинга блока нет.
+  const latestPosts = locale === "ru" ? blogPosts(locale).slice(0, 3) : [];
 
   return <div className="landing-page" id="top">
     <header>
@@ -427,6 +431,28 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           </div>
         </div>
       </section>
+      {latestPosts.length > 0 && <section className="section lp-posts" id="blog" aria-label="Статьи блога NestDev">
+        <div className="wrap">
+          <div className="section-head">
+            <div>
+              <span className="eyebrow">Блог</span>
+              <h2>Свежие статьи</h2>
+            </div>
+            <p>Как устроена платформа и как создать сайт с ИИ: короткие руководства без лишних терминов.</p>
+          </div>
+          <div className="lp-post-grid">
+            {latestPosts.map(post => <a className="lp-post-card" key={post.slug} href={blogPath(post.slug)}>
+              <img src={post.cover} width="1392" height="752" alt="" loading="lazy"/>
+              <span className="lp-post-body">
+                <span className="lp-post-tag">{post.tag} · {post.minutes} мин</span>
+                <strong>{post.title}</strong>
+                <span className="lp-post-more">Читать <span aria-hidden="true">→</span></span>
+              </span>
+            </a>)}
+          </div>
+          <p className="lp-posts-all"><a href={blogPath()}>Все статьи блога <span aria-hidden="true">→</span></a></p>
+        </div>
+      </section>}
       {locale === "ru" && <section className="section" id="faq" aria-label="Частые вопросы о NestDev">
         <div className="wrap">
           <div className="section-head">

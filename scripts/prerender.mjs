@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { loadLastmod, mergeLastmod } from "./page-lastmod.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -33,7 +34,8 @@ const { buildPublicPages, renderPage, renderNotFound, renderSitemap, siteManifes
   await import(pathToFileURL(path.join(ssrDir, "entry-server.js")).href);
 
 const template = readFileSync(templatePath, "utf8");
-const pages = buildPublicPages();
+// Дата изменения — по последнему коммиту, который трогал страницу (или из PAGE_LASTMOD в CI).
+const pages = mergeLastmod(buildPublicPages(), loadLastmod(root));
 
 for (const page of pages) {
   const dir = path.join(dist, ...page.path.split("/").filter(Boolean));

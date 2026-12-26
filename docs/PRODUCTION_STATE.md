@@ -4,6 +4,28 @@
 между сессиями.
 Секреты здесь не хранятся: только имена переменных, пути и способы проверки.
 
+**26.12.2026, 09:35 UTC — ускорение индексации: свежий lastmod, image-sitemap, короткие title/description, ссылки на статьи с главной.**
+Правки закоммичены 26.12.2026, 10:35 UTC и отправлены push в `main` (выкатка идёт через workflow `deploy`). Что сделано:
+
+- `scripts/page-lastmod.mjs`: дата изменения страницы берётся из истории git (для страниц из общих
+  файлов данных — по строкам блока через `git blame`), затем сливается с датой из данных. В CI
+  (`deploy.yml`, checkout с `fetch-depth: 0`) карта считается до сборки образа и передаётся
+  аргументом `PAGE_LASTMOD`; `scripts/prerender.mjs` применяет её к sitemap и JSON-LD. Без git
+  остаются даты из данных. Тест: `node --test scripts/page-lastmod.test.mjs`.
+- `src/site/sitemap.ts`: обложки страниц добавлены в sitemap (`xmlns:image`, `image:image`), 22 image-записи.
+- `src/site/routes.ts`, `src/features/landing-pages/landing-pages.ts`, `src/features/blog/blog-posts.ts`,
+  `src/lib/legal.ts`: заголовки 20–60 знаков, описания 70–160 знаков; у `/blog` и `/legal` — новые
+  заголовки с ключевыми словами; у длинных статей — `seoTitle`. Тесты в `routes.test.ts` и
+  `landing-pages.test.ts` проверяют длину.
+- `src/features/landing/LandingScreen.tsx`: блок «Свежие статьи» с тремя последними статьями блога
+  (ссылки с главной на `/blog/<slug>`); стили — `landing-pages.css` (`.lp-posts`).
+- Проверено: `npm run build` — 42 страницы, sitemap.xml — 40 адресов, 22 image-записи; все
+  индексируемые страницы в `dist` укладываются в лимиты title/description; `tsc -b --noEmit` — 0;
+  точечные vitest — 28/28; `node --test scripts/page-lastmod.test.mjs` — 3/3; biome — 0.
+- В кабинетах вручную (кодом не делается): Яндекс Вебмастер — привязать Метрику и включить «Обход
+  по счётчикам», переобход важных страниц, проверить `sitemap.xml`; Google Search Console —
+  проверить отправку `sitemap.xml` и запросить индексирование ключевых страниц.
+
 **25.12.2026, 20:10 UTC — маршрут API панели выкачен и проверен на node-1 и node-2; выбор сохраняется в админке.**
 Выкачено push в `main` (`fa3f032d`, `d0275491`, `357d02f5`); workflow `deploy` #573 и #574,
 `production-ci` #636 и #637 — `success`. `build` на `node-1`, `node-2` и в `/api/health` —
