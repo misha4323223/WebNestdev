@@ -376,15 +376,6 @@ export const agent = {
   "agent.dock.errors": "Действий с ошибкой: {count}",
   "agent.dock.generatedImage": "Сгенерированное изображение",
 
-  // Размышления и шаги.
-  "agent.thinking.loading": "NestDev размышляет",
-  "agent.thinking.single": "Размышление",
-  "agent.thinking.plural": "Размышления",
-  "agent.thinking.hide": "Свернуть размышления",
-  "agent.thinking.show": "Развернуть размышления",
-  "agent.step.collapse": "Свернуть шаг",
-  "agent.step.expand": "Развернуть шаг",
-
 
   // Окно планирования, выбор модели, карточка точки истории.
   "agent.planning.title": "Планирование проекта",

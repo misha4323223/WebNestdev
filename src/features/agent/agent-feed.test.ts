@@ -43,6 +43,8 @@ describe("buildAgentFeed", () => {
     expect(feed.byAnchor.get(0)?.map(group => group.id)).toEqual([first?.id]);
     expect(feed.byAnchor.get(3)?.map(group => group.id)).toEqual([second?.id]);
     expect(feed.lastSettledIndex).toBe(5);
+    // Время всей работы — одной строкой после окончательного ответа, а не в промежуточной группе.
+    expect([...feed.workSummary.entries()]).toEqual([[5, 11000]]);
   });
 
   it("показывает текст шага до его вызовов инструментов, а не после", () => {
@@ -83,6 +85,8 @@ describe("buildAgentFeed", () => {
     const persistedFeed = buildAgentFeed({ messages, liveActions: [...withPersisted, ...liveActions], running: true });
     expect(persistedFeed.groups).toHaveLength(1);
     expect(persistedFeed.groups[0]?.actions.map(action => action.id)).toEqual(["live-1", "live-2"]);
+    // Пока запуск идёт, итог работы ещё не показывается.
+    expect(persistedFeed.workSummary.size).toBe(0);
   });
 
   it("не считает завершённые группы текущего запуска работающими", () => {

@@ -378,15 +378,6 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.dock.errors": "Actions with errors: {count}",
   "agent.dock.generatedImage": "Generated image",
 
-  // Thinking and steps.
-  "agent.thinking.loading": "NestDev is thinking",
-  "agent.thinking.single": "Thinking",
-  "agent.thinking.plural": "Thinking",
-  "agent.thinking.hide": "Collapse the thinking",
-  "agent.thinking.show": "Expand the thinking",
-  "agent.step.collapse": "Collapse the step",
-  "agent.step.expand": "Expand the step",
-
 
   // Planning window, model picker, checkpoint card.
   "agent.planning.title": "Project planning",

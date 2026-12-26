@@ -1,7 +1,5 @@
-import { useEffect, useState, type UIEvent } from "react";
-import { stepParts } from "./step-parts";
+import { useEffect, useState } from "react";
 import { isAgentInternalTool } from "../../lib/agent-internal-tools";
-import { useStickToBottom } from "./use-stick-to-bottom";
 import {
   Camera,
   Check,
@@ -43,7 +41,6 @@ import {
   Wrench,
 } from "lucide-react";
 import type { AgentAction, ChatMessage, PlanState } from "../../lib/types";
-import { NestLoader } from "../../components/NestLoader";
 import { PlanProgressCheck } from "./PlanProgressCheck";
 import { commandLines, diffLines, fileLines, previewToText, readLines, textLines, type CodePreview } from "./agent-diff";
 import { t as tr, tp as trp, formatNumber } from "../../lib/i18n/translate";
@@ -384,8 +381,7 @@ export function writePlan(conversationId: string, plan: PlanState) {
 }
 
 /**
- * The two windows of a run that sit next to the composer: the plan and the actions. The model's
- * thinking is not one of them — it belongs to the answer it produced and lives in the message itself.
+ * The two windows of a run that sit next to the composer: the plan and the actions.
  */
 export type PanelId = "plan" | "actions";
 export type PanelState = Record<PanelId, boolean>;
@@ -902,105 +898,5 @@ export function ActionDetailView({ action }: { action: AgentAction }) {
       {hidden > 0 && <div className="action-code-more">{tr("agent.detail.linesShown", { shown: lines.length, total: detail.preview.total })}</div>}
     </div>}
     {detail.empty && (!detail.preview || lines.length === 0) && <p className="action-detail-empty">{detail.empty}</p>}
-  </div>;
-}
-
-/**
- * The chain of thought of one answer, shown **above** it — the model thinks first and writes after, so
- * the thinking sits where the answer will appear rather than in a separate window far from the text it
- * explains — and one click folds it away.
- *
- * Строка размышления не спорит с ответом за внимание: это одно слово «Размышление» в цвете темы и
- * стрелка «развернуть». Ни пилюли, ни рамки, ни служебных чисел — развернув, пользователь читает сам
- * поток мыслей; свёрнутая строка лишь говорит, что модель думает.
- *
- * Пока модель не прислала ни строчки размышления, остаётся та же надпись без стрелки: разворачивать
- * нечего. Выбор пользователя сильнее умолчания: если блок свернули руками, он таким и останется.
- */
-type ThinkingStep = { id: string; title: string; step?: number; label?: string; repeats?: number; text: string; running?: boolean; children?: ThinkingStep[] };
-
-function countThinkingSteps(steps: ThinkingStep[]): number {
-  return steps.reduce((sum, step) => sum + 1 + countThinkingSteps(step.children ?? []), 0);
-}
-
-/** Один шаг внутри раскрытого блока размышлений; дочерние узлы уже готовы к субагентам. */
-function ThinkingStepView({ step, onManualToggle }: { step: ThinkingStep; onManualToggle?: () => void }) {
-  const [open, setOpen] = useState(Boolean(step.running));
-  useEffect(() => { if (step.running) setOpen(true); }, [step.running]);
-  const parts = stepParts(step);
-  return <div className={"thinking-step" + (open ? " thinking-step-open" : "") + (step.running ? " thinking-step-live" : "")}>
-    <button type="button" className="thinking-step-head" title={tr(open ? "agent.step.collapse" : "agent.step.expand")} onClick={() => { onManualToggle?.(); setOpen(value => !value); }} aria-expanded={open} aria-label={step.title}>
-      {parts
-        ? <><span className="thinking-step-index">{parts.index}</span>
-          <span className="thinking-step-title">{parts.label}</span>
-          {parts.repeats > 0 && <span className="thinking-step-more">+{parts.repeats}</span>}</>
-        : <span className="thinking-step-title">{step.title}</span>}
-      <span className="thinking-step-toggle"><ChevronDown size={11}/></span>
-    </button>
-    {open && <div className="thinking-step-body">
-      <div className="thinking-step-text">{step.text}{step.running && <span className="thinking-cursor" aria-hidden="true"/>}</div>
-      {step.children?.length ? <div className="thinking-step-children">{step.children.map(child => <ThinkingStepView key={child.id} step={child} onManualToggle={onManualToggle}/>)}</div> : null}
-    </div>}
-  </div>;
-}
-
-/** Несколько сохранённых шагов одного запуска: один родительский блок и вложенные подшаги. */
-function ThinkingTrace({ steps, running, onReading }: { steps: ThinkingStep[]; running?: boolean; onReading?: () => void }) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(Boolean(running));
-  const [chosen, setChosen] = useState(false);
-  const { ref: bodyRef, onScroll, onWheel, release } = useStickToBottom<HTMLDivElement>(Boolean(running && open), steps);
-  useEffect(() => { if (!chosen) setOpen(Boolean(running)); }, [running, chosen]);
-  // Человек раскрыл старый шаг или отлистал размышления — переписка тоже не должна прыгать вниз.
-  const manualToggle = () => { release(); onReading?.(); };
-  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
-    onScroll(event);
-    const box = event.currentTarget;
-    if (box.scrollHeight - box.scrollTop - box.clientHeight > 24) onReading?.();
-  };
-  return <div className={"thinking thinking-trace" + (open ? " thinking-open" : "") + (running ? " thinking-live" : "")}>
-    <button type="button" className="thinking-head" title={t(open ? "agent.thinking.hide" : "agent.thinking.show")} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
-      {running && <NestLoader size={16} label={t("agent.thinking.loading")} />}
-      <span className="thinking-title">{t(running ? "agent.thinking.single" : "agent.thinking.plural")}</span>
-      <span className="thinking-count">{trp("agent.unit.steps", countThinkingSteps(steps))}</span>
-      <span className="thinking-toggle"><ChevronDown size={12}/></span>
-    </button>
-    {open && <div className="thinking-body thinking-trace-body" ref={bodyRef} onScroll={handleScroll} onWheel={onWheel}>
-      {steps.map(step => <ThinkingStepView key={step.id} step={step} onManualToggle={manualToggle} />)}
-    </div>}
-  </div>;
-}
-
-export function MessageThinking({ text, running, steps, onReading }: {
-  text: string;
-  /** The answer this block belongs to is being written right now. */
-  running?: boolean;
-  /** Несколько шагов одного запуска: тогда родительский блок раскрывает вложенные. */
-  steps?: ThinkingStep[];
-  /** Человек сам отлистал или раскрыл старый шаг: переписка перестаёт следовать за запуском. */
-  onReading?: () => void;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(Boolean(running));
-  const [chosen, setChosen] = useState(false);
-  const { ref: bodyRef, onScroll, onWheel } = useStickToBottom<HTMLDivElement>(Boolean(running && open), text);
-  useEffect(() => { if (!chosen) setOpen(Boolean(running)); }, [running, chosen]);
-  // Все hooks вызваны выше: переключение на набор шагов не меняет их порядок.
-  if (steps && countThinkingSteps(steps) > 1) return <ThinkingTrace steps={steps} running={running} onReading={onReading} />;
-  const said = Boolean(text.trim());
-  // Ни строчки размышления — не повод для пустого окна с обещанием: пока модель молчит, видно только
-  // слово, которое само пульсирует, пока идёт работа. Разворачивать нечего, поэтому без стрелки.
-  if (!said && running) return <div className="thinking-waiting" role="status"><NestLoader size={16} label={tr("agent.thinking.loading")} /><span className="thinking-title">{tr("agent.thinking.single")}</span></div>;
-  // A finished turn without thinking says nothing: an empty folded row would only be noise.
-  if (!said) return null;
-  return <div className={"thinking" + (open ? " thinking-open" : "") + (running ? " thinking-live" : "")}>
-    <button type="button" className="thinking-head" title={t(open ? "agent.thinking.hide" : "agent.thinking.show")} onClick={() => { setChosen(true); setOpen(value => !value); }} aria-expanded={open}>
-      {running && <NestLoader size={16} label={t("agent.thinking.loading")} />}
-      <span className="thinking-title">{t(running ? "agent.thinking.single" : "agent.thinking.plural")}</span>
-      <span className="thinking-toggle"><ChevronDown size={12}/></span>
-    </button>
-    {open && <div className="thinking-body" ref={bodyRef} onScroll={onScroll} onWheel={onWheel}>
-      <div className="thinking-text">{text}{running && <span className="thinking-cursor" aria-hidden="true"/>}</div>
-    </div>}
   </div>;
 }

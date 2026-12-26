@@ -9,7 +9,6 @@ import { PlanPanel,actionStatusOf,actionTarget,contentBefore,deriveActions,readP
 import { AgentActionGroup } from "./AgentFeed";
 import { buildAgentFeed,lastSettledMessageIndex } from "./agent-feed";
 import { isAgentInternalTool } from "../../lib/agent-internal-tools";
-import { buildReasoningTraces } from "./reasoning-trace";
 import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
 import { parseUiBlocks } from "../../lib/ui-blocks";
@@ -647,16 +646,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   }
 
   /**
-   * Размышления — отдельное окно прокрутки. Если человек читает их середину, новый кусок текста не
-   * должен дёргать ещё и всю переписку: иначе внешний autoscroll возвращает вниз даже тогда, когда
-   * внутренний уже остановлен.
-   */
-  function reasoningIsScrolledBack(box:HTMLElement){
-    return Array.from(box.querySelectorAll<HTMLElement>(".thinking-body"))
-      .some(element=>element.scrollHeight-element.scrollTop-element.clientHeight>24);
-  }
-
-  /**
    * Мгновенный переход к концу переписки из-под правой рельсы: без плавной прокрутки, сразу к
    * последнему сообщению, и автопрокрутка снова включается — дальше ответы идут в поле зрения.
    */
@@ -717,9 +706,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   useEffect(()=>{
     const box=messagesBoxRef.current;
     if(!box||!pinnedToEndRef.current)return;
-    // Своё новое сообщение показываем всегда; ответ агента не выдёргивает из размышлений,
-    // которые человек сейчас читает выше конца.
-    if(messages.at(-1)?.role!=="user"&&reasoningIsScrolledBack(box))return;
     box.scrollTop=box.scrollHeight;
     chatEndRef.current?.(true);
   },[messages,loaded,actions]);
@@ -1047,8 +1033,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       getProjectChanges(projectId).catch(()=>null),
     ]).then(([conversation,pendingSecrets,overview])=>{
       if(cancelled)return;
-      // The whole stored history comes back: answers, the thinking that now sits above each of them
-      // and the tool results that say how each action ended.
+      // The whole stored history comes back: answers and the tool results that say how each
+      // action ended.
       const persisted=Array.isArray(conversation.messages)?conversation.messages:[];
       // Пустой чат остаётся пустым: задача начинается на главной или с шаблона, и
       // приветственная реплика над полем ввода только занимала место.
@@ -2108,14 +2094,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Tool results are part of the stored history but not of the transcript; the action
   // list is built from them instead.
   const visibleMessages=useMemo(()=>transcriptMessages(messages),[messages]);
-  // Группировка уже сохранённых шагов одного запуска. Это только представление: история,
-  // порядок сообщений и стоимость запросов не меняются.
-  const liveIndex=running?visibleMessages.length-1:-1;
-  const reasoningTraces=useMemo(()=>buildReasoningTraces(visibleMessages,liveIndex),[visibleMessages,liveIndex]);
-  const coveredReasoning=useMemo(
-    () => new Set(Array.from(reasoningTraces.values()).flatMap(trace => trace.covers)),
-    [reasoningTraces],
-  );
   // Группы действий в ленте: сохранённые вызовы из истории и текущие вызовы из сокета.
   // Каждая группа встаёт после своей реплики: действия → промежуточный ответ → действия → ответ.
   const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes}),[messages,actions,running,messageTimes]);
@@ -2265,10 +2243,6 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     rollbackChanges:()=>void rollbackChanges(),
     cancelRollback:()=>setRollbackTarget(null),
     onOpenChanges,
-    stopAutoScroll:()=>{
-      pinnedToEndRef.current=false;
-      chatEndRef.current?.(false);
-    },
   };
 
   if(planning) return <PlanningRoom
@@ -2299,8 +2273,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           message={m}
           index={i}
           live={running&&i===visibleMessages.length-1}
-          trace={reasoningTraces.get(i)}
-          covered={coveredReasoning.has(i)}
+          workedMs={feed.workSummary.get(i)}
           copied={copiedMessage===i}
           tasks={tasksMessage===i}
           tasksBusy={tasksMessage!==null}

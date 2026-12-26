@@ -361,46 +361,7 @@ button,textarea{font:inherit}button{color:inherit}
 .run-panel-body{border-top:1px solid var(--line-warm-soft);max-height:220px;overflow:auto;scrollbar-width:thin}
 .run-panel-actions .run-panel-body{max-height:min(48vh,460px)}
 .run-panel-body ul{list-style:none;margin:0;padding:0}
-/*
- * Размышление модели — над её ответом: слово «Размышление» в цвете темы и стрелка «развернуть».
- * Ни пилюли, ни рамки, ни служебных чисел: развёрнутый блок показывает сам поток мыслей тонким
- * «рельсом» слева, а свёрнутая строка только говорит, что модель думает. Пока скажет — пульсирует.
- */
-.thinking{margin:0 0 10px}
-.thinking-head{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:1px 3px 1px 0;border:0;background:transparent;color:#c0b9ac;font-size:11.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;text-align:left}
-.thinking-head:hover{color:#d9d7d2}
-.thinking-title{font-weight:600}
-.thinking-live .thinking-title{color:#ccc6bc;animation:thinking-breathe 2.4s ease-in-out infinite}
-.thinking-toggle{display:grid;place-items:center;color:#8e7f66;transition:transform .18s ease}
-.thinking-open .thinking-toggle{transform:rotate(180deg)}
-.thinking-body{margin:8px 0 2px;border-left:1px solid #403624;max-height:260px;overflow:auto;scrollbar-width:thin}
-.thinking-text{position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 2px 4px 12px;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
-.thinking-cursor{display:inline-block;width:6px;height:11px;margin-left:2px;vertical-align:-1px;background:#c2a469;animation:thinking-blink 1s steps(2,start) infinite}
-@keyframes thinking-blink{50%{opacity:0}}
-@keyframes thinking-breathe{0%,100%{opacity:.72}50%{opacity:1}}
-/* Пока модель не прислала ни строчки размышления, видно только слово: разворачивать пока нечего. */
-.thinking-waiting{display:flex;align-items:center;margin:0 0 10px;color:#c0b9ac;font-size:11.5px;font-weight:600}
-/* Несколько шагов одного запуска: родительская строка остаётся такой же тихой, а шаги
-   раскрываются внутри неё. Подшаг — не отдельный ответ, поэтому у него нет своей карточки. */
-.thinking-count{margin-left:2px;padding:1px 7px;border:1px solid #332c23;border-radius:99px;background:#141210;color:#a2957f;font-size:9.5px;font-weight:500;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-.thinking-trace-body{padding:4px 0 6px 10px}
-/* Шаг — строка таймлайна, а не таблица: номер в плашке, действие, капсула повторов.
-   Вместо линеек-разделителей строка подсвечивается, а стрелка появляется по наведению. */
-.thinking-step{border-top:0}
-.thinking-step+.thinking-step{margin-top:1px}
-.thinking-step-head{display:flex;align-items:center;gap:8px;width:100%;padding:6px 7px;border:0;border-radius:7px;background:transparent;color:#c1b8aa;font-size:11px;cursor:pointer;text-align:left;transition:background .14s ease,color .14s ease}
-.thinking-step-head:hover{background:#171412;color:#e7e3da}
-.thinking-step-index{flex:none;min-width:20px;display:grid;place-items:center;padding:2px 4px;border:1px solid #3a3129;border-radius:5px;background:#141210;color:#ab9c83;font:600 9.5px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
-.thinking-step-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;letter-spacing:.004em}
-.thinking-step-more{flex:none;padding:1px 6px;border:1px solid #463823;border-radius:99px;background:#1d1710;color:#c9aa74;font-size:9.5px;font-weight:600;font-variant-numeric:tabular-nums}
-.thinking-step-live .thinking-step-index{border-color:#6d5729;background:#241c0d;color:#e2ca97}
-.thinking-step-live .thinking-step-title{color:#ded7cb;animation:thinking-breathe 2.4s ease-in-out infinite}
-.thinking-step-toggle{display:grid;place-items:center;margin-left:auto;color:#8e7f66;opacity:.4;transition:transform .18s ease,opacity .16s ease}
-.thinking-step-head:hover .thinking-step-toggle,.thinking-step-open .thinking-step-toggle{opacity:1}
-.thinking-step-open .thinking-step-toggle{transform:rotate(180deg)}
-.thinking-step-body{padding:0 8px 8px 35px}
-.thinking-step-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:0;color:#98a1ac;font:400 11px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace}
-.thinking-step-children{margin:5px 0 0 4px;padding-left:8px;border-left:1px solid #332b22}
+.message-worked{margin:6px 0 2px;color:#c0b9ac;font-size:11.5px;font-weight:600}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -3862,10 +3823,6 @@ button,textarea{font:inherit}button{color:inherit}
    отбирать половину ширины у списка папок. */
 .file-browser.is-browsing .file-tree{width:100%;max-height:none;border-right:0;border-bottom:0}
 .file-browser.is-browsing .file-editor-pane{display:none}
-
-/* Загрузчик в строке размышления: маленький знак перед словом, а не отдельный блок под ответом. */
-.thinking-waiting{gap:6px}
-.thinking-head .nest-loader,.thinking-waiting .nest-loader{color:#bdad91}
 
 /* Скидка на тарифе: базовая цена остаётся видимой, но тише итоговой. */
 .plan-price-old{display:inline-block;margin-right:7px;color:#6f7884;font-size:13px;font-weight:500;text-decoration:line-through;text-decoration-color:#8d5f5f;vertical-align:2px}

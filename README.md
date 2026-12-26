@@ -233,7 +233,7 @@ Every image is stamped with the commit it was built from, and the server reports
 
 ## Chat history and the run windows
 
-A conversation is the record of the work, not a scrollback of the open tab. Stored with it: the user messages, every assistant answer, the **thinking** the model published before answering, every **tool call together with its result**, and the **task plan**. Reopening the workspace, switching a tab, reloading the page or opening the project on another device shows the same run again — the action list and the thinking are rebuilt from the stored turns, not kept only in the browser.
+A conversation is the record of the work, not a scrollback of the open tab. Stored with it: the user messages, every assistant answer, the **thinking** the model published before answering, every **tool call together with its result**, and the **task plan**. Reopening the workspace, switching a tab, reloading the page or opening the project on another device shows the same run again — the action list is rebuilt from the stored turns, not kept only in the browser. The thinking stays in the stored turn but is not shown in the chat.
 
 The agent cannot read that whole record at once: every request is bounded by `agent/context-budget.ts`, which shortens old steps and finally drops them. What leaves the window is replaced by one note (`cutNote`) — and the note is where the agreed specifics used to get lost. It is now divided into sections with their own quotas: the user's requests (first plus the newest, up to 1200 characters each), the model's conclusions, and what was already done with the project. An answer keeps **both ends** — the opening, and the last 150 characters where «Итого: берём вариант B» normally sits — and the head of the first request is never dropped. When older requests do not fit, the note says how many were left out, so the model reads files instead of pretending the summary is complete.
 
@@ -243,7 +243,7 @@ Nothing is lost when the window drops: the whole conversation stays stored, and 
 
 A project keeps several chats, and they belong to the account rather than to the browser: the **Чаты** button above the conversation opens the project's saved sessions — each labelled by the question it started with, with the last answer as a preview and the time it was last used — any of them reopens, and **Новая сессия** starts the next one. Opening a project returns to the last chat, and a project without chats gets a new one, so the history is there on another device and after the browser storage is cleared.
 
-Two windows that collapse and remember their state — **План задач** and **Действия агента** — sit next to the composer: what is happening right now stays next to the input instead of scrolling away with the chat, and each window has its own scroll, so a long run never pushes the conversation down. The model's thinking is not a window of its own: it belongs to the answer it produced and is folded **above** it, so the model reasons first and writes the answer below. While a run works, that container is open and carries the step, the context size and the elapsed time; a stored answer keeps its thinking folded. When the model's gateway sends no reasoning at all (most non-reasoning models) there is no empty window to stare at: a single live line says the answer is being prepared, with the same step, context and time, and the window appears at the moment the model really says something.
+Two windows that collapse and remember their state — **План задач** and **Действия агента** — sit next to the composer: what is happening right now stays next to the input instead of scrolling away with the chat, and each window has its own scroll, so a long run never pushes the conversation down. The model's thinking is not shown in the chat: there is no thinking window above the answers. Intermediate action groups show only the number of actions; the total time of the request («Работал 1 мин 5 с») is shown once, after the final answer and above the auto-commit card.
 
 The chain of thought is asked for rather than hoped for, and it is asked for in every request: the
 gateways publish `reasoning_content`/`reasoning`/`reasoning_details` (and a few more names) **only**
@@ -252,9 +252,7 @@ to stop asking, `low`/`high` for the depth) is sent with every step unless the c
 **Лёгкое / Среднее / Глубокое** choice overrides it for that run. A gateway that does not know
 the field answers `400`/`422` to the first attempt, so the provider repeats the very same request
 without it and remembers the address for the rest of the process — the run never ends over a field
-nobody asked for. Folded, the container is not silent: its header keeps the **last line** of the
-thought stream next to «Размышление», and a finished answer is labelled with the size of what the
-model thought.
+nobody asked for. The panel does not display the thought stream; it is stored with the turn only.
 
 The agent is instructed to think and answer **in Russian first**, switching to another language only where the work itself needs it — code, paths, commands, error messages and quoted documentation.
 

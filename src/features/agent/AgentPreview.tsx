@@ -458,7 +458,6 @@ export function AgentPreview() {
     rollbackChanges: () => undefined,
     cancelRollback: () => undefined,
     onOpenChanges: () => undefined,
-    stopAutoScroll: () => undefined,
   });
 
   const live = tab === "live";
@@ -527,7 +526,7 @@ export function AgentPreview() {
                 message={message}
                 index={index}
                 live={false}
-                covered={false}
+                workedMs={feed.workSummary.get(index)}
                 copied={copied === index}
                 tasks={tasks === index}
                 tasksBusy={tasks !== null}

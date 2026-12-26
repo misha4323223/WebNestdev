@@ -41,6 +41,8 @@ export type AgentFeed = {
   groups: FeedActionGroup[];
   /** Индекс последней видимой реплики с текстом (запрос или ответ), после которой идут текущие действия. */
   lastSettledIndex: number;
+  /** Итог работы по индексу окончательного ответа запуска: «Работал …» показывается под ним. */
+  workSummary: Map<number, number>;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -125,11 +127,13 @@ export type BuildAgentFeedInput = {
 export function buildAgentFeed({ messages, liveActions = [], running = false, messageTimes }: BuildAgentFeedInput): AgentFeed {
   const hidden = hiddenPlanningIndexes(messages);
   const visibleIndexByOriginal = new Map<number, number>();
+  const visibleMessages: ChatMessage[] = [];
   let visibleCount = 0;
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
     if (!message || message.role === "tool" || hidden.has(index)) continue;
     visibleIndexByOriginal.set(index, visibleCount);
+    visibleMessages[visibleCount] = message;
     visibleCount++;
   }
 
@@ -263,7 +267,33 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
     list.push(group);
     byAnchor.set(group.anchor, list);
   }
-  return { byAnchor, groups, lastSettledIndex: lastSettled };
+
+  // Итог работы — одна строка «Работал …» после окончательного ответа запроса, а не в
+  // заголовках промежуточных групп. Время — сумма длительностей действий этого запроса.
+  const workSummary = new Map<number, number>();
+  const runRanges: Array<{ start: number; end: number }> = [];
+  let rangeStart = 0;
+  for (let index = 0; index < visibleMessages.length; index++) {
+    if (visibleMessages[index]?.role !== "user") continue;
+    if (index > rangeStart) runRanges.push({ start: rangeStart, end: index });
+    rangeStart = index;
+  }
+  if (rangeStart < visibleMessages.length) runRanges.push({ start: rangeStart, end: visibleMessages.length });
+  runRanges.forEach((range, position) => {
+    // У идущего запуска окончательного ответа ещё нет: итог появится, когда работа закончится.
+    if (running && position === runRanges.length - 1) return;
+    let finalAnswer = -1;
+    for (let index = range.end - 1; index >= range.start; index--) {
+      const message = visibleMessages[index];
+      if (message?.role === "assistant" && message.content.trim()) { finalAnswer = index; break; }
+    }
+    if (finalAnswer < 0) return;
+    const total = groups
+      .filter(group => group.anchor >= range.start && group.anchor < range.end)
+      .reduce((sum, group) => sum + (group.durationMs ?? 0), 0);
+    if (total > 0) workSummary.set(finalAnswer, total);
+  });
+  return { byAnchor, groups, lastSettledIndex: lastSettled, workSummary };
 }
 
 /** Индекс последней видимой реплики с текстом: после неё встают действия нового шага. */

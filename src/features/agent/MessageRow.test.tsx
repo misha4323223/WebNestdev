@@ -26,7 +26,6 @@ function rowProps(overrides: Partial<MessageRowProps> = {}): MessageRowProps {
     message: { role: "user", content: "Сделай кнопку" },
     index: 0,
     live: false,
-    covered: false,
     copied: false,
     tasks: false,
     tasksBusy: false,
@@ -74,7 +73,17 @@ describe("MessageRow", () => {
     expect(container.querySelector(".message-row")).toBeTruthy();
   });
 
-  it("под ответом показывает «Копировать» и «В задачи», в том числе для промежуточного текста", () => {
+  it("показывает время работы один раз после окончательного ответа и не показывает размышления", () => {
+    const { container } = render(<MessageRow {...rowProps({
+      message: { role: "assistant", content: "Готово", reasoning: "думал" },
+      workedMs: 65_000,
+    })}/>);
+    expect(screen.getByText("Работал 1 мин 5 с")).toBeTruthy();
+    expect(screen.queryByText("думал")).toBeNull();
+    expect(container.querySelector(".thinking")).toBeNull();
+  });
+
+  it("показывает текст пользователя без разбора markdown", () => {
     const copyAnswer = vi.fn();
     const answerToTasks = vi.fn();
     const { container } = render(<MessageRow {...rowProps({

@@ -88,7 +88,7 @@ export function feedActionSummary(action: AgentAction): string {
   return verb + " " + target;
 }
 
-function formatDuration(ms: number): string {
+export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   if (total < 60) return tr("agent.unit.seconds", { value: total });
   const hours = Math.floor(total / 3600);
@@ -185,13 +185,13 @@ export function AgentActionGroup({ group }: { group: FeedActionGroup }) {
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
   const now = useRunningClock(group.running);
   const elapsed = group.running && group.startedAt ? Math.max(0, now - group.startedAt) : null;
+  // Время «Работал …» показывается один раз после окончательного ответа, поэтому заголовок
+  // промежуточной группы говорит только, сколько в ней действий.
   const header = group.running
     ? elapsed !== null && elapsed >= 1000
       ? tr("agent.feed.workingFor", { duration: formatDuration(elapsed) })
       : tr("agent.feed.working")
-    : group.durationMs !== undefined && group.durationMs > 0
-      ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
-      : trp("agent.unit.actions", group.actions.length);
+    : trp("agent.unit.actions", group.actions.length);
   const toggleRow = (id: string) => setOpenRows(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);

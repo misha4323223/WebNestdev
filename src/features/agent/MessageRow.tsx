@@ -2,11 +2,10 @@ import { memo, type MouseEvent as ReactMouseEvent, type RefObject } from "react"
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, ListPlus, Pencil, RotateCcw, Sparkles } from "lucide-react";
-import { MessageThinking } from "./agent-activity";
 import { CheckpointCard } from "./CheckpointCard";
+import { formatDuration } from "./AgentFeed";
 import { UiBlocks } from "./ui/UiBlocks";
 import type { CheckpointNotice } from "./checkpoint-cards";
-import type { ReasoningTrace } from "./reasoning-trace";
 import type { ChatMessage } from "../../lib/types";
 import type { UiBlock } from "../../lib/ui-blocks";
 import { approvedPlanSteps, publicUserMessage } from "../../lib/agent-kickoff";
@@ -55,8 +54,6 @@ export type MessageRowHandlers = {
   rollbackChanges: () => void;
   cancelRollback: () => void;
   onOpenChanges?: () => void;
-  /** Человек читает размышления выше: переписка не должна сама прыгать вниз. */
-  stopAutoScroll?: () => void;
 };
 
 export type MessageRowProps = {
@@ -64,9 +61,8 @@ export type MessageRowProps = {
   index: number;
   /** Ответ, который модель пишет прямо сейчас. */
   live: boolean;
-  trace?: ReasoningTrace;
-  /** Размышление уже вошло в общий блок шагов и не рисуется отдельно. */
-  covered: boolean;
+  /** Сколько заняла работа по этому запросу: показывается раз после окончательного ответа. */
+  workedMs?: number;
   copied: boolean;
   /** Задача из этого ответа уже уходит в TASKS.md. */
   tasks: boolean;
@@ -88,8 +84,7 @@ export const MessageRow = memo(function MessageRow({
   message,
   index,
   live,
-  trace,
-  covered,
+  workedMs,
   copied,
   tasks,
   tasksBusy,
@@ -104,17 +99,10 @@ export const MessageRow = memo(function MessageRow({
   handlers,
 }: MessageRowProps) {
   const { t } = useI18n();
-  // Если сервер сохранил только структурный узел, без плоской копии, он всё равно виден.
-  const reasoningText = message.role === "assistant"
-    ? (message.reasoning?.trim() ? message.reasoning : message.reasoningBlocks?.[0]?.text)
-    : undefined;
-  const hasReasoning = message.role === "assistant" && Boolean(reasoningText?.trim());
   const uiBlocks = [...(chatUi.get(message) ?? []), ...(message.uiBlocks ?? [])];
-  // Пустой ход ассистента состоял только из вызова инструмента (или из размышления,
-  // которое в планировании не показывается): после вопросов такие облака в чате не нужны.
-  // Исключение — якорь сгруппированных размышлений: он должен быть виден, даже если текст
-  // ответа пустой. Живой ход оставляем — в нём размышление видно, пока модель работает.
-  if (message.role === "assistant" && !message.content.trim() && !live && !trace && !uiBlocks.length && !checkpoint && (!hasReasoning || covered)) return null;
+  // Пустой служебный ход ассистента (только вызов инструмента, результат или размышление)
+  // в переписке не нужен; живой ход остаётся, пока модель работает.
+  if (message.role === "assistant" && !message.content.trim() && !live && !uiBlocks.length && !checkpoint) return null;
   // Превью вложений пользователя: путь берётся из служебного хвоста сообщения, поэтому
   // картинка остаётся в переписке и после перезагрузки, а не только в поле ввода.
   const approvedPlan = message.role === "user" ? approvedPlanSteps(message.content) : null;
@@ -151,11 +139,6 @@ export const MessageRow = memo(function MessageRow({
 
   return <div className={"message-row " + message.role + (jumped ? " is-jumped" : "")} data-message-index={index}>
     <div className="message-content">
-      {/* Размышление — над ответом, в своём контейнере, который можно свернуть и развернуть.
-          Несколько шагов одного запуска показываются одним родительским блоком с подшагами. */}
-      {trace
-        ? <MessageThinking text="" running={trace.running} steps={trace.steps} onReading={() => actions.stopAutoScroll?.()} />
-        : message.role === "assistant" && (reasoningText || live) && !covered && <MessageThinking text={reasoningText ?? ""} running={live} onReading={() => actions.stopAutoScroll?.()} />}
       {message.role === "assistant"
         ? <div className="message-text markdown" onClick={openMarkdownLink}>{message.content
             ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown>
@@ -200,6 +183,9 @@ export const MessageRow = memo(function MessageRow({
           <ListPlus size={12} />
           <span>{t(tasks ? "agent.message.adding" : "agent.message.addTasks")}</span>
         </button>
+      </div>}
+      {message.role === "assistant" && typeof workedMs === "number" && workedMs > 0 && <div className="message-worked">
+        {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
       </div>}
       {checkpoint && <div className="message-checkpoint">
         <CheckpointCard

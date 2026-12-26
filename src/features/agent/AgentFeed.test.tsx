@@ -40,9 +40,10 @@ function group(overrides: Partial<FeedActionGroup> = {}): FeedActionGroup {
 }
 
 describe("AgentActionGroup", () => {
-  it("показывает заголовок с длительностью и строки действий", () => {
+  it("показывает в заголовке число действий, а не время работы", () => {
     render(<AgentActionGroup group={group()}/>);
-    expect(screen.getByText("Работал 1 мин 5 с")).toBeTruthy();
+    expect(screen.queryByText(/Работал/)).toBeNull();
+    expect(screen.getByText("2 действия")).toBeTruthy();
     expect(screen.getByText("Прочитал src/App.tsx")).toBeTruthy();
     expect(screen.getByText("Искал в интернете «react hooks»")).toBeTruthy();
     // Подробности строк закрыты до нажатия.
@@ -95,7 +96,7 @@ describe("AgentActionGroup", () => {
 
   it("сворачивает всю группу по нажатию на заголовок", () => {
     const { container } = render(<AgentActionGroup group={group()}/>);
-    fireEvent.click(screen.getByText("Работал 1 мин 5 с"));
+    fireEvent.click(screen.getByText("2 действия"));
     expect(screen.queryByText("Прочитал src/App.tsx")).toBeNull();
     expect(container.querySelector(".agent-feed-head")?.getAttribute("aria-expanded")).toBe("false");
   });
