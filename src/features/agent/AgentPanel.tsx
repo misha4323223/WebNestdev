@@ -2451,7 +2451,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         onDragOver={event=>{if(!event.dataTransfer?.types.includes("Files"))return;event.preventDefault();if(loaded&&!uploading)setDragActive(true)}}
         onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragActive(false)}}
         onDrop={dropFiles}>
-        <textarea ref={promptBoxRef} disabled={!loaded||Boolean(readOnly)||Boolean(operationBlocked)} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(composerKeyAction(e,isCoarsePointer())==="send"){e.preventDefault();send()}}} placeholder={t(readOnly?"collaboration.agent.readOnly":operationBlocked?"collaboration.agent.busy":loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={2}/>
+        <textarea ref={promptBoxRef} disabled={!loaded||Boolean(readOnly)||Boolean(operationBlocked)} value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(composerKeyAction(e,isCoarsePointer())==="send"){e.preventDefault();send()}}} placeholder={t(readOnly?"collaboration.agent.readOnly":operationBlocked?"collaboration.agent.busy":loaded?"agent.composer.placeholder":"agent.composer.loading")} rows={3}/>
 
         {attachments.length>0&&<div className="composer-attachments">
           {attachments.map(attachment=>{

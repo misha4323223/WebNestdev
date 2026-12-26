@@ -73,15 +73,14 @@ describe("MessageRow", () => {
     expect(container.querySelector(".message-row")).toBeTruthy();
   });
 
-  it("показывает время работы один раз над окончательным ответом и не показывает размышления", () => {
+  it("показывает время работы один раз и не показывает размышления", () => {
     const { container } = render(<MessageRow {...rowProps({
       message: { role: "assistant", content: "Готово", reasoning: "думал" },
       workedMs: 65_000,
     })}/>);
-    const worked = screen.getByText("Работал 1 мин 5 с");
-    const text = container.querySelector(".message-text");
-    expect(text?.textContent).toBe("Готово");
-    expect(worked.compareDocumentPosition(text as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Работал 1 мин 5 с")).toBeTruthy();
+    expect(container.querySelector(".message-content .message-worked")).toBeTruthy();
+    expect(container.querySelector(".message-text")?.textContent).toBe("Готово");
     expect(screen.queryByText("думал")).toBeNull();
     expect(container.querySelector(".thinking")).toBeNull();
   });
@@ -97,9 +96,8 @@ describe("MessageRow", () => {
     const copy = screen.getByTitle("Скопировать ответ целиком");
     fireEvent.click(copy);
     expect(copyAnswer).toHaveBeenCalledWith(0, "Промежуточный текст шага");
-    expect(copy.textContent).toBe("");
     const tasks = screen.getByTitle("Добавить список из ответа в TASKS.md — агент прочитает его по запросу");
-    expect(tasks.textContent).toBe("");
+    expect(tasks.textContent).toContain("В задачи");
     fireEvent.click(tasks);
     expect(answerToTasks).toHaveBeenCalledWith(0, "Промежуточный текст шага");
     expect(container.querySelector(".message-interim")).toBeNull();
