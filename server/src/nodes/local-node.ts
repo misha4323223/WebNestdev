@@ -3,6 +3,7 @@ import { runDockerCli } from "../sandbox/docker/cli.js";
 import { sandboxRootDir } from "../sandbox/config.js";
 import { localProjectIds, workspaceMode } from "../sandbox/workspace-mode.js";
 import { nodeAddress, nodeApiAddress, nodeId } from "./identity.js";
+import { sampleNodeCpu } from "./cpu-metrics.js";
 import { registerConfiguredRemoteNodes, startRemoteNodeHeartbeat } from "./remote-heartbeat.js";
 import { startProjectRebalance } from "./rebalance.js";
 import {
@@ -29,6 +30,9 @@ export type NodeMetrics = {
   containers: number;
   diskTotalMb: number;
   diskFreeMb: number;
+  cpuPercent: number | null;
+  loadAvg1m: number;
+  cpuCores: number;
 };
 
 function nonNegative(value: number): number {
@@ -48,12 +52,16 @@ export async function localNodeMetrics(): Promise<NodeMetrics> {
     // Docker is an execution dependency, not a prerequisite for serving the API.
   }
   const disk = await diskStatus(sandboxRootDir());
+  const cpu = sampleNodeCpu(nodeId());
   return {
     memoryTotalMb: total,
     memoryUsedMb: used,
     containers,
     diskTotalMb: disk ? Math.round(disk.totalMb) : 0,
     diskFreeMb: disk ? Math.round(disk.freeMb) : 0,
+    cpuPercent: cpu.cpuPercent,
+    loadAvg1m: cpu.loadAvg1m,
+    cpuCores: cpu.cpuCores,
   };
 }
 

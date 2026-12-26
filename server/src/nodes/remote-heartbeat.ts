@@ -96,6 +96,9 @@ async function pollOnce() {
         containers: status.metrics.containers,
         diskTotalMb: status.metrics.diskTotalMb ?? 0,
         diskFreeMb: status.metrics.diskFreeMb ?? 0,
+        cpuPercent: status.metrics.cpuPercent ?? null,
+        loadAvg1m: status.metrics.loadAvg1m ?? null,
+        cpuCores: status.metrics.cpuCores ?? 0,
         lastSeenAt: now,
         updatedAt: now,
       });

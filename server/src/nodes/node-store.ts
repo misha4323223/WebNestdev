@@ -30,6 +30,12 @@ export type SandboxNode = {
   containers: number;
   diskTotalMb: number;
   diskFreeMb: number;
+  /** Занятость процессора 0–100 с шагом 0.1; null/undefined — метрика не снята. */
+  cpuPercent?: number | null;
+  /** os.loadavg()[0] на узле; undefined — не сообщено. */
+  loadAvg1m?: number | null;
+  /** Число ядер; 0 или undefined — неизвестно. */
+  cpuCores?: number;
   lastSeenAt: string;
   createdAt: string;
   updatedAt: string;
@@ -39,7 +45,7 @@ export type NodeMetricsUpdate = Pick<
   SandboxNode,
   "id" | "address" | "memoryTotalMb" | "memoryUsedMb" | "containers" |
   "diskTotalMb" | "diskFreeMb" | "lastSeenAt" | "updatedAt"
->;
+> & Pick<SandboxNode, "cpuPercent" | "loadAvg1m" | "cpuCores">;
 
 type NodeRow = {
   id: string;
@@ -52,6 +58,9 @@ type NodeRow = {
   containers: number | string | null;
   disk_total_mb: number | string | null;
   disk_free_mb: number | string | null;
+  cpu_percent?: number | string | null;
+  load_avg_1m?: number | string | null;
+  cpu_cores?: number | string | null;
   last_seen_at: string;
   created_at: string;
   updated_at: string;
@@ -70,6 +79,20 @@ export function nodeStateFile() {
 function integer(value: unknown): number {
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) && number >= 0 ? Math.trunc(number) : 0;
+}
+
+function percentValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(number)) return null;
+  return Math.round(Math.max(0, Math.min(100, number)) * 10) / 10;
+}
+
+function loadValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(number) || number < 0) return null;
+  return Math.round(number * 100) / 100;
 }
 
 function status(value: unknown): SandboxNodeStatus {
@@ -97,6 +120,9 @@ function parseNode(raw: unknown): SandboxNode | null {
     containers: integer(value.containers),
     diskTotalMb: integer(value.diskTotalMb),
     diskFreeMb: integer(value.diskFreeMb),
+    ...(value.cpuPercent !== undefined ? { cpuPercent: percentValue(value.cpuPercent) } : {}),
+    ...(value.loadAvg1m !== undefined ? { loadAvg1m: loadValue(value.loadAvg1m) } : {}),
+    ...(value.cpuCores !== undefined ? { cpuCores: integer(value.cpuCores) } : {}),
     lastSeenAt,
     createdAt,
     updatedAt,
@@ -115,6 +141,9 @@ function rowToNode(row: NodeRow): SandboxNode {
     containers: integer(row.containers),
     diskTotalMb: integer(row.disk_total_mb),
     diskFreeMb: integer(row.disk_free_mb),
+    ...(row.cpu_percent !== null && row.cpu_percent !== undefined ? { cpuPercent: percentValue(row.cpu_percent) } : {}),
+    ...(row.load_avg_1m !== null && row.load_avg_1m !== undefined ? { loadAvg1m: loadValue(row.load_avg_1m) } : {}),
+    ...(integer(row.cpu_cores) > 0 ? { cpuCores: integer(row.cpu_cores) } : {}),
     lastSeenAt: row.last_seen_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -161,7 +190,8 @@ export async function listNodes(): Promise<SandboxNode[]> {
   const table = ydbQuery().identifier(getTable("nodes"));
   const [rows] = await ydbQuery()<NodeRow[]>`
     SELECT id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-           containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at
+           containers, disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+           last_seen_at, created_at, updated_at
       FROM ${table}
      ORDER BY id`;
   return rows.map(rowToNode);
@@ -175,7 +205,8 @@ export async function getNode(id: string): Promise<SandboxNode | null> {
   const table = ydbQuery().identifier(getTable("nodes"));
   const [rows] = await ydbQuery()<NodeRow[]>`
     SELECT id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-           containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at
+           containers, disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+           last_seen_at, created_at, updated_at
       FROM ${table}
      WHERE id = ${id}
      LIMIT 1`;
@@ -198,6 +229,9 @@ export async function upsertNode(node: SandboxNode): Promise<SandboxNode> {
     containers: integer(node.containers),
     diskTotalMb: integer(node.diskTotalMb),
     diskFreeMb: integer(node.diskFreeMb),
+    ...(node.cpuPercent !== undefined ? { cpuPercent: percentValue(node.cpuPercent) } : {}),
+    ...(node.loadAvg1m !== undefined ? { loadAvg1m: loadValue(node.loadAvg1m) } : {}),
+    ...(node.cpuCores !== undefined ? { cpuCores: integer(node.cpuCores) } : {}),
   };
   if (!isPostgresEnabled()) {
     return withFileLock(async () => {
@@ -214,11 +248,13 @@ export async function upsertNode(node: SandboxNode): Promise<SandboxNode> {
   await ydbQuery()`
     INSERT INTO ${table} (
       id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb, containers,
-      disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at
+      disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+      last_seen_at, created_at, updated_at
     ) VALUES (
       ${normalized.id}, ${normalized.address}, ${normalized.apiAddress}, ${normalized.workspaceMode},
       ${normalized.status}, ${normalized.memoryTotalMb}, ${normalized.memoryUsedMb}, ${normalized.containers},
-      ${normalized.diskTotalMb}, ${normalized.diskFreeMb}, ${normalized.lastSeenAt},
+      ${normalized.diskTotalMb}, ${normalized.diskFreeMb}, ${normalized.cpuPercent ?? null},
+      ${normalized.loadAvg1m ?? null}, ${normalized.cpuCores ?? 0}, ${normalized.lastSeenAt},
       ${normalized.createdAt}, ${normalized.updatedAt}
     )
     ON CONFLICT (id) DO UPDATE SET
@@ -231,6 +267,9 @@ export async function upsertNode(node: SandboxNode): Promise<SandboxNode> {
       containers = EXCLUDED.containers,
       disk_total_mb = EXCLUDED.disk_total_mb,
       disk_free_mb = EXCLUDED.disk_free_mb,
+      cpu_percent = EXCLUDED.cpu_percent,
+      load_avg_1m = EXCLUDED.load_avg_1m,
+      cpu_cores = EXCLUDED.cpu_cores,
       last_seen_at = EXCLUDED.last_seen_at,
       updated_at = EXCLUDED.updated_at`;
   return normalized;
@@ -249,6 +288,9 @@ export async function updateNodeMetrics(update: NodeMetricsUpdate): Promise<Sand
     containers: integer(update.containers),
     diskTotalMb: integer(update.diskTotalMb),
     diskFreeMb: integer(update.diskFreeMb),
+    cpuPercent: update.cpuPercent === undefined ? undefined : percentValue(update.cpuPercent),
+    loadAvg1m: update.loadAvg1m === undefined ? undefined : loadValue(update.loadAvg1m),
+    cpuCores: update.cpuCores === undefined ? undefined : integer(update.cpuCores),
     lastSeenAt: update.lastSeenAt,
     updatedAt: update.updatedAt,
   };
@@ -258,7 +300,8 @@ export async function updateNodeMetrics(update: NodeMetricsUpdate): Promise<Sand
       const nodes = await readFileNodes();
       const index = nodes.findIndex(node => node.id === normalized.id);
       if (index < 0) return null;
-      const next = { ...nodes[index], ...normalized };
+      const patch = Object.fromEntries(Object.entries(normalized).filter(([, value]) => value !== undefined));
+      const next = { ...nodes[index], ...patch };
       nodes[index] = next;
       await writeFileNodes(nodes);
       return next;
@@ -274,11 +317,15 @@ export async function updateNodeMetrics(update: NodeMetricsUpdate): Promise<Sand
              containers = ${normalized.containers},
              disk_total_mb = ${normalized.diskTotalMb},
              disk_free_mb = ${normalized.diskFreeMb},
+             cpu_percent = ${normalized.cpuPercent ?? null},
+             load_avg_1m = ${normalized.loadAvg1m ?? null},
+             cpu_cores = ${normalized.cpuCores ?? 0},
              last_seen_at = ${normalized.lastSeenAt},
              updated_at = ${normalized.updatedAt}
        WHERE id = ${normalized.id}
        RETURNING id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-                 containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at`;
+                 containers, disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+                 last_seen_at, created_at, updated_at`;
     updated = rows[0] ? rowToNode(rows[0]) : null;
   }
   if (updated) void notifyNodePressure(updated);
@@ -321,7 +368,8 @@ export async function updateNodeIdentity(
            updated_at = ${new Date().toISOString()}
      WHERE id = ${id}
      RETURNING id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-               containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at`;
+               containers, disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+               last_seen_at, created_at, updated_at`;
   return rows[0] ? rowToNode(rows[0]) : null;
 }
 
@@ -344,7 +392,8 @@ export async function setNodeStatus(id: string, next: SandboxNodeStatus): Promis
        SET status = ${next}, updated_at = ${new Date().toISOString()}
      WHERE id = ${id}
      RETURNING id, address, api_address, workspace_mode, status, memory_total_mb, memory_used_mb,
-               containers, disk_total_mb, disk_free_mb, last_seen_at, created_at, updated_at`;
+               containers, disk_total_mb, disk_free_mb, cpu_percent, load_avg_1m, cpu_cores,
+               last_seen_at, created_at, updated_at`;
   return rows[0] ? rowToNode(rows[0]) : null;
 }
 

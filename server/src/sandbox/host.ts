@@ -47,6 +47,9 @@ export type SandboxHostStatus = {
     containers: number;
     diskTotalMb?: number;
     diskFreeMb?: number;
+    cpuPercent?: number | null;
+    loadAvg1m?: number | null;
+    cpuCores?: number;
   };
   /** The runner reports the path it mounted; the API can compare it with its own shared mount. */
   workspace?: {
@@ -200,6 +203,9 @@ export async function resolveSandboxHost(id: string): Promise<SandboxHost> {
         containers: status.metrics.containers,
         diskTotalMb: status.metrics.diskTotalMb ?? 0,
         diskFreeMb: status.metrics.diskFreeMb ?? 0,
+        cpuPercent: status.metrics.cpuPercent ?? null,
+        loadAvg1m: status.metrics.loadAvg1m ?? null,
+        cpuCores: status.metrics.cpuCores ?? 0,
         lastSeenAt: now,
         updatedAt: now,
       });

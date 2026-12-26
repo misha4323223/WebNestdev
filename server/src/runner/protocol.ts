@@ -66,6 +66,12 @@ export type RunnerMetrics = {
   /** Ёмкость диска, где лежат workspace. 0 — метрика недоступна. */
   diskTotalMb: number;
   diskFreeMb: number;
+  /** Занятость процессора 0–100; null — метрика не снята. */
+  cpuPercent: number | null;
+  /** os.loadavg()[0] на узле. */
+  loadAvg1m: number;
+  /** Число ядер узла; 0 — неизвестно. */
+  cpuCores: number;
 };
 
 export type RunnerStatus = {

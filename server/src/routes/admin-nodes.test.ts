@@ -63,6 +63,26 @@ test("nodes are visible to an admin and drain is an explicit status change", asy
       updatedAt: now,
     });
 
+    // Свежий удалённый узел отдаёт последний cpuPercent из своего heartbeat.
+    await upsertNode({
+      id: "node-2",
+      address: "10.0.0.5:8790",
+      apiAddress: "10.0.0.5:8787",
+      workspaceMode: "shared",
+      status: "online",
+      memoryTotalMb: 4096,
+      memoryUsedMb: 1200,
+      containers: 4,
+      diskTotalMb: 19_000,
+      diskFreeMb: 10_000,
+      cpuPercent: 37.4,
+      loadAvg1m: 1.52,
+      cpuCores: 4,
+      lastSeenAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+
     const anonymous = await app.inject({ method: "GET", url: "/api/admin/nodes" });
     assert.equal(anonymous.statusCode, 401);
 
@@ -70,13 +90,23 @@ test("nodes are visible to an admin and drain is an explicit status change", asy
     for (let index = 1; index <= 20; index += 1) recordPreviewStart("local", index * 10, index !== 20);
     const listed = await app.inject({ method: "GET", url: "/api/admin/nodes", headers: auth });
     assert.equal(listed.statusCode, 200);
-    const listBody = listed.json() as { localNodeId: string; nodes: Array<{ id: string; status: string; registryStatus: string; fresh: boolean; projects: number; previews: number; previewStarts: { count: number; p95Ms: number | null; failures: number }; freeMemoryMb: number }> };
+    const listBody = listed.json() as { localNodeId: string; nodes: Array<{ id: string; status: string; registryStatus: string; fresh: boolean; projects: number; previews: number; previewStarts: { count: number; p95Ms: number | null; failures: number }; freeMemoryMb: number; cpuPercent: number | null; loadAvg1m: number | null; cpuCores: number }> };
     assert.equal(listBody.localNodeId, "local");
     assert.equal(listBody.nodes[0]?.status, "online");
     const staleNode = listBody.nodes.find(node => node.id === "node-3");
     assert.equal(staleNode?.status, "offline", "stale online-узел приходит offline");
     assert.equal(staleNode?.registryStatus, "online", "сохранённый статус реестра виден отдельно");
     assert.equal(staleNode?.fresh, false);
+    assert.equal(staleNode?.cpuPercent, null, "у offline-узла метрика CPU не рисует ложный ноль");
+    assert.equal(staleNode?.loadAvg1m, null);
+    const localNode = listBody.nodes[0];
+    assert.ok(localNode?.cpuPercent === null || typeof localNode?.cpuPercent === "number");
+    assert.equal(typeof localNode?.loadAvg1m, "number");
+    assert.ok((localNode?.cpuCores ?? 0) > 0);
+    const freshRemote = listBody.nodes.find(node => node.id === "node-2");
+    assert.equal(freshRemote?.cpuPercent, 37.4);
+    assert.equal(freshRemote?.loadAvg1m, 1.52);
+    assert.equal(freshRemote?.cpuCores, 4);
     assert.equal(listBody.nodes[0]?.freeMemoryMb, 3072);
     assert.equal(listBody.nodes[0]?.previews, 0);
     assert.deepEqual(listBody.nodes[0]?.previewStarts, { count: 20, p95Ms: 190, failures: 1 });
@@ -144,6 +174,12 @@ test("nodes are visible to an admin and drain is an explicit status change", asy
     await app.inject({
       method: "POST",
       url: "/api/admin/nodes/runner-a/status",
+      headers: auth,
+      payload: { status: "offline", confirm: true },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/admin/nodes/node-2/status",
       headers: auth,
       payload: { status: "offline", confirm: true },
     });

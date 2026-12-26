@@ -176,7 +176,7 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `GET /api/admin/infra` | `Bearer` | снимок инфраструктуры: хост, диск, Docker, узлы, песочницы, бакеты, база (раздел 7.5) |
 | `GET /api/admin/sandboxes` | `Bearer` | песочницы списком: `state` = `cold` / `running` / `never` / `all`, `limit` 1…200 (раздел 7.5) |
 | `GET /api/admin/cloud/overview` | `Bearer` | облако МТС: машины, диски, внешние адреса и бакеты (раздел 7.16) |
-| `GET /api/admin/nodes` | `Bearer` | реестр узлов, их свободная память и число закреплённых проектов (раздел 7.11) |
+| `GET /api/admin/nodes` | `Bearer` | реестр узлов, их свободная память, загрузка CPU и число закреплённых проектов (раздел 7.11) |
 | `POST /api/admin/nodes/:id/status` | `Bearer` | `online` / `draining` / `offline`; тело `{status, confirm: true}` (раздел 7.11) |
 | `GET /api/admin/nodes/:id/power` | `Bearer` | текущее питание ВМ по MWS (раздел 7.11.1) |
 | `POST /api/admin/nodes/:id/power` | `Bearer` | только включить ВМ: `{action:"on", confirm:true}` (раздел 7.11.1) |
@@ -532,7 +532,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://panel.example.com/api/admin/u
   `reclaimableBytes` тогда не выдумываются. `dockerBytes`/`reclaimableBytes` считаются по
   `docker system df`; если хоть одна строка не разобрана, сумма приходит `null`.
 - `nodes` — реестр исполняющих узлов: `status`, `registryStatus`, `memoryTotalMb`, `memoryUsedMb`, `containers`,
-  `projects`, `freeMemoryMb`, `fresh`, `lastSeenAt`. `status` — эффективный: `online` без свежего
+  `projects`, `freeMemoryMb`, `cpuPercent`, `loadAvg1m`, `cpuCores`, `fresh`, `lastSeenAt`. `status` — эффективный: `online` без свежего
   heartbeat приходит как `offline` (`fresh: false`), а сохранённый статус реестра лежит в
   `registryStatus`. Выведенный из обслуживания узел остаётся в списке, но новые проекты на него
   не размещаются. Если реестр не прочитан, секции нет, а причина лежит в `unavailable`.
@@ -1269,10 +1269,18 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/nodes'
   "nodes": [
     { "id": "local", "address": "", "status": "online", "registryStatus": "online",
       "memoryTotalMb": 3968, "memoryUsedMb": 1200, "containers": 4, "projects": 12,
-      "freeMemoryMb": 2768, "fresh": true, "lastSeenAt": "2026-10-30T12:00:00.000Z" }
+      "freeMemoryMb": 2768, "cpuPercent": 37.4, "loadAvg1m": 1.52, "cpuCores": 4,
+      "fresh": true, "lastSeenAt": "2026-10-30T12:00:00.000Z" }
   ]
 }
 ```
+
+`cpuPercent` — занятость процессора прямо сейчас, 0–100 с округлением до 0.1; `loadAvg1m` —
+`os.loadavg()[0]` как контекст рядом с процентом; `cpuCores` — число ядер узла (0, если
+неизвестно). Узел `offline`, без свежего heartbeat или без снятой метрики получает
+`cpuPercent: null` и `loadAvg1m: null`, а не ложный ноль. Локальный узел сервер считает сам
+по разнице снимков `/proc/stat` со скользящим кэшем 15 секунд; удалённый узел отдаёт в
+heartbeat последнее значение, снятое его runner'ом (`/proc/stat` там же).
 
 `status` в ответах админки (`GET /api/admin/nodes`, `GET /api/admin/infra`, ответы на смену
 статуса и регистрацию) — **эффективный**: если в реестре у узла `online`, но heartbeat старше

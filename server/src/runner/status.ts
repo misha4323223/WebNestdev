@@ -1,5 +1,6 @@
 import { diskStatus, memoryStatus } from "../health/host-metrics.js";
 import { nodeId } from "../nodes/identity.js";
+import { sampleNodeCpu } from "../nodes/cpu-metrics.js";
 import { sandboxStatus } from "../docker-sandbox.js";
 import { runDockerCli } from "../sandbox/docker/cli.js";
 import { sandboxHostRootDir, sandboxRootDir } from "../sandbox/config.js";
@@ -48,12 +49,16 @@ export async function runnerMetrics(): Promise<RunnerMetrics> {
     // without taking down its own process.
   }
   const disk = await diskStatus(sandboxRootDir());
+  const cpu = sampleNodeCpu(nodeId());
   return {
     memoryTotalMb: total,
     memoryUsedMb: used,
     containers,
     diskTotalMb: disk ? Math.round(disk.totalMb) : 0,
     diskFreeMb: disk ? Math.round(disk.freeMb) : 0,
+    cpuPercent: cpu.cpuPercent,
+    loadAvg1m: cpu.loadAvg1m,
+    cpuCores: cpu.cpuCores,
   };
 }
 

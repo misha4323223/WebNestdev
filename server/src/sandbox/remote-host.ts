@@ -46,6 +46,16 @@ function number(value: unknown) {
   return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed) : 0;
 }
 
+function optionalPercent(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  return Math.round(Math.max(0, Math.min(100, value)) * 10) / 10;
+}
+
+function optionalLoad(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100) / 100;
+}
+
 function commandResult(value: unknown): DockerCommandResult {
   const result = asRecord(value);
   if (typeof result.ok !== "boolean" || !(typeof result.exitCode === "number" || result.exitCode === null) ||
@@ -97,6 +107,9 @@ function statusResult(value: unknown, id: string): SandboxHostStatus {
       containers: number(metrics.containers),
       diskTotalMb: number(metrics.diskTotalMb),
       diskFreeMb: number(metrics.diskFreeMb),
+      ...(metrics.cpuPercent !== undefined ? { cpuPercent: optionalPercent(metrics.cpuPercent) } : {}),
+      ...(metrics.loadAvg1m !== undefined ? { loadAvg1m: optionalLoad(metrics.loadAvg1m) } : {}),
+      ...(metrics.cpuCores !== undefined ? { cpuCores: number(metrics.cpuCores) } : {}),
     },
     ...(typeof workspace.root === "string"
       ? {

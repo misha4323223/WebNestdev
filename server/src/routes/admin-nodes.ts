@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAdmin } from "./admin.js";
 import { applyNoStoreToReply } from "./cache-headers.js";
 import { nodeId } from "../nodes/identity.js";
+import { sampleNodeCpu } from "../nodes/cpu-metrics.js";
 import {
   countProjectsByNode,
   getNode,
@@ -65,23 +66,37 @@ function errorText(error: unknown) {
 }
 
 async function nodesWithProjects() {
+  const local = nodeId();
   const [nodes, projectsByNode] = await Promise.all([listNodes(), countProjectsByNode()]);
   const previewsByNode = new Map<string, number>();
   for (const preview of await listPreviewsAcrossReplicas()) {
-    const key = preview.node ?? nodeId();
+    const key = preview.node ?? local;
     previewsByNode.set(key, (previewsByNode.get(key) ?? 0) + 1);
   }
   const starts = previewStartStats();
-  return nodes.map(node => ({
-    ...node,
-    status: effectiveNodeStatus(node),
-    registryStatus: node.status,
-    projects: projectsByNode.get(node.id) ?? 0,
-    previews: previewsByNode.get(node.id) ?? 0,
-    previewStarts: starts.get(node.id) ?? { count: 0, p95Ms: null, failures: 0 },
-    freeMemoryMb: Math.max(0, node.memoryTotalMb - node.memoryUsedMb),
-    fresh: isNodeFresh(node),
-  }));
+  return nodes.map(node => {
+    const status = effectiveNodeStatus(node);
+    const fresh = isNodeFresh(node);
+    // CPU/load отдаём только у живого узла: у offline или без свежего heartbeat — null,
+    // а не ноль. Локальный узел сервер считает сам (с кэшем на 15 с), удалённый отдаёт
+    // последнее значение из своего heartbeat.
+    const usable = status === "online" && fresh;
+    const isLocal = node.id === local;
+    const sampled = isLocal ? sampleNodeCpu(node.id) : null;
+    return {
+      ...node,
+      status,
+      registryStatus: node.status,
+      projects: projectsByNode.get(node.id) ?? 0,
+      previews: previewsByNode.get(node.id) ?? 0,
+      previewStarts: starts.get(node.id) ?? { count: 0, p95Ms: null, failures: 0 },
+      freeMemoryMb: Math.max(0, node.memoryTotalMb - node.memoryUsedMb),
+      fresh,
+      cpuPercent: usable ? (isLocal ? sampled?.cpuPercent ?? null : node.cpuPercent ?? null) : null,
+      loadAvg1m: usable ? (isLocal ? sampled?.loadAvg1m ?? null : node.loadAvg1m ?? null) : null,
+      cpuCores: isLocal ? sampled?.cpuCores ?? 0 : node.cpuCores ?? 0,
+    };
+  });
 }
 
 /**
