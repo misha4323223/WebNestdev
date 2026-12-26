@@ -86,7 +86,6 @@ export const MessageRow = memo(function MessageRow({
   live,
   workedMs,
   copied,
-  tasks,
   tasksBusy,
   jumped,
   checkpoint,
@@ -139,6 +138,10 @@ export const MessageRow = memo(function MessageRow({
 
   return <div className={"message-row " + message.role + (jumped ? " is-jumped" : "")} data-message-index={index}>
     <div className="message-content">
+      {/* «Работал …» — над ответом и его действиями, а не под ними. */}
+      {message.role === "assistant" && typeof workedMs === "number" && workedMs > 0 && <div className="message-worked">
+        {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
+      </div>}
       {message.role === "assistant"
         ? <div className="message-text markdown" onClick={openMarkdownLink}>{message.content
             ? <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{message.content}</Markdown>
@@ -174,18 +177,13 @@ export const MessageRow = memo(function MessageRow({
           показывает лента действий над ответом, отдельными сворачиваемыми карточками. */}
       {uiBlocks.length > 0 && <UiBlocks blocks={uiBlocks} projectId={projectId} busy={running} onAction={actions.sendUiAction} />}
       {message.role === "assistant" && message.content && !live && <div className="message-actions">
-        <button type="button" className="message-action" onClick={() => actions.copyAnswer(index, message.content)} title={t("agent.message.copyTitle")}>
-          {copied ? <Check size={12} /> : <Copy size={12} />}
-          <span>{t(copied ? "agent.message.copied" : "agent.message.copy")}</span>
+        <button type="button" className="message-action message-action-icon" onClick={() => actions.copyAnswer(index, message.content)} title={t("agent.message.copyTitle")} aria-label={t("agent.message.copyTitle")}>
+          {copied ? <Check size={13} /> : <Copy size={13} />}
         </button>
         {/* Любой ответ, включая промежуточный, можно целиком перенести в задачи. */}
-        <button type="button" className="message-action" onClick={() => actions.answerToTasks(index, message.content)} disabled={tasksBusy} title={t("agent.message.addTasksTitle")}>
-          <ListPlus size={12} />
-          <span>{t(tasks ? "agent.message.adding" : "agent.message.addTasks")}</span>
+        <button type="button" className="message-action message-action-icon" onClick={() => actions.answerToTasks(index, message.content)} disabled={tasksBusy} title={t("agent.message.addTasksTitle")} aria-label={t("agent.message.addTasksTitle")}>
+          <ListPlus size={13} />
         </button>
-      </div>}
-      {message.role === "assistant" && typeof workedMs === "number" && workedMs > 0 && <div className="message-worked">
-        {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
       </div>}
       {checkpoint && <div className="message-checkpoint">
         <CheckpointCard
