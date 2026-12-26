@@ -7,6 +7,7 @@ import { deleteUploadedMedia,uploadProjectMedia } from "../../lib/media-api";
 import { cancelProjectAccess,submitProjectAccess } from "../../lib/deployment-api";
 import { PlanPanel,actionStatusOf,actionTarget,contentBefore,deriveActions,readPlan,writePlan,type PanelId,type PanelState } from "./agent-activity";
 import { AgentActionGroup } from "./AgentFeed";
+import { RunArchiveBody, RunWorkedToggle } from "./RunArchiveBody";
 import { buildAgentFeed,lastSettledMessageIndex } from "./agent-feed";
 import { useRunArchive } from "./use-run-archive";
 import { isAgentInternalTool } from "../../lib/agent-internal-tools";
@@ -2287,36 +2288,41 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     onPlanItemsChange={replacePlanItems}
   />;
 
+  const renderRow=(i:number,archived=false)=><MessageRow
+    message={visibleMessages[i]!}
+    index={i}
+    live={running&&i===visibleMessages.length-1}
+    workedMs={archived?undefined:feed.workSummary.get(i)}
+    workedToggle={archived?false:feed.archives.has(i)}
+    workedOpen={archived?false:archiveView.openRuns.has(i)}
+    copied={copiedMessage===i}
+    tasks={tasksMessage===i}
+    tasksBusy={tasksMessage!==null}
+    jumped={jumpedIndex===i}
+    checkpoint={checkpointsByMessage.get(visibleMessages[i]!)}
+    rollbackTarget={rollbackTarget??undefined}
+    rollbackBusy={rollbackBusy}
+    chatUi={chatUi}
+    projectId={projectId}
+    running={running}
+    showAuthor={showAuthors}
+    handlers={rowHandlersRef}
+  />;
+
   return <section className="chat">
     {/* Переписка и её закладки. Полоска закладок — рядом со скроллом, а не в нём: у каждой метки
         своя точка в переписке, и она должна оставаться на месте при прокрутке. */}
     <div className="messages-wrap">
     <div className="messages" ref={messagesBoxRef} onScroll={trackMessagesScroll}>
-      {(feed.byAnchor.get(-1)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
-      {visibleMessages.map((m,i)=>{
+      {(feed.byAnchor.get(-1)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} headless={feed.archivedGroups.has(group.id)}/>)}
+      {visibleMessages.map((_,i)=>{
         if(archiveView.hiddenMessages.has(i))return null;
+        const archive=feed.archives.get(i);
         return <Fragment key={i}>
-          <MessageRow
-            message={m}
-            index={i}
-            live={running&&i===visibleMessages.length-1}
-            workedMs={feed.workSummary.get(i)}
-            workedToggle={feed.archives.has(i)}
-            workedOpen={archiveView.openRuns.has(i)}
-            copied={copiedMessage===i}
-            tasks={tasksMessage===i}
-            tasksBusy={tasksMessage!==null}
-            jumped={jumpedIndex===i}
-            checkpoint={checkpointsByMessage.get(m)}
-            rollbackTarget={rollbackTarget??undefined}
-            rollbackBusy={rollbackBusy}
-            chatUi={chatUi}
-            projectId={projectId}
-            running={running}
-            showAuthor={showAuthors}
-            handlers={rowHandlersRef}
-          />
-          {(feed.byAnchor.get(i)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
+          {archive&&<RunWorkedToggle durationMs={archive.durationMs} open={archiveView.openRuns.has(i)} onToggle={()=>archiveView.toggleRun(i)}/>}
+          {archive&&archiveView.openRuns.has(i)&&<RunArchiveBody archive={archive} feed={feed} renderMessage={index=>renderRow(index,true)}/>}
+          {renderRow(i)}
+          {(feed.byAnchor.get(i)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} headless={feed.archivedGroups.has(group.id)}/>)}
         </Fragment>;
       })}
       {liveUiBlocks.length>0&&<div className="message-row assistant ui-live-row">

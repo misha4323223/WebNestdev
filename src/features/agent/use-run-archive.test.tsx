@@ -38,13 +38,13 @@ function Probe({ value }: { value: AgentFeed }) {
 }
 
 describe("useRunArchive", () => {
-  it("прячет промежуточный ответ и действия, пока работу не раскрыли", () => {
+  it("убирает промежуточный ответ и действия из старых мест и при раскрытой работе", () => {
     render(<Probe value={feed}/>);
     expect(screen.getByTestId("hidden-messages").textContent).toBe("2");
     expect(screen.getByTestId("hidden-groups").textContent).not.toBe("");
     fireEvent.click(screen.getByText("toggle"));
-    expect(screen.getByTestId("hidden-messages").textContent).toBe("");
-    expect(screen.getByTestId("hidden-groups").textContent).toBe("");
+    expect(screen.getByTestId("hidden-messages").textContent).toBe("2");
+    expect(screen.getByTestId("hidden-groups").textContent).not.toBe("");
     fireEvent.click(screen.getByText("toggle"));
     expect(screen.getByTestId("hidden-messages").textContent).toBe("2");
   });

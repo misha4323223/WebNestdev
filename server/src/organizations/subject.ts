@@ -30,7 +30,7 @@ export function organizationIdFromSubject(id: string): string | null {
 export async function organizationBillingInfo(orgIdOrSubject: string): Promise<{ org: Organization; limits: CompanyLimits; settings: Awaited<ReturnType<typeof getCompanyBillingSettings>> } | null> {
   const orgId = organizationIdFromSubject(orgIdOrSubject) ?? orgIdOrSubject;
   if (!orgId) return null;
-  const org = await getOrganization(orgId).catch(() => null);
+  const org = await getOrganization(orgId);
   if (!org) return null;
   const settings = await getCompanyBillingSettings();
   return { org, limits: companyLimits(org, settings), settings };
@@ -63,12 +63,12 @@ export type BillingSubject = {
  * песочнице, секретам и архиву — они привязаны к id создателя.
  */
 export async function projectBillingSubject(project: { id: string; userId: string }): Promise<BillingSubject> {
-  const link = await getOrganizationProject(project.id).catch(() => null);
+  const link = await getOrganizationProject(project.id);
   if (!link) {
     return { subject: project.userId, organizationId: null, organizationName: null, level: null };
   }
   const [org, settings] = await Promise.all([
-    getOrganization(link.orgId).catch(() => null),
+    getOrganization(link.orgId),
     getCompanyBillingSettings(),
   ]);
   return {

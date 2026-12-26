@@ -234,20 +234,40 @@ button,textarea{font:inherit}button{color:inherit}
 .message-text.markdown ul,.message-text.markdown ol{margin:0 0 10px;padding-left:20px}
 .message-text.markdown li{margin:3px 0}
 .message-text.markdown li>p{margin:0}
-.message-text.markdown strong{color:#eef2f6;font-weight:650}
-.message-text.markdown em{color:#c8cfd8}
-.message-text.markdown a{color:#c4ac82;text-decoration:none;border-bottom:1px solid rgba(196,172,130,.35)}
-.message-text.markdown a:hover{color:#d2c7b3;border-color:#c4ac82}
-.message-text.markdown code{padding:1px 5px;border:1px solid var(--line-warm);border-radius:5px;background:#171c23;color:#cfd6df;font:12px/1.5 ui-monospace,"SF Mono","JetBrains Mono",SFMono-Regular,Menlo,"Cascadia Code",monospace}
+.message-text.markdown strong{color:#f4d59c;font-weight:650}
+.message-text.markdown em{color:#d8c6a6}
+.message-text.markdown a{color:#d8b27a;text-decoration:none;border-bottom:1px solid rgba(216,178,122,.35)}
+.message-text.markdown a:hover{color:#f0d6a8;border-color:#d8b27a}
+.message-text.markdown code{padding:1px 5px;border:1px solid rgba(216,178,122,.2);border-radius:5px;background:rgba(216,178,122,.09);color:#efd6a6;font:12px/1.5 ui-monospace,"SF Mono","JetBrains Mono",SFMono-Regular,Menlo,"Cascadia Code",monospace;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .message-text.markdown pre{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line-warm);border-radius:9px;background:#0c1015;overflow:auto}
-.message-text.markdown pre code{padding:0;border:0;background:transparent;color:#c8d1db;font-size:11.5px;line-height:1.6}
+.message-text.markdown pre code{padding:0;border:0;background:transparent;color:#c8d1db;font-size:11.5px;line-height:1.6;-webkit-box-decoration-break:slice;box-decoration-break:slice}
 .message-text.markdown blockquote{margin:0 0 12px;padding:2px 0 2px 12px;border-left:2px solid #775a28;color:#a9b3bf}
 .message-text.markdown hr{margin:16px 0;border:0;border-top:1px solid var(--line-warm)}
-.message-text.markdown table{width:100%;border-collapse:collapse;font-size:12px}
-.md-table{margin:0 0 12px;border:1px solid var(--line-warm);border-radius:9px;overflow-x:auto}
-.message-text.markdown th{padding:7px 10px;background:#141922;color:#9fa9b5;font-size:10.5px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;text-align:left;white-space:nowrap}
-.message-text.markdown td{padding:7px 10px;border-top:1px solid var(--line-warm-soft);vertical-align:top;font-variant-numeric:tabular-nums}
-.message-text.markdown tbody tr:nth-child(even) td{background:#0f1319}
+/* Таблицы ответа: карточка с тёплой кромкой, мягкой тенью и горизонтальной прокруткой.
+   Заголовок — тихая плашка, строки без зебры, важные слова и код выделены тёплым цветом. */
+.md-table{margin:4px 0 14px;border:1px solid rgba(216,178,122,.18);border-radius:14px;background:linear-gradient(180deg,#12161c,#0d1014);box-shadow:0 14px 34px -26px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.04);overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#4a4033 transparent}
+.message-text.markdown table{width:100%;margin:0;border-collapse:separate;border-spacing:0;font-size:12.5px;line-height:1.55}
+.message-text.markdown th{padding:10px 14px;border-bottom:1px solid rgba(216,178,122,.16);background:rgba(216,178,122,.07);color:#d7c6a8;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left;white-space:nowrap}
+.message-text.markdown td{padding:11px 14px;border-top:1px solid rgba(255,255,255,.055);color:#cfd5dc;vertical-align:top;font-variant-numeric:tabular-nums}
+.message-text.markdown tbody tr:first-child td{border-top:0}
+.message-text.markdown tbody tr:nth-child(even) td{background:transparent}
+.message-text.markdown .md-table tbody tr:hover td{background:rgba(216,178,122,.045)}
+.message-text.markdown td:first-child{color:#f1ece3;font-weight:550}
+.message-text.markdown .md-table code{white-space:nowrap;overflow-wrap:normal;background:rgba(216,178,122,.1);border-color:rgba(216,178,122,.22);color:#efd6a6}
+@media(max-width:650px){
+  .message-text.markdown .md-table{margin:2px 0 14px;border-radius:12px}
+  .message-text.markdown .md-table table{min-width:440px;font-size:12px}
+  .message-text.markdown .md-table:has(th:nth-child(3)) table{min-width:600px}
+  .message-text.markdown .md-table:has(th:nth-child(4)) table{min-width:760px}
+  .message-text.markdown .md-table th{padding:9px 11px;font-size:9.5px}
+  .message-text.markdown .md-table td{padding:10px 11px}
+  /* Первая колонка остаётся на месте, пока таблица листается вбок: видно, к какой строке
+     относится значение справа. */
+  .message-text.markdown .md-table th:first-child{position:sticky;left:0;z-index:2;background:#171512}
+  .message-text.markdown .md-table td:first-child{position:sticky;left:0;z-index:1;background:#0f1319;box-shadow:1px 0 0 rgba(216,178,122,.12)}
+  .message-text.markdown .md-table::-webkit-scrollbar{height:4px}
+  .message-text.markdown .md-table::-webkit-scrollbar-thumb{background:#4a4033;border-radius:99px}
+}
 .message-text.markdown input[type=checkbox]{margin:0 6px 0 0;accent-color:#a17c3d;vertical-align:-1px}
 .composer-wrap{flex:none;padding:0 7% 18px}.composer{max-width:760px;margin:auto;border:1px solid var(--line-warm);background:#0f1319;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18)}textarea{display:block;width:100%;resize:none;outline:none;border:0;background:transparent;color:#e8eaed;padding:12px 13px 4px;font-size:12px;line-height:1.5}textarea::placeholder{color:#626a75}.composer-footer{min-height:39px;min-width:0;padding:0 7px 2px 13px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;color:#5f6670;font-size:9px}
 .composer.dropping{border-color:#7d6131;background:#17130d;box-shadow:0 0 0 1px #624b24 inset}
@@ -361,11 +381,14 @@ button,textarea{font:inherit}button{color:inherit}
 .run-panel-body{border-top:1px solid var(--line-warm-soft);max-height:220px;overflow:auto;scrollbar-width:thin}
 .run-panel-actions .run-panel-body{max-height:min(48vh,460px)}
 .run-panel-body ul{list-style:none;margin:0;padding:0}
-.message-worked{margin:6px 0 2px;color:#c0b9ac;font-size:11.5px;font-weight:600}
-.message-worked-toggle{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.message-worked{margin:6px 0 2px;color:#c0b9ac;font-size:5.75px;font-weight:600}
+.message-worked-toggle{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;font:inherit;font-size:5.75px;color:inherit;cursor:pointer}
 .message-worked-toggle:hover{color:#e1dbcf}
 .message-worked-chevron{flex:none;transform:rotate(-90deg);transition:transform .15s ease}
 .message-worked-toggle[aria-expanded="true"] .message-worked-chevron{transform:none}
+/* На телефоне «Работал …» у свёрнутой работы стоит над раскрытыми действиями и не переезжает
+   вниз к окончательному ответу. На широком экране эта кнопка не нужна: там её рисует строка ответа. */
+.run-worked-toggle{display:none}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -2203,6 +2226,8 @@ button,textarea{font:inherit}button{color:inherit}
   /* Прежние правки ленты и поля ввода — только для телефона. */
   .message-content{display:flex;flex-direction:column}
   .message-worked{order:-1;margin:0 0 5px}
+  .message-content .message-worked-toggle{display:none}
+  .run-worked-toggle{display:inline-flex}
   .message-actions .message-action{width:24px;padding:0;justify-content:center}
   .message-actions .message-action span{display:none}
   .composer textarea{height:52px}
@@ -2379,11 +2404,11 @@ button,textarea{font:inherit}button{color:inherit}
 .run-panel{border-color:var(--line-warm)}
 .run-panel-body{border-top-color:var(--line-warm-soft)}
 .plan-item,.action-row{border-bottom-color:var(--line-warm-soft)}
-.md-table{border-color:var(--line-warm)}
-.message-text.markdown th{background:#161513}
-.message-text.markdown td{border-top-color:var(--line-warm-soft)}
-.message-text.markdown tbody tr:nth-child(even) td{background:#0e1216}
-.message-text.markdown code{border-color:var(--line-warm-soft)}
+.md-table{border-color:rgba(216,178,122,.18)}
+.message-text.markdown th{background:rgba(216,178,122,.07)}
+.message-text.markdown td{border-top-color:rgba(255,255,255,.055)}
+.message-text.markdown tbody tr:nth-child(even) td{background:transparent}
+.message-text.markdown code{border-color:rgba(216,178,122,.2)}
 .message-text.markdown pre{border-color:var(--line-warm-soft)}
 .message-text.markdown blockquote{border-left-color:#6a5634}
 
@@ -2974,7 +2999,7 @@ button,textarea{font:inherit}button{color:inherit}
  * чтение, команда, результаты поиска). Медиа — отдельные сворачиваемые карточки.
  */
 .agent-feed-group{max-width:760px;margin:-8px auto 18px;padding:0 2px}
-.agent-feed-head{display:flex;align-items:center;gap:7px;max-width:100%;padding:4px 6px 4px 3px;border:0;border-radius:7px;background:transparent;color:#e2ded8;font-size:12.5px;font-weight:600;letter-spacing:.005em;line-height:1.4;cursor:pointer;text-align:left;transition:background .14s ease,color .14s ease}
+.agent-feed-head{display:flex;align-items:center;gap:7px;max-width:100%;padding:4px 6px 4px 3px;border:0;border-radius:7px;background:transparent;color:#e2ded8;font-size:6.25px;font-weight:600;letter-spacing:.005em;line-height:1.4;cursor:pointer;text-align:left;transition:background .14s ease,color .14s ease}
 .agent-feed-head:hover{background:rgba(255,255,255,.03);color:#f4f1ec}
 .agent-feed-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agent-feed-head-chevron{flex:none;color:#8d867d;transition:transform .18s ease}

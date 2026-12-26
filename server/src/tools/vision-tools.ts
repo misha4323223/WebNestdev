@@ -6,7 +6,8 @@ import { createLimiter, positiveInt } from "../concurrency.js";
 import { getSandbox } from "../sandbox-manager.js";
 import { readFileBytesInside, resolveInsideSandbox } from "../sandbox/path-guard.js";
 import { assertNotSecretProjectPath } from "../secrets/secret-paths.js";
-import { getVisionConfig, inspectImage, visionMode } from "../provider/vision.js";
+import { getDedicatedVisionConfig, getVisionConfig, inspectImage, visionMode } from "../provider/vision.js";
+import { safeUserFetch } from "../security/safe-user-fetch.js";
 import { getPlatformProviderConfig } from "../provider/platform-provider.js";
 import { planAllows } from "../account/entitlements.js";
 import { getProjectProvider } from "../project-store.js";
@@ -149,6 +150,9 @@ registerTool({
       if (!config) return { ok: false, code: "not_configured", error: NOT_CONFIGURED };
     }
 
+    // Через модель проекта ходим как по адресу пользователя: DNS-проверка, закреплённый IP,
+    // без перенаправлений. Отдельная модель зрения и модель платформы остаются без запрета.
+    const usesProjectProvider = !getDedicatedVisionConfig() && Boolean(await loadProjectProvider());
     const slot = await visionLimiter.acquire(context.signal);
     try {
       const result = await inspectImage(config, {
@@ -156,7 +160,7 @@ registerTool({
         contentType,
         question: body.question || DEFAULT_QUESTION,
         ...(context.signal ? { signal: context.signal } : {}),
-      });
+      }, usesProjectProvider ? safeUserFetch : fetch);
       return {
         ok: true,
         ...source,

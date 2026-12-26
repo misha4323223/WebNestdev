@@ -426,7 +426,6 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.checkpoint.openHistory": "Open the history",
   // Agent actions in the chat feed: groups, rows, details and media.
   "agent.feed.aria": "Agent actions",
-  "agent.feed.actions": "Actions",
   "agent.feed.workedFor": "Worked for {duration}",
   "agent.feed.workingFor": "Working for {duration}",
   "agent.feed.working": "Working",

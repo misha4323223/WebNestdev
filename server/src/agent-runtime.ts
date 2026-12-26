@@ -168,7 +168,7 @@ export class AgentRuntime {
       // Свой провайдер проекта важнее цепочки: цепочка — резерв платформенных моделей, а ключ
       // пользователя платформа не оплачивает и подменять его своими моделями не должна.
       const chainPlan=modelPlan??undefined;
-      const provider=freeRoute?.provider??(config?createProvider(config):await createModelChainProvider({id:usageModelId,config:platformConfig,...(chainPlan?{plan:chainPlan}:{})}));
+      const provider=freeRoute?.provider??(config?createProvider(config,{userAddress:true}):await createModelChainProvider({id:usageModelId,config:platformConfig,...(chainPlan?{plan:chainPlan}:{})}));
       const mode=request.mode==="planner"?"planner":"developer";
       // Карта репозитория — экспериментальный путь этапа 1. Флаг читается один раз на запуск:
       // при выключенном AGENT_REPO_MAP контекст, подбор файлов и каталог инструментов идут старым путём.

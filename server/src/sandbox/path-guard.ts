@@ -20,9 +20,10 @@ import path from "node:path";
  * проверки — сначала проверяется открытый дескриптор, и только потом выполняется `truncate(0)`.
  */
 
-const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
+// O_NONBLOCK не даёт открытию и чтению именованного канала (FIFO) из проекта зависнуть.
+const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 // Без O_TRUNC: файл очищается только после проверки открытого дескриптора.
-const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW;
+const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const PINNED_DIRS = process.platform === "linux";
 
@@ -203,6 +204,8 @@ export async function readFileBytesInside(root: string, candidate: string) {
   const handle = await open(target, READ_FLAGS);
   try {
     await assertHandleInside(handle, safeRoot);
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("Читать можно только обычные файлы");
     return await handle.readFile();
   } finally {
     await handle.close();

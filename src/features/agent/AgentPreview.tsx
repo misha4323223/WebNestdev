@@ -4,6 +4,7 @@ import type { AgentAction, AgentMode, ChatMessage, PlanState, ReasoningMode } fr
 import type { UiBlock } from "../../lib/ui-blocks";
 import { publicUserMessage, transcriptMessages } from "../../lib/agent-kickoff";
 import { AgentActionGroup } from "./AgentFeed";
+import { RunArchiveBody, RunWorkedToggle } from "./RunArchiveBody";
 import { useRunArchive } from "./use-run-archive";
 import { AgentModeControl } from "./AgentModeControl";
 import { ModelPicker } from "./ModelPicker";
@@ -524,28 +525,32 @@ export function AgentPreview() {
       <section className="chat">
         <div className="messages-wrap">
           <div className="messages" aria-label="Переписка с агентом">
-            {(feed.byAnchor.get(-1) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
-                        {visibleMessages.map((message, index) => {
+            {(feed.byAnchor.get(-1) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} headless={feed.archivedGroups.has(group.id)}/>)}
+            {visibleMessages.map((_, index) => {
               if (archiveView.hiddenMessages.has(index)) return null;
+              const archive = feed.archives.get(index);
+              const renderRow = (rowIndex: number, archived = false) => <MessageRow
+                message={visibleMessages[rowIndex]!}
+                index={rowIndex}
+                live={false}
+                workedMs={archived ? undefined : feed.workSummary.get(rowIndex)}
+                workedToggle={archived ? false : feed.archives.has(rowIndex)}
+                workedOpen={archived ? false : archiveView.openRuns.has(rowIndex)}
+                copied={copied === rowIndex}
+                tasks={tasks === rowIndex}
+                tasksBusy={tasks !== null}
+                jumped={false}
+                rollbackBusy={false}
+                chatUi={chatUi}
+                projectId="preview"
+                running={live || demoBusy}
+                handlers={handlersRef}
+              />;
               return <Fragment key={(live ? "live-" : blocksTab ? "blocks-" : "done-") + index}>
-                <MessageRow
-                  message={message}
-                  index={index}
-                  live={false}
-                  workedMs={feed.workSummary.get(index)}
-                  workedToggle={feed.archives.has(index)}
-                  workedOpen={archiveView.openRuns.has(index)}
-                  copied={copied === index}
-                  tasks={tasks === index}
-                  tasksBusy={tasks !== null}
-                  jumped={false}
-                  rollbackBusy={false}
-                  chatUi={chatUi}
-                  projectId="preview"
-                  running={live || demoBusy}
-                  handlers={handlersRef}
-                />
-                {(feed.byAnchor.get(index) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>) }
+                {archive && <RunWorkedToggle durationMs={archive.durationMs} open={archiveView.openRuns.has(index)} onToggle={() => archiveView.toggleRun(index)}/>}
+                {archive && archiveView.openRuns.has(index) && <RunArchiveBody archive={archive} feed={feed} renderMessage={rowIndex => renderRow(rowIndex, true)}/>}
+                {renderRow(index)}
+                {(feed.byAnchor.get(index) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} headless={feed.archivedGroups.has(group.id)}/>) }
               </Fragment>;
             })}
           </div>

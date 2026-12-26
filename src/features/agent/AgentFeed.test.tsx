@@ -108,10 +108,11 @@ describe("AgentActionGroup", () => {
     expect(container.querySelector(".agent-feed-row")).toBeNull();
   });
 
-  it("не повторяет время в шапке группы, когда оно уже в строке «Работал»", () => {
-    render(<AgentActionGroup group={group()} summarized/>);
+  it("показывает действия раскрытой свёрнутой работы без второй кнопки и заголовка", () => {
+    render(<AgentActionGroup group={group()} headless/>);
     expect(screen.queryByText("Работал 1 мин 5 с")).toBeNull();
-    expect(screen.getByText("Действия")).toBeTruthy();
+    expect(screen.queryByText("Действия")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Работал/ })).toBeNull();
     expect(screen.getByText("Прочитал src/App.tsx")).toBeTruthy();
   });
 

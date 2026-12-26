@@ -424,7 +424,6 @@ export const agent = {
   "agent.checkpoint.openHistory": "Открыть историю",
   // Действия агента в ленте чата: группы, строки, подробности и медиа.
   "agent.feed.aria": "Действия агента",
-  "agent.feed.actions": "Действия",
   "agent.feed.workedFor": "Работал {duration}",
   "agent.feed.workingFor": "Работает {duration}",
   "agent.feed.working": "Работает",

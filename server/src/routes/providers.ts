@@ -11,6 +11,7 @@ import {
   type PlatformModelRecord,
 } from "../platform/platform-models.js";
 import { createProvider } from "../provider.js";
+import { assertSafeUserUrl, safeUserFetch } from "../security/safe-user-fetch.js";
 import { requireProjectUser, requireUser } from "../auth/auth.js";
 import { accountPlanFor } from "../billing/store.js";
 import type { PlanId } from "../account/plans.js";
@@ -20,6 +21,7 @@ import { creditMultiplier, mainCreditRates } from "../account/credits.js";
 type ModelsRequest = { baseUrl?: string; token?: string; };
 function normalizeBaseUrl(value: string) { return value.trim().replace(/\/+$/, ""); }
 function modelUrl(baseUrl: string) { const root = normalizeBaseUrl(baseUrl); if (/\/models$/i.test(root)) return root; return root + "/models"; }
+function userUrlError(error: unknown) { return error instanceof Error ? error.message : String(error); }
 
 const MAIN_MODEL_ID = "nestdev";
 const AIR_MODEL_ID = "nestdev-air";
@@ -199,6 +201,10 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const baseUrl = body.baseUrl?.trim() ?? "";
     if (!baseUrl) return reply.code(400).send({ error: "Укажите Base URL модели агента" });
     if (!/^https?:\/\//i.test(baseUrl)) return reply.code(400).send({ error: "Base URL должен начинаться с http:// или https://" });
+    // Адрес своего провайдера сохраняется только после проверки: имя не должно вести на
+    // внутренний адрес, а сам запрос пойдёт через safeUserFetch с закреплённым IP.
+    try { await assertSafeUserUrl(baseUrl); }
+    catch (error) { return reply.code(400).send({ error: userUrlError(error) }); }
     const existing = await getProjectProvider(projectId);
     const token = body.token?.trim() || existing?.token;
     const config = { provider: body.provider?.trim() || "OpenAI-compatible", baseUrl: normalizeBaseUrl(baseUrl), model: body.model?.trim() || "", ...(token ? { token } : {}) };
@@ -234,11 +240,13 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     let parsedUrl: URL;
     try { parsedUrl = new URL(baseUrl);    } catch { return reply.code(400).send({error:"Base URL должен быть корректной ссылкой"}); }
     if (!["http:", "https:"].includes(parsedUrl.protocol)) return reply.code(400).send({error:"Поддерживаются только HTTP и HTTPS"});
-    const host = parsedUrl.hostname.toLowerCase();
-    if (host === "localhost" || host.endsWith(".localhost") || host === "metadata.google.internal" || host === "169.254.169.254" || host === "0.0.0.0" || host === "::1" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host)) return reply.code(400).send({error:"Локальные и приватные адреса модели агента запрещены"});
+    // Проверка адреса после DNS и запрос только к проверенному IP: домен, ведущий на
+    // внутренний адрес, и перенаправления отклоняются.
+    try { await assertSafeUserUrl(parsedUrl.href); }
+    catch (error) { return reply.code(400).send({ error: userUrlError(error) }); }
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 10_000);
     try {
-      const response = await fetch(modelUrl(baseUrl), {method:"GET",headers:{Accept:"application/json",...(token ? {Authorization:`Bearer ${token}`}: {})},signal:controller.signal});
+      const response = await safeUserFetch(modelUrl(baseUrl), {method:"GET",headers:{Accept:"application/json",...(token ? {Authorization:`Bearer ${token}`}: {})},signal:controller.signal});
       const text = await response.text(); let data: unknown; try { data=JSON.parse(text); } catch { data=null; }
       if (!response.ok) return reply.code(502).send({error:data&&typeof data==="object"&&data!==null&&"error"in data?String((data as {error:unknown}).error):`Сервис вернул HTTP ${response.status}`});
       const rawModels=Array.isArray(data)?data:data&&typeof data==="object"&&Array.isArray((data as {data?:unknown}).data)?(data as {data:unknown[]}).data:[];
@@ -271,7 +279,7 @@ export async function registerProviderRoutes(app: FastifyInstance) {
     const effective = projectConfig ?? (freeRoute ? null : platformConfig);
     const source = projectConfig ? "project" : "platform";
     if (!effective && !freeRoute) return reply.code(400).send({ ok: false, error: "Модель не настроена: заполните настройки проекта или задайте PLATFORM_AI_* в окружении." });
-    const provider = freeRoute ? freeRoute.provider : createProvider(effective!);
+    const provider = freeRoute ? freeRoute.provider : createProvider(effective!, { userAddress: Boolean(projectConfig) });
     const model = freeRoute ? freeRoute.model : effective!.model;
     // Имя поставщика платформы не уходит клиенту: у платформенной модели только её название.
     const presented = freeModel

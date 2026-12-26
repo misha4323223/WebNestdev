@@ -274,7 +274,9 @@ export function toWireMessages(messages:ChatMessage[],options?:{reasoningPassthr
 }
 
 export class OpenAICompatibleProvider implements Provider{
-  constructor(private base:string,private key?:string){}
+  constructor(private base:string,private key?:string,private fetchImpl?:typeof fetch){}
+  /** Обычный `fetch` по умолчанию: модели платформы могут жить на внутреннем адресе. */
+  private request(input:string,init:RequestInit){return (this.fetchImpl??fetch)(input,init);}
 
   async *stream(messages:ChatMessage[],model:string,tools?:unknown[],signal?:AbortSignal,options?:ProviderStreamOptions):AsyncGenerator<ProviderChunk>{
     const targetUrl=chatCompletionsUrl(this.base);
@@ -297,7 +299,7 @@ export class OpenAICompatibleProvider implements Provider{
       : toWireMessages(messages,wireOptions);
     const cacheFields=promptCacheRequestFields(cachePolicy,options?.cacheKey);
     const send=(body:unknown,requestSignal:AbortSignal)=>proxyUrl
-      ? fetch(proxyUrl+chatPath,{
+      ? this.request(proxyUrl+chatPath,{
         method:"POST",
         signal:requestSignal,
         headers:{
@@ -308,7 +310,7 @@ export class OpenAICompatibleProvider implements Provider{
         },
         body:JSON.stringify(body)
       })
-      : fetch(targetUrl,{
+      : this.request(targetUrl,{
         method:"POST",
         signal:requestSignal,
         headers:{

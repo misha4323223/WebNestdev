@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -35,6 +37,18 @@ test("readFileInside не раскрывает ссылку на файл вне
       /за пределы песочницы/,
     );
     assert.equal(await readFile(path.join(outside, "secret.txt"), "utf8"), "SECRET");
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("readFileInside и writeFileInside не зависают на именованном канале", async () => {
+  const { base, root } = await fixture();
+  try {
+    const fifo = path.join(root, "pipe");
+    await promisify(execFile)("mkfifo", [fifo]);
+    await assert.rejects(readFileInside(root, fifo), /обычные файлы/);
+    await assert.rejects(writeFileInside(root, fifo, "X"), /ENXIO|обычные файлы/);
   } finally {
     await rm(base, { recursive: true, force: true });
   }

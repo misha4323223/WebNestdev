@@ -188,7 +188,7 @@ export function FeedMediaCard({ media }: { media: FeedMedia }) {
  * медиа. Группа развёрнута по умолчанию, как список действий на скриншоте; строки
  * раскрываются по нажатию, можно открыть несколько сразу.
  */
-export function AgentActionGroup({ group, summarized = false }: { group: FeedActionGroup; summarized?: boolean }) {
+export function AgentActionGroup({ group, headless = false }: { group: FeedActionGroup; headless?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(true);
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
@@ -196,41 +196,41 @@ export function AgentActionGroup({ group, summarized = false }: { group: FeedAct
   const elapsed = group.running ? Math.max(0, now - (group.startedAt ?? now)) : null;
   // В заголовке группы — только время работы: счётчики действий и ошибок не показываем,
   // ошибки видны значками у самих строк. Пока агент работает, счётчик тикает сразу.
-  // Если группа уже входит в свёрнутую работу, время показано строкой «Работал …»,
-  // и второй раз его не повторяем.
   const header = group.running
     ? tr("agent.feed.workingFor", { duration: formatRunClock(elapsed ?? 0) })
-    : summarized
-      ? tr("agent.feed.actions")
-      : typeof group.durationMs === "number" && group.durationMs > 0
-        ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
-        : tr("agent.feed.aria");
+    : typeof group.durationMs === "number" && group.durationMs > 0
+      ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
+      : tr("agent.feed.aria");
   const toggleRow = (id: string) => setOpenRows(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     return next;
   });
+  const body = <div className="agent-feed-body">
+    <ul className="agent-feed-rows">
+      {group.actions.map(action => <ActionRow
+        key={action.id}
+        action={action}
+        live={group.live}
+        groupRunning={group.running}
+        open={openRows.has(action.id)}
+        onToggle={() => toggleRow(action.id)}
+      />)}
+    </ul>
+    {group.media.length > 0 && <div className="agent-feed-media">
+      {group.media.map(media => <FeedMediaCard key={media.url} media={media}/>)}
+    </div>}
+  </div>;
+  // Группа внутри раскрытой свёрнутой работы: её раскрывает одна кнопка «Работал …»
+  // у окончательного ответа, поэтому своего заголовка у группы нет.
+  if (headless) return <section className="agent-feed-group is-headless" aria-label={t("agent.feed.aria")}>{body}</section>;
   return <section className={"agent-feed-group" + (group.running ? " is-running" : "")} aria-label={t("agent.feed.aria")}>
     <button type="button" className="agent-feed-head" onClick={() => setOpen(value => !value)} aria-expanded={open} title={t(open ? "agent.feed.collapse" : "agent.feed.expand")}>
       {group.running && <span className="agent-feed-live-dot" aria-hidden="true"/>}
       <span className="agent-feed-title">{header}</span>
       <ChevronDown size={14} className="agent-feed-head-chevron"/>
     </button>
-    {open && <div className="agent-feed-body">
-      <ul className="agent-feed-rows">
-        {group.actions.map(action => <ActionRow
-          key={action.id}
-          action={action}
-          live={group.live}
-          groupRunning={group.running}
-          open={openRows.has(action.id)}
-          onToggle={() => toggleRow(action.id)}
-        />)}
-      </ul>
-      {group.media.length > 0 && <div className="agent-feed-media">
-        {group.media.map(media => <FeedMediaCard key={media.url} media={media}/>)}
-      </div>}
-    </div>}
+    {open && body}
   </section>;
 }

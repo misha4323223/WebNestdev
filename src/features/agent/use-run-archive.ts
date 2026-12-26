@@ -22,10 +22,11 @@ export function useRunArchive(feed: AgentFeed, resetKey?: string): RunArchiveVie
   const [state, setState] = useState<{ key?: string; open: Set<number> }>(() => ({ key: resetKey, open: new Set() }));
   const openRuns = state.key === resetKey ? state.open : new Set<number>();
 
+  // Промежуточные реплики и группы из старых мест убираются всегда: раскрытая работа
+  // показывается отдельным блоком над окончательным ответом, без дублей.
   const hiddenMessages = new Set<number>();
   const hiddenGroups = new Set<string>();
-  for (const [finalIndex, archive] of feed.archives) {
-    if (openRuns.has(finalIndex)) continue;
+  for (const archive of feed.archives.values()) {
     for (const index of archive.messageIndexes) hiddenMessages.add(index);
     for (const group of archive.groups) hiddenGroups.add(group.id);
   }
