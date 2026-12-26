@@ -59,6 +59,8 @@ export type AgentFeed = {
   workSummary: Map<number, number>;
   /** Свёрнутая работа по индексу окончательного ответа: промежуточные ответы и действия. */
   archives: Map<number, FeedRunArchive>;
+  /** Группы, которые уже входят в свёрнутую работу: их время показано строкой «Работал …». */
+  archivedGroups: Set<string>;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -134,13 +136,15 @@ export type BuildAgentFeedInput = {
   running?: boolean;
   /** Время каждого сообщения полной истории, параллельно messages. */
   messageTimes?: string[];
+  /** Момент отправки запроса: с него сразу тикает «Работает …», ещё до первых действий. */
+  runStartedAt?: number;
 };
 
 /**
  * Собирает ленту действий. Сохранённые вызовы берут время из messageTimes (начало шага и
  * конец последнего результата), текущие — из startedAt/durationMs событий сокета.
  */
-export function buildAgentFeed({ messages, liveActions = [], running = false, messageTimes }: BuildAgentFeedInput): AgentFeed {
+export function buildAgentFeed({ messages, liveActions = [], running = false, messageTimes, runStartedAt }: BuildAgentFeedInput): AgentFeed {
   const hidden = hiddenPlanningIndexes(messages);
   const visibleIndexByOriginal = new Map<number, number>();
   const visibleMessages: ChatMessage[] = [];
@@ -266,15 +270,34 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
   // Идёт работа: последняя группа текущего запуска показывает тикающий заголовок. Если
   // запуск продолжается после перезагрузки, когда шаги уже сохранены, — последняя группа
   // после последней реплики с текстом.
+  let runningGroup: FeedActionGroup | undefined;
   if (running && groups.length) {
     const lastLiveAnchor = liveAnchors.length ? liveAnchors[liveAnchors.length - 1]! : null;
     if (lastLiveAnchor !== null) {
       const active = [...groups].reverse().find(group => group.live && group.anchor === lastLiveAnchor);
-      if (active) active.running = true;
+      if (active) { active.running = true; runningGroup = active; }
     } else {
       const lastGroup = groups[groups.length - 1]!;
-      if (!lastGroup.live && lastGroup.anchor === lastSettled) lastGroup.running = true;
+      if (!lastGroup.live && lastGroup.anchor === lastSettled) { lastGroup.running = true; runningGroup = lastGroup; }
     }
+  }
+  // Запрос отправлен, а действий ещё нет: показываем тикающую строку сразу, чтобы было
+  // видно, что запрос ушёл и агент уже работает.
+  if (running && !runningGroup) {
+    const startedAt = runStartedAt ?? Date.now();
+    runningGroup = {
+      id: "pending-" + lastSettled,
+      actions: [],
+      media: [],
+      startedAt,
+      running: true,
+      live: true,
+      errors: 0,
+      anchor: lastSettled,
+    };
+    groups.push(runningGroup);
+  } else if (running && runningGroup && runStartedAt !== undefined) {
+    runningGroup.startedAt = runStartedAt;
   }
 
   const byAnchor = new Map<number, FeedActionGroup[]>();
@@ -288,6 +311,7 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
   // заголовках промежуточных групп. Время — сумма длительностей действий этого запроса.
   const workSummary = new Map<number, number>();
   const archives = new Map<number, FeedRunArchive>();
+  const archivedGroups = new Set<string>();
   const runRanges: Array<{ start: number; end: number }> = [];
   let rangeStart = 0;
   for (let index = 0; index < visibleMessages.length; index++) {
@@ -316,8 +340,9 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
       if (message?.role === "assistant" && message.content.trim()) messageIndexes.push(index);
     }
     archives.set(finalAnswer, { start: range.start, finalIndex: finalAnswer, messageIndexes, groups: rangeGroups, durationMs: total });
+    for (const group of rangeGroups) archivedGroups.add(group.id);
   });
-  return { byAnchor, groups, lastSettledIndex: lastSettled, workSummary, archives };
+  return { byAnchor, groups, lastSettledIndex: lastSettled, workSummary, archives, archivedGroups };
 }
 
 /** Индекс последней видимой реплики с текстом: после неё встают действия нового шага. */

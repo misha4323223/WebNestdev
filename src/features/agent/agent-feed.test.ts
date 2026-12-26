@@ -51,6 +51,7 @@ describe("buildAgentFeed", () => {
     expect(archive?.messageIndexes).toEqual([3]);
     expect(archive?.groups.map(group => group.id)).toEqual([first?.id, second?.id]);
     expect(archive?.durationMs).toBe(11000);
+    expect([...feed.archivedGroups].sort()).toEqual([first?.id, second?.id].sort());
   });
 
   it("не считает текст шага с вызовом инструмента окончательным ответом", () => {
@@ -130,6 +131,17 @@ describe("buildAgentFeed", () => {
     // Пока запуск идёт, итог работы ещё не показывается и ничего не сворачивается.
     expect(persistedFeed.workSummary.size).toBe(0);
     expect(persistedFeed.archives.size).toBe(0);
+  });
+
+  it("сразу показывает работающую группу после отправки, пока действий ещё нет", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", content: "Сделай" },
+      { role: "assistant", content: "" },
+    ];
+    const feed = buildAgentFeed({ messages, running: true, runStartedAt: 5000 });
+    expect(feed.groups).toHaveLength(1);
+    expect(feed.groups[0]).toMatchObject({ running: true, live: true, anchor: 0, startedAt: 5000, actions: [] });
+    expect(feed.archives.size).toBe(0);
   });
 
   it("не считает завершённые группы текущего запуска работающими", () => {

@@ -102,6 +102,14 @@ export function formatDuration(ms: number): string {
   return tr("agent.feed.minutes", { value: minutes }) + (seconds > 0 ? " " + tr("agent.unit.seconds", { value: seconds }) : "");
 }
 
+/** Тикающий счётчик текущей работы: минуты и секунды, например 04:55. */
+export function formatRunClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+}
+
 /** Тикающие часы для заголовка текущей работы; в покое интервал не создаётся. */
 function useRunningClock(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -180,21 +188,23 @@ export function FeedMediaCard({ media }: { media: FeedMedia }) {
  * медиа. Группа развёрнута по умолчанию, как список действий на скриншоте; строки
  * раскрываются по нажатию, можно открыть несколько сразу.
  */
-export function AgentActionGroup({ group }: { group: FeedActionGroup }) {
+export function AgentActionGroup({ group, summarized = false }: { group: FeedActionGroup; summarized?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(true);
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
   const now = useRunningClock(group.running);
-  const elapsed = group.running && group.startedAt ? Math.max(0, now - group.startedAt) : null;
+  const elapsed = group.running ? Math.max(0, now - (group.startedAt ?? now)) : null;
   // В заголовке группы — только время работы: счётчики действий и ошибок не показываем,
-  // ошибки видны значками у самих строк.
+  // ошибки видны значками у самих строк. Пока агент работает, счётчик тикает сразу.
+  // Если группа уже входит в свёрнутую работу, время показано строкой «Работал …»,
+  // и второй раз его не повторяем.
   const header = group.running
-    ? elapsed !== null && elapsed >= 1000
-      ? tr("agent.feed.workingFor", { duration: formatDuration(elapsed) })
-      : tr("agent.feed.working")
-    : typeof group.durationMs === "number" && group.durationMs > 0
-      ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
-      : tr("agent.feed.aria");
+    ? tr("agent.feed.workingFor", { duration: formatRunClock(elapsed ?? 0) })
+    : summarized
+      ? tr("agent.feed.actions")
+      : typeof group.durationMs === "number" && group.durationMs > 0
+        ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
+        : tr("agent.feed.aria");
   const toggleRow = (id: string) => setOpenRows(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);

@@ -368,6 +368,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const [messages,setMessages]=useState<ChatMessage[]>([]);
   const [prompt,setPrompt]=useState<string>(()=>readDraft(conversationId));
   const [running,setRunning]=useState(false);
+  // Момент отправки запроса: по нему сразу тикает «Работает …», ещё до первых действий.
+  const [runStartedAt,setRunStartedAt]=useState<number|undefined>(undefined);
   const [loaded,setLoaded]=useState(false);
   const [queue,setQueue]=useState<QueuedMessage[]>([]);
   const [attachments,setAttachments]=useState<Attachment[]>([]);
@@ -897,6 +899,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         if(!valid())return;
         if(Date.now()-startedAt>DETACHED_MAX_WAIT_MS){fail();return}
         setRunning(true);
+        setRunStartedAt(current=>current??Date.now());
         detachedWaitTimerRef.current=window.setTimeout(()=>{void poll()},DETACHED_POLL_MS);
         return;
       }
@@ -1009,6 +1012,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     cancelAutoResume();
     cancelDetachedWait();
     setRunning(false);
+    setRunStartedAt(undefined);
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
     actionsRef.current=[];setActions([]);
     setMessageTimes(undefined);
@@ -1069,6 +1073,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         setResume(null);
         retryNoticeRef.current=false;
         setRunning(true);
+        setRunStartedAt(Date.now());
         setLoaded(true);
         waitForDetachedRun();
         return;
@@ -1298,6 +1303,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         :[...messagesRef.current,{role:"user",content,...(myAuthor?{author:myAuthor}:{})},{role:"assistant",content:""}]);
     setResume(null);
     setRunning(true);
+    setRunStartedAt(Date.now());
     setNotice("");
     onCollaborationRefresh?.();
     // Прошлая карточка остаётся под своим ответом: точка истории не должна исчезать от
@@ -2112,7 +2118,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const visibleMessages=useMemo(()=>transcriptMessages(messages),[messages]);
   // Группы действий в ленте: сохранённые вызовы из истории и текущие вызовы из сокета.
   // Каждая группа встаёт после своей реплики: действия → промежуточный ответ → действия → ответ.
-  const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes}),[messages,actions,running,messageTimes]);
+  const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes,runStartedAt}),[messages,actions,running,messageTimes,runStartedAt]);
   // Промежуточные ответы и действия завершённого запроса свёрнуты под кнопкой «Работал …».
   const archiveView=useRunArchive(feed,conversationId);
   // Сохранённые интерактивные блоки привязаны к следующему ответу агента; при загрузке чата
@@ -2286,7 +2292,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         своя точка в переписке, и она должна оставаться на месте при прокрутке. */}
     <div className="messages-wrap">
     <div className="messages" ref={messagesBoxRef} onScroll={trackMessagesScroll}>
-      {feed.byAnchor.get(-1)?.map(group=><AgentActionGroup key={group.id} group={group}/>)}
+      {(feed.byAnchor.get(-1)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
       {visibleMessages.map((m,i)=>{
         if(archiveView.hiddenMessages.has(i))return null;
         return <Fragment key={i}>
@@ -2310,7 +2316,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
             showAuthor={showAuthors}
             handlers={rowHandlersRef}
           />
-          {(feed.byAnchor.get(i)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group}/>)}
+          {(feed.byAnchor.get(i)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
         </Fragment>;
       })}
       {liveUiBlocks.length>0&&<div className="message-row assistant ui-live-row">

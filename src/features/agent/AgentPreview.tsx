@@ -524,7 +524,7 @@ export function AgentPreview() {
       <section className="chat">
         <div className="messages-wrap">
           <div className="messages" aria-label="Переписка с агентом">
-            {feed.byAnchor.get(-1)?.map(group => <AgentActionGroup key={group.id} group={group}/>)}
+            {(feed.byAnchor.get(-1) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>)}
                         {visibleMessages.map((message, index) => {
               if (archiveView.hiddenMessages.has(index)) return null;
               return <Fragment key={(live ? "live-" : blocksTab ? "blocks-" : "done-") + index}>
@@ -545,7 +545,7 @@ export function AgentPreview() {
                   running={live || demoBusy}
                   handlers={handlersRef}
                 />
-                {(feed.byAnchor.get(index) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group}/>) }
+                {(feed.byAnchor.get(index) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group} summarized={feed.archivedGroups.has(group.id)}/>) }
               </Fragment>;
             })}
           </div>

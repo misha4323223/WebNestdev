@@ -91,8 +91,28 @@ describe("AgentActionGroup", () => {
     const pulse = container.querySelector(".agent-feed-row-pulse");
     expect(pulse).toBeTruthy();
     expect(pulse?.querySelector(".pulse-trace")).toBeTruthy();
-    expect(pulse?.getAttribute("aria-label")).toBe("Работает…");
+    expect(pulse?.getAttribute("aria-label")).toBe("Работает");
     expect(container.querySelector(".agent-feed-row-spin")).toBeNull();
+  });
+
+  it("показывает тикающий счётчик минут и секунд сразу, без многоточия", () => {
+    render(<AgentActionGroup group={group({ live: true, running: true, startedAt: Date.now() - 65_000 })}/>);
+    expect(screen.getByText("Работает 01:05")).toBeTruthy();
+    expect(screen.queryByText("Работает…")).toBeNull();
+  });
+
+  it("показывает тикающую строку сразу после отправки, пока действий ещё нет", () => {
+    const id = Date.now();
+    const { container } = render(<AgentActionGroup group={group({ id: "pending-0", actions: [], media: [], live: true, running: true, startedAt: id })}/>);
+    expect(container.querySelector(".agent-feed-title")?.textContent).toBe("Работает 00:00");
+    expect(container.querySelector(".agent-feed-row")).toBeNull();
+  });
+
+  it("не повторяет время в шапке группы, когда оно уже в строке «Работал»", () => {
+    render(<AgentActionGroup group={group()} summarized/>);
+    expect(screen.queryByText("Работал 1 мин 5 с")).toBeNull();
+    expect(screen.getByText("Действия")).toBeTruthy();
+    expect(screen.getByText("Прочитал src/App.tsx")).toBeTruthy();
   });
 
   it("сворачивает всю группу по нажатию на заголовок", () => {
