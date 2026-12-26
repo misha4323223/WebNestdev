@@ -8,6 +8,7 @@ import { cancelProjectAccess,submitProjectAccess } from "../../lib/deployment-ap
 import { PlanPanel,actionStatusOf,actionTarget,contentBefore,deriveActions,readPlan,writePlan,type PanelId,type PanelState } from "./agent-activity";
 import { AgentActionGroup } from "./AgentFeed";
 import { buildAgentFeed,lastSettledMessageIndex } from "./agent-feed";
+import { useRunArchive } from "./use-run-archive";
 import { isAgentInternalTool } from "../../lib/agent-internal-tools";
 import { chatUiByMessage } from "../../lib/ui-history";
 import { flattenLiveUi, removeLiveUiCall, upsertLiveUiCall, type LiveUiCall } from "../../lib/ui-live";
@@ -521,7 +522,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
    */
   const rowHandlersRef=useRef<MessageRowHandlers>({
     copyAnswer:()=>{},answerToTasks:()=>{},resendUserMessage:()=>{},editUserMessage:()=>{},sendUiAction:()=>{},
-    prepareRollback:()=>{},rollbackChanges:()=>{},cancelRollback:()=>{},
+    prepareRollback:()=>{},rollbackChanges:()=>{},cancelRollback:()=>{},toggleWorked:()=>{},
   });
 
   useEffect(()=>{queueRef.current=queue},[queue]);
@@ -1480,6 +1481,21 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         // Картинки, ролики и финальные снимки лента показывает сама по результату
         // инструмента (`shownInChat`): результат уже лежит в действии, отдельное состояние не нужно.
       }
+      // Ревьюер — отдельный шаг сервера, а не вызов инструмента, но в ленте действий он
+      // выглядит как обычное действие: видно, что запуск не завис, а проверяет изменения.
+      if(event.type==="review.started"){
+        const id=event.reviewId??nextId();
+        const anchorIndex=lastSettledMessageIndex(messagesRef.current);
+        updateActions(current=>current.some(action=>action.id===id)?current:[...current,{
+          id,name:"agent.review",target:"",status:"running",startedAt:Date.now(),live:true,anchorIndex,
+        }]);
+      }
+      if(event.type==="review.finished"){
+        const id=event.reviewId??"";
+        const status=event.reviewStatus==="passed"?"done":"failed";
+        const output={verdict:event.reviewStatus,summary:event.reviewSummary};
+        updateActions(current=>current.map(action=>action.id===id?{...action,status,durationMs:Date.now()-action.startedAt,output}:action));
+      }
       if(event.type==="plan.updated"&&event.plan)updatePlan(event.plan);
       if(event.type==="secret.requested"&&event.requestId&&event.variable){
         // Агент просит ключ: карточка в чате показывает только имя переменной, файл и причину;
@@ -2097,6 +2113,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Группы действий в ленте: сохранённые вызовы из истории и текущие вызовы из сокета.
   // Каждая группа встаёт после своей реплики: действия → промежуточный ответ → действия → ответ.
   const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes}),[messages,actions,running,messageTimes]);
+  // Промежуточные ответы и действия завершённого запроса свёрнуты под кнопкой «Работал …».
+  const archiveView=useRunArchive(feed,conversationId);
   // Сохранённые интерактивные блоки привязаны к следующему ответу агента; при загрузке чата
   // они приходят из аргументов ui.render, а не из отдельного поля сообщения.
   const chatUi=useMemo(()=>chatUiByMessage(messages),[messages]);
@@ -2242,6 +2260,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     prepareRollback:notice=>void prepareRollback(notice),
     rollbackChanges:()=>void rollbackChanges(),
     cancelRollback:()=>setRollbackTarget(null),
+    toggleWorked:index=>archiveView.toggleRun(index),
     onOpenChanges,
   };
 
@@ -2268,27 +2287,32 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     <div className="messages-wrap">
     <div className="messages" ref={messagesBoxRef} onScroll={trackMessagesScroll}>
       {feed.byAnchor.get(-1)?.map(group=><AgentActionGroup key={group.id} group={group}/>)}
-      {visibleMessages.map((m,i)=><Fragment key={i}>
-        <MessageRow
-          message={m}
-          index={i}
-          live={running&&i===visibleMessages.length-1}
-          workedMs={feed.workSummary.get(i)}
-          copied={copiedMessage===i}
-          tasks={tasksMessage===i}
-          tasksBusy={tasksMessage!==null}
-          jumped={jumpedIndex===i}
-          checkpoint={checkpointsByMessage.get(m)}
-          rollbackTarget={rollbackTarget??undefined}
-          rollbackBusy={rollbackBusy}
-          chatUi={chatUi}
-          projectId={projectId}
-          running={running}
-          showAuthor={showAuthors}
-          handlers={rowHandlersRef}
-        />
-        {feed.byAnchor.get(i)?.map(group=><AgentActionGroup key={group.id} group={group}/>)}
-      </Fragment>)}
+      {visibleMessages.map((m,i)=>{
+        if(archiveView.hiddenMessages.has(i))return null;
+        return <Fragment key={i}>
+          <MessageRow
+            message={m}
+            index={i}
+            live={running&&i===visibleMessages.length-1}
+            workedMs={feed.workSummary.get(i)}
+            workedToggle={feed.archives.has(i)}
+            workedOpen={archiveView.openRuns.has(i)}
+            copied={copiedMessage===i}
+            tasks={tasksMessage===i}
+            tasksBusy={tasksMessage!==null}
+            jumped={jumpedIndex===i}
+            checkpoint={checkpointsByMessage.get(m)}
+            rollbackTarget={rollbackTarget??undefined}
+            rollbackBusy={rollbackBusy}
+            chatUi={chatUi}
+            projectId={projectId}
+            running={running}
+            showAuthor={showAuthors}
+            handlers={rowHandlersRef}
+          />
+          {(feed.byAnchor.get(i)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group}/>)}
+        </Fragment>;
+      })}
       {liveUiBlocks.length>0&&<div className="message-row assistant ui-live-row">
         <div className="message-content">
           <UiBlocks blocks={liveUiBlocks} projectId={projectId} busy={running} onAction={sendUiAction}/>

@@ -45,6 +45,48 @@ describe("buildAgentFeed", () => {
     expect(feed.lastSettledIndex).toBe(5);
     // Время всей работы — одной строкой после окончательного ответа, а не в промежуточной группе.
     expect([...feed.workSummary.entries()]).toEqual([[5, 11000]]);
+    // Промежуточный ответ и обе группы действий уходят в свёрнутую работу под ответом.
+    const archive = feed.archives.get(5);
+    expect(archive?.finalIndex).toBe(5);
+    expect(archive?.messageIndexes).toEqual([3]);
+    expect(archive?.groups.map(group => group.id)).toEqual([first?.id, second?.id]);
+    expect(archive?.durationMs).toBe(11000);
+  });
+
+  it("не считает текст шага с вызовом инструмента окончательным ответом", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", content: "Проверь проект" },
+      { role: "assistant", content: "Сначала посмотрю файлы.", tool_calls: [{ id: "a1", name: "fs.read", arguments: { path: "src/App.tsx" } }] },
+      toolResult("a1", { content: "ok", offset: 0, truncated: false }),
+      { role: "assistant", content: "Готово." },
+    ];
+    const times = [
+      "2026-12-25T10:00:00.000Z",
+      "2026-12-25T10:00:01.000Z",
+      "2026-12-25T10:00:04.000Z",
+      "2026-12-25T10:00:05.000Z",
+    ];
+    const feed = buildAgentFeed({ messages, messageTimes: times });
+    expect([...feed.workSummary.entries()]).toEqual([[2, 3000]]);
+    const archive = feed.archives.get(2);
+    expect(archive?.messageIndexes).toEqual([1]);
+    expect(archive?.groups).toHaveLength(1);
+  });
+
+  it("не сворачивает оборванный запуск без окончательного ответа", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", content: "Сделай" },
+      { role: "assistant", content: "", tool_calls: [{ id: "a1", name: "fs.read", arguments: { path: "src/a.ts" } }] },
+      toolResult("a1", { content: "ok" }),
+    ];
+    const times = [
+      "2026-12-25T10:00:00.000Z",
+      "2026-12-25T10:00:01.000Z",
+      "2026-12-25T10:00:04.000Z",
+    ];
+    const feed = buildAgentFeed({ messages, messageTimes: times });
+    expect(feed.workSummary.size).toBe(0);
+    expect(feed.archives.size).toBe(0);
   });
 
   it("показывает текст шага до его вызовов инструментов, а не после", () => {
@@ -85,8 +127,9 @@ describe("buildAgentFeed", () => {
     const persistedFeed = buildAgentFeed({ messages, liveActions: [...withPersisted, ...liveActions], running: true });
     expect(persistedFeed.groups).toHaveLength(1);
     expect(persistedFeed.groups[0]?.actions.map(action => action.id)).toEqual(["live-1", "live-2"]);
-    // Пока запуск идёт, итог работы ещё не показывается.
+    // Пока запуск идёт, итог работы ещё не показывается и ничего не сворачивается.
     expect(persistedFeed.workSummary.size).toBe(0);
+    expect(persistedFeed.archives.size).toBe(0);
   });
 
   it("не считает завершённые группы текущего запуска работающими", () => {

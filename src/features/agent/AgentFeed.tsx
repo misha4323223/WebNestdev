@@ -3,7 +3,7 @@ import { Camera, ChevronDown, CircleAlert, CircleDashed, ExternalLink, Film, Ima
 import { PulseTrace } from "../../components/PulseTrace";
 import type { AgentAction } from "../../lib/types";
 import type { MessageKey } from "../../lib/i18n/messages";
-import { t as tr, tp as trp } from "../../lib/i18n/translate";
+import { t as tr } from "../../lib/i18n/translate";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { ActionDetailView, describeAction } from "./agent-activity";
 import type { FeedActionGroup, FeedMedia } from "./agent-feed";
@@ -50,6 +50,7 @@ const VERBS: Record<string, MessageKey> = {
   "agent.scout": "agent.feed.verb.agent.scout",
   "ui.render": "agent.feed.verb.ui.render",
   "secrets.request": "agent.feed.verb.secrets.request",
+  "agent.review": "agent.feed.verb.review",
 };
 
 function verbKeyOf(name: string): MessageKey | null {
@@ -185,13 +186,15 @@ export function AgentActionGroup({ group }: { group: FeedActionGroup }) {
   const [openRows, setOpenRows] = useState<Set<string>>(() => new Set());
   const now = useRunningClock(group.running);
   const elapsed = group.running && group.startedAt ? Math.max(0, now - group.startedAt) : null;
-  // Время «Работал …» показывается один раз после окончательного ответа, поэтому заголовок
-  // промежуточной группы говорит только, сколько в ней действий.
+  // В заголовке группы — только время работы: счётчики действий и ошибок не показываем,
+  // ошибки видны значками у самих строк.
   const header = group.running
     ? elapsed !== null && elapsed >= 1000
       ? tr("agent.feed.workingFor", { duration: formatDuration(elapsed) })
       : tr("agent.feed.working")
-    : trp("agent.unit.actions", group.actions.length);
+    : typeof group.durationMs === "number" && group.durationMs > 0
+      ? tr("agent.feed.workedFor", { duration: formatDuration(group.durationMs) })
+      : tr("agent.feed.aria");
   const toggleRow = (id: string) => setOpenRows(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
@@ -203,11 +206,6 @@ export function AgentActionGroup({ group }: { group: FeedActionGroup }) {
       {group.running && <span className="agent-feed-live-dot" aria-hidden="true"/>}
       <span className="agent-feed-title">{header}</span>
       <ChevronDown size={14} className="agent-feed-head-chevron"/>
-      {!open && <span className="agent-feed-meta">
-        {trp("agent.unit.actions", group.actions.length)}
-        {group.errors > 0 ? " · " + t("agent.feed.actionsErrors", { count: group.errors }) : ""}
-      </span>}
-      {open && group.errors > 0 && <span className="agent-feed-meta agent-feed-errors">{t("agent.feed.actionsErrors", { count: group.errors })}</span>}
     </button>
     {open && <div className="agent-feed-body">
       <ul className="agent-feed-rows">

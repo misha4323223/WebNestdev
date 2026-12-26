@@ -208,6 +208,8 @@ export type ReviewChangesOptions = {
   checks: string[];
   plan?: PlanState;
   signal?: AbortSignal;
+  /** Ревьюер действительно запускается (порог пройден): панель показывает строку действия. */
+  onStarted?: () => void;
 };
 
 /**
@@ -239,6 +241,7 @@ export async function reviewChanges(options: ReviewChangesOptions): Promise<Revi
   const patch = patches.join("\n");
   const stats = patchStats(patch);
   if (!reviewNeeded(reviewedFiles.length, stats.additions, stats.deletions)) return null;
+  options.onStarted?.();
   // The whole published plan is the scope, not only the current stage: a file from a previous
   // milestone is still expected, while a file outside every milestone deserves a warning.
   const expectedFiles = options.plan?.milestones?.flatMap(item => item.files);

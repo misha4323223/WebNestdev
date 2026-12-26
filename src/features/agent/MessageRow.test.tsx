@@ -16,6 +16,7 @@ function messageHandlers(overrides: Partial<MessageRowHandlers> = {}): RefObject
       prepareRollback: vi.fn(),
       rollbackChanges: vi.fn(),
       cancelRollback: vi.fn(),
+      toggleWorked: vi.fn(),
       ...overrides,
     },
   };
@@ -83,6 +84,24 @@ describe("MessageRow", () => {
     expect(container.querySelector(".message-text")?.textContent).toBe("Готово");
     expect(screen.queryByText("думал")).toBeNull();
     expect(container.querySelector(".thinking")).toBeNull();
+  });
+
+  it("сворачивает и раскрывает работу по кнопке «Работал»", () => {
+    const toggleWorked = vi.fn();
+    const props = (workedOpen: boolean): MessageRowProps => rowProps({
+      message: { role: "assistant", content: "Готово" },
+      workedMs: 65_000,
+      workedToggle: true,
+      workedOpen,
+      handlers: messageHandlers({ toggleWorked }),
+    });
+    const { rerender } = render(<MessageRow {...props(false)}/>);
+    const button = screen.getByRole("button", { name: /Работал 1 мин 5 с/ });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    expect(toggleWorked).toHaveBeenCalledWith(0);
+    rerender(<MessageRow {...props(true)}/>);
+    expect(screen.getByRole("button", { name: /Работал 1 мин 5 с/ }).getAttribute("aria-expanded")).toBe("true");
   });
 
   it("показывает текст пользователя без разбора markdown", () => {

@@ -794,14 +794,18 @@ export class AgentRuntime {
           // and the normal verification cycle runs again. Small changes do not pay for a full review.
           if(reviewerEnabled&&mode==="developer"&&changedFiles.size){
             let review: Awaited<ReturnType<typeof reviewChanges>>=null;
+            const reviewId="review-"+runId+"-"+(reviewAttempts+1);
+            let reviewStarted=false;
             try{
               review=await reviewChanges({
                 projectId:request.projectId,userId:request.userId,runId,request,provider:reviewProvider,model:reviewModel,
                 task,changedFiles:[...changedFiles],checks:working.checks,
                 ...(working.plan?{plan:working.plan}:{}),
                 ...(signal?{signal}:{}),
+                onStarted:()=>{reviewStarted=true;emit({type:"review.started",runId,reviewId});},
               });
             }catch(error){
+              if(reviewStarted)emit({type:"review.finished",runId,reviewId,reviewStatus:"unavailable",...(error instanceof Error?{reviewSummary:error.message.slice(0,500)}:{})});
               if(signal?.aborted)throw new Error("Запуск агента отменён");
               console.error("Reviewer failed",error);
               setWorkingCheck(working,"ревью","недоступно");
@@ -813,8 +817,10 @@ export class AgentRuntime {
               usageTotals.cachedPromptTokens+=review.usage.cachedPromptTokens;
               usageTotals.cacheWritePromptTokens+=review.usage.cacheWritePromptTokens;
               usageTotals.estimated=usageTotals.estimated||review.usage.estimated;
+              const errorFinding=review.findings.find(item=>item.severity==="error");
+              const reviewSummary=review.summary||errorFinding?.title||"";
+              emit({type:"review.finished",runId,reviewId,reviewStatus:review.verdict==="fail"?"failed":"passed",...(reviewSummary?{reviewSummary}:{})});
               if(review.verdict==="fail"){
-                const errorFinding=review.findings.find(item=>item.severity==="error");
                 if(reviewAttempts+1>=MAX_REVIEW_ATTEMPTS){
                   throw new Error("Ревью не пройдено после "+MAX_REVIEW_ATTEMPTS+" попыток"+(errorFinding?": "+errorFinding.title:": "+review.summary));
                 }

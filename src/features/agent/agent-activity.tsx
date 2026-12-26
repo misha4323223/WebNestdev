@@ -94,6 +94,7 @@ const TOOL_ICONS: Record<string, ActionEntry> = {
   "plan.update": { icon: ListChecks, labelKey: "agent.tool.plan.update" },
   "ui.render": { icon: LayoutPanelTop, labelKey: "agent.tool.ui.render" },
   "secrets.request": { icon: KeyRound, labelKey: "agent.tool.secrets.request" },
+  "agent.review": { icon: ShieldCheck, labelKey: "agent.feed.verb.review" },
 };
 
 const PREFIX_ICONS: Array<[string, ActionEntry]> = [
@@ -502,6 +503,23 @@ function actionDetail(action: AgentAction): ActionDetailData {
     preview: textLines(error, "error"),
     copyText: error,
   };
+
+  if (action.name === "agent.review") {
+    const verdict = stringValue(output.verdict);
+    const summary = stringValue(output.summary);
+    const title = action.status === "running"
+      ? tr("agent.feed.review.pending")
+      : verdict === "passed"
+        ? tr("agent.feed.review.passed")
+        : verdict === "failed"
+          ? tr("agent.feed.review.failed")
+          : tr("agent.feed.review.unavailable");
+    return {
+      title,
+      ...(summary ? { note: summary, preview: textLines(summary), copyText: summary } : {}),
+      ...(!summary && action.status !== "running" ? { empty: tr("agent.detail.noText") } : {}),
+    };
+  }
 
   if (action.name === "fs.read") {
     const content = stringValue(output.content);

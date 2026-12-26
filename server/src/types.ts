@@ -103,6 +103,10 @@ export type AgentEvent=
    * `pushed` здесь всегда false: отправка на GitHub — решение пользователя, а не агента.
    */
   | {type:"changes.created";runId:string;checkpoint:{sha:string;shortSha:string;subject:string;filesChanged:number};branch:string;pushed:boolean;pushError?:string}
+  /** Ревьюер начал проверять изменения; панель показывает это строкой в ленте действий. */
+  | {type:"review.started";runId:string;reviewId:string}
+  /** Ревьюер закончил: pass, fail или инфраструктурный отказ (недоступно). */
+  | {type:"review.finished";runId:string;reviewId:string;reviewStatus:"passed"|"failed"|"unavailable";reviewSummary?:string}
   | {type:"run.completed";runId:string}
   /** `code` is a machine-readable reason (CONTEXT_OVERFLOW, AUTH, RATE_LIMIT) for the panel. */
   | {type:"run.failed";runId:string;error:string;code?:string};

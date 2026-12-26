@@ -4,6 +4,7 @@ import type { AgentAction, AgentMode, ChatMessage, PlanState, ReasoningMode } fr
 import type { UiBlock } from "../../lib/ui-blocks";
 import { publicUserMessage, transcriptMessages } from "../../lib/agent-kickoff";
 import { AgentActionGroup } from "./AgentFeed";
+import { useRunArchive } from "./use-run-archive";
 import { AgentModeControl } from "./AgentModeControl";
 import { ModelPicker } from "./ModelPicker";
 import { PlanPanel, type PanelState } from "./agent-activity";
@@ -457,6 +458,7 @@ export function AgentPreview() {
     prepareRollback: () => undefined,
     rollbackChanges: () => undefined,
     cancelRollback: () => undefined,
+    toggleWorked: () => undefined,
     onOpenChanges: () => undefined,
   });
 
@@ -470,6 +472,8 @@ export function AgentPreview() {
     liveActions: live ? LIVE_ACTIONS : [],
     running: live,
   }), [live, messages, times]);
+  const archiveView = useRunArchive(feed, tab);
+  handlersRef.current.toggleWorked = archiveView.toggleRun;
   const visibleMessages = useMemo(() => transcriptMessages(messages), [messages]);
   // Готовый ответ показывает те же быстрые команды, что агент присылает через ui.render.
   const chatUi = useMemo(() => {
@@ -521,24 +525,29 @@ export function AgentPreview() {
         <div className="messages-wrap">
           <div className="messages" aria-label="Переписка с агентом">
             {feed.byAnchor.get(-1)?.map(group => <AgentActionGroup key={group.id} group={group}/>)}
-            {visibleMessages.map((message, index) => <Fragment key={(live ? "live-" : blocksTab ? "blocks-" : "done-") + index}>
-              <MessageRow
-                message={message}
-                index={index}
-                live={false}
-                workedMs={feed.workSummary.get(index)}
-                copied={copied === index}
-                tasks={tasks === index}
-                tasksBusy={tasks !== null}
-                jumped={false}
-                rollbackBusy={false}
-                chatUi={chatUi}
-                projectId="preview"
-                running={live || demoBusy}
-                handlers={handlersRef}
-              />
-              {feed.byAnchor.get(index)?.map(group => <AgentActionGroup key={group.id} group={group}/>)}
-            </Fragment>)}
+                        {visibleMessages.map((message, index) => {
+              if (archiveView.hiddenMessages.has(index)) return null;
+              return <Fragment key={(live ? "live-" : blocksTab ? "blocks-" : "done-") + index}>
+                <MessageRow
+                  message={message}
+                  index={index}
+                  live={false}
+                  workedMs={feed.workSummary.get(index)}
+                  workedToggle={feed.archives.has(index)}
+                  workedOpen={archiveView.openRuns.has(index)}
+                  copied={copied === index}
+                  tasks={tasks === index}
+                  tasksBusy={tasks !== null}
+                  jumped={false}
+                  rollbackBusy={false}
+                  chatUi={chatUi}
+                  projectId="preview"
+                  running={live || demoBusy}
+                  handlers={handlersRef}
+                />
+                {(feed.byAnchor.get(index) ?? []).filter(group => !archiveView.hiddenGroups.has(group.id)).map(group => <AgentActionGroup key={group.id} group={group}/>) }
+              </Fragment>;
+            })}
           </div>
         </div>
         <div className="chat-status chat-status-bottom">

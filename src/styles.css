@@ -362,6 +362,10 @@ button,textarea{font:inherit}button{color:inherit}
 .run-panel-actions .run-panel-body{max-height:min(48vh,460px)}
 .run-panel-body ul{list-style:none;margin:0;padding:0}
 .message-worked{margin:6px 0 2px;color:#c0b9ac;font-size:11.5px;font-weight:600}
+.message-worked-toggle{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer}
+.message-worked-toggle:hover{color:#e1dbcf}
+.message-worked-chevron{flex:none;transform:rotate(-90deg);transition:transform .15s ease}
+.message-worked-toggle[aria-expanded="true"] .message-worked-chevron{transform:none}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}

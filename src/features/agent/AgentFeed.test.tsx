@@ -40,10 +40,11 @@ function group(overrides: Partial<FeedActionGroup> = {}): FeedActionGroup {
 }
 
 describe("AgentActionGroup", () => {
-  it("показывает в заголовке число действий, а не время работы", () => {
-    render(<AgentActionGroup group={group()}/>);
-    expect(screen.queryByText(/Работал/)).toBeNull();
-    expect(screen.getByText("2 действия")).toBeTruthy();
+  it("показывает в заголовке только время работы, без счётчиков действий и ошибок", () => {
+    render(<AgentActionGroup group={group({ errors: 2 })}/>);
+    expect(screen.getByText("Работал 1 мин 5 с")).toBeTruthy();
+    expect(screen.queryByText(/действи/)).toBeNull();
+    expect(screen.queryByText(/Ошибок/)).toBeNull();
     expect(screen.getByText("Прочитал src/App.tsx")).toBeTruthy();
     expect(screen.getByText("Искал в интернете «react hooks»")).toBeTruthy();
     // Подробности строк закрыты до нажатия.
@@ -96,9 +97,27 @@ describe("AgentActionGroup", () => {
 
   it("сворачивает всю группу по нажатию на заголовок", () => {
     const { container } = render(<AgentActionGroup group={group()}/>);
-    fireEvent.click(screen.getByText("2 действия"));
+    fireEvent.click(screen.getByText("Работал 1 мин 5 с"));
     expect(screen.queryByText("Прочитал src/App.tsx")).toBeNull();
     expect(container.querySelector(".agent-feed-head")?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("показывает ревьюера отдельным действием с итогом", () => {
+    const review = group({
+      actions: [{
+        id: "review-1",
+        name: "agent.review",
+        target: "",
+        status: "failed",
+        startedAt: 0,
+        output: { verdict: "failed", summary: "Найдены замечания" },
+      }],
+    });
+    render(<AgentActionGroup group={review}/>);
+    expect(screen.getByText("Проверил изменения")).toBeTruthy();
+    fireEvent.click(screen.getByText("Проверил изменения"));
+    expect(screen.getByText("Ревью нашло замечания")).toBeTruthy();
+    expect(screen.getAllByText("Найдены замечания").length).toBeGreaterThan(0);
   });
 });
 

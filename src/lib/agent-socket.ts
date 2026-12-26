@@ -81,6 +81,10 @@ export type AgentSocketEvent={
   branch?:string;
   pushed?:boolean;
   pushError?:string;
+  /** Set on review.started/review.finished: строка ревьюера в ленте действий. */
+  reviewId?:string;
+  reviewStatus?:"passed"|"failed"|"unavailable";
+  reviewSummary?:string;
 };
 
 export function createAgentSocket(projectId:string,onEvent:(event:AgentSocketEvent)=>void,onError:()=>void){

@@ -1,7 +1,7 @@
 import { memo, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, ListPlus, Pencil, RotateCcw, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Copy, ListPlus, Pencil, RotateCcw, Sparkles } from "lucide-react";
 import { CheckpointCard } from "./CheckpointCard";
 import { formatDuration } from "./AgentFeed";
 import { UiBlocks } from "./ui/UiBlocks";
@@ -53,6 +53,7 @@ export type MessageRowHandlers = {
   prepareRollback: (notice: CheckpointNotice) => void;
   rollbackChanges: () => void;
   cancelRollback: () => void;
+  toggleWorked?: (index: number) => void;
   onOpenChanges?: () => void;
 };
 
@@ -63,6 +64,10 @@ export type MessageRowProps = {
   live: boolean;
   /** Сколько заняла работа по этому запросу: показывается раз после окончательного ответа. */
   workedMs?: number;
+  /** Под окончательным ответом есть свёрнутые промежуточные ответы и действия. */
+  workedToggle?: boolean;
+  /** Свёрнутая работа раскрыта. */
+  workedOpen?: boolean;
   copied: boolean;
   /** Задача из этого ответа уже уходит в TASKS.md. */
   tasks: boolean;
@@ -85,6 +90,8 @@ export const MessageRow = memo(function MessageRow({
   index,
   live,
   workedMs,
+  workedToggle,
+  workedOpen,
   copied,
   tasks,
   tasksBusy,
@@ -184,9 +191,20 @@ export const MessageRow = memo(function MessageRow({
           <span>{t(tasks ? "agent.message.adding" : "agent.message.addTasks")}</span>
         </button>
       </div>}
-      {message.role === "assistant" && typeof workedMs === "number" && workedMs > 0 && <div className="message-worked">
-        {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
-      </div>}
+      {message.role === "assistant" && typeof workedMs === "number" && workedMs > 0 && (workedToggle
+        ? <button
+            type="button"
+            className="message-worked message-worked-toggle"
+            onClick={() => actions.toggleWorked?.(index)}
+            aria-expanded={Boolean(workedOpen)}
+            title={t(workedOpen ? "agent.feed.collapse" : "agent.feed.expand")}
+          >
+            {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
+            <ChevronDown size={13} className="message-worked-chevron"/>
+          </button>
+        : <div className="message-worked">
+            {t("agent.feed.workedFor", { duration: formatDuration(workedMs) })}
+          </div>)}
       {checkpoint && <div className="message-checkpoint">
         <CheckpointCard
           checkpoint={checkpoint}

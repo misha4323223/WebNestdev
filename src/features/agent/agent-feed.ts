@@ -35,6 +35,20 @@ export type FeedActionGroup = {
   anchor: number;
 };
 
+/** Работа одного запроса, свёрнутая под окончательным ответом. */
+export type FeedRunArchive = {
+  /** Первая видимая реплика запроса. */
+  start: number;
+  /** Индекс окончательного ответа. */
+  finalIndex: number;
+  /** Промежуточные ответы агента до окончательного. */
+  messageIndexes: number[];
+  /** Группы действий, которые были до окончательного ответа. */
+  groups: FeedActionGroup[];
+  /** Время всей работы запроса. */
+  durationMs: number;
+};
+
 export type AgentFeed = {
   /** Группы действий по индексу видимой реплики, после которой их показать. */
   byAnchor: Map<number, FeedActionGroup[]>;
@@ -43,6 +57,8 @@ export type AgentFeed = {
   lastSettledIndex: number;
   /** Итог работы по индексу окончательного ответа запуска: «Работал …» показывается под ним. */
   workSummary: Map<number, number>;
+  /** Свёрнутая работа по индексу окончательного ответа: промежуточные ответы и действия. */
+  archives: Map<number, FeedRunArchive>;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -271,6 +287,7 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
   // Итог работы — одна строка «Работал …» после окончательного ответа запроса, а не в
   // заголовках промежуточных групп. Время — сумма длительностей действий этого запроса.
   const workSummary = new Map<number, number>();
+  const archives = new Map<number, FeedRunArchive>();
   const runRanges: Array<{ start: number; end: number }> = [];
   let rangeStart = 0;
   for (let index = 0; index < visibleMessages.length; index++) {
@@ -285,15 +302,22 @@ export function buildAgentFeed({ messages, liveActions = [], running = false, me
     let finalAnswer = -1;
     for (let index = range.end - 1; index >= range.start; index--) {
       const message = visibleMessages[index];
-      if (message?.role === "assistant" && message.content.trim()) { finalAnswer = index; break; }
+      // Окончательный ответ — текст без вызовов инструментов: шаг с tool_calls ещё не конец работы.
+      if (message?.role === "assistant" && message.content.trim() && !message.tool_calls?.length) { finalAnswer = index; break; }
     }
     if (finalAnswer < 0) return;
-    const total = groups
-      .filter(group => group.anchor >= range.start && group.anchor < range.end)
-      .reduce((sum, group) => sum + (group.durationMs ?? 0), 0);
-    if (total > 0) workSummary.set(finalAnswer, total);
+    const rangeGroups = groups.filter(group => group.anchor >= range.start && group.anchor < finalAnswer);
+    const total = rangeGroups.reduce((sum, group) => sum + (group.durationMs ?? 0), 0);
+    if (total <= 0) return;
+    workSummary.set(finalAnswer, total);
+    const messageIndexes: number[] = [];
+    for (let index = range.start; index < finalAnswer; index++) {
+      const message = visibleMessages[index];
+      if (message?.role === "assistant" && message.content.trim()) messageIndexes.push(index);
+    }
+    archives.set(finalAnswer, { start: range.start, finalIndex: finalAnswer, messageIndexes, groups: rangeGroups, durationMs: total });
   });
-  return { byAnchor, groups, lastSettledIndex: lastSettled, workSummary };
+  return { byAnchor, groups, lastSettledIndex: lastSettled, workSummary, archives };
 }
 
 /** Индекс последней видимой реплики с текстом: после неё встают действия нового шага. */
