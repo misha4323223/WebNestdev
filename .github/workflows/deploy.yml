@@ -69,7 +69,7 @@ jobs:
     outputs:
       image: ${{ steps.tag.outputs.image }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Нужна история коммитов: по ней считается дата изменения страниц (lastmod в sitemap).
           fetch-depth: 0
@@ -176,7 +176,7 @@ jobs:
     # а этот таймаут остаётся крайним сроком на всю выкатку.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Prepare the SSH key
         if: ${{ vars.DEPLOY_RUNNER == '' }}
