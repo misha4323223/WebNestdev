@@ -778,7 +778,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 если подписка ещё действует, срок считается от текущего `planUntil`, а если её нет — от сегодня.
 Это верно и при продлении того же тарифа, и при переходе на другой: выдача не отнимает уже
 оплаченные дни. Поле `plan` принимает `pro` («Плюс»), `team` («Премиум»), `enterprise`
-(«Интерпрайз») или `free` (снять подписку). `months` от 1 до 12 (по умолчанию 1) или `days` от
+(«Бизнес») или `free` (снять подписку). `months` от 1 до 12 (по умолчанию 1) или `days` от
 1 до 366 — для короткой компенсации; передавать оба сразу нельзя (`400`).
 
 Отличия от платежа, которые важно сохранить: `autoRenew: false` — свипер не выставит счёт живому
@@ -1186,7 +1186,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 ### 7.10. Тарифы и скидки
 
 Администратор меняет название, описание, пункты карточки, базовую цену и скидку трёх платных
-тарифов: «Плюс» (`pro`), «Премиум» (`team`) и «Интерпрайз» (`enterprise`). Скидка считается на
+тарифов: «Плюс» (`pro`), «Премиум» (`team`) и «Бизнес» (`enterprise`). Скидка считается на
 сервере и применяется к счёту, чеку и следующему списанию; в ответе и на витрине рядом стоят
 зачёркнутая базовая цена и итоговая. Значения переживают выкатку: они лежат в зашифрованном
 хранилище рядом с ключами платформы, а не в `.env` контейнера.
@@ -1211,7 +1211,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
       "annualPriceRub": 0,
       "priceLabel": "2 000 ₽", "basePriceLabel": "2 500 ₽",
       "annualPriceLabel": "24 000 ₽", "annualBasePriceLabel": "24 000 ₽" },
-    { "id": "enterprise", "name": "Интерпрайз", "description": "Для компаний без ограничения мест: продаётся по счёту",
+    { "id": "enterprise", "name": "Бизнес", "description": "Для компаний без ограничения мест: продаётся по счёту",
       "features": ["Компании и отделы без ограничения мест: общие проекты, роли и приглашения",
         "SSO-вход для сотрудников", "Журнал аудита действий", "Приоритетная поддержка",
         "32 000 кредитов на агента в месяц", "50 ГБ хранилища"],
@@ -1224,7 +1224,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 ```
 
 `POST` принимает тарифы `pro`, `team` и `enterprise`: `pro` и `team` обязательны, `enterprise`
-необязателен — старый клиент его не присылает, и сохранённые настройки «Интерпрайза» не теряются.
+необязателен — старый клиент его не присылает, и сохранённые настройки «Бизнеса» не теряются.
 У каждого тарифа: `name` (1–48 символов), `description` (1–180), `features` (до 20 строк по 80
 символов), `priceRub` — цена до скидки (целое 1–10 000 000), `discountPercent` — целое 0–90,
 `annualDiscountPercent` — целое 0–90, `annualPriceRub` — точная сумма года (целое 0–100 000 000,
@@ -1236,7 +1236,7 @@ curl -s -H "Authorization: Bearer $TOKEN" 'https://nestdev.ru/api/admin/plans'
 Пункты `features` в ответе (витрина `GET /api/billing/plans`, `GET /api/admin/plans`, ответ
 `POST /api/admin/plans`) всегда начинаются с роли тарифа: у «Плюса» — «Личный тариф: без
 компаний и отделов», у «Премиума» — «Компания до 5 мест: общие проекты, кредиты, приглашения и
-роли», у «Интерпрайза» — компании и отделы без ограничения мест, SSO-вход для сотрудников,
+роли», у «Бизнеса» — компании и отделы без ограничения мест, SSO-вход для сотрудников,
 журнал аудита действий и приоритетная поддержка. Сервер ставит эти строки первыми и в каталоге,
 и поверх сохранённого списка: через админку их нельзя убрать из карточки. На витрине карточка
 показывает до 6 пунктов, компактные карточки — первые 2–3, поэтому роль тарифа видна везде.
@@ -2943,12 +2943,12 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
 |---|---|---|---|---|---|---|---|---|---|
 | `pro` | «Плюс» | 8 000 | 2 ГБ | 128 МБ | 5 | 20 | 1 | из поля `seats` | `false` / `false` / `false` |
 | `team` | «Премиум» | 16 000 | 10 ГБ | 1 ГБ | 25 | 20 | 1 | из поля `seats` | `false` / `false` / `false` |
-| `enterprise` | «Интерпрайз» | 32 000 | 50 ГБ | 5 ГБ | 15 | 50 | 1 | **без ограничения** | `true` / `true` / `true` |
+| `enterprise` | «Бизнес» | 32 000 | 50 ГБ | 5 ГБ | 15 | 50 | 1 | **без ограничения** | `true` / `true` / `true` |
 
 Правила:
 - «Плюс» — личный тариф, компаний в нём нет. «Премиум» — командный: открывает компании
   (`companyWorkspace: true` у `team` и `enterprise`), компания по умолчанию начинает с пилота
-  на 5 мест, 3 проекта, 4 000 кредитов и 14 дней. «Интерпрайз» — тариф для компаний без
+  на 5 мест, 3 проекта, 4 000 кредитов и 14 дней. «Бизнес» — тариф для компаний без
   ограничения мест.
 - Пилот (`billingPlanId: "pilot"`) и ручное продление (`billingPlanId: "manual"`) идут на уровне
   `pro`: 5 мест, 3 проекта, 4 000 кредитов в месяц, 14 дней.
@@ -2957,7 +2957,7 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   `usage.seatLimit: null` — «без ограничения мест» (как `projectsLimit: 0` у проектов). В счёте
   компании уровня `enterprise` — текст «без ограничения мест» и `seats: 0`.
 - Признак SSO пока только тарифный (`included.sso`), сам SSO-вход не реализован. Журнал аудита
-  компании уже работает на всех уровнях, в составе «Интерпрайза» он помечен флагом `auditLog`;
+  компании уже работает на всех уровнях, в составе «Бизнеса» он помечен флагом `auditLog`;
   приоритетная поддержка — признак тарифа `prioritySupport`.
 
 ### 16.2. Снимок кабинета (`GET` и основа ответов после изменений)
@@ -3080,7 +3080,7 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   "settings": {
     "seller": { "fullName": "Пимашин Михаил Игоревич", "inn": "711612442203", "statusText": "Самозанятый (налог на профессиональный доход)", "address": "Тульская обл., г. Донской", "bankName": "ТУЛЬСКОЕ ОТДЕЛЕНИЕ N8604 ПАО СБЕРБАНК", "bik": "047003608", "correspondentAccount": "30101810300000000608", "settlementAccount": "40817810766210031760", "email": "nestdev@mail.ru", "phone": "+7 953 181-41-36", "vatNote": "НДС не облагается (применяется налог на профессиональный доход)" },
     "plans": [
-      { "id": "corp", "name": "Интерпрайз", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
+      { "id": "corp", "name": "Бизнес", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
     ],
     "graceDays": 3,
     "updatedAt": "2026-12-23T11:15:00.000Z"
@@ -3090,16 +3090,16 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
   "sellerDefaults": { "fullName": "Пимашин Михаил Игоревич", "inn": "711612442203", "bankName": "ТУЛЬСКОЕ ОТДЕЛЕНИЕ N8604 ПАО СБЕРБАНК", "bik": "047003608", "correspondentAccount": "30101810300000000608", "settlementAccount": "40817810766210031760", "statusText": "…", "address": "…", "email": "…", "phone": "…", "vatNote": "…" },
   "sellerSourceNote": "ФИО, ИНН, налоговый статус, город, email, телефон и оговорка про НДС взяты из юридических документов NestDev (src/lib/legal.ts). Банк, БИК, корр. и расчётный счёт указал владелец платформы.",
   "publicPlans": [
-    { "id": "corp", "name": "Интерпрайз", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
+    { "id": "corp", "name": "Бизнес", "description": "Для компаний", "monthlyPriceRub": 4990, "yearlyPriceRub": 49900, "seats": 1, "projects": 0, "level": "enterprise", "creditsPerMonth": 32000, "active": true }
   ],
   "organizations": [
     {
       "organization": { "id": "org_1", "name": "ООО «Ромашка»", "createdBy": "user-1", "createdAt": "2026-12-20T09:00:00.000Z", "updatedAt": "2026-12-20T09:00:00.000Z", "billingPlanId": "corp", "billingPeriod": "month", "billingSeats": 5, "paidUntil": "2027-01-23T09:00:00.000Z" },
-      "billing": { "status": "active", "accessMode": "full", "planId": "corp", "planName": "Интерпрайз", "period": "month", "seats": 0, "projectsLimit": 0, "level": "enterprise", "creditsPerMonth": 32000, "paidUntil": "2027-01-23T09:00:00.000Z", "graceUntil": "2027-01-26T09:00:00.000Z", "readonlyUntil": "2027-02-09T09:00:00.000Z", "daysLeft": 31, "graceDays": 3 },
+      "billing": { "status": "active", "accessMode": "full", "planId": "corp", "planName": "Бизнес", "period": "month", "seats": 0, "projectsLimit": 0, "level": "enterprise", "creditsPerMonth": 32000, "paidUntil": "2027-01-23T09:00:00.000Z", "graceUntil": "2027-01-26T09:00:00.000Z", "readonlyUntil": "2027-02-09T09:00:00.000Z", "daysLeft": 31, "graceDays": 3 },
       "usage": {
         "level": "enterprise",
         "seatLimit": null,
-        "included": { "levelName": "Интерпрайз", "storageBytes": 53687091200, "databaseBytes": 5368709120, "functionsPerSite": 15, "imagesPerDay": 50, "webSearchesPerDay": 1000, "customDomains": 1, "sso": true, "auditLog": true, "prioritySupport": true },
+        "included": { "levelName": "Бизнес", "storageBytes": 53687091200, "databaseBytes": 5368709120, "functionsPerSite": 15, "imagesPerDay": 50, "webSearchesPerDay": 1000, "customDomains": 1, "sso": true, "auditLog": true, "prioritySupport": true },
         "credits": { "month": "2026-12", "used": 1200, "planLimit": 32000, "limit": 33000, "bonus": 0, "purchased": 1000, "remaining": 31800, "perMonth": 32000, "byMember": [{ "userId": "user-1", "email": "owner@example.test", "credits": 1200 }], "byProject": [] },
         "storage": { "usedBytes": 1048576, "hostingBytes": 0, "mediaBytes": 0, "limitBytes": 53687091200, "state": "ok", "projects": [] }
       },
@@ -3180,12 +3180,12 @@ curl -X PATCH https://panel.example.com/api/admin/abuse/complaints/<id> \
 - Журнал безопасности: `company.billing.settings.updated`, `company.invoice.paid`,
   `company.invoice.receipt`, `company.access.extended`, `company.credits.granted`.
 
-## 17. Доступ к «Интерпрайзу» по почте (удалённая админка)
+## 17. Доступ к «Бизнесу» по почте (удалённая админка)
 
 Доступ выдаётся после согласования и **не подключает тариф**: личный план аккаунта не меняется,
 компания не создаётся. Клиент получает письмо со ссылкой `/enterprise?token=...`, входит под той
 же почтой и активирует доступ. После этого ему открываются «Компании и отделы»: там он сам
-выбирает тариф «Интерпрайз» и выставляет счёт на оплату; тариф включается только после
+выбирает тариф «Бизнес» и выставляет счёт на оплату; тариф включается только после
 подтверждения оплаты (раздел 16). Пока доступ активен, `/api/billing` и
 `/api/account/entitlements` отдают `enterpriseAccess: { active, until }` (`until` — всегда `null`,
 доступ бессрочный до отзыва).

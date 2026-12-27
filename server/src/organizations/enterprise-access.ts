@@ -17,12 +17,12 @@ import {
 } from "./enterprise-access-store.js";
 
 /**
- * Доступ к «Интерпрайзу» по почте.
+ * Доступ к «Бизнесу» по почте.
  *
  * Доступ — это не тариф: он не меняет личный план аккаунта и не подключает компанию.
  * Владелец платформы указывает почту клиента, клиент получает письмо со ссылкой,
  * входит и активирует доступ. После этого ему открываются «Компании и отделы»: там он
- * сам выбирает тариф «Интерпрайз» и выставляет счёт на оплату. Тариф компании
+ * сам выбирает тариф «Бизнес» и выставляет счёт на оплату. Тариф компании
  * включается только после подтверждения оплаты владельцем платформы.
  */
 
@@ -308,7 +308,7 @@ export async function acceptEnterpriseAccess(input: AcceptEnterpriseAccessInput)
   });
   if (!updated) throw new EnterpriseAccessError("Не удалось активировать доступ. Попробуйте ещё раз.", 500, "SAVE_FAILED");
 
-  const message = "Доступ к «Интерпрайзу» открыт. Откройте «Компании и отделы», создайте компанию, выберите тариф «Интерпрайз» и выставьте счёт на оплату.";
+  const message = "Доступ к «Бизнесу» открыт. Откройте «Компании и отделы», создайте компанию, выберите тариф «Бизнес» и выставьте счёт на оплату.";
   try {
     await createNotification({ userId: input.user.id, kind: "plan", message, now });
   } catch (error) {
@@ -322,7 +322,7 @@ export async function acceptEnterpriseAccess(input: AcceptEnterpriseAccessInput)
     actorLabel: input.user.email,
     target: updated.id,
     ip: input.ip,
-    details: { email: updated.email, note: "Доступ к «Интерпрайзу» без привязки тарифа" },
+    details: { email: updated.email, note: "Доступ к «Бизнесу» без привязки тарифа" },
   });
 
   return { ok: true, already: false, item: toEnterpriseAccessView(updated, now) };

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 /**
- * Доступ к «Интерпрайзу» по почте: приглашение со ссылкой, активация под своей
+ * Доступ к «Бизнесу» по почте: приглашение со ссылкой, активация под своей
  * почтой, отсутствие привязки тарифа, отзыв и гейт «Компаний и отделов».
  */
 process.env.WEBNESTDEV_STORAGE = "json";
@@ -82,7 +82,7 @@ test("доступ по почте не меняет тариф: письмо, �
 
   const notifications = await listNotifications(client.id);
   assert.equal(notifications.length, 1);
-  assert.match(notifications[0].message, /«Интерпрайзу»/);
+  assert.match(notifications[0].message, /«Бизнесу»/);
   assert.match(notifications[0].message, /счёт/);
 
   // Ссылка одноразовая: после активации токен стирается, повторное открытие её не находит.

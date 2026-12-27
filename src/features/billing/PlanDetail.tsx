@@ -48,7 +48,7 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
   const enabled = Boolean(billing.paymentsEnabled);
   const recurring = AUTO_RENEW_UI && Boolean(billing.subscription?.recurringAvailable);
   const paidPlan = plan.id !== "free";
-  // «Интерпрайз» продаётся через отдел продаж, по счёту: оплаты картой у него нет.
+  // «Бизнес» продаётся через отдел продаж, по счёту: оплаты картой у него нет.
   const salesLed = plan.id === "enterprise";
   const subscription = billing.subscription;
   const activePaid = active && paidPlan;

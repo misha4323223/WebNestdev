@@ -179,7 +179,7 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     return {
       plan,
       entitlements: entitlementsFor(plan) satisfies PlanEntitlements,
-      // Доступ к «Интерпрайзу» по почте не меняет тариф, но открывает компании.
+      // Доступ к «Бизнесу» по почте не меняет тариф, но открывает компании.
       enterpriseAccess: await enterpriseAccessStatus(user.id, user.email),
     };
   });
@@ -217,7 +217,7 @@ export async function registerAccountRoutes(app: FastifyInstance) {
     return {
       plans: publicPlans(),
       plan,
-      // Доступ к «Интерпрайзу» по почте: не тариф, а разрешение открыть «Компании и отделы».
+      // Доступ к «Бизнесу» по почте: не тариф, а разрешение открыть «Компании и отделы».
       enterpriseAccess: await enterpriseAccessStatus(user.id, user.email),
       // `creditPacks` оставлен для старых клиентов; новый интерфейс покупает любое количество
       // кредитов и считает цену по `creditTopUp`.

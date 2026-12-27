@@ -258,7 +258,7 @@ export function CanvasEditorPage({ projectId }: { projectId: string }) {
               <RefreshCw size={14} />
             </button>
           )}
-          <a className="canvas-editor-home" href="/home"><ArrowLeft size={14} /> {t("canvas.editor.home")}</a>
+          <a className="canvas-editor-home" href="/app"><ArrowLeft size={14} /> {t("canvas.editor.home")}</a>
         </div>
       </header>
       {error && <div className="canvas-editor-error" role="alert">{error}</div>}

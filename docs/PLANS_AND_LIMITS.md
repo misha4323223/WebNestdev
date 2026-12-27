@@ -190,7 +190,7 @@ balance.
 
 There are three paid plans: «Плюс» (`pro`, 990 ₽ / 8,000 credits) is personal, «Премиум» (`team`,
 2,000 ₽ / 16,000 credits) is a team plan (a company of up to 5 seats, shared credits, invitations
-and roles) and «Интерпрайз» (`enterprise`, 4,990 ₽/month or 49,900 ₽/year, 32,000 credits) is for
+and roles) and «Бизнес» (`enterprise`, 4,990 ₽/month or 49,900 ₽/year, 32,000 credits) is for
 companies. Enterprise is shown in the public catalogue (`publicPlans`), the subscription page and
 the owner's plan settings. It is sales-led: the plan page has no card checkout (checkout still
 accepts only `pro` and `team`); the customer contacts sales, and an administrator grants the plan
@@ -222,7 +222,7 @@ PLAN_FEATURE_REQUIRED` for other plans.
 A company (organization) is a separate billing subject `org:<orgId>` in the same tables as an account:
 `model_usage`, `credit_ledger`, `usage_counters`, `project_sizes`, `user_storage`, `sites`, `site_releases`
 and media objects. `accountPlanFor("org:<id>")` returns the company level (`pro` — «Плюс» limits, `team` —
-«Премиум» limits, `enterprise` — «Интерпрайз» limits: no seat limit, SSO, audit log and priority
+«Премиум» limits, `enterprise` — «Бизнес» limits: no seat limit, SSO, audit log and priority
 support flags) from the company plan set by the platform owner.
 The pilot runs on `pro`: 14 days, 5 seats, 3 projects, 4,000 credits per month.
 
@@ -311,7 +311,7 @@ unknown workloads are. `ABUSE_WATCH=0` disables the watchdog.
   wording back.
 - Every tariff card starts with the plan role: «Старт» and «Плюс» say «Личный тариф: без компаний и
   отделов», «Премиум» starts with «Компания до 5 мест: общие проекты, кредиты, приглашения и роли»,
-  «Интерпрайз» — with unlimited-seat companies and departments, SSO sign-in, audit log and priority
+  «Бизнес» — with unlimited-seat companies and departments, SSO sign-in, audit log and priority
   support. The server puts these lead lines first in the catalog and over a saved `PLAN_SETTINGS`
   feature list (`LEAD_FEATURES` in `plan-settings.ts`), so an admin edit cannot hide the role from
   the card. The subscription card shows up to 6 features; the compact cards in the plan picker and

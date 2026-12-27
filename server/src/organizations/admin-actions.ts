@@ -48,7 +48,7 @@ export const companyPlanSchema = z.object({
   yearlyPriceRub: z.number().int().min(0).max(100_000_000),
   seats: z.number().int().min(1).max(500),
   projects: z.number().int().min(0).max(1000),
-  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Интерпрайз» (enterprise). */
+  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Бизнес» (enterprise). */
   level: z.enum(["pro", "team", "enterprise"]).optional(),
   /** Месячный пул кредитов компании; пусто — по уровню тарифа (8 000 / 16 000 / 32 000). */
   creditsPerMonth: z.number().int().min(0).max(10_000_000).optional(),

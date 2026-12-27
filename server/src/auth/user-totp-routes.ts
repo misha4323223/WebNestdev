@@ -92,10 +92,10 @@ export async function registerUserTotpRoutes(app: FastifyInstance) {
   app.post("/api/account/2fa/disable", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
-    // На «Интерпрайзе» второй фактор обязателен: выключить его нельзя даже с верным кодом.
+    // На «Бизнесе» второй фактор обязателен: выключить его нельзя даже с верным кодом.
     if (planRequiresTwoFactor(await accountPlanFor(user.id))) {
       return reply.code(403).send({
-        error: "На тарифе «Интерпрайз» двухфакторный вход обязателен. Отключить его нельзя.",
+        error: "На тарифе «Бизнес» двухфакторный вход обязателен. Отключить его нельзя.",
         code: "TWO_FACTOR_REQUIRED",
       });
     }

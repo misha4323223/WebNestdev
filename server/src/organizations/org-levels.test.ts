@@ -7,8 +7,8 @@ import type { CompanyBillingSettings, CompanyPlan } from "./billing-settings.js"
 import type { Organization } from "./types.js";
 
 /**
- * Уровни тарифа компании: «Плюс» (pro), «Премиум» (team) и «Интерпрайз» (enterprise).
- * Уровень задаёт лимиты из каталога; у «Интерпрайза» места не ограничены.
+ * Уровни тарифа компании: «Плюс» (pro), «Премиум» (team) и «Бизнес» (enterprise).
+ * Уровень задаёт лимиты из каталога; у «Бизнеса» места не ограничены.
  */
 process.env.WEBNESTDEV_STORAGE = "json";
 const root = await mkdtemp(path.join(tmpdir(), "org-levels-"));
@@ -47,7 +47,7 @@ function org(overrides: Partial<Organization> = {}): Organization {
 const plans: CompanyPlan[] = [
   { id: "plus", name: "Плюс", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 5, projects: 6, level: "pro", creditsPerMonth: 8_000, active: true },
   { id: "premium", name: "Премиум", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 5, projects: 9, level: "team", creditsPerMonth: 16_000, active: true },
-  { id: "corp", name: "Интерпрайз", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise", creditsPerMonth: 32_000, active: true },
+  { id: "corp", name: "Бизнес", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise", creditsPerMonth: 32_000, active: true },
 ];
 
 const settings: CompanyBillingSettings = {
@@ -69,7 +69,7 @@ test("уровень компании принимает pro, team и enterprise
 test("cleanPlans сохраняет enterprise и подставляет кредиты уровня по умолчанию", async () => {
   const saved = await saveCompanyBillingSettings({
     plans: [
-      { id: "corp", name: "Интерпрайз", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise" },
+      { id: "corp", name: "Бизнес", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise" },
       { id: "old", name: "Старый", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 3, projects: 3, level: "gold" },
     ],
   });
@@ -88,7 +88,7 @@ test("лимиты компании зависят от уровня: enterprise
   assert.deepEqual(team, { seats: 10, projects: 9, level: "team", creditsPerMonth: 16_000 });
 
   const enterprise = companyLimits(org({ billingPlanId: "corp", billingSeats: 100 }), settings);
-  assert.equal(enterprise.seats, null, "у «Интерпрайза» мест без ограничения");
+  assert.equal(enterprise.seats, null, "у «Бизнеса» мест без ограничения");
   assert.equal(enterprise.level, "enterprise");
   assert.equal(enterprise.projects, 6);
   assert.equal(enterprise.creditsPerMonth, 32_000);

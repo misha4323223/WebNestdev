@@ -494,7 +494,7 @@ await registerHealthRoutes(app);
 await registerAuthRoutes(app);
 // Второй фактор обычных пользователей: вход по коду и управление TOTP в настройках.
 await registerUserTotpRoutes(app);
-// Обязательный TOTP для «Интерпрайза»: настройка кода до выдачи сессии.
+// Обязательный TOTP для «Бизнеса»: настройка кода до выдачи сессии.
 await registerEnterpriseTwoFactorRoutes(app);
 // Вход администратора платформы: отдельные аккаунты, пароль + TOTP, сессия по Bearer-токену
 // (docs/ADMIN_API.md). Ставится рядом с пользовательским входом, но не делит с ним ни записи, ни сессии.
@@ -592,7 +592,7 @@ await registerCollaborationRoutes(app);
 await registerOrganizationRoutes(app);
 // Кабинет владельца платформы: реквизиты продавца, тарифы, подтверждение оплат компаний.
 await registerPlatformCompanyBillingRoutes(app);
-// Кабинет владельца и страница клиента: доступ к «Интерпрайзу» по почте (без привязки тарифа).
+// Кабинет владельца и страница клиента: доступ к «Бизнесу» по почте (без привязки тарифа).
 await registerPlatformEnterpriseRoutes(app);
 await registerEnterpriseAccessRoutes(app);
 // То же для удалённой админки: Bearer-токен администратора.

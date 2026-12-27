@@ -260,7 +260,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
 
   /**
    * Отзыв всех сессий. После ответа текущая cookie уже недействительна, поэтому уходим на
-   * публичную главную: перезагрузка на `/home` оставляла человека на домашней странице.
+   * публичную главную: перезагрузка на `/app` оставляла человека на домашней странице.
    */
   async function signOutEverywhere() {
     setSigningOutEverywhere(true); setError(""); setNotice("");
@@ -297,7 +297,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
   const currentPlanId = activePlanId(billing);
   const nav: Array<{ id: "account" | "companies" | "database" | "security" | "preferences" | "subscription"; label: string; icon: typeof UserRound }> = [
     { id: "account", label: t("settings.nav.account"), icon: UserRound },
-    // Компании и отделы — в «Премиуме», «Интерпрайзе» или при активном доступе к «Интерпрайзу» по почте.
+    // Компании и отделы — в «Премиуме», «Бизнесе» или при активном доступе к «Бизнесу» по почте.
     ...(onOpenOrganizations && (currentPlanId === "team" || currentPlanId === "enterprise" || billing?.enterpriseAccess?.active) ? [{ id: "companies" as const, label: t("settings.nav.companies"), icon: Building2 }] : []),
     { id: "database", label: t("settings.nav.database"), icon: Database },
     { id: "security", label: t("settings.nav.security"), icon: ShieldCheck },

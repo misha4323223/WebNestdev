@@ -15,7 +15,7 @@ export const PLAN_SETTINGS_ENV = "PLAN_SETTINGS";
 /** Предел пунктов карточки: в каталоге до 18 пунктов, запас оставлен для ручных правок. */
 export const PLAN_FEATURES_LIMIT = 20;
 
-/** Платные тарифы витрины: «Плюс», «Премиум» и «Интерпрайз». */
+/** Платные тарифы витрины: «Плюс», «Премиум» и «Бизнес». */
 export type PaidPlanId = Exclude<PlanId, "free">;
 export type PlanSettingsValues = {
   name: string;
@@ -66,7 +66,7 @@ const planFieldSchema = z.object({
 });
 
 /**
- * Набор значений из админки: «Плюс» и «Премиум» обязательны, «Интерпрайз» необязателен —
+ * Набор значений из админки: «Плюс» и «Премиум» обязательны, «Бизнес» необязателен —
  * старый клиент админки его не присылает, и сохранённые настройки не должны теряться.
  */
 export const planSettingsSchema = z.object({
@@ -118,6 +118,14 @@ function optionalFeatures(value: unknown): string[] | undefined {
     .map(item => item.slice(0, 80));
 }
 
+/** Старые названия тарифа в сохранённых настройках: не должны перекрывать новое имя каталога. */
+const LEGACY_PLAN_NAMES: Partial<Record<PaidPlanId, string[]>> = { enterprise: ["Интерпрайз", "Enterprise"] };
+
+function currentPlanName(plan: PaidPlanId, value: string | undefined) {
+  if (!value) return undefined;
+  return LEGACY_PLAN_NAMES[plan]?.includes(value) ? undefined : value;
+}
+
 /** Старые цены каталога до текущей акции: их больше не показываем как ручную настройку. */
 const LEGACY_DEFAULT_PRICES: Record<PaidPlanId, number> = { pro: 990, team: 2_990, enterprise: 4_990 };
 
@@ -134,7 +142,7 @@ function normalizeEntry(value: unknown, plan: PaidPlanId): PlanOverrides {
   // от акции. Убираем её, чтобы ниже подставились новые базовая цена и процент скидки.
   const legacyDefault = price === LEGACY_DEFAULT_PRICES[plan] && (discount === undefined || discount === 0);
   return {
-    ...(optionalText(raw.name, 48) ? { name: optionalText(raw.name, 48) } : {}),
+    ...(currentPlanName(plan, optionalText(raw.name, 48)) ? { name: currentPlanName(plan, optionalText(raw.name, 48)) } : {}),
     ...(optionalText(raw.description, 180) ? { description: optionalText(raw.description, 180) } : {}),
     ...(features ? { features } : {}),
     ...(price && !legacyDefault ? { priceRub: price } : {}),

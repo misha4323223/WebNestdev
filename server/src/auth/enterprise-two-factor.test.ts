@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 /**
- * Обязательный второй фактор для «Интерпрайза»: правила входа и проверки сессии.
+ * Обязательный второй фактор для «Бизнеса»: правила входа и проверки сессии.
  */
 process.env.WEBNESTDEV_STORAGE = "json";
 process.env.NODE_ENV = "test";
@@ -46,14 +46,14 @@ async function enableTotp(userId: string) {
   });
 }
 
-test("второй фактор обязателен только на «Интерпрайзе»", () => {
+test("второй фактор обязателен только на «Бизнесе»", () => {
   assert.equal(planRequiresTwoFactor("enterprise"), true);
   assert.equal(planRequiresTwoFactor("free"), false);
   assert.equal(planRequiresTwoFactor("pro"), false);
   assert.equal(planRequiresTwoFactor("team"), false);
 });
 
-test("«Интерпрайз» без TOTP получает челлендж на настройку, а не сессию", async () => {
+test("«Бизнес» без TOTP получает челлендж на настройку, а не сессию", async () => {
   const user = await createUser("enterprise-setup@example.test", "password-123");
   const before = await loginFactorStep(user.id);
   assert.equal(before.kind, "session", "на «Старте» второй фактор не нужен");
@@ -69,7 +69,7 @@ test("«Интерпрайз» без TOTP получает челлендж н�
   assert.equal(await enterpriseBlocksPasswordlessLogin(user.id), true, "Яндекс ID, VK ID и телефон закрыты");
 });
 
-test("«Интерпрайз» с включённым TOTP входит по коду, а OAuth и телефон по-прежнему закрыты", async () => {
+test("«Бизнес» с включённым TOTP входит по коду, а OAuth и телефон по-прежнему закрыты", async () => {
   const user = await createUser("enterprise-code@example.test", "password-123");
   await enableTotp(user.id);
   await grantSubscription({ userId: user.id, plan: "enterprise", months: 1, now });
@@ -90,7 +90,7 @@ test("на других тарифах включённый TOTP тоже про
   assert.equal(step.kind, "code");
 });
 
-test("вход в «Интерпрайз»: пароль → настройка TOTP → сессия, затем только код", async (t) => {
+test("вход в «Бизнес»: пароль → настройка TOTP → сессия, затем только код", async (t) => {
   const user = await createUser("enterprise-login@example.test", "password-123");
   await grantSubscription({ userId: user.id, plan: "enterprise", months: 1, now });
 
@@ -147,7 +147,7 @@ test("вход в «Интерпрайз»: пароль → настройка 
   const disable = await app.inject({
     method: "POST", url: "/api/account/2fa/disable", headers: { origin, cookie: sessionCookie }, payload: { code: "000000" },
   });
-  assert.equal(disable.statusCode, 403, "на «Интерпрайзе» TOTP отключить нельзя");
+  assert.equal(disable.statusCode, 403, "на «Бизнесе» TOTP отключить нельзя");
   assert.equal(disable.json().code, "TWO_FACTOR_REQUIRED");
 
   const login2 = await app.inject({

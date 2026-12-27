@@ -42,7 +42,7 @@ test("paid plans carry a monthly price, more projects and no run cap", () => {
 
 /**
  * В карточках тарифов не должно остаться обещаний, которые больше не продаются.
- * Приоритетная поддержка осталась только у «Интерпрайза» — это его отличие от «Премиума».
+ * Приоритетная поддержка осталась только у «Бизнеса» — это его отличие от «Премиума».
  */
 test("plan cards mention neither support nor browser checks, except priority support on enterprise", () => {
   for (const plan of Object.values(PLAN_CATALOG)) {
@@ -56,7 +56,7 @@ test("plan cards mention neither support nor browser checks, except priority sup
       assert.doesNotMatch(detail, /браузерн/i, plan.id + ": " + detail);
     }
   }
-  assert.ok(PLAN_CATALOG.enterprise.features.includes("Приоритетная поддержка"), "у «Интерпрайза» есть приоритетная поддержка");
+  assert.ok(PLAN_CATALOG.enterprise.features.includes("Приоритетная поддержка"), "у «Бизнеса» есть приоритетная поддержка");
 });
 
 /** 500 MiB, not 500 000 000 bytes: the billing formatter divides by 1024 and must print «500 МБ». */

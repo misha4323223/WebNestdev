@@ -52,7 +52,7 @@ export async function getCurrentUser(request:FastifyRequest){
     await deleteSession(sessionId);
     return null;
   }
-  // «Интерпрайз» без включённого TOTP не может пользоваться сессией: старую сессию
+  // «Бизнес» без включённого TOTP не может пользоваться сессией: старую сессию
   // (например, выданную до повышения тарифа) убираем сразу — новый вход проведёт через настройку кода.
   if(await enterpriseSessionNeedsTwoFactor(user.id)){
     await deleteSession(sessionId);

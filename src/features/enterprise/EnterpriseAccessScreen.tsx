@@ -9,10 +9,10 @@ import {
 import "./enterprise-access.css";
 
 /**
- * Страница `/enterprise`: вход в «Интерпрайз» по ссылке из письма.
+ * Страница `/enterprise`: вход в «Бизнес» по ссылке из письма.
  *
  * Доступ не подключает тариф: после активации клиент попадает в «Компании и отделы»,
- * где сам выбирает «Интерпрайз» и выставляет счёт на оплату. Если ссылки нет,
+ * где сам выбирает «Бизнес» и выставляет счёт на оплату. Если ссылки нет,
  * её можно вставить вручную — код берётся из адреса письма.
  */
 export function EnterpriseAccessScreen({
@@ -66,7 +66,7 @@ export function EnterpriseAccessScreen({
       setAccess(result.access);
       setToken("");
       setInput("");
-      setNotice("Тариф не подключён: откройте «Компании и отделы», создайте компанию, выберите «Интерпрайз» и выставьте счёт на оплату.");
+      setNotice("Тариф не подключён: откройте «Компании и отделы», создайте компанию, выберите «Бизнес» и выставьте счёт на оплату.");
       try {
         window.history.replaceState(null, "", "/enterprise");
       } catch {
@@ -101,12 +101,12 @@ export function EnterpriseAccessScreen({
       <a className="ent-brand" href="/" aria-label="NestDev">
         <img alt="NESTDEV" src="/landing/nestdev-logo.webp"/>
       </a>
-      <a className="ent-home" href="/home">На главную</a>
+      <a className="ent-home" href="/app">На главную</a>
     </header>
     <main className="ent-main">
       <section className="ent-card">
-        <span className="ent-eyebrow"><KeyRound size={13}/> Интерпрайз</span>
-        <h1>Вход в «Интерпрайз»</h1>
+        <span className="ent-eyebrow"><KeyRound size={13}/> Бизнес</span>
+        <h1>Вход в «Бизнес»</h1>
         <p className="ent-lead">
           Доступ выдаётся по почте после согласования. Он открывает компании и счёт на оплату,
           но не подключает тариф: тариф вы выберете сами в разделе «Оплата и тариф».
@@ -117,8 +117,8 @@ export function EnterpriseAccessScreen({
         {!loading && access?.active && <div className="ent-state ent-ok" role="status">
           <CheckCircle2 size={18}/>
           <div>
-            <strong>Доступ к «Интерпрайзу» активен</strong>
-            <span>Тариф не привязан. Создайте компанию, выберите «Интерпрайз» и выставьте счёт на оплату.</span>
+            <strong>Доступ к «Бизнесу» активен</strong>
+            <span>Тариф не привязан. Создайте компанию, выберите «Бизнес» и выставьте счёт на оплату.</span>
           </div>
         </div>}
 
@@ -154,7 +154,7 @@ export function EnterpriseAccessScreen({
           <ol>
             <li><strong>После согласования</strong><span> мы отправляем на вашу почту письмо со ссылкой-доступом.</span></li>
             <li><strong>Войдите или зарегистрируйтесь</strong><span> с той же почтой, на которую выдан доступ.</span></li>
-            <li><strong>Откройте «Компании и отделы»</strong><span> создайте компанию, выберите тариф «Интерпрайз» и выставьте счёт на оплату.</span></li>
+            <li><strong>Откройте «Компании и отделы»</strong><span> создайте компанию, выберите тариф «Бизнес» и выставьте счёт на оплату.</span></li>
           </ol>
         </div>
         <p className="ent-help"><Mail size={13}/> Нет доступа или письмо не пришло? Напишите на <a href="mailto:nestdev@mail.ru">nestdev@mail.ru</a> — отправим ссылку заново.</p>

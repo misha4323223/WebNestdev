@@ -81,7 +81,7 @@ export function AuthScreen({ onAuthenticated, initialMode = "login", onBack }: {
   const [vk, setVk] = useState<VkAuthStatus | null>(null);
   const [vkNotice, setVkNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  // Вторая ступень входа: код TOTP или обязательная настройка TOTP для «Интерпрайза».
+  // Вторая ступень входа: код TOTP или обязательная настройка TOTP для «Бизнеса».
   const [twoFactor, setTwoFactor] = useState<TwoFactorPendingState | null>(null);
 
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { apiJson } from "./api";
 
-/** Статус записи доступа к «Интерпрайзу»: ждёт входа, активирован или отозван. */
+/** Статус записи доступа к «Бизнесу»: ждёт входа, активирован или отозван. */
 export type EnterpriseAccessStatus = "pending" | "accepted" | "revoked";
 
 export type EnterpriseAccessItem = {

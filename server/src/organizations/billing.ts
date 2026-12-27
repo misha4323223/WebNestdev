@@ -53,7 +53,7 @@ export async function organizationAccessMode(orgId: string): Promise<"full" | "r
   return companyBillingSummary(org, settings).accessMode;
 }
 
-/** Что входит в тариф компании на её уровне («Плюс», «Премиум» или «Интерпрайз»). */
+/** Что входит в тариф компании на её уровне («Плюс», «Премиум» или «Бизнес»). */
 export type CompanyIncludedLimits = {
   levelName: string;
   storageBytes: number;
@@ -62,11 +62,11 @@ export type CompanyIncludedLimits = {
   imagesPerDay: number | null;
   webSearchesPerDay: number | null;
   customDomains: number;
-  /** SSO-вход: возможность тарифа «Интерпрайз» (сам вход подключается отдельно). */
+  /** SSO-вход: возможность тарифа «Бизнес» (сам вход подключается отдельно). */
   sso: boolean;
-  /** Журнал аудита: входит в «Интерпрайз»; маршрут `/api/organizations/:id/audit` работает на всех уровнях. */
+  /** Журнал аудита: входит в «Бизнес»; маршрут `/api/organizations/:id/audit` работает на всех уровнях. */
   auditLog: boolean;
-  /** Приоритетная поддержка: признак тарифа «Интерпрайз». */
+  /** Приоритетная поддержка: признак тарифа «Бизнес». */
   prioritySupport: boolean;
 };
 
@@ -272,7 +272,7 @@ export async function createCompanyInvoice(org: Organization, input: CreateInvoi
   if (amountRub <= 0) throw new BillingError("Для этого тарифа не задана цена. Обратитесь к владельцу платформы.", 409, "PLAN_PRICE_NOT_SET");
   const months = periodMonths(input.period);
   const periodLabel = input.period === "year" ? "12 месяцев" : "1 месяц";
-  // У тарифа уровня «Интерпрайз» места не ограничены: в счёте 0 и текст без числа мест.
+  // У тарифа уровня «Бизнес» места не ограничены: в счёте 0 и текст без числа мест.
   const seatsUnlimited = plan.level === "enterprise";
   const seatsLabel = seatsUnlimited ? "без ограничения мест" : `${plan.seats} ${plan.seats === 1 ? "место" : "мест"}`;
   const description = `${plan.name}: доступ к NestDev для компании, ${periodLabel}, ${seatsLabel}`;

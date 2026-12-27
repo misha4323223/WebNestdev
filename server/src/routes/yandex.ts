@@ -177,7 +177,7 @@ export async function registerYandexRoutes(app: FastifyInstance) {
         const accessToken = await exchangeYandexCode(query.code, clientId, clientSecret);
         const profile = await fetchYandexProfile(accessToken);
         const user = await ensureYandexAccount(profile);
-        // Яндекс ID не запрашивает TOTP, поэтому для «Интерпрайза» такой вход закрыт.
+        // Яндекс ID не запрашивает TOTP, поэтому для «Бизнеса» такой вход закрыт.
         if (await enterpriseBlocksPasswordlessLogin(user.id)) return redirect(reply, flow.frontendUrl, "two_factor_required", "yandex_login");
         if (!(await attachSession(reply, user.id, request))) return redirect(reply, flow.frontendUrl, "blocked", "yandex_login");
         return redirect(reply, flow.frontendUrl, "ok", "yandex_login");

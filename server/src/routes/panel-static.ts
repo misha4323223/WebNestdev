@@ -74,8 +74,8 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
       return reply.redirect(decision.location, 301);
     }
     if (decision.kind === "page") return sendPublicPage(reply, decision.file);
-    // `/home` — адрес приложения: отдаём шаблон `index.html` явно, иначе статика не найдёт
-    // файл `home` и ответит 404. Без манифеста (старая сборка) `shell` получают все адреса,
+    // `/app` — адрес приложения: отдаём шаблон `index.html` явно, иначе статика не найдёт
+    // файл `app` и ответит 404. Без манифеста (старая сборка) `shell` получают все адреса,
     // поэтому там статике нужно обработать ассеты самой.
     if (decision.kind === "shell" && site.known) return sendDocument(reply, "index.html");
     // `notFound` остаётся статике: файл может существовать (ассет, иконка).
@@ -116,7 +116,7 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
 /** Документ без кэша и без валидаторов: иначе посредник закрепит прошлую сборку вместе с её ассетами. */
 function sendDocument(reply: FastifyReply, file: string) {
   applyNoStoreToReply(reply);
-  // Шаблон приложения (`/home` и SPA-фолбэк) — не публичная страница: поисковику его индексировать не нужно.
+  // Шаблон приложения (`/app` и SPA-фолбэк) — не публичная страница: поисковику его индексировать не нужно.
   reply.header("x-robots-tag", "noindex");
   return reply.sendFile(file, { maxAge: 0, immutable: false, etag: false, lastModified: false });
 }

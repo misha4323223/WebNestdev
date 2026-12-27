@@ -103,7 +103,7 @@ test("PUT сохраняет реквизиты продавца, тариф и 
         active: true,
       }, {
         id: "corp",
-        name: "Интерпрайз",
+        name: "Бизнес",
         description: "Для компаний",
         monthlyPriceRub: 4990,
         yearlyPriceRub: 49900,
@@ -176,7 +176,7 @@ test("снимок админки показывает компанию уров
     assert.equal(view?.billing.creditsPerMonth, 32_000);
     assert.equal(view?.usage.level, "enterprise");
     assert.equal(view?.usage.seatLimit, null, "в кабинете владельца места без ограничения");
-    assert.equal(view?.usage.included.levelName, "Интерпрайз");
+    assert.equal(view?.usage.included.levelName, "Бизнес");
     assert.equal(view?.usage.included.storageBytes, 53_687_091_200);
     assert.equal(view?.usage.included.sso, true);
     assert.equal(view?.usage.included.auditLog, true);

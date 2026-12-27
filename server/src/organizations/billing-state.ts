@@ -41,7 +41,7 @@ export function companyLimits(org: Organization, settings: CompanyBillingSetting
   }
   const plan = billingPlan(settings, org);
   if (plan) {
-    // Уровень «Интерпрайз» — компании без ограничения мест, число из тарифа не применяется.
+    // Уровень «Бизнес» — компании без ограничения мест, число из тарифа не применяется.
     const seats = plan.level === "enterprise" ? null : Math.max(1, plan.seats, org.billingSeats || 0);
     return { seats, projects: plan.projects, level: plan.level, creditsPerMonth: plan.creditsPerMonth };
   }
@@ -55,10 +55,10 @@ export type CompanyBillingSummary = {
   planId: string;
   planName: string;
   period: string;
-  /** Места по тарифу; 0 — без ограничения мест (уровень «Интерпрайз»). */
+  /** Места по тарифу; 0 — без ограничения мест (уровень «Бизнес»). */
   seats: number;
   projectsLimit: number;
-  /** Уровень лимитов компании: «Плюс», «Премиум» или «Интерпрайз». */
+  /** Уровень лимитов компании: «Плюс», «Премиум» или «Бизнес». */
   level: CompanyPlanLevel;
   /** Месячный пул кредитов компании. */
   creditsPerMonth: number;

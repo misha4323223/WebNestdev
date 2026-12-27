@@ -105,7 +105,7 @@ const PLAN_NAMES: Readonly<Record<PlanId, string>> = Object.freeze({
   free: "Старт",
   pro: "Плюс",
   team: "Премиум",
-  enterprise: "Интерпрайз",
+  enterprise: "Бизнес",
 });
 
 export function entitlementsFor(plan: PlanId): PlanEntitlements {

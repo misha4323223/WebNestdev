@@ -4,7 +4,7 @@ import path from "node:path";
 import { getTable, isPostgresEnabled, ydbQuery } from "../storage/pg.js";
 
 /**
- * Хранилище доступов к «Интерпрайзу»: PostgreSQL в продакшене и JSON-файл в
+ * Хранилище доступов к «Бизнесу»: PostgreSQL в продакшене и JSON-файл в
  * локальной разработке и тестах. Модуль не знает про письма и тарифы — только записи.
  */
 

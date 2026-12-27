@@ -14,7 +14,7 @@ import {
 } from "./enterprise-access.js";
 
 /**
- * Веб-кабинет владельца платформы: доступ к «Интерпрайзу» по почте.
+ * Веб-кабинет владельца платформы: доступ к «Бизнесу» по почте.
  * Доступ — cookie-сессия администратора платформы и same-origin guard, как у
  * остальных маршрутов `/api/platform/*`. Удалённая админка использует те же
  * действия через `/api/admin/enterprise-access/*`.
@@ -49,7 +49,7 @@ export async function registerPlatformEnterpriseRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply);
     if (!user) return;
     if (!isPlatformAdmin(user)) {
-      return reply.code(403).send({ error: "Доступы к «Интерпрайзу» видит только администратор платформы" });
+      return reply.code(403).send({ error: "Доступы к «Бизнесу» видит только администратор платформы" });
     }
     return { items: await listEnterpriseAccess() };
   });
@@ -59,7 +59,7 @@ export async function registerPlatformEnterpriseRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply);
     if (!user) return;
     if (!isPlatformAdmin(user)) {
-      return reply.code(403).send({ error: "Выдавать доступ к «Интерпрайзу» может только администратор платформы" });
+      return reply.code(403).send({ error: "Выдавать доступ к «Бизнесу» может только администратор платформы" });
     }
     const parsed = inviteSchema.safeParse(request.body ?? {});
     if (!parsed.success) {

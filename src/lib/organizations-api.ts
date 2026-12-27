@@ -60,7 +60,7 @@ export type OrgPlan = {
   yearlyPriceRub: number;
   seats: number;
   projects: number;
-  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Интерпрайз» (enterprise). */
+  /** Уровень лимитов платформы: «Плюс» (pro), «Премиум» (team) или «Бизнес» (enterprise). */
   level: OrgPlanLevel;
   /** Месячный пул кредитов компании. */
   creditsPerMonth: number;
@@ -132,11 +132,11 @@ export type CompanyIncludedLimits = {
   imagesPerDay: number | null;
   webSearchesPerDay: number | null;
   customDomains: number;
-  /** SSO-вход — возможность тарифа «Интерпрайз». */
+  /** SSO-вход — возможность тарифа «Бизнес». */
   sso: boolean;
-  /** Журнал аудита — входит в «Интерпрайз». */
+  /** Журнал аудита — входит в «Бизнес». */
   auditLog: boolean;
-  /** Приоритетная поддержка — признак тарифа «Интерпрайз». */
+  /** Приоритетная поддержка — признак тарифа «Бизнес». */
   prioritySupport: boolean;
 };
 
@@ -168,7 +168,7 @@ export type CompanyBilling = {
   planId: string;
   planName: string;
   period: string;
-  /** Места по тарифу; 0 — без ограничения мест (уровень «Интерпрайз»). */
+  /** Места по тарифу; 0 — без ограничения мест (уровень «Бизнес»). */
   seats: number;
   projectsLimit: number;
   paidUntil: string | null;

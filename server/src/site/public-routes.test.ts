@@ -71,9 +71,14 @@ test("неизвестный адрес — 404, а не приложение", 
   assert.deepEqual(decidePublicRequest(SITE, "/blog/no-such-post/"), { kind: "notFound" });
 });
 
-test("главная — пререндеренная страница, /home ведёт 301 на неё, favicon обрабатывается отдельно", () => {
+test("главная — пререндеренная страница, /home ведёт 301 на неё, /app — шаблон кабинета, favicon обрабатывается отдельно", () => {
   assert.deepEqual(decidePublicRequest(SITE, "/"), { kind: "page", file: "index.html" });
   assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "page", file: "index.html" });
+  // `/app` — домашняя после входа: шаблон приложения, а не публичная страница и не 404.
+  assert.deepEqual(decidePublicRequest(SITE, "/app"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/app?tab=projects"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/app/"), { kind: "redirect", location: "/app" });
+  assert.deepEqual(decidePublicRequest(SITE, "/App?tab=projects"), { kind: "redirect", location: "/app?tab=projects" });
   assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "redirect", location: "/" });
   assert.deepEqual(decidePublicRequest(SITE, "/home/"), { kind: "redirect", location: "/" });
   assert.deepEqual(decidePublicRequest(SITE, "/Home?tab=projects"), { kind: "redirect", location: "/?tab=projects" });
@@ -89,7 +94,7 @@ test("главная — пререндеренная страница, /home в
     kind: "redirect",
     location: "https://nestdev.ru/?tab=projects",
   });
-  // Вход в «Интерпрайз» по ссылке из письма — страница приложения, а не 404.
+  // Вход в «Бизнес» по ссылке из письма — страница приложения, а не 404.
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise?token=abc"), { kind: "shell" });
   // Отдельная вкладка канваса — страница приложения, а не публичная страница и не 404.
@@ -105,6 +110,7 @@ test("главная — пререндеренная страница, /home в
 test("старый манифест без главной оставляет её шаблоном приложения, а /home всё равно ведёт на неё", () => {
   const old: PublicSite = { ...SITE, pages: new Set(["/blog"]) };
   assert.deepEqual(decidePublicRequest(old, "/"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(old, "/app"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(old, "/home"), { kind: "redirect", location: "/" });
 });
 

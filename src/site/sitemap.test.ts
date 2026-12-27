@@ -10,6 +10,7 @@ describe("sitemap", () => {
     }
     expect(xml).not.toContain("/login</loc>");
     expect(xml).not.toContain("/register</loc>");
+    expect(xml).not.toContain("nestdev.ru/home");
     expect(xml).not.toContain("alternativa");
   });
 

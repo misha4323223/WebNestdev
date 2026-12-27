@@ -152,7 +152,7 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
           const chosen = chosenPending && chosenId === plan.id;
           const enterprise = plan.id === "enterprise";
           const features = [...plan.features].map(feature => planFeatureFor(feature, plan, period));
-          // Шесть пунктов: у «Интерпрайза» в карточку помещаются все его отличия —
+          // Шесть пунктов: у «Бизнеса» в карточку помещаются все его отличия —
           // компании без лимита мест, SSO, журнал аудита, приоритетная поддержка и 32 000 кредитов.
           const shown = features.slice(0, 6);
           const salesHref = `mailto:nestdev@mail.ru?subject=${encodeURIComponent(t("billing.plan.salesSubject", { plan: plan.name }))}`;

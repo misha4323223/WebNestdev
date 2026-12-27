@@ -3,17 +3,17 @@ import { accountPlanFor } from "../billing/store.js";
 import { createLoginChallenge, isTotpEnabled } from "./user-totp.js";
 
 /**
- * Обязательный второй фактор для тарифа «Интерпрайз» (`enterprise`).
+ * Обязательный второй фактор для тарифа «Бизнес» (`enterprise`).
  *
  * Правила собраны в одном маленьком модуле, чтобы вход по паролю, подтверждение почты,
  * сброс пароля, OAuth/телефон и проверка существующей сессии не разошлись:
- *  • на активном «Интерпрайзе» без TOTP сессия не выдаётся — сначала настройка кода;
+ *  • на активном «Бизнесе» без TOTP сессия не выдаётся — сначала настройка кода;
  *  • с включённым TOTP вход всегда просит код (как и на остальных тарифах);
- *  • входы без второго фактора (Яндекс ID, VK ID, телефон) для «Интерпрайза» закрыты.
+ *  • входы без второго фактора (Яндекс ID, VK ID, телефон) для «Бизнеса» закрыты.
  */
 
 export const PASSWORDLESS_BLOCKED_MESSAGE =
-  "Для тарифа «Интерпрайз» войдите по почте и паролю, затем введите код двухфакторного входа.";
+  "Для тарифа «Бизнес» войдите по почте и паролю, затем введите код двухфакторного входа.";
 
 export function planRequiresTwoFactor(plan: PlanId): boolean {
   return plan === "enterprise";
@@ -34,7 +34,7 @@ export async function loginFactorStep(userId: string, now = Date.now()): Promise
 }
 
 /**
- * Активная сессия «Интерпрайза» без включённого TOTP не действует.
+ * Активная сессия «Бизнеса» без включённого TOTP не действует.
  * Так старая сессия, выданная до повышения тарифа, закрывается при первом же запросе.
  */
 export async function enterpriseSessionNeedsTwoFactor(userId: string): Promise<boolean> {
@@ -43,7 +43,7 @@ export async function enterpriseSessionNeedsTwoFactor(userId: string): Promise<b
   return !(await isTotpEnabled(userId));
 }
 
-/** Внешние входы (Яндекс ID, VK ID, телефон) обходят код, поэтому для «Интерпрайза» закрыты. */
+/** Внешние входы (Яндекс ID, VK ID, телефон) обходят код, поэтому для «Бизнеса» закрыты. */
 export async function enterpriseBlocksPasswordlessLogin(userId: string): Promise<boolean> {
   return planRequiresTwoFactor(await accountPlanFor(userId));
 }

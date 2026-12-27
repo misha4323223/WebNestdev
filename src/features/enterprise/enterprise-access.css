@@ -1,4 +1,4 @@
-/* Страница входа в «Интерпрайз» по ссылке из письма. */
+/* Страница входа в «Бизнес» по ссылке из письма. */
 .ent-page{min-height:100vh;background:radial-gradient(ellipse at 50% 0,#a46b2a24,transparent 46%),linear-gradient(180deg,#0b0c0e,#08090b);color:#f5f2ed;font-family:Inter,Arial,sans-serif;padding:0 0 56px}
 .ent-top{max-width:1040px;margin:0 auto;padding:20px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ent-brand img{height:34px;width:auto;display:block}

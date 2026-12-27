@@ -259,7 +259,7 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
       target: result.user.id,
       ip: request.ip,
     });
-    // Второй фактор проверяется и после подтверждения почты: «Интерпрайз» без TOTP
+    // Второй фактор проверяется и после подтверждения почты: «Бизнес» без TOTP
     // получает не сессию, а челлендж на настройку кода.
     const step = await loginFactorStep(result.user.id);
     if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
@@ -361,7 +361,7 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
       ip: request.ip,
       details: { revoked },
     });
-    // Новый пароль — это ещё не вход: на «Интерпрайзе» сессия появится только после TOTP.
+    // Новый пароль — это ещё не вход: на «Бизнесе» сессия появится только после TOTP.
     const step = await loginFactorStep(user.id);
     if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
     if(step.kind === "setup") return {twoFactorSetupRequired:true,challenge:step.challenge};
@@ -455,7 +455,7 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     }
     // Пароль верный. Если у аккаунта включён второй фактор, сессия ещё не выдаётся:
     // клиент получает короткоживущий челлендж и подтверждает вход кодом из аутентификатора.
-    // На «Интерпрайзе» без TOTP вместо сессии выдаётся челлендж на настройку кода.
+    // На «Бизнесе» без TOTP вместо сессии выдаётся челлендж на настройку кода.
     const step = await loginFactorStep(user.id);
     if(step.kind === "code") return {twoFactorRequired:true,challenge:step.challenge};
     if(step.kind === "setup") return {twoFactorSetupRequired:true,challenge:step.challenge};

@@ -46,7 +46,7 @@ test("Премиум открывает все возможности, вклю�
   });
 });
 
-test("Интерпрайз открывает компании и отделы", () => {
+test("Бизнес открывает компании и отделы", () => {
   assert.equal(planAllows("enterprise", "companyWorkspace"), true);
   assert.equal(planAllows("enterprise", "backgroundJobs"), true);
   assert.equal(requiredPlanFor("companyWorkspace"), "team");

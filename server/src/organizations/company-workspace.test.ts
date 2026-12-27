@@ -137,7 +137,7 @@ test("тариф компании уровня enterprise снимает лим�
     plans: [
       { id: "plus", name: "Плюс", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 5, projects: 6, level: "pro", creditsPerMonth: 8_000, active: true },
       { id: "premium", name: "Премиум", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 5, projects: 9, level: "team", creditsPerMonth: 16_000, active: true },
-      { id: "corp", name: "Интерпрайз", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise", creditsPerMonth: 32_000, active: true },
+      { id: "corp", name: "Бизнес", description: "", monthlyPriceRub: 0, yearlyPriceRub: 0, seats: 50, projects: 6, level: "enterprise", creditsPerMonth: 32_000, active: true },
     ],
   });
   const move = (billingPlanId: string) => updateOrganizationBilling(org.id, {

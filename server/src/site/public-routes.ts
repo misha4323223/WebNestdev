@@ -81,14 +81,18 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string, publicOrig
 
   // Один вариант косой черты и регистра на весь сайт: `/blog/` и `/Blog` — не отдельные страницы.
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  // `/home` — старый адрес главной панели после входа, отдельного документа у него нет.
-  // Без JavaScript это была бы вторая копия лендинга, поэтому 301 на публичную главную.
-  // В production publicOrigin задаёт `WEBNESTDEV_SITE_DOMAIN`: краулер и `curl -I` получают
-  // абсолютный Location https://nestdev.ru/. Само приложение после входа переписывает адрес
-  // на `/home` через history API.
+  // `/home` — старый адрес, отдельного документа у него нет. Без JavaScript это была бы
+  // вторая копия лендинга, поэтому 301 на публичную главную. В production publicOrigin задаёт
+  // `WEBNESTDEV_SITE_DOMAIN`: краулер и `curl -I` получают абсолютный Location https://nestdev.ru/.
   if (trimmed.toLowerCase() === "/home") {
     const origin = publicOrigin.trim().replace(/\/+$/, "");
     return { kind: "redirect", location: (origin ? origin : "") + "/" + query };
+  }
+  // `/app` — домашняя страница после входа. Отдельного публичного документа нет: отдаём
+  // шаблон приложения с noindex, а гостя клиент возвращает на лендинг. `/app/` и `/App`
+  // ведут на канонический адрес.
+  if (trimmed.toLowerCase() === "/app") {
+    return pathname === "/app" ? { kind: "shell" } : { kind: "redirect", location: "/app" + query };
   }
   if (!site.known) return { kind: "shell" };
 
@@ -99,7 +103,7 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string, publicOrig
   if (aliasTarget && site.pages.has(aliasTarget)) return { kind: "redirect", location: aliasTarget + query };
   // Главная без записи в манифесте (старая сборка) остаётся шаблоном приложения.
   // `/canvas/<id>` — отдельная вкладка канваса предпросмотра, тоже страница приложения.
-  // `/enterprise` — вход в «Интерпрайз» по ссылке из письма (`?token=...`): страница приложения.
+  // `/enterprise` — вход в «Бизнес» по ссылке из письма (`?token=...`): страница приложения.
   if (pathname === "/" || pathname === "/enterprise" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
     return { kind: "shell" };
   }

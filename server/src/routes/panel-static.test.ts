@@ -243,6 +243,13 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
     assert.equal(appHomeHead.statusCode, 301);
     assert.equal(appHomeHead.headers.location, "/?tab=projects");
     assert.equal(appHomeHead.body, "");
+
+    // `/app` — шаблон кабинета: 200, без кэша и с noindex. Гостя на главную возвращает клиент.
+    const cabinet = await app.inject({ method: "GET", url: "/app" });
+    assert.equal(cabinet.statusCode, 200);
+    assert.equal(cabinet.body, LANDING_PAGE);
+    assert.equal(cabinet.headers["x-robots-tag"], "noindex");
+    assert.match(String(cabinet.headers["cache-control"]), /no-store/);
   } finally {
     await app.close();
     await panel.cleanup();

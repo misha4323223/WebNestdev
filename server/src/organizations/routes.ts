@@ -77,8 +77,8 @@ function roleAllows(role: OrgRole, needed: "read" | "manage" | "owner"): boolean
 }
 
 /**
- * Компании и отделы входят в командный «Премиум» и «Интерпрайз»; в «Старте» и «Плюсе» их нет.
- * Отдельно пускаем по активному доступу к «Интерпрайзу», выданному по почте: он не меняет
+ * Компании и отделы входят в командный «Премиум» и «Бизнес»; в «Старте» и «Плюсе» их нет.
+ * Отдельно пускаем по активному доступу к «Бизнесу», выданному по почте: он не меняет
  * личный тариф, а только открывает компании, чтобы клиент сам выбрал тариф и выставил счёт.
  */
 async function requireCompanyWorkspace(request: FastifyRequest, reply: FastifyReply) {
@@ -241,7 +241,7 @@ export async function registerOrganizationRoutes(app: FastifyInstance) {
     const settings = await getCompanyBillingSettings();
     const limits = companyLimits(access.org, settings);
     const members = await listOrgMembers(id);
-    // Уровень «Интерпрайз» не ограничивает число мест: limits.seats === null.
+    // Уровень «Бизнес» не ограничивает число мест: limits.seats === null.
     if (limits.seats !== null && members.length >= limits.seats) {
       return reply.code(409).send({
         error: `На текущем тарифе доступно мест: ${limits.seats}. Чтобы добавить сотрудника, перейдите на тариф больше.`,

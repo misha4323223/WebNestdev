@@ -153,7 +153,7 @@ export async function registerVkRoutes(app: FastifyInstance) {
     try {
       const profile = await fetchVkProfile(accessToken, clientId);
       const user = await ensureVkAccount(profile);
-      // VK ID не запрашивает TOTP, поэтому для «Интерпрайза» такой вход закрыт.
+      // VK ID не запрашивает TOTP, поэтому для «Бизнеса» такой вход закрыт.
       if (await enterpriseBlocksPasswordlessLogin(user.id)) return redirect(reply, flow.frontendUrl, "two_factor_required");
       if (!(await attachSession(reply, user.id, request))) return redirect(reply, flow.frontendUrl, "blocked");
       return redirect(reply, flow.frontendUrl, "ok");

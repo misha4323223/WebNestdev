@@ -100,7 +100,7 @@ export const account = {
   "account.twofa.desc": "Подключите приложение-аутентификатор (Google Authenticator, Яндекс Ключ и другое). При входе по почте сервер попросит код.",
   "account.twofa.statusOn": "Включён · резервных кодов: {count}",
   "account.twofa.statusOff": "Выключен",
-  "account.twofa.required": "На тарифе «Интерпрайз» двухфакторный вход обязателен: отключить его нельзя.",
+  "account.twofa.required": "На тарифе «Бизнес» двухфакторный вход обязателен: отключить его нельзя.",
   "account.twofa.setup": "Подключить",
   "account.twofa.cancel": "Отмена",
   "account.twofa.scanHint": "Добавьте ключ в приложение-аутентификатор вручную или по ссылке, затем введите код из приложения.",
