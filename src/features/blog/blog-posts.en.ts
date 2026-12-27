@@ -12,7 +12,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "How to create a company, add teammates and shared projects, issue an invoice for a company or sole trader, and how a company spends its own credits.",
     cover: "/blog/companies.webp",
     tag: "Companies",
-    minutes: 8,
     date: "December 23, 2026",
     blocks: [
       { p: "Now NestDev fits not only individual work, but business too. Create a company, bring teammates together in one workspace, manage shared projects and pay for services by invoice." },
@@ -66,7 +65,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "How to turn on edit mode in the preview, select an element or area and send the agent a task without long descriptions.",
     cover: "/blog/editor.webp",
     tag: "Editor",
-    minutes: 5,
     date: "December 23, 2026",
     blocks: [
       { p: "Now you can show the agent exactly what to fix on the page: open the preview, click “Edit” and select an element or area. You do not have to explain in words where the block is — the selection and your comment become a task for the agent." },
@@ -107,7 +105,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "How to invite teammates, what owners, editors and viewers can do, and how NestDev prevents conflicts when saving files.",
     cover: "/blog/collaboration.webp",
     tag: "Collaboration",
-    minutes: 7,
     date: "December 20, 2026",
     blocks: [
       { p: "You can work on a project in NestDev together. The owner invites teammates, and they open the same project: they see the files, the conversation with the agent, tasks and the preview. Each person has their own role, and the server checks permissions on every action." },
@@ -151,7 +148,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "Websites, games, 2D and 3D graphics, frontend and backend — what you can create and what happens after development.",
     cover: "/blog/build.webp",
     tag: "Overview",
-    minutes: 6,
     date: "December 20, 2026",
     blocks: [
       { p: "NestDev is a workspace for building digital projects with an AI agent. You describe the task, the agent writes code, works with the project files and helps develop it from the first idea to a finished product. You see the result in the preview right away and can make changes as the work goes." },
@@ -220,7 +216,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "What goes into a release, how the version history works and what is needed for your own domain.",
     cover: "/blog/publish.webp",
     tag: "Publishing",
-    minutes: 6,
     date: "December 20, 2026",
     blocks: [
       { p: "When the project is ready, you can publish it on the NestDev platform and make it available to visitors." },
@@ -292,7 +287,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "How to show the first draft before publishing and send a preview link without an account.",
     cover: "/blog/draft-approval.webp",
     tag: "Workflow",
-    minutes: 4,
     date: "December 18, 2026",
     blocks: [
       { p: "You do not have to start with a finished site. The first draft is the main screen and the section structure: it is cheaper to redo than a built project, and the client already sees the direction." },
@@ -333,7 +327,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "Git, clouds, domains, databases and app services — what a connection gives you and how keys are stored.",
     cover: "/blog/connectors.webp",
     tag: "Integrations",
-    minutes: 6,
     date: "December 16, 2026",
     blocks: [
       { p: "Integrations let you connect external services to your NestDev account and use their capabilities while building projects. To connect one, add an access key or connection details to the matching form once." },
@@ -395,7 +388,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "How Start, Plus, Premium and Enterprise differ, what each plan includes, which company features each plan has, and how storage, the database and credits are counted.",
     cover: "/blog/nestdev-hosting.webp",
     tag: "Plans",
-    minutes: 8,
     date: "December 14, 2026",
     blocks: [
       { p: "The plan determines the available resources of the whole account, not of a single site. Project, storage, database, credit and connection limits are counted across all your projects in NestDev." },
@@ -519,7 +511,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "What the automatic check sees after a build, which defects it catches and what stays with you.",
     cover: "/blog/check.webp",
     tag: "How it works",
-    minutes: 6,
     date: "December 12, 2026",
     blocks: [
       { p: "After a build the agent can open the project preview in a browser and check how the page actually looks and works. The report is based on the rendered page, not only on the file contents." },
@@ -576,7 +567,6 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     summary: "When you need a database, how project data is stored and what protects keys, passwords and environment variables.",
     cover: "/blog/own-cloud.webp",
     tag: "Data",
-    minutes: 6,
     date: "December 10, 2026",
     blocks: [
       { p: "A landing page, a business-card site or a blog usually does not need a database: texts, images and other materials can live directly in the project files." },

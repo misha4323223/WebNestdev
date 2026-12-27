@@ -51,7 +51,6 @@ export const legal = {
   "blog.brandSection": "Блог",
   "blog.backToApp": "В приложение",
   "blog.read": "Читать",
-  "blog.minutes": "{minutes} мин",
   "blog.all": "Все материалы",
   "blog.related": "Читайте также",
   "blog.ctaTitle": "Попробовать в NestDev",

@@ -444,7 +444,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             {latestPosts.map(post => <a className="lp-post-card" key={post.slug} href={blogPath(post.slug)}>
               <img src={post.cover} width="1392" height="752" alt="" loading="lazy"/>
               <span className="lp-post-body">
-                <span className="lp-post-tag">{post.tag} · {post.minutes} мин</span>
+                <span className="lp-post-tag">{post.tag}</span>
                 <strong>{post.title}</strong>
                 <span className="lp-post-more">Читать <span aria-hidden="true">→</span></span>
               </span>

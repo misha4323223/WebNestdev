@@ -4884,8 +4884,6 @@ button,textarea{font:inherit}button{color:inherit}
 .blog-crumbs a:hover{color:#e6ebf0;border-bottom-color:rgba(204,195,178,.4)}
 .blog-post-head h1{margin:0;font-size:clamp(27px,4.4vw,40px);line-height:1.1;letter-spacing:-.035em;font-weight:650;color:#f2f5f8;text-wrap:balance}
 .blog-post-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;color:#79838f;font-size:10.5px}
-/* Дата и время чтения разделены волоском: строка метаданных читается как подпись, а не как список. */
-.blog-post-time{display:inline-flex;align-items:center;gap:5px;padding-left:14px;border-left:1px solid rgba(204,195,178,.16)}
 /* height:auto обязателен: без него HTML-атрибут height="752" задаёт высоту рамки, обложка
    вытягивается в портрет, а object-fit срезает у картинки левый и правый край. */
 .blog-post-cover{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;margin:20px 0 28px;border:1px solid var(--line-warm);border-radius:18px;background:#0a0d10;box-shadow:0 22px 54px rgba(0,0,0,.38)}

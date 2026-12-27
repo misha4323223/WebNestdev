@@ -52,7 +52,6 @@ export const legal: Partial<Record<MessageKey, string>> = {
   "blog.brandSection": "Blog",
   "blog.backToApp": "Back to the app",
   "blog.read": "Read",
-  "blog.minutes": "{minutes} min",
   "blog.all": "All posts",
   "blog.related": "Read also",
   "blog.ctaTitle": "Try it in NestDev",

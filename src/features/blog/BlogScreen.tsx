@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from "react";
-import { ArrowLeft, ArrowUpRight, Clock } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
@@ -145,7 +145,6 @@ function BlogArticle({ post, posts, linkProps }: {
       <h1>{post.title}</h1>
       <div className="blog-post-meta">
         <time dateTime={blogDateIso(post.date) ?? undefined}>{post.date}</time>
-        <span className="blog-post-time"><Clock size={11}/> {t("blog.minutes", { minutes: post.minutes })}</span>
       </div>
     </header>
 
