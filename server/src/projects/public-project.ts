@@ -11,7 +11,6 @@ export type ProjectMembership = {
   accessRole: ProjectRole;
   shared: boolean;
   ownerId: string;
-  ownerEmail: string | null;
   organizationId: string | null;
   organizationName: string | null;
 };
@@ -25,7 +24,6 @@ export type PublicProject = {
   accessRole: ProjectRole;
   shared: boolean;
   ownerId: string;
-  ownerEmail: string | null;
   organizationId: string | null;
   organizationName: string | null;
   /** Whether the workspace has a backup snapshot; the key itself stays on the server. */

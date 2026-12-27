@@ -11,7 +11,7 @@ import { BROWSER_VIEWPORTS, readBrowserViewport } from "./browser-viewport.js";
 import { runBrowserScenario as runScenario } from "./browser-scenario/engine.js";
 import { browserScenarioDescription, browserScenarioParameters, browserRuntimeParameters } from "./browser-scenario/schema.js";
 import {
-  MAX_RUNTIME_MS,
+  browserRuntimeTimeoutMs,
   briefList,
   classifyRuntimeFailures,
   loadAndSettle,
@@ -215,8 +215,9 @@ async function loadDoor(
       }
     });
 
-    const runtimeDeadline = setTimeout(() => void page.close().catch(() => undefined), MAX_RUNTIME_MS);
-    const response = await loadAndSettle(page, url);
+    const runtimeTimeout = browserRuntimeTimeoutMs();
+    const runtimeDeadline = setTimeout(() => void page.close().catch(() => undefined), runtimeTimeout);
+    const response = await loadAndSettle(page, url, { timeoutMs: runtimeTimeout });
     const rendered = await readPageEvidence(page);
     const html = await page.content();
     clearTimeout(runtimeDeadline);

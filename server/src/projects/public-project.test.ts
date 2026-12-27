@@ -29,7 +29,6 @@ const membership = {
   accessRole: "owner" as const,
   shared: false,
   ownerId: "u1",
-  ownerEmail: null,
   organizationId: null,
   organizationName: null,
 };
@@ -38,7 +37,7 @@ test("публичный проект не содержит ключ бэкап�
   const view = publicProject(base, membership) as unknown as Record<string, unknown>;
   assert.equal(view.hasSnapshot, true);
   assert.equal(view.icon, "globe");
-  for (const hidden of ["snapshotKey", "snapshotAt", "userId", "node", "workspaceBytes", "workspaceMode", "workspaceEpoch", "github"]) {
+  for (const hidden of ["snapshotKey", "snapshotAt", "userId", "node", "workspaceBytes", "workspaceMode", "workspaceEpoch", "github", "ownerEmail"]) {
     assert.equal(view[hidden], undefined, hidden + " не должен попадать в ответ");
   }
 });

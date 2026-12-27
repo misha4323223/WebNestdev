@@ -5,7 +5,7 @@ import { rememberScreen } from "./screen";
 import type { ChatMessage, FileEntry, PlanState, PreviewState } from "./types";
 
 export type ProjectRole="owner"|"editor"|"viewer";
-export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string;/** Роль текущего пользователя в проекте (совместный доступ). */accessRole?:ProjectRole;/** Проект принадлежит компании или другому аккаунту и открыт по приглашению. */shared?:boolean;ownerId?:string;ownerEmail?:string|null;/** Компания проекта: её название показывает список, `null` — проект личный. */organizationId?:string|null;organizationName?:string|null};
+export type Project={id:string;name:string;/** Тип продукта, выбранный как иконка: `globe`, `bot` и т.д. */icon?:string;createdAt:string;updatedAt:string;/** Роль текущего пользователя в проекте (совместный доступ). */accessRole?:ProjectRole;/** Проект принадлежит компании или другому аккаунту и открыт по приглашению. */shared?:boolean;ownerId?:string;/** Компания проекта: её название показывает список, `null` — проект личный. */organizationId?:string|null;organizationName?:string|null};
 /** Одна точка истории проекта: коммит, к которому можно вернуться. */
 export type ChangeCheckpoint={
   sha:string;

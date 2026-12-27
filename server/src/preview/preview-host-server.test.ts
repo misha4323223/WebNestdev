@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request as httpRequest, type Server } from "node:http";
+import { gzipSync } from "node:zlib";
 import { connect, createServer as createTcpServer } from "node:net";
 import { createPreviewHostServer, describePreviewHostServer, previewAccess, requestCookies, forwardableHeaders, startPreviewHostServer, stopPreviewHostServer, type PreviewHostDeps } from "./preview-host-server.js";
 import { previewHostTarget } from "./preview-host.js";
@@ -292,6 +293,35 @@ test("страница приложения получает мост выбор
   } finally {
     await door.close();
     await site.close();
+  }
+});
+
+test("сжатый ответ приложения отдаётся распакованным и без content-encoding", async () => {
+  const script = "console.log('bundle ok');";
+  const server = createServer((request, response) => {
+    if (request.url === "/bundle.js") {
+      const compressed = gzipSync(Buffer.from(script));
+      response.writeHead(200, { "content-type": "application/javascript", "content-encoding": "gzip", "content-length": String(compressed.length) });
+      response.end(compressed);
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end("<!doctype html><html><body>ok</body></html>");
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  const door = await doorWith(depsFor(port));
+  try {
+    const response = await ask(door.port, "/bundle.js", { cookie: PREVIEW_TICKET_COOKIE + "=ticket:" + PROJECT, "accept-encoding": "gzip" });
+    assert.equal(response.status, 200);
+    // `fetch` распаковал тело; заголовок сжатия не должен дойти до браузера, иначе он получит
+    // ERR_CONTENT_DECODING_FAILED на уже распакованном теле.
+    assert.equal(response.headers["content-encoding"], undefined);
+    assert.equal(response.body, script);
+  } finally {
+    await door.close();
+    await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
 

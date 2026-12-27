@@ -128,7 +128,7 @@ test("роли, приглашения, присутствие, версия ф�
   assert.ok(shared);
   assert.equal(shared.accessRole, "editor");
   assert.equal(shared.shared, true);
-  assert.equal(shared.ownerEmail, owner.email);
+  assert.equal(shared.ownerEmail, undefined, "почта владельца не попадает в JSON проекта");
   // Внутренние поля проекта не уходят в браузер: ключ бэкапа, узел, размер workspace.
   for (const hidden of ["snapshotKey", "snapshotAt", "userId", "node", "workspaceBytes", "workspaceEpoch", "workspaceMode", "github"]) {
     assert.equal(shared[hidden], undefined, "поле " + hidden + " не должно приходить в списке проектов");
@@ -138,6 +138,7 @@ test("роли, приглашения, присутствие, версия ф�
   assert.equal(viewerDetail.statusCode, 200);
   assert.equal(viewerDetail.json().accessRole, "viewer");
   assert.equal(viewerDetail.json().ownerId, owner.id);
+  assert.equal(viewerDetail.json().ownerEmail, undefined, "почта владельца не попадает в карточку проекта");
   assert.equal(viewerDetail.json().snapshotKey, undefined);
   assert.equal(viewerDetail.json().hasSnapshot, false);
 

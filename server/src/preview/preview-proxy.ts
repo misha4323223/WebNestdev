@@ -180,6 +180,10 @@ export const HOP_BY_HOP_HEADERS = new Set(["host", "connection", "content-length
 export function sanitizedPreviewHeaders(source: Headers) {
   const headers = new Headers(source);
   for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
+  // `fetch` (undici) уже распаковал тело по `content-encoding`, но оставляет заголовок как был.
+  // Если передать его браузеру вместе с распакованным телом, браузер пробует распаковать ещё раз
+  // и отвечает `ERR_CONTENT_DECODING_FAILED` — так ломался бандл Metro в кадре предпросмотра.
+  headers.delete("content-encoding");
   headers.delete("x-frame-options");
   headers.delete("content-security-policy");
   // Живой предпросмотр — это всегда последняя версия проекта: страница, перезагруженная в панели,

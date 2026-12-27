@@ -386,9 +386,11 @@ button,textarea{font:inherit}button{color:inherit}
 .message-worked-toggle:hover{color:#e1dbcf}
 .message-worked-chevron{flex:none;transform:rotate(-90deg);transition:transform .15s ease}
 .message-worked-toggle[aria-expanded="true"] .message-worked-chevron{transform:none}
-/* На телефоне «Работал …» у свёрнутой работы стоит над раскрытыми действиями и не переезжает
-   вниз к окончательному ответу. На широком экране эта кнопка не нужна: там её рисует строка ответа. */
-.run-worked-toggle{display:none}
+/* «Работал …» у свёрнутой работы стоит над раскрытыми действиями и окончательным ответом на
+   всех экранах; строку ответа она не дублирует (кнопка внутри ответа скрыта ниже). */
+.run-worked-toggle{display:inline-flex}
+.message-content .message-worked-toggle{display:none}
+@media(min-width:651px){.run-worked-toggle{display:flex;width:fit-content;max-width:760px;margin:6px auto 2px}}
 .agent-plan-bar{height:3px;background:#1a1f26}
 .plan-approve{max-width:760px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-10px auto 10px;padding:10px 11px;border:1px solid #493c25;border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(180deg,#1d170e,#16120c)}
 .plan-approve>div{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -2228,8 +2230,6 @@ button,textarea{font:inherit}button{color:inherit}
   /* Прежние правки ленты и поля ввода — только для телефона. */
   .message-content{display:flex;flex-direction:column}
   .message-worked{order:-1;margin:0 0 5px}
-  .message-content .message-worked-toggle{display:none}
-  .run-worked-toggle{display:inline-flex}
   .message-actions .message-action{width:24px;padding:0;justify-content:center}
   .message-actions .message-action span{display:none}
   .composer textarea{height:52px}

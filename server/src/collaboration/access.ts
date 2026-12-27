@@ -1,6 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { requireUser } from "../auth/auth.js";
-import { getUser } from "../auth/auth-store.js";
 import { getProject, listProjects, type Project } from "../project-store.js";
 import { listOrganizationProjectsForUser, listOrganizationsForUser } from "../organizations/store.js";
 import { projectBillingSubject } from "../organizations/subject.js";
@@ -97,8 +96,6 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
       accessRole: mode === "readonly" ? "viewer" : "owner",
       shared: false,
       ownerId: project.userId,
-      // Свой email пользователь и так знает; поле нужно панели только у чужого проекта.
-      ownerEmail: null,
       organizationId: null,
       organizationName: null,
     }));
@@ -110,12 +107,10 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     seen.add(project.id);
     const mode = await organizationProjectMode(project.id);
     if (mode === "billing_only") continue;
-    const projectOwner = await getUser(project.userId).catch(() => null);
     result.push(publicProject(project, {
       accessRole: mode === "readonly" ? "viewer" : membership.role,
       shared: true,
       ownerId: project.userId,
-      ownerEmail: projectOwner?.email ?? null,
       organizationId: null,
       organizationName: null,
     }));
@@ -130,13 +125,11 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     seen.add(project.id);
     const mode = await organizationProjectMode(project.id);
     if (mode === "billing_only") continue;
-    const projectOwner = await getUser(project.userId).catch(() => null);
     const companyRole: ProjectRole = link.role === "member" ? "editor" : "owner";
     result.push(publicProject(project, {
       accessRole: mode === "readonly" ? "viewer" : companyRole,
       shared: true,
       ownerId: project.userId,
-      ownerEmail: projectOwner?.email ?? null,
       organizationId: link.orgId,
       organizationName: orgNames.get(link.orgId) ?? null,
     }));

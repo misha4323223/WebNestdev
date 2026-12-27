@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
-import { findUserByEmail, getUser } from "../auth/auth-store.js";
+import { findUserByEmail } from "../auth/auth-store.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
 import { createProject, createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { appendOrgAudit, attachOrgProject, getOrgMember, getOrganization, getOrganizationProject, listOrgProjects } from "../organizations/store.js";
@@ -94,14 +94,12 @@ export function conversationSummaries(conversations:Conversation[],limit=CONVERS
 async function projectView(projectId: string, ownerId: string, role: ProjectRole, archived = false) {
   const project = await getProject(projectId);
   if (!project) return null;
-  const owner = role === "owner" ? null : await getUser(ownerId).catch(() => null);
   const link = await getOrganizationProject(projectId).catch(() => null);
   const org = link ? await getOrganization(link.orgId).catch(() => null) : null;
   const base = publicProject(project, {
     accessRole: role,
     shared: Boolean(link) || role !== "owner",
     ownerId,
-    ownerEmail: owner?.email ?? null,
     organizationId: link?.orgId ?? null,
     organizationName: org?.name ?? null,
   });
@@ -197,7 +195,7 @@ export async function registerProjectRoutes(app:FastifyInstance){
     const limit=limitsForPlan(plan).projects;
     try{
       const created=await createProjectWithinLimit(body.name??"Новый проект",undefined,user.id,limit);
-      return reply.code(201).send(publicProject(created,{accessRole:"owner",shared:false,ownerId:created.userId,ownerEmail:null,organizationId:null,organizationName:null}));
+      return reply.code(201).send(publicProject(created,{accessRole:"owner",shared:false,ownerId:created.userId,organizationId:null,organizationName:null}));
     }catch(error){
       if(error instanceof ProjectLimitError)return reply.code(403).send({error:error.message,code:"PROJECT_LIMIT_REACHED",limit:error.limit,used:error.used,plan});
       throw error;

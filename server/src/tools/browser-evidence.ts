@@ -1,6 +1,15 @@
 import type { Page } from "playwright";
 
-export const MAX_RUNTIME_MS = 20_000;
+/**
+ * Сколько времени браузерной проверке даётся на одну страницу. Первый запрос к dev-серверу
+ * (Metro, Vite) бывает дольше 20 секунд: бандл собирается на лету, и проверка падала по
+ * таймауту, хотя приложение работает. Предел меняется `BROWSER_RUNTIME_TIMEOUT_MS`.
+ */
+export function browserRuntimeTimeoutMs() {
+  const raw = Number(process.env.BROWSER_RUNTIME_TIMEOUT_MS);
+  if (!Number.isFinite(raw) || raw < 1_000) return 45_000;
+  return Math.min(120_000, Math.floor(raw));
+}
 /**
  * Сколько символов видимого текста возвращается модели. Раньше обе проверки не возвращали ничего,
  * что описывает *содержимое* страницы: модель получала список ошибок и скриншот в base64, который
@@ -136,7 +145,7 @@ export async function loadAndSettle(
 ) {
   // Один дедлайн на goto + networkidle + settle: иначе загрузка с опросом API могла занять
   // 20 секунд, а потом ещё столько же ждать «тишины» уже после истечения timeoutMs шага.
-  const deadline = Date.now() + Math.max(1, options.timeoutMs ?? MAX_RUNTIME_MS);
+  const deadline = Date.now() + Math.max(1, options.timeoutMs ?? browserRuntimeTimeoutMs());
   const remaining = () => Math.max(1, deadline - Date.now());
   const response = await page.goto(url, {
     waitUntil: "domcontentloaded",

@@ -200,7 +200,7 @@ export function HomeRail(props: HomeRailProps) {
                 {!(renaming === project.id && (!project.shared || (project.organizationId && project.accessRole === "owner"))) && <dl className="rail-project-info">
                   {project.organizationId
                     ? <><dt>{t("org.projects.companyBadge", { name: project.organizationName ?? "" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : project.accessRole === "owner" ? "collaboration.role.owner" : "collaboration.role.editor")}</dd></>
-                    : project.shared && <><dt>{t("collaboration.panel.ownerIs", { email: project.ownerEmail ?? "—" })}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor")}</dd></>}
+                    : project.shared && <><dt>{t("collaboration.role.owner")}</dt><dd className="rail-project-muted">{t(project.accessRole === "viewer" ? "collaboration.role.viewer" : "collaboration.role.editor")}</dd></>}
                   <dt>{t("home.rail.project.type")}</dt>
                   <dd title={typeLabel}>{typeLabel}</dd>
                   <dt>{t("home.rail.project.updated")}</dt>
