@@ -19,6 +19,8 @@ export const files: Partial<Record<MessageKey, string>> = {
   "files.deleteAria": "Delete {name}",
   "files.emptyFiltered": "Nothing found",
   "files.empty": "The folder is empty",
+  "files.group.packager": "Packager files",
+  "files.group.config": "Config files",
   "files.change.added": "Created by the agent",
   "files.change.modified": "Changed by the agent",
   "files.change.deleted": "Deleted by the agent",

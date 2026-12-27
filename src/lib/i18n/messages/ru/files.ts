@@ -18,6 +18,8 @@ export const files = {
   "files.deleteAria": "Удалить {name}",
   "files.emptyFiltered": "Ничего не нашлось",
   "files.empty": "Папка пуста",
+  "files.group.packager": "Файлы пакетов",
+  "files.group.config": "Файлы конфигурации",
   "files.change.added": "Создан агентом",
   "files.change.modified": "Изменён агентом",
   "files.change.deleted": "Удалён агентом",
