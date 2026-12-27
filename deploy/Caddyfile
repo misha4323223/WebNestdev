@@ -44,6 +44,16 @@ import /etc/caddy/custom/*.caddy
 
 	encode zstd gzip
 
+	# RFC 7231: ответ 426 на обычный GET /ws должен нести Upgrade: websocket. reverse_proxy
+	# Caddy снимает hop-by-hop заголовки у обычных ответов, поэтому возвращаем их только
+	# для /ws с кодом 426; рукопожатие 101 и остальные ответы не трогаем.
+	@ws_upgrade_required path /ws /ws/*
+	header @ws_upgrade_required {
+		match status 426
+		Upgrade websocket
+		Connection Upgrade
+	}
+
 	# API панели. По умолчанию отвечает локальный контейнер этой ноды — как раньше.
 	# Маршрут выбирается в удалённой админке: GET/PUT /api/admin/nodes/panel-api-route
 	# (docs/ADMIN_API.md). API пишет общий файл panel-api.map в каталог caddy-custom, таймер
