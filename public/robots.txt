@@ -5,7 +5,6 @@ Allow: /
 Disallow: /api/
 Allow: /api/showcase/sites
 Disallow: /ws
-Disallow: /home
 
 # ИИ-поиск и ассистенты: Google (AI Overviews, Gemini), Яндекс (Нейро и Алиса), ChatGPT,
 # Claude, Perplexity и другие. Группа нужна отдельно: боты с собственным именем не читают
@@ -33,7 +32,6 @@ Allow: /
 Disallow: /api/
 Allow: /api/showcase/sites
 Disallow: /ws
-Disallow: /home
 
 # Метки кампаний не создают отдельных адресов: Яндекс чистит их сам, не теряя разметку.
 Clean-param: utm_source&utm_medium&utm_campaign&utm_content&utm_term&yclid&gclid /

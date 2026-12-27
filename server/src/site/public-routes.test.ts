@@ -77,6 +77,18 @@ test("главная — пререндеренная страница, /home в
   assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "redirect", location: "/" });
   assert.deepEqual(decidePublicRequest(SITE, "/home/"), { kind: "redirect", location: "/" });
   assert.deepEqual(decidePublicRequest(SITE, "/Home?tab=projects"), { kind: "redirect", location: "/?tab=projects" });
+  assert.deepEqual(decidePublicRequest(SITE, "/home", "https://nestdev.ru"), {
+    kind: "redirect",
+    location: "https://nestdev.ru/",
+  });
+  assert.deepEqual(decidePublicRequest(SITE, "/home/", "https://nestdev.ru/"), {
+    kind: "redirect",
+    location: "https://nestdev.ru/",
+  });
+  assert.deepEqual(decidePublicRequest(SITE, "/Home?tab=projects", "https://nestdev.ru"), {
+    kind: "redirect",
+    location: "https://nestdev.ru/?tab=projects",
+  });
   // Вход в «Интерпрайз» по ссылке из письма — страница приложения, а не 404.
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise?token=abc"), { kind: "shell" });

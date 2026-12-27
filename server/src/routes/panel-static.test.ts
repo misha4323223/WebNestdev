@@ -114,6 +114,38 @@ async function prerenderedPanel() {
 }
 
 /**
+ * В production `WEBNESTDEV_SITE_DOMAIN` задаёт домен панели: `/home` ведёт на абсолютный
+ * `https://nestdev.ru/`, как ждёт краулер и проверка `curl -I https://nestdev.ru/home`.
+ */
+test("with WEBNESTDEV_SITE_DOMAIN /home redirects to the absolute public URL", async () => {
+  const previous = process.env.WEBNESTDEV_SITE_DOMAIN;
+  process.env.WEBNESTDEV_SITE_DOMAIN = "nestdev.ru";
+  const panel = await prerenderedPanel();
+  const app = await panelApp(panel.dir);
+  try {
+    for (const [url, location] of [
+      ["/home", "https://nestdev.ru/"],
+      ["/home/", "https://nestdev.ru/"],
+      ["/Home?tab=projects", "https://nestdev.ru/?tab=projects"],
+      ["/home/?utm_source=test", "https://nestdev.ru/?utm_source=test"],
+    ] as const) {
+      const response = await app.inject({ method: "GET", url });
+      assert.equal(response.statusCode, 301, url);
+      assert.equal(response.headers.location, location, url);
+    }
+    const head = await app.inject({ method: "HEAD", url: "/home/" });
+    assert.equal(head.statusCode, 301);
+    assert.equal(head.headers.location, "https://nestdev.ru/");
+    assert.equal(head.body, "");
+  } finally {
+    await app.close();
+    await panel.cleanup();
+    if (previous === undefined) delete process.env.WEBNESTDEV_SITE_DOMAIN;
+    else process.env.WEBNESTDEV_SITE_DOMAIN = previous;
+  }
+});
+
+/**
  * Адрес страницы отдаётся своим документом без JavaScript, `/blog/` и `/Blog` ведут на канонический
  * адрес, а несуществующий путь получает 404 со страницей, а не 200 с приложением.
  */

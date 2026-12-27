@@ -70,7 +70,7 @@ function canonicalPath(site: PublicSite, pathname: string): string | null {
   return site.pages.has(lower) ? lower : null;
 }
 
-export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDecision {
+export function decidePublicRequest(site: PublicSite, rawUrl: string, publicOrigin = ""): PanelDecision {
   const withoutHash = rawUrl.split("#")[0] ?? rawUrl;
   const queryAt = withoutHash.indexOf("?");
   const pathname = queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt);
@@ -83,8 +83,13 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   // `/home` — старый адрес главной панели после входа, отдельного документа у него нет.
   // Без JavaScript это была бы вторая копия лендинга, поэтому 301 на публичную главную.
-  // Само приложение после входа переписывает адрес на `/home` через history API.
-  if (trimmed.toLowerCase() === "/home") return { kind: "redirect", location: "/" + query };
+  // В production publicOrigin задаёт `WEBNESTDEV_SITE_DOMAIN`: краулер и `curl -I` получают
+  // абсолютный Location https://nestdev.ru/. Само приложение после входа переписывает адрес
+  // на `/home` через history API.
+  if (trimmed.toLowerCase() === "/home") {
+    const origin = publicOrigin.trim().replace(/\/+$/, "");
+    return { kind: "redirect", location: (origin ? origin : "") + "/" + query };
+  }
   if (!site.known) return { kind: "shell" };
 
   const canonical = canonicalPath(site, trimmed);

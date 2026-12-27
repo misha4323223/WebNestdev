@@ -31,6 +31,13 @@ import { decidePublicRequest,loadPublicSite,type PublicSite } from "../site/publ
 /** Ответы пререндеренных публичных страниц: их нельзя обрабатывать как документ панели. */
 const publicPageReplies = new WeakSet<FastifyReply>();
 
+/** Публичный origin панели из WEBNESTDEV_SITE_DOMAIN: абсолютный Location для /home в production. */
+function publicSiteOrigin() {
+  const configured = (process.env.WEBNESTDEV_SITE_DOMAIN ?? "").trim().replace(/\/+$/, "");
+  if (!configured) return "";
+  return /^https?:\/\//i.test(configured) ? configured : "https://" + configured;
+}
+
 export async function registerPanelFiles(app: FastifyInstance, rootDir: string): Promise<boolean> {
   if (!existsSync(rootDir)) return false;
   const site = loadPublicSite(rootDir);
@@ -60,7 +67,7 @@ export async function registerPanelFiles(app: FastifyInstance, rootDir: string):
     if (request.method !== "GET" && request.method !== "HEAD") return;
     const url = request.raw.url ?? "";
     if (url.startsWith("/api")) return;
-    const decision = decidePublicRequest(site, url);
+    const decision = decidePublicRequest(site, url, publicSiteOrigin());
     if (decision.kind === "redirect") {
       // HEAD получает тот же 301 и Location, но без тела: краулер и мониторинг видят тот же адрес.
       if (request.method === "HEAD") return reply.code(301).header("location", decision.location).send();

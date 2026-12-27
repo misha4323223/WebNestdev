@@ -66,13 +66,17 @@ describe("robots.txt для ИИ-поиска", () => {
     for (const bot of ["Google-Extended", "Google-Agent", "YandexAdditional", "OAI-SearchBot", "ChatGPT-User", "GPTBot", "Claude-SearchBot", "Claude-User", "ClaudeBot", "PerplexityBot"]) {
       expect(lines, bot).toContain("User-agent: " + bot);
     }
-    for (const rule of ["Allow: /", "Disallow: /api/", "Allow: /api/showcase/sites", "Disallow: /ws", "Disallow: /home"]) {
+    for (const rule of ["Allow: /", "Disallow: /api/", "Allow: /api/showcase/sites", "Disallow: /ws"]) {
       expect(lines, rule).toContain(rule);
     }
   });
 
   it("основная группа и sitemap на месте", () => {
-    expect(publicRobots).toContain("User-agent: *\nAllow: /\nDisallow: /api/\nAllow: /api/showcase/sites\nDisallow: /ws\nDisallow: /home");
+    expect(publicRobots).toContain("User-agent: *\nAllow: /\nDisallow: /api/\nAllow: /api/showcase/sites\nDisallow: /ws");
     expect(publicRobots).toContain("Sitemap: https://nestdev.ru/sitemap.xml");
+  });
+
+  it("не закрывает /home: он ведёт 301 на главную, а не является отдельной страницей", () => {
+    expect(publicRobots).not.toContain("Disallow: /home");
   });
 });
