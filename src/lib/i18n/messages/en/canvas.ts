@@ -13,7 +13,7 @@ export const canvas = {
   "canvas.sending": "Sending…",
   "canvas.sendHint": "Ctrl+Enter to send",
   "canvas.cancel": "Clear selection",
-  "canvas.sent": "Task sent to the agent — it will appear in the chat input in the workspace",
+  "canvas.sent": "Task sent to the agent",
   "canvas.sendFailed": "Could not send the task",
   "canvas.openTab": "Open in a new tab",
   "canvas.editor.eyebrow": "CANVAS",

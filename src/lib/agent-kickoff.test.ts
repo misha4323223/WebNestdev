@@ -41,4 +41,29 @@ describe("agent-kickoff", () => {
     expect(shown.text).toBe("Шаблон «Лендинг»");
     expect(shown.internal).toBe(true);
   });
+
+  it("прячет селектор, координаты и снимок задачи из канваса и оставляет только просьбу", () => {
+    const prompt = [
+      "Задача из канваса предпросмотра: пользователь выделил элемент на живой странице.",
+      "Страница: / · окно 1280×800",
+      "Селектор: section.hero > button.cta",
+      "Место на экране: x=40, y=120, 180×44",
+      "Скриншот участка: .webnestdev/screenshots/canvas-1.png (можно открыть через image.view)",
+      "",
+      "Что сделать: Сделай кнопку крупнее",
+    ].join("\n");
+    const shown = publicUserMessage(prompt);
+    expect(shown.text).toBe("Сделай кнопку крупнее");
+    expect(shown.internal).toBe(false);
+    expect(shown.attachments).toEqual([]);
+    expect(shown.text).not.toContain("Селектор");
+    expect(shown.text).not.toContain("Скриншот");
+  });
+
+  it("без просьбы задача из канваса показывает текст по умолчанию", () => {
+    const full = publicUserMessage("Задача из канваса предпросмотра: пользователь выделил элемент.\n\nЧто сделать:   ");
+    expect(full.text).toBe("Исправь выделенное место.");
+    const cut = publicUserMessage("Задача из канваса предпросмотра: пользователь выделил…");
+    expect(cut.text).toBe("Исправь выделенное место.");
+  });
 });

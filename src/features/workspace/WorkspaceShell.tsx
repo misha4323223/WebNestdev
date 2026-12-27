@@ -63,7 +63,7 @@ export function WorkspaceShell({onHome,onAgentState,active=true}:{onHome:()=>voi
   // Живые события проекта: чужое сообщение или шаг агента сразу обновляет открытый чат,
   // список чатов и состояние совместной работы — без перезагрузки страницы.
   const [conversationRevision,setConversationRevision]=useState(0);
-  // Задача из канваса предпросмотра: панель агента забирает ожидающие задачи в поле ввода.
+  // Задача из канваса предпросмотра: панель агента сразу забирает ожидающие задачи и запускает агента.
   // Счётчик, а не сама задача: если чат ещё не открыт, задача ждёт на сервере до его открытия.
   const [canvasTaskRevision,setCanvasTaskRevision]=useState(0);
   const refreshCollaboration=collaboration.refresh;

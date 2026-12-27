@@ -9,6 +9,7 @@ import { companyRestrictedReason } from "../organizations/billing.js";
 import { companyLimits } from "../organizations/billing-state.js";
 import { getCompanyBillingSettings } from "../organizations/billing-settings.js";
 import { isProjectIcon } from "../project-icon.js";
+import { canvasPromptComment } from "../canvas/prompt.js";
 import type { Conversation } from "../project-store.js";
 import { limitsForPlan } from "../account/plans.js";
 import { accountPlanFor } from "../billing/store.js";
@@ -35,6 +36,11 @@ function firstLine(value:string|undefined,max:number){
   return text.length>max?text.slice(0,max)+"…":text;
 }
 
+/** Текст реплики для списка чатов: у задачи канваса видна только просьба, без селектора и координат. */
+function readableMessage(content:string|undefined){
+  return content===undefined?undefined:canvasPromptComment(content)??content;
+}
+
 /**
  * The chat list answers "which sessions does this project have", so it carries a label
  * and a short preview instead of the stored turns: a long run holds hundreds of tool
@@ -50,8 +56,8 @@ export function conversationSummaries(conversations:Conversation[],limit=CONVERS
       id:conversation.id,
       projectId:conversation.projectId,
       title:conversation.title,
-      label:firstLine(firstUser?.content,80)||conversation.title,
-      preview:firstLine(last?.content,120),
+      label:firstLine(readableMessage(firstUser?.content),80)||conversation.title,
+      preview:firstLine(readableMessage(last?.content),120),
       messageCount:visible.length,
       createdAt:conversation.createdAt,
       updatedAt:conversation.updatedAt,

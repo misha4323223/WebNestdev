@@ -32,6 +32,7 @@ import { SupportButton } from "../support/SupportDialog";
 import { takeAgentStart } from "../../lib/agent-start";
 import { AGENT_COMPOSE_EVENT,AGENT_DRAFT_EVENT } from "../../lib/agent-compose";
 import { claimCanvasTask,listPendingCanvasTasks } from "../../lib/canvas-api";
+import { canvasTaskComment } from "../../lib/canvas-prompt";
 import { looksLikeProjectUpload,PROJECT_ANALYSIS_TAIL,publicUserMessage,transcriptMessages } from "../../lib/agent-kickoff";
 import { copyText } from "../../lib/clipboard";
 import { parseTaskList } from "../../lib/task-parse";
@@ -1190,33 +1191,37 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   /**
    * Задачи из канваса предпросмотра. Сервер хранит их до открытия чата, а живое событие
    * `canvas.task` приходит счётчиком. Забираем ожидающие задачи по одной (`claim`), чтобы
-   * задача не вставилась в два открытых чата, и дописываем текст в поле ввода — человек
-   * дополняет его или отправляет сам. Если чат ещё не открыт, задача ждёт на сервере.
+   * задача не досталась двум открытым чатам, и сразу запускаем агента: пока он занят, задача
+   * встаёт в очередь. В поле ввода она не попадает — там человек писал бы поверх скрытого
+   * текста с селектором и координатами. В переписке видна только его просьба. Если чат ещё
+   * не открыт, задача ждёт на сервере.
    */
-  const draftOwnerRefForCanvas=draftOwnerRef;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: canvasTaskRevision, loaded and conversationId are triggers; helpers write the composer through refs
+  const canvasTargetRef=useRef({projectId,conversationId,blocked:Boolean(readOnly||operationBlocked)});
+  canvasTargetRef.current={projectId,conversationId,blocked:Boolean(readOnly||operationBlocked)};
+  const canvasMountedRef=useRef(true);
   useEffect(()=>{
-    if(!loaded||readOnly||!projectId)return;
+    canvasMountedRef.current=true;
+    return ()=>{canvasMountedRef.current=false};
+  },[]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: canvasTaskRevision, loaded and conversationId are triggers; the task is sent through composeRef
+  useEffect(()=>{
+    if(!loaded||readOnly||operationBlocked||!projectId)return;
     const targetConversation=conversationId;
-    let live=true;
-    const insertPrompt=(prompt:string)=>{
-      const existing=readDraft(targetConversation).trim();
-      writeDraft(targetConversation,existing?existing+"\n\n"+prompt:prompt);
-      if(draftOwnerRefForCanvas.current===targetConversation)draftRef.current(prompt);
-    };
     void listPendingCanvasTasks(projectId)
       .then(async ({tasks})=>{
         for(const task of tasks){
-          if(!live&&draftOwnerRefForCanvas.current!==targetConversation)return;
           try{
             const claimed=await claimCanvasTask(projectId,task.id);
-            insertPrompt(claimed.task.prompt);
+            // Пока задача забиралась, панель могла уйти в другой чат или стать только для
+            // чтения: тогда запуск не начинаем, чтобы задача не ушла не туда.
+            const target=canvasTargetRef.current;
+            if(!canvasMountedRef.current||target.blocked||target.projectId!==projectId||target.conversationId!==targetConversation)return;
+            composeRef.current(claimed.task.prompt);
           }catch{/* задачу уже забрал другой чат или она исчезла */}
         }
       })
       .catch(()=>undefined);
-    return ()=>{live=false};
-  },[loaded,readOnly,projectId,conversationId,canvasTaskRevision]);
+  },[loaded,readOnly,operationBlocked,projectId,conversationId,canvasTaskRevision]);
 
   // The model is a project setting, so the composer reads it instead of assuming one;
   // it shows the same model the runtime picks: the project one, or the platform default.
@@ -2168,7 +2173,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     if(!loaded||uploading)return;
     const shown=publicUserMessage(content);
     if(shown.internal)return;
-    const item:QueuedMessage={id:nextId(),text:shown.text,attachments:attachmentsOfUserMessage(content)};
+    // Задачу из канваса отправляем исходным текстом: в переписке видна просьба, но модели
+    // снова нужны селектор, координаты и снимок. Остальные реплики уходят тем, что видно.
+    const text=canvasTaskComment(content)!==null?content:shown.text;
+    const item:QueuedMessage={id:nextId(),text,attachments:attachmentsOfUserMessage(content)};
     setNotice("");
     if(running){
       queueRef.current=[...queueRef.current,item];

@@ -3,6 +3,22 @@ import type { CanvasSelection } from "./types.js";
 /** Комментарий не обязателен: без него задача всё равно понятна агенту. */
 export const DEFAULT_CANVAS_COMMENT = "Исправь выделенное место.";
 
+/** Начало задачи из канваса: по нему сообщение узнаётся в переписке и в списке чатов. */
+export const CANVAS_PROMPT_PREFIX = "Задача из канваса предпросмотра:";
+
+/**
+ * Короткая просьба человека из задачи канваса — строка «Что сделать: …» без селектора,
+ * координат, HTML и пути к снимку. null значит, что сообщение не из канваса; у обрезанного
+ * текста без просьбы возвращается просьба по умолчанию, чтобы служебное начало не попало
+ * в название чата.
+ */
+export function canvasPromptComment(raw: string): string | null {
+  const text = raw.trim();
+  if (!text.startsWith(CANVAS_PROMPT_PREFIX)) return null;
+  const match = /^Задача из канваса предпросмотра:[\s\S]*?Что сделать:\s*([\s\S]*)$/.exec(text);
+  return (match?.[1] ?? "").trim() || DEFAULT_CANVAS_COMMENT;
+}
+
 /**
  * Текст задачи для агента. Собирается на сервере из проверенного выделения, а не приходит
  * готовым из браузера: так в историю чата попадает одинаковая понятная структура.
@@ -17,7 +33,7 @@ export function buildCanvasPrompt(input: {
   const page = selection.page;
   const lines: string[] = [];
   lines.push(
-    "Задача из канваса предпросмотра: пользователь выделил " +
+    CANVAS_PROMPT_PREFIX + " пользователь выделил " +
       (selection.kind === "area" ? "область экрана" : "элемент") +
       " на живой странице.",
   );

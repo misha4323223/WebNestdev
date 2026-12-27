@@ -49,3 +49,20 @@ test("the picker is bounded and keeps the newest chats the store ordered first",
   assert.equal(summaries.length, 5);
   assert.equal(summaries[0].id, "c0");
 });
+
+test("a canvas task is labelled and previewed by the request, not by the selector and coordinates", () => {
+  const prompt = [
+    "Задача из канваса предпросмотра: пользователь выделил элемент на живой странице.",
+    "Страница: / · окно 1280×800",
+    "Селектор: section.hero > button.cta",
+    "Скриншот участка: .webnestdev/screenshots/canvas-1.png (можно открыть через image.view)",
+    "",
+    "Что сделать: Сделай кнопку крупнее",
+  ].join("\n");
+  const [summary] = conversationSummaries([conversation({
+    id: "c4",
+    messages: [{ role: "user", content: prompt }],
+  })]);
+  assert.equal(summary.label, "Сделай кнопку крупнее");
+  assert.equal(summary.preview, "Сделай кнопку крупнее");
+});

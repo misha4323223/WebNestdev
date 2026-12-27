@@ -1,4 +1,5 @@
 import type { ChatMessage } from "./types";
+import { canvasTaskComment } from "./canvas-prompt";
 
 /**
  * Первое сообщение агенту для нового проекта.
@@ -132,6 +133,10 @@ export function transcriptMessages(messages: ChatMessage[]): ChatMessage[] {
 
 export function publicUserMessage(raw: string): PublicMessage {
   const text = raw.trim();
+  // Задача из канваса: человек видит только свою просьбу, а селектор, координаты и снимок
+  // остаются в тексте сообщения для агента и в переписке не показываются.
+  const canvasComment = canvasTaskComment(text);
+  if (canvasComment !== null) return { text: canvasComment, internal: false, attachments: [] };
   if (/^Разверни проект по квизу\./.test(text)) return { text: "Развернуть проект по выбранным параметрам", internal: false, attachments: [] };
   if (/^Продолжи развёртывание по квизу\./.test(text)) return { text: "Продолжить развёртывание", internal: false, attachments: [] };
   if (/^План утверждён\./.test(text)) return { text: "План утверждён — начинаю разработку", internal: true, attachments: [] };

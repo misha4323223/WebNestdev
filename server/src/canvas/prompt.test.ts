@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCanvasPrompt, DEFAULT_CANVAS_COMMENT } from "./prompt.js";
+import { buildCanvasPrompt, canvasPromptComment, DEFAULT_CANVAS_COMMENT } from "./prompt.js";
 import type { CanvasSelection } from "./types.js";
 
 function selection(overrides: Partial<CanvasSelection> = {}): CanvasSelection {
@@ -60,4 +60,16 @@ test("задача по области перечисляет размер, се
   assert.match(prompt, /Элементы в области: h2\.title, p\.lead, button\.cta/);
   assert.match(prompt, /Текст в области: Заголовок · Описание · Купить/);
   assert.match(prompt, /Что сделать: Сделай блок выше$/);
+});
+
+test("короткая просьба из задачи канваса не содержит селектора, координат и снимка", () => {
+  const prompt = buildCanvasPrompt({
+    comment: "Сделай кнопку крупнее",
+    selection: selection(),
+    screenshotPath: ".webnestdev/screenshots/canvas-1.png",
+  });
+  assert.equal(canvasPromptComment(prompt), "Сделай кнопку крупнее");
+  assert.equal(canvasPromptComment(buildCanvasPrompt({ comment: "  ", selection: selection() })), DEFAULT_CANVAS_COMMENT);
+  assert.equal(canvasPromptComment("Задача из канваса предпросмотра: пользователь выделил…"), DEFAULT_CANVAS_COMMENT);
+  assert.equal(canvasPromptComment("Сделай кнопку крупнее"), null);
 });

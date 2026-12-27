@@ -137,4 +137,32 @@ describe("MessageRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Редактировать: вернуть текст в поле ввода" }));
     expect(editUserMessage).toHaveBeenCalledWith(0, "Сделай кнопку");
   });
+
+  it("показывает задачу из канваса только просьбой, а контекст оставляет для агента", () => {
+    const copyAnswer = vi.fn();
+    const resendUserMessage = vi.fn();
+    const editUserMessage = vi.fn();
+    const raw = [
+      "Задача из канваса предпросмотра: пользователь выделил элемент на живой странице.",
+      "Страница: / · окно 1280×800",
+      "Селектор: section.hero > button.cta",
+      "Место на экране: x=40, y=120, 180×44",
+      "Скриншот участка: .webnestdev/screenshots/canvas-1.png (можно открыть через image.view)",
+      "",
+      "Что сделать: Сделай кнопку крупнее",
+    ].join("\n");
+    const { container } = render(<MessageRow {...rowProps({
+      message: { role: "user", content: raw },
+      handlers: messageHandlers({ copyAnswer, resendUserMessage, editUserMessage }),
+    })}/>);
+    expect(screen.getByText("Сделай кнопку крупнее")).toBeTruthy();
+    expect(container.textContent).not.toContain("Селектор");
+    expect(container.textContent).not.toContain("Скриншот");
+    fireEvent.click(screen.getByRole("button", { name: "Скопировать сообщение" }));
+    expect(copyAnswer).toHaveBeenCalledWith(0, "Сделай кнопку крупнее");
+    fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение ещё раз" }));
+    expect(resendUserMessage).toHaveBeenCalledWith(0, raw);
+    fireEvent.click(screen.getByRole("button", { name: "Редактировать: вернуть текст в поле ввода" }));
+    expect(editUserMessage).toHaveBeenCalledWith(0, raw);
+  });
 });

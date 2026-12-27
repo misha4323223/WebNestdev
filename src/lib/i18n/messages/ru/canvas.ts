@@ -13,7 +13,7 @@ export const canvas = {
   "canvas.sending": "Передаём…",
   "canvas.sendHint": "Ctrl+Enter — передать",
   "canvas.cancel": "Снять выделение",
-  "canvas.sent": "Задача передана агенту — она появится в поле ввода в рабочей области",
+  "canvas.sent": "Задача передана агенту",
   "canvas.sendFailed": "Не удалось передать задачу",
   "canvas.openTab": "Открыть в новой вкладке",
   "canvas.editor.eyebrow": "КАНВАС",
