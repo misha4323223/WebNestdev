@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Fastify from "fastify";
@@ -41,8 +41,13 @@ async function setApp() {
   };
 }
 
-test("список файлов скрывает секретные env-файлы и не кэшируется", async () => {
+test("список файлов скрывает секретные env-файлы, .git и .webnestdev и не кэшируется", async () => {
   const { app, projectId, headers } = await setApp();
+  const root = sandboxRootPath(projectId);
+  await mkdir(path.join(root, ".git"), { recursive: true });
+  await writeFile(path.join(root, ".git", "config"), "[core]\n");
+  await mkdir(path.join(root, ".webnestdev", "screenshots"), { recursive: true });
+  await writeFile(path.join(root, ".webnestdev", "screenshots", "shot.png"), "png");
   try {
     const response = await app.inject({
       method: "GET",
@@ -52,9 +57,22 @@ test("список файлов скрывает секретные env-файл
     assert.equal(response.statusCode, 200);
     const names = response.json().files.map((file: { name: string }) => file.name);
     assert.ok(names.includes("src.ts"));
-    assert.ok(names.includes(".env.example"));
+    assert.ok(names.includes(".env.example"), ".env.example остаётся обычным файлом");
     assert.ok(!names.includes(".env.local"));
+    assert.ok(!names.includes(".git"), "история git скрыта из дерева");
+    assert.ok(!names.includes(".webnestdev"), "служебная папка платформы скрыта из дерева");
     assert.match(String(response.headers["cache-control"]), /no-store/);
+
+    const gitListing = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/files?path=.git", headers });
+    assert.equal(gitListing.statusCode, 404, "прямой листинг .git закрыт");
+    const serviceListing = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/files?path=.webnestdev/screenshots", headers });
+    assert.equal(serviceListing.statusCode, 404, "прямой листинг .webnestdev закрыт");
+
+    const gitFile = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/file?path=.git/config", headers });
+    assert.equal(gitFile.statusCode, 403);
+    assert.doesNotMatch(gitFile.body, /\[core\]/);
+    const shotFile = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/file?path=.webnestdev/screenshots/shot.png", headers });
+    assert.equal(shotFile.statusCode, 403);
   } finally { await app.close(); }
 });
 
@@ -177,5 +195,33 @@ test("прямое открытие секретного файла — 403 бе
     });
     assert.equal(template.statusCode, 200);
     assert.match(template.json().content, /PUBLIC_VALUE/);
+  } finally { await app.close(); }
+});
+
+test("загрузка из чата отклоняет путь, .. и ведущую точку с 400 Invalid file name", async () => {
+  const { app, projectId, headers } = await setApp();
+  const root = sandboxRootPath(projectId);
+  try {
+    for (const name of ["testdir/x", "/etc/x", "../x", "..", ".hidden", "a\\b"]) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/projects/" + projectId + "/upload",
+        headers,
+        payload: { name, data: Buffer.from("hi").toString("base64") },
+      });
+      assert.equal(response.statusCode, 400, name);
+      assert.deepEqual(response.json(), { error: "Invalid file name" });
+    }
+    await assert.rejects(() => stat(path.join(root, "uploads")), /ENOENT/, "ни один файл не создан");
+
+    const ok = await app.inject({
+      method: "POST",
+      url: "/api/projects/" + projectId + "/upload",
+      headers,
+      payload: { name: "report.pdf", data: Buffer.from("hi").toString("base64") },
+    });
+    assert.equal(ok.statusCode, 200);
+    assert.equal(ok.json().name, "report.pdf");
+    assert.match(ok.json().path, /^uploads\/[a-z0-9]+-report\.pdf$/);
   } finally { await app.close(); }
 });

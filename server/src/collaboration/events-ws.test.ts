@@ -7,7 +7,8 @@ import WebSocket from "ws";
 
 /**
  * Живой канал совместной работы: подписка через `/ws?projectId=...` проверяет доступ и
- * доставляет события проекта только его участникам. Запуск агента здесь не нужен.
+ * доставляет события проекта только его участникам. Первое сообщение обязано нести
+ * короткоживущий тикет, выданный `/api/ws-ticket` по cookie сессии.
  */
 const root = await mkdtemp(path.join(tmpdir(), "wnd-collab-ws-"));
 process.env.WEBNESTDEV_STORAGE = "json";
@@ -39,6 +40,17 @@ function cookieForSession(sessionId: string) {
   return "webnestdev_session=" + sessionId;
 }
 
+async function ticketFor(cookieHeader: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/ws-ticket",
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.match(String(response.headers["cache-control"]), /no-store/);
+  return response.json().ticket as string;
+}
+
 function openSocket(projectId: string, cookieHeader: string): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket("ws://127.0.0.1:" + port + "/ws?projectId=" + encodeURIComponent(projectId), {
@@ -46,6 +58,12 @@ function openSocket(projectId: string, cookieHeader: string): Promise<WebSocket>
     });
     socket.once("open", () => resolve(socket));
     socket.once("error", reject);
+  });
+}
+
+function nextClose(socket: WebSocket) {
+  return new Promise<{ code: number; reason: string }>(resolve => {
+    socket.once("close", (code, reason) => resolve({ code, reason: String(reason) }));
   });
 }
 
@@ -71,11 +89,14 @@ test("участник подписывается на события проек
   const owner = await createUser("ws-owner@example.test", "user-password-123");
   const project = await createProject("Общий проект", undefined, owner.id);
   const session = await createSession(owner.id);
-  const socket = await openSocket(project.id, cookieForSession(session.id));
+  const cookieHeader = cookieForSession(session.id);
+  const ticket = await ticketFor(cookieHeader);
+  const socket = await openSocket(project.id, cookieHeader);
   try {
-    socket.send(JSON.stringify({ type: "collab.ping" }));
+    socket.send(JSON.stringify({ type: "collab.ping", ticket }));
     assert.equal((await nextMessage(socket, message => message.type === "collab.pong")).type, "collab.pong");
 
+    // Тикет нужен только в первом сообщении; дальше сокет уже проверен.
     socket.send(JSON.stringify({ type: "collab.subscribe", projectId: project.id }));
     const subscribed = await nextMessage(socket, message => message.type === "collab.subscribed");
     assert.equal(subscribed.projectId, project.id);
@@ -98,14 +119,44 @@ test("чужой аккаунт не может подписаться на со
   const stranger = await createUser("ws-stranger@example.test", "user-password-123");
   const project = await createProject("Закрытый проект", undefined, owner.id);
   const session = await createSession(stranger.id);
-  const socket = await openSocket(project.id, cookieForSession(session.id));
+  const cookieHeader = cookieForSession(session.id);
+  const ticket = await ticketFor(cookieHeader);
+  const socket = await openSocket(project.id, cookieHeader);
   try {
     const errorPromise = nextMessage(socket, message => message.type === "collab.error");
-    socket.send(JSON.stringify({ type: "collab.subscribe", projectId: project.id }));
+    socket.send(JSON.stringify({ type: "collab.subscribe", projectId: project.id, ticket }));
     const error = await errorPromise;
     assert.equal(error.code, "NOT_FOUND");
     assert.equal(projectEventSubscriberCount(project.id), 0);
   } finally {
     socket.close();
+  }
+});
+
+test("без тикета или с чужим тикетом сокет закрывается до подписки", async () => {
+  const owner = await createUser("ws-owner3@example.test", "user-password-123");
+  const stranger = await createUser("ws-stranger3@example.test", "user-password-123");
+  const project = await createProject("Проект с тикетом", undefined, owner.id);
+  const ownerCookie = cookieForSession((await createSession(owner.id)).id);
+  const strangerCookie = cookieForSession((await createSession(stranger.id)).id);
+  const strangerTicket = await ticketFor(strangerCookie);
+
+  const unauthenticated = await app.inject({ method: "POST", url: "/api/ws-ticket" });
+  assert.equal(unauthenticated.statusCode, 401, "тикет не выдаётся без cookie сессии");
+
+  for (const [label, ticket] of [["без тикета", undefined], ["с чужим тикетом", strangerTicket]] as const) {
+    const socket = await openSocket(project.id, ownerCookie);
+    try {
+      const errorPromise = nextMessage(socket, message => message.type === "error");
+      const closePromise = nextClose(socket);
+      socket.send(JSON.stringify({ type: "collab.subscribe", projectId: project.id, ...(ticket ? { ticket } : {}) }));
+      const error = await errorPromise;
+      assert.equal(error.code, "WS_TICKET_REQUIRED", label);
+      const closed = await closePromise;
+      assert.equal(closed.code, 1008, label);
+      assert.equal(projectEventSubscriberCount(project.id), 0, label);
+    } finally {
+      socket.close();
+    }
   }
 });

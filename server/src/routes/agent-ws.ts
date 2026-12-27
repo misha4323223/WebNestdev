@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { RawData } from "ws";
 import { z } from "zod";
 import { AgentRuntime } from "../agent-runtime.js";
@@ -18,6 +18,7 @@ import { positiveInt } from "../concurrency.js";
 import { isShuttingDown } from "../lifecycle.js";
 import { PLATFORM_BUSY_CODE, PLATFORM_BUSY_MESSAGE, PLATFORM_PAUSED_MESSAGE, startWaitActivity } from "../agent/wait-activity.js";
 import { roleForProject } from "../collaboration/access-core.js";
+import { mintWsTicket, verifyWsTicket, wsTicketTtlMs } from "../auth/ws-ticket.js";
 import { publishProjectEvent, subscribeProjectEvents } from "../collaboration/events.js";
 import { getProjectOperation, operationBusyMessage, tryAcquireProjectOperation, type OperationLease } from "../collaboration/presence.js";
 
@@ -107,16 +108,32 @@ export function requestErrorMessage(error:unknown):string{
   return error instanceof Error?error.message:String(error);
 }
 
+function normalizedOrigin(value:string){
+  const trimmed=value.trim();
+  if(!trimmed)return "";
+  try{return new URL(trimmed).origin}catch{return trimmed.replace(/\/+$/,"")}
+}
+/** Парный адрес с `www.` или без него: панель доступна как nestdev.ru и www.nestdev.ru. */
+function wwwAlias(origin:string){
+  try{
+    const url=new URL(origin);
+    if(url.protocol!=="https:"&&url.protocol!=="http:")return "";
+    const host=url.hostname.startsWith("www.")?url.hostname.slice(4):"www."+url.hostname;
+    return url.protocol+"//"+host+(url.port?":"+url.port:"");
+  }catch{return ""}
+}
 // Mirrors the HTTP CORS rule in index.ts: in development the browser origin varies
 // (localhost, LAN IP, hosted preview domain), so any origin is accepted unless
 // WEBNESTDEV_ALLOWED_ORIGINS pins a list. Production always uses the list.
 function allowedOrigin(origin:string|undefined){
-  if(!origin)return true;
   const production=process.env.NODE_ENV==="production";
-  const configured=process.env.WEBNESTDEV_ALLOWED_ORIGINS;
-  if(!production&&!configured)return true;
-  const allowed=(configured??"").split(",").map(value=>value.trim()).filter(Boolean);
-  return allowed.includes(origin);
+  const configured=(process.env.WEBNESTDEV_ALLOWED_ORIGINS??"").split(",").map(normalizedOrigin).filter(Boolean);
+  // В разработке без списка источников рукопожатие из localhost/панели проходит как раньше.
+  if(!configured.length)return !production;
+  if(!origin||origin==="null")return false;
+  const candidate=normalizedOrigin(origin);
+  if(configured.includes(candidate))return true;
+  return configured.some(item=>wwwAlias(item)===candidate||wwwAlias(candidate)===item);
 }
 
 /**
@@ -139,13 +156,44 @@ export function newUserMessages(stored:ChatMessage[],incoming:{role:string;conte
   return result;
 }
 
+/** A plain HTTP request to `/ws` is not a WebSocket handshake. */
+function isWebSocketUpgrade(request:FastifyRequest){
+  const upgrade=String(request.headers.upgrade??"").trim().toLowerCase();
+  const connection=String(request.headers.connection??"").toLowerCase();
+  return upgrade==="websocket"&&connection.split(",").some(part=>part.trim()==="upgrade");
+}
+
 export async function registerAgentWebSocket(app:FastifyInstance,runtime=new AgentRuntime()){
-  app.get("/ws",{websocket:true},(socket,request)=>{
+  /** Короткоживущий тикет для первого сообщения сокета: same-origin API, только по cookie. */
+  app.post("/api/ws-ticket",async(request,reply)=>{
+    const user=await getCurrentUser(request);
+    if(!user)return reply.code(401).send({error:"Требуется вход в аккаунт"});
+    reply.header("cache-control","no-store");
+    return {ticket:mintWsTicket(user.id),expiresInMs:wsTicketTtlMs()};
+  });
+  app.get("/ws",{
+    websocket:true,
+    // RFC 7231: без заголовка Upgrade это не рукопожатие — отвечаем 426 с Upgrade,
+    // а не 404/500. Клиенты WebSocket шлют Upgrade: websocket и попадают в обработчик.
+    onRequest:async(request,reply)=>{
+      if(!isWebSocketUpgrade(request)){
+        reply.header("Upgrade","websocket").header("Connection","Upgrade");
+        return reply.code(426).send({error:"Требуется WebSocket",code:"UPGRADE_REQUIRED"});
+      }
+      // CSWSH: браузер прикладывает cookie сессии к рукопожатию с любого сайта, поэтому чужой
+      // Origin получает 403 до upgrade, а не 101 с последующим закрытием уже открытого сокета.
+      if(!allowedOrigin(request.headers.origin)){
+        reply.header("Connection","close");
+        return reply.code(403).send({error:"Источник запроса не разрешён",code:"ORIGIN_FORBIDDEN"});
+      }
+    },
+  },(socket,request)=>{
     if(!allowedOrigin(request.headers.origin)){
       socket.close(1008,"Источник запроса не разрешён");
       return;
     }
     let running=false,closed=false; let controller:AbortController|null=null; let idleAborted=false; let leaseAborted=false; let runUserId="";
+    let ticketVerified=false;
     let operationLease:OperationLease|null=null;
     let runConversationId="";
     let collabProjectId="",collabConversationId="";
@@ -185,8 +233,25 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
     });
     socket.on("message",async (raw:RawData)=>{
       if(closed)return;
-      let early:{type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown}|null=null;
-      try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown}}catch{}
+      let early:{type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown;ticket?:unknown}|null=null;
+      try{early=JSON.parse(raw.toString()) as {type?:string;request?:unknown;hidden?:unknown;projectId?:unknown;conversationId?:unknown;ticket?:unknown}}catch{}
+      // Первое сообщение обязано нести тикет, выданный same-origin API по cookie: одной cookie
+      // недостаточно (CSWSH), а чужой Origin уже отсечён до upgrade. Дальше сокет доверяет
+      // этой проверке до самого закрытия.
+      if(!ticketVerified){
+        const user=await getCurrentUser(request);
+        if(!user){
+          safeSend({type:"error",error:"Требуется вход в аккаунт",code:"UNAUTHENTICATED"});
+          try{socket.close(1008,"Требуется вход в аккаунт")}catch{}
+          closed=true;return;
+        }
+        if(!verifyWsTicket(early?.ticket,user.id)){
+          safeSend({type:"error",error:"Требуется токен подключения. Обновите страницу.",code:"WS_TICKET_REQUIRED"});
+          try{socket.close(1008,"WS_TICKET_REQUIRED")}catch{}
+          closed=true;return;
+        }
+        ticketVerified=true;
+      }
       // Старый клиент мог присылать видимость вкладки: запуск теперь переживает любой обрыв
       // сокета, поэтому сообщение не занимает запуск и просто пропускается.
       if(early?.type==="agent.visibility")return;

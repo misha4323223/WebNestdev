@@ -1,6 +1,6 @@
 import { Fragment,useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } from "react";
 import { AlertTriangle,ArrowDownToLine,Eye,EyeOff,ExternalLink,FileText,KeyRound,ListPlus,Paperclip,Play,RotateCcw,Send,ShieldCheck,Sparkles,Square,X } from "lucide-react";
-import { createAgentSocket } from "../../lib/agent-socket";
+import { createAgentSocket, fetchWsTicket } from "../../lib/agent-socket";
 import { apiJson } from "../../lib/api";
 import { addProjectTasks,answerProjectQuestion,cancelProjectSecret,getConversation,getConversationStatus,getProjectChanges,listPendingProjectSecrets,projectAssetUrl,rollbackProjectChanges,saveConversationPlan,skipProjectQuestion,stopConversationRun,submitProjectSecret,uploadProjectFile,type Conversation,type PendingProjectSecret,type ProjectChanges } from "../../lib/project-api";
 import { deleteUploadedMedia,uploadProjectMedia } from "../../lib/media-api";
@@ -1640,9 +1640,16 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // receiving a handshake response" без ошибки, поэтому считаем и close.
       socket.addEventListener("close",()=>drop());
       socket.addEventListener("open",()=>{
-        opened=true;
-        setReconnect(null);
-        socket.send(JSON.stringify({type:"agent.run",request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{})}}));
+        // Тикет на первое сообщение: без него сервер закроет сокет кодом WS_TICKET_REQUIRED.
+        void fetchWsTicket().then(ticket=>{
+          if(closedByUsRef.current||socketRef.current!==socket||socket.readyState!==WebSocket.OPEN)return;
+          opened=true;
+          setReconnect(null);
+          socket.send(JSON.stringify({type:"agent.run",ticket,request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{})}}));
+        }).catch(()=>{
+          // Не получили тикет — закрываем сокет: close handler повторит попытку или покажет ошибку.
+          try{socket.close()}catch{}
+        });
       },{once:true});
 
       /**

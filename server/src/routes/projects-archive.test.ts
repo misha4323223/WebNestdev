@@ -141,6 +141,18 @@ test("архивный проект отвечает 202 с jobId, а стату
       jobId: job.id,
       error: null,
     });
+
+    const detailed = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/restore/status", headers });
+    assert.equal(detailed.statusCode, 200);
+    const details = detailed.json();
+    assert.equal(details.restoring, true);
+    assert.equal(details.jobId, job.id);
+    assert.equal(details.state, "downloading");
+    assert.equal(details.phase, "downloading");
+    assert.equal(details.bytesDone, 400);
+    assert.equal(details.bytesTotal, 1000);
+    assert.equal(typeof details.startedAt, "string");
+    assert.equal(details.finishedAt, null);
   } finally {
     release();
     await app.close();
@@ -176,6 +188,39 @@ test("во время restore параллельные /changes получают
     }
   } finally {
     release();
+    await app.close();
+  }
+});
+
+test("восстановление ограничено тремя запросами в час на проект", async () => {
+  const { app, projectId, headers } = await appWithProject();
+  try {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await app.inject({ method: "POST", url: "/api/projects/" + projectId + "/restore", headers });
+      assert.equal(response.statusCode, 200, "без архива это 200, но запрос считается");
+    }
+    const blocked = await app.inject({ method: "POST", url: "/api/projects/" + projectId + "/restore", headers });
+    assert.equal(blocked.statusCode, 429);
+    assert.equal(blocked.json().code, "RESTORE_RATE_LIMITED");
+    assert.ok(Number(blocked.headers["retry-after"]) > 0);
+    assert.ok(blocked.json().retryAfter > 0);
+
+    const status = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/restore/status", headers });
+    assert.equal(status.statusCode, 200, "лимит не мешает следить за статусом");
+    assert.equal(status.json().restoring, false);
+    assert.equal(status.json().state, null);
+    assert.equal(status.json().jobId, null);
+  } finally {
+    await app.close();
+  }
+});
+
+test("статус восстановления доступен только участнику проекта", async () => {
+  const { app, projectId, otherHeaders } = await appWithProject();
+  try {
+    const response = await app.inject({ method: "GET", url: "/api/projects/" + projectId + "/restore/status", headers: otherHeaders });
+    assert.equal(response.statusCode, 404);
+  } finally {
     await app.close();
   }
 });

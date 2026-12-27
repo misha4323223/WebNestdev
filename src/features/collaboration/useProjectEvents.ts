@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { createAgentSocket } from "../../lib/agent-socket";
+import { createAgentSocket, fetchWsTicket } from "../../lib/agent-socket";
 
 export type ProjectEvent = {
   type: string;
@@ -54,11 +54,18 @@ export function useProjectEvents(projectId: string, active: boolean, onEvent: (e
       socket = ws;
       ws.addEventListener("open", () => {
         if (stopped) { try { ws.close(1000, "detach"); } catch {} return; }
-        attempt = 0;
-        ws.send(JSON.stringify({ type: "collab.subscribe", projectId }));
-        pingTimer = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "collab.ping" }));
-        }, PING_MS);
+        // Первое сообщение обязано нести короткоживущий тикет, иначе сервер закроет сокет.
+        void fetchWsTicket().then(ticket => {
+          if (stopped || socket !== ws || ws.readyState !== WebSocket.OPEN) return;
+          attempt = 0;
+          ws.send(JSON.stringify({ type: "collab.subscribe", projectId, ticket }));
+          pingTimer = window.setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "collab.ping" }));
+          }, PING_MS);
+        }).catch(() => {
+          // Тикет не выдан (сеть или сессия): закрываем сокет, reconnect решит, пробовать ли снова.
+          try { ws.close(); } catch {}
+        });
       });
       ws.addEventListener("close", event => {
         if (pingTimer !== null) { window.clearInterval(pingTimer); pingTimer = null; }

@@ -5,6 +5,7 @@ import { getProject, listProjects, type Project } from "../project-store.js";
 import { listOrganizationProjectsForUser, listOrganizationsForUser } from "../organizations/store.js";
 import { projectBillingSubject } from "../organizations/subject.js";
 import { listMembershipsForUser } from "./store.js";
+import { publicProject, type PublicProject } from "../projects/public-project.js";
 import {
   accessRefusal,
   organizationProjectMode,
@@ -77,15 +78,7 @@ export async function requireProjectAccess(
   };
 }
 
-export type SharedProject = Project & {
-  accessRole: ProjectRole;
-  shared: boolean;
-  ownerId: string;
-  ownerEmail: string | null;
-  /** Компания проекта: её название показывает панель, а `null` — проект личный. */
-  organizationId?: string | null;
-  organizationName?: string | null;
-};
+export type SharedProject = PublicProject;
 
 /** Свои проекты плюс проекты, куда пользователя добавили участником. */
 export async function listAccessibleProjects(userId: string): Promise<SharedProject[]> {
@@ -95,21 +88,20 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     listOrganizationsForUser(userId).catch(() => []),
   ]);
   const orgNames = new Map(orgs.map(org => [org.id, org.name]));
-  const owner = await getUser(userId).catch(() => null);
   const result: SharedProject[] = [];
   const seen = new Set(owned.map(project => project.id));
   for (const project of owned) {
     const mode = await organizationProjectMode(project.id);
     if (mode === "billing_only") continue;
-    result.push({
-      ...project,
+    result.push(publicProject(project, {
       accessRole: mode === "readonly" ? "viewer" : "owner",
       shared: false,
       ownerId: project.userId,
-      ownerEmail: owner?.email ?? null,
+      // Свой email пользователь и так знает; поле нужно панели только у чужого проекта.
+      ownerEmail: null,
       organizationId: null,
       organizationName: null,
-    });
+    }));
   }
   for (const membership of memberships) {
     if (seen.has(membership.projectId)) continue;
@@ -119,15 +111,14 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     const mode = await organizationProjectMode(project.id);
     if (mode === "billing_only") continue;
     const projectOwner = await getUser(project.userId).catch(() => null);
-    result.push({
-      ...project,
+    result.push(publicProject(project, {
       accessRole: mode === "readonly" ? "viewer" : membership.role,
       shared: true,
       ownerId: project.userId,
       ownerEmail: projectOwner?.email ?? null,
       organizationId: null,
       organizationName: null,
-    });
+    }));
   }
   // Проекты компаний пользователя: видны всем участникам компании, включая создателя,
   // даже если он уже не участник (тогда проекта в списке нет) или его личный список пуст.
@@ -141,15 +132,14 @@ export async function listAccessibleProjects(userId: string): Promise<SharedProj
     if (mode === "billing_only") continue;
     const projectOwner = await getUser(project.userId).catch(() => null);
     const companyRole: ProjectRole = link.role === "member" ? "editor" : "owner";
-    result.push({
-      ...project,
+    result.push(publicProject(project, {
       accessRole: mode === "readonly" ? "viewer" : companyRole,
       shared: true,
       ownerId: project.userId,
       ownerEmail: projectOwner?.email ?? null,
       organizationId: link.orgId,
       organizationName: orgNames.get(link.orgId) ?? null,
-    });
+    }));
   }
   result.sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   return result;

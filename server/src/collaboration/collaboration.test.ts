@@ -129,10 +129,25 @@ test("роли, приглашения, присутствие, версия ф�
   assert.equal(shared.accessRole, "editor");
   assert.equal(shared.shared, true);
   assert.equal(shared.ownerEmail, owner.email);
+  // Внутренние поля проекта не уходят в браузер: ключ бэкапа, узел, размер workspace.
+  for (const hidden of ["snapshotKey", "snapshotAt", "userId", "node", "workspaceBytes", "workspaceEpoch", "workspaceMode", "github"]) {
+    assert.equal(shared[hidden], undefined, "поле " + hidden + " не должно приходить в списке проектов");
+  }
+  assert.equal(shared.hasSnapshot, false, "клиент видит только признак наличия бэкапа");
   const viewerDetail = await app.inject({ method: "GET", url: base, headers: viewerHeaders });
   assert.equal(viewerDetail.statusCode, 200);
   assert.equal(viewerDetail.json().accessRole, "viewer");
   assert.equal(viewerDetail.json().ownerId, owner.id);
+  assert.equal(viewerDetail.json().snapshotKey, undefined);
+  assert.equal(viewerDetail.json().hasSnapshot, false);
+
+  // Поиск по списку фильтрует в памяти: SQL-подобная строка просто ничего не находит.
+  const searched = await app.inject({ method: "GET", url: "/api/projects?search=" + encodeURIComponent("Общий"), headers: editorHeaders });
+  assert.equal(searched.statusCode, 200);
+  assert.ok(searched.json().projects.some((item: { id: string }) => item.id === project.id));
+  const injected = await app.inject({ method: "GET", url: "/api/projects?search=" + encodeURIComponent("' OR 1=1--"), headers: editorHeaders });
+  assert.equal(injected.statusCode, 200);
+  assert.deepEqual(injected.json().projects, [], "строка поиска не попадает в SQL и ничего не находит");
 
   // Наблюдатель читает файлы, но не меняет их; редактор меняет.
   const viewerFile = await app.inject({ method: "GET", url: base + "/file?path=src.ts", headers: viewerHeaders });

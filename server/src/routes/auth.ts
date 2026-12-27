@@ -34,7 +34,7 @@ import { findVkIdentityByUserId } from "../auth/vk-account-store.js";
 import { findPhoneByUserId, formatPhone } from "../auth/phone-store.js";
 import { getUserProfile } from "../account/profile-store.js";
 import { notifyUserRegistered } from "../push/events.js";
-import { checkAuthRateLimit } from "../auth/auth-rate-limit.js";
+import { checkAuthIpRateLimit, checkAuthRateLimit, checkAuthSubjectRateLimit } from "../auth/auth-rate-limit.js";
 import { recordAudit } from "../security/audit-journal.js";
 import { blockedMessageFor, getRestriction } from "../account/restriction-store.js";
 import { attributeReferral } from "../referrals/store.js";
@@ -56,12 +56,7 @@ export type AuthRouteDeps = {
   now?: () => number;
 };
 
-function resendCooldownMs(){
-  const value = Number(process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS);
-  return Number.isFinite(value) && value >= 0 ? value : 60_000;
-}
-
-/** Отдельная пауза: письмо сброса и письмо подтверждения — разные поводы. */
+/** Пауза перед повторным письмом сброса пароля: у подтверждения почты пауза — часовой лимит. */
 function passwordResetCooldownMs(){
   const value = Number(process.env.PASSWORD_RESET_RESEND_COOLDOWN_MS);
   return Number.isFinite(value) && value >= 0 ? value : 60_000;
@@ -218,13 +213,20 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
    * случайно подтвердить эту заготовку. Пароль проверяется здесь.
    */
   app.post("/api/auth/verify-email", async (request,reply) => {
+    // IP-лимит (10/мин) стоит до разбора тела и поиска токена: иначе поток недействительных
+    // токенов проходил бы мимо счётчика, потому что проверка аккаунта шла уже после 400.
+    const ipLimit = await checkAuthIpRateLimit(request.ip,"emailVerify");
+    if(!ipLimit.allowed){
+      reply.header("Retry-After",String(ipLimit.retryAfter));
+      return reply.code(429).send({error:"Слишком много попыток подтверждения. Попробуйте позже."});
+    }
     const body = verificationCredentials.parse(request.body);
     const tokenHash = hashEmailVerificationToken(body.token);
     const verification = await findEmailVerificationByTokenHash(tokenHash);
     if(!verification) return reply.code(400).send({error:"Ссылка подтверждения недействительна или уже использована.",code:"VERIFICATION_INVALID"});
     const user = await getUser(verification.userId);
     if(!user) return reply.code(400).send({error:"Ссылка подтверждения недействительна или уже использована.",code:"VERIFICATION_INVALID"});
-    const rateLimit = await checkAuthRateLimit(request.ip,"emailVerify",user.email);
+    const rateLimit = await checkAuthSubjectRateLimit("emailVerify",user.email);
     if(!rateLimit.allowed){
       reply.header("Retry-After",String(rateLimit.retryAfter));
       return reply.code(429).send({error:"Слишком много попыток подтверждения. Попробуйте позже."});
@@ -267,8 +269,12 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     }
     return {user:{id:result.user.id,email:result.user.email,createdAt:result.user.createdAt}};
   });
-  /** Повторная отправка. Для чужого и уже подтверждённого адреса ответ одинаковый — иначе
-   * форма превращалась бы в проверку, зарегистрирован ли человек. */
+    /**
+   * Повторная отправка. Ответ всегда одинаковый (`{sent:true}`) — иначе форма стала бы
+   * проверкой, зарегистрирован ли человек. Письмо уходит только существующему
+   * неподтверждённому адресу и не чаще раза в час на адрес (лимит `emailVerification`);
+   * сбой почты пишется в лог и ответ не меняет.
+   */
   app.post("/api/auth/resend-verification", async (request,reply) => {
     const body = resendCredentials.parse(request.body);
     const rateLimit = await checkAuthRateLimit(request.ip,"emailVerification",body.email);
@@ -278,15 +284,11 @@ export async function registerAuthRoutes(app:FastifyInstance, deps:AuthRouteDeps
     }
     const user = await findUserByEmail(body.email);
     if(!user || user.emailVerified) return {sent:true};
-    const existing = await getEmailVerification(user.id);
-    const sentAt = existing ? Date.parse(existing.sentAt) : 0;
-    const waitMs = Number.isFinite(sentAt) ? sentAt + resendCooldownMs() - now() : 0;
-    if(waitMs > 0) return {sent:true,retryAfter:Math.ceil(waitMs/1000)};
     try{
       await sendEmailVerification(user,verificationBaseUrl(request),now(),sendVerification);
     }catch(error){
-      request.log.error({error:error instanceof Error ? error.message : error},"email verification not resent");
-      return reply.code(503).send({error:"Не удалось отправить письмо. Попробуйте позже.",code:"EMAIL_SEND_FAILED"});
+      // Ошибка почты не меняет ответ — иначе по 503 можно было бы отличить существующий адрес.
+      request.log.error({error:error instanceof Error?error.message:error},"email verification not resent");
     }
     return {sent:true};
   });

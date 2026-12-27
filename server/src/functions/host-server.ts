@@ -93,16 +93,101 @@ function apiTarget(hostname: string, pathname: string) {
   return { slug, pathname: "/api/" + parts.slice(3).join("/") };
 }
 
-function apiCors(reply: FastifyReply, request: FastifyRequest) {
-  reply.header("access-control-allow-origin", "*");
-  reply.header("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
-  const requested = request.headers["access-control-request-headers"];
-  reply.header(
-    "access-control-allow-headers",
-    typeof requested === "string" && requested.trim() ? requested : "content-type, authorization",
-  );
-  reply.header("access-control-expose-headers", "x-function-cache, retry-after");
-  reply.header("access-control-max-age", "600");
+/** Normalized origins from the platform allowlist (WEBNESTDEV_ALLOWED_ORIGINS). */
+function platformOrigins() {
+  return (process.env.WEBNESTDEV_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map(value => {
+      const trimmed = value.trim();
+      if (!trimmed) return "";
+      try {
+        return new URL(trimmed).origin;
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean);
+}
+
+function originOf(value: string | undefined) {
+  if (!value) return "";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null") return "";
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return "";
+  }
+}
+
+function appendVary(reply: FastifyReply, value: string) {
+  const current = reply.getHeader("vary");
+  const text = Array.isArray(current) ? current.join(", ") : String(current ?? "");
+  const parts = text.split(",").map(item => item.trim()).filter(Boolean);
+  if (!parts.some(item => item.toLowerCase() === value.toLowerCase())) parts.push(value);
+  reply.header("vary", parts.join(", "));
+}
+
+/** Site id that owns the origin: either a platform hosting subdomain or a custom domain. */
+async function originSiteId(origin: string, deps: FunctionsHostDeps): Promise<string | null> {
+  let host = "";
+  try {
+    host = new URL(origin).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  try {
+    const domain = hostingPublicDomain();
+    if (host.endsWith("." + domain)) {
+      const slug = host.slice(0, -domain.length - 1);
+      if (!isHostingSlug(slug)) return null;
+      return (await deps.getSiteBySlug(slug))?.id ?? null;
+    }
+  } catch {
+    return null;
+  }
+  const custom = await deps.getDomainByHostname(host).catch(() => null);
+  return custom?.siteId ?? null;
+}
+
+/**
+ * CORS for the functions API host. Only the platform origins from
+ * WEBNESTDEV_ALLOWED_ORIGINS and the site's own public/custom domains receive
+ * Access-Control-Allow-Origin. The old `*` let any website call a site's
+ * function API cross-origin from its visitors' browsers.
+ */
+async function apiCors(reply: FastifyReply, request: FastifyRequest, deps: FunctionsHostDeps) {
+  appendVary(reply, "Origin");
+  const origin = originOf(request.headers.origin);
+  if (!origin) return false;
+  let allowed = platformOrigins().includes(origin);
+  if (!allowed) {
+    const hostname = requestHost(request);
+    const apiHost = hostingApiHost();
+    if (apiHost && hostname === apiHost) {
+      const url = new URL(request.raw.url ?? "/", "http://site.local");
+      const target = apiTarget(hostname, url.pathname);
+      if (target) {
+        const [targetSite, originSite] = await Promise.all([
+          deps.getSiteBySlug(target.slug).catch(() => null),
+          originSiteId(origin, deps),
+        ]);
+        allowed = Boolean(targetSite && originSite && targetSite.id === originSite);
+      }
+    }
+  }
+  if (allowed) {
+    reply.header("access-control-allow-origin", origin);
+    reply.header("access-control-allow-methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
+    const requested = request.headers["access-control-request-headers"];
+    reply.header(
+      "access-control-allow-headers",
+      typeof requested === "string" && requested.trim() ? requested : "content-type, authorization",
+    );
+    reply.header("access-control-expose-headers", "x-function-cache, retry-after");
+    reply.header("access-control-max-age", "600");
+  }
+  return allowed;
 }
 
 async function resolveSite(hostname: string, deps: FunctionsHostDeps) {
@@ -195,7 +280,7 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
     try {
       heldGates.set(request, await deps.acquireRequest());
     } catch (error) {
-      if (requestHost(request) === hostingApiHost()) apiCors(reply, request);
+      if (requestHost(request) === hostingApiHost()) await apiCors(reply, request, deps);
       if (error instanceof RequestGateError) {
         reply.header("retry-after", "1");
         return reply.code(error.statusCode).send({ error: error.message, code: error.code });
@@ -217,7 +302,7 @@ export function createFunctionsHostServer(deps: FunctionsHostDeps = defaultDeps)
     const url = new URL(request.raw.url ?? "/", "http://site.local");
     const apiHost = hostingApiHost();
     const isApiHost = Boolean(apiHost && hostname === apiHost);
-    if (isApiHost) apiCors(reply, request);
+    if (isApiHost) await apiCors(reply, request, deps);
     // Preflight обслуживаем до поиска сайта: браузер не присылает с ним полезное тело.
     if (isApiHost && request.method === "OPTIONS") return reply.code(204).send();
 

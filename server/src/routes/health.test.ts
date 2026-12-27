@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { registerHealthRoutes } from "./health.js";
 
+/** Публичный health в тестах не должен трогать общий файл счётчиков. */
+const allowHealth = { consumePublicHealth: async () => ({ allowed: true, retryAfter: 0 }) };
+
 /**
  * Публичный health не должен быть картой внутреннего устройства: пути песочниц, очереди и
  * адреса предпросмотров остаются только для запроса с loopback. Заодно проверяется, что
@@ -38,11 +41,11 @@ async function withMailEnv<T>(values: Partial<Record<(typeof MAIL_ENV)[number], 
 test("health отличает ключ SMTP от ключа рассылки и говорит, готова ли почта", async () => {
   const app = Fastify();
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
 
     await withMailEnv({ POSTBOX_KEY_ID: "aje-key", POSTBOX_SECRET: "aje-secret", POSTBOX_SENDER: "noreply@nestdev.ru" }, async () => {
-      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "127.0.0.1" });
       const mail = (response.json() as { mail: Record<string, unknown> }).mail;
       assert.equal(mail.provider, "postbox");
       assert.equal(mail.sender, "noreply@nestdev.ru");
@@ -57,7 +60,7 @@ test("health отличает ключ SMTP от ключа рассылки и 
     });
 
     await withMailEnv({ MAIL_SMTP_HOST: "postbox.cloud.yandex.net", MAIL_SMTP_USER: "key", MAIL_SMTP_PASSWORD: "secret", MAIL_FROM: "noreply@nestdev.ru" }, async () => {
-      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "127.0.0.1" });
       const mail = (response.json() as { mail: Record<string, unknown> }).mail;
       assert.equal(mail.credentialKind, "smtp-credentials");
       assert.equal(mail.credentialSource, "MAIL_SMTP");
@@ -66,14 +69,14 @@ test("health отличает ключ SMTP от ключа рассылки и 
 
     // Ровно тот разбор, из-за которого ответ из админки не уходил: в POSTBOX_SENDER лежит домен.
     await withMailEnv({ POSTBOX_KEY_ID: "aje-key", POSTBOX_SECRET: "aje-secret", POSTBOX_SENDER: "nestdev.ru" }, async () => {
-      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "127.0.0.1" });
       const mail = (response.json() as { mail: Record<string, unknown> }).mail;
       assert.equal(mail.sender, "nestdev.ru");
       assert.equal(mail.senderIsAddress, false, "домен вместо адреса — это будущий 550 на шаге from");
     });
 
     await withMailEnv({}, async () => {
-      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "127.0.0.1" });
       const mail = (response.json() as { mail: Record<string, unknown> }).mail;
       assert.equal(mail.ready, false, "без ключей почта честно не готова");
       assert.equal(mail.sender, null);
@@ -86,7 +89,7 @@ test("health отличает ключ SMTP от ключа рассылки и 
 test("metrics отдаёт Prometheus только loopback-запросу", async () => {
   const app = Fastify();
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
 
     const internal = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "127.0.0.1" });
@@ -120,13 +123,16 @@ test("metrics отдаёт Prometheus только loopback-запросу", asy
 test("health отдаёт подробности только loopback-запросу", async () => {
   const app = Fastify();
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
 
     const external = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
     assert.equal(external.statusCode, 200, external.body);
     const publicBody = external.json() as Record<string, unknown>;
-    assert.equal(typeof publicBody.build, "string");
+    assert.deepEqual(Object.keys(publicBody).sort(), ["mail", "ok", "sms"], "публичный health отдаёт только готовность почты и SMS");
+    assert.deepEqual(Object.keys(publicBody.mail as Record<string, unknown>), ["ready"]);
+    assert.deepEqual(Object.keys(publicBody.sms as Record<string, unknown>), ["ready"]);
+    assert.equal(publicBody.build, undefined, "build и внутренние детали не отдаются наружу");
     assert.equal(publicBody.sandbox, undefined);
     assert.equal(publicBody.activity, undefined);
 
@@ -161,7 +167,7 @@ test("health отдаёт подробности только loopback-запр�
 test("sandbox/status снаружи не существует, изнутри показывает состояние узла", async () => {
   const app = Fastify();
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
 
     // Тот же приём, что у /metrics: внешний запрос получает 404, а не карту Docker, памяти
@@ -184,7 +190,7 @@ test("скрейп со второй ноды разрешается явным 
   const app = Fastify();
   const previous = process.env.METRICS_SCRAPE_ALLOW;
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
 
     process.env.METRICS_SCRAPE_ALLOW = "10.0.0.5";
@@ -240,13 +246,40 @@ test("скрейп со второй ноды разрешается явным 
 test("metrics отдаёт ответы по классам и соединения пула", async () => {
   const app = Fastify();
   try {
-    await registerHealthRoutes(app);
+    await registerHealthRoutes(app, allowHealth);
     await app.ready();
     const internal = await app.inject({ method: "GET", url: "/metrics", remoteAddress: "127.0.0.1" });
     assert.equal(internal.statusCode, 200, internal.body);
     // По этим двум рядам ставятся алерты «сервер отвечает 5xx» и «пул ждёт слот».
     assert.match(internal.body, /webnestdev_http_responses_total\{class="5xx"\} \d+/);
     assert.match(internal.body, /webnestdev_http_responses_total\{class="2xx"\} \d+/);
+  } finally {
+    await app.close();
+  }
+});
+
+test("публичный health ограничен 30 запросами в минуту с адреса, loopback — нет", async () => {
+  const app = Fastify();
+  let count = 0;
+  try {
+    await registerHealthRoutes(app, {
+      consumePublicHealth: async (_key, limit) => {
+        count += 1;
+        return count <= limit ? { allowed: true, retryAfter: 0 } : { allowed: false, retryAfter: 42 };
+      },
+    });
+    await app.ready();
+    for (let index = 0; index < 30; index++) {
+      const response = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+      assert.equal(response.statusCode, 200, "первые 30 запросов проходят");
+    }
+    const limited = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "203.0.113.10" });
+    assert.equal(limited.statusCode, 429);
+    assert.equal(limited.headers["retry-after"], "42");
+    assert.equal(limited.json().code, "RATE_LIMITED");
+    const internal = await app.inject({ method: "GET", url: "/api/health", remoteAddress: "127.0.0.1" });
+    assert.equal(internal.statusCode, 200, "внутренняя проверка не упирается в публичный лимит");
+    assert.equal(count, 31, "loopback не расходует публичный счётчик");
   } finally {
     await app.close();
   }

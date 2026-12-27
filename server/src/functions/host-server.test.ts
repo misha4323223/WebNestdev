@@ -342,7 +342,8 @@ test("API-хост снимает slug, сохраняет query и отвеча
     assert.equal(seen.path, "/api/hello");
     assert.deepEqual(seen.query, { x: "1,2" });
     assert.equal(seen.search, "?x=1&x=2");
-    assert.equal(response.headers["access-control-allow-origin"], "*");
+    assert.equal(response.headers["access-control-allow-origin"], "https://demo.host.nestdev.ru", "свой сайт получает точный origin, а не *");
+    assert.match(String(response.headers.vary), /Origin/);
 
     const preflight = await app.inject({
       method: "OPTIONS",
@@ -357,6 +358,7 @@ test("API-хост снимает slug, сохраняет query и отвеча
     assert.equal(preflight.statusCode, 204);
     assert.match(String(preflight.headers["access-control-allow-methods"]), /POST/);
     assert.equal(preflight.headers["access-control-allow-headers"], "content-type");
+    assert.equal(preflight.headers["access-control-allow-origin"], "https://demo.host.nestdev.ru");
 
     const invalid = await app.inject({ method: "GET", url: "/demo/other/hello", headers: { host: "api.host.nestdev.ru" } });
     assert.equal(invalid.statusCode, 404);
@@ -386,12 +388,12 @@ test("API-хост отдаёт 429 до запуска функции, когд
     const response = await app.inject({
       method: "POST",
       url: "/demo/api/hello",
-      headers: { host: "api.nestdev.ru", "content-type": "application/json" },
+      headers: { host: "api.nestdev.ru", origin: "https://demo.host.nestdev.ru", "content-type": "application/json" },
       payload: "{}",
     });
     assert.equal(response.statusCode, 429);
     assert.equal(response.headers["retry-after"], "17");
-    assert.equal(response.headers["access-control-allow-origin"], "*");
+    assert.equal(response.headers["access-control-allow-origin"], "https://demo.host.nestdev.ru");
     assert.match(response.body, /RATE_LIMITED/);
     assert.equal(invoked, false);
     assert.deepEqual(checked, [{ siteId: site.id, ip: "127.0.0.1" }]);
@@ -407,6 +409,59 @@ test("API-хост отдаёт 429 до запуска функции, когд
     await app.close();
     if (previous === undefined) delete process.env.HOSTING_API_HOST;
     else process.env.HOSTING_API_HOST = previous;
+  }
+});
+
+test("API-хост не отдаёт CORS чужому источнику и принимает только свой сайт и платформу", async () => {
+  const previousApi = process.env.HOSTING_API_HOST;
+  const previousOrigins = process.env.WEBNESTDEV_ALLOWED_ORIGINS;
+  process.env.HOSTING_API_HOST = "api.nestdev.ru";
+  process.env.WEBNESTDEV_ALLOWED_ORIGINS = "https://nestdev.ru";
+  const app = createFunctionsHostServer(deps());
+  try {
+    const evil = await app.inject({
+      method: "POST",
+      url: "/demo/api/hello",
+      headers: { host: "api.nestdev.ru", origin: "https://evil.example", "content-type": "application/json" },
+      payload: "{}",
+    });
+    assert.equal(evil.headers["access-control-allow-origin"], undefined, "чужой сайт не получает доступ к API");
+    assert.match(String(evil.headers.vary), /Origin/);
+
+    const evilPreflight = await app.inject({
+      method: "OPTIONS",
+      url: "/demo/api/hello",
+      headers: { host: "api.nestdev.ru", origin: "https://evil.example", "access-control-request-method": "POST" },
+    });
+    assert.equal(evilPreflight.statusCode, 204);
+    assert.equal(evilPreflight.headers["access-control-allow-origin"], undefined);
+
+    const ownDomain = await app.inject({
+      method: "GET",
+      url: "/demo/api/hello",
+      headers: { host: "api.nestdev.ru", origin: "https://www.example.com" },
+    });
+    assert.equal(ownDomain.headers["access-control-allow-origin"], "https://www.example.com", "свой домен сайта разрешён");
+
+    const platform = await app.inject({
+      method: "GET",
+      url: "/demo/api/hello",
+      headers: { host: "api.nestdev.ru", origin: "https://nestdev.ru" },
+    });
+    assert.equal(platform.headers["access-control-allow-origin"], "https://nestdev.ru", "адрес платформы из allowlist разрешён");
+
+    const foreignSite = await app.inject({
+      method: "GET",
+      url: "/demo/api/hello",
+      headers: { host: "api.nestdev.ru", origin: "https://other.host.nestdev.ru" },
+    });
+    assert.equal(foreignSite.headers["access-control-allow-origin"], undefined, "чужой сайт платформы не получает доступ к API");
+  } finally {
+    await app.close();
+    if (previousApi === undefined) delete process.env.HOSTING_API_HOST;
+    else process.env.HOSTING_API_HOST = previousApi;
+    if (previousOrigins === undefined) delete process.env.WEBNESTDEV_ALLOWED_ORIGINS;
+    else process.env.WEBNESTDEV_ALLOWED_ORIGINS = previousOrigins;
   }
 });
 

@@ -87,6 +87,18 @@ export type AgentSocketEvent={
   reviewSummary?:string;
 };
 
+/**
+ * Короткоживущий тикет для первого сообщения сокета. Его выдаёт same-origin API по cookie
+ * сессии; чужой сайт прочитать ответ не может, поэтому одной cookie для WebSocket мало.
+ */
+export async function fetchWsTicket():Promise<string>{
+  const response=await fetch("/api/ws-ticket",{method:"POST",credentials:"same-origin",headers:{"content-type":"application/json"},body:"{}"});
+  if(!response.ok)throw new Error("Не удалось получить токен WebSocket ("+response.status+")");
+  const data=await response.json().catch(()=>null) as {ticket?:unknown}|null;
+  if(!data||typeof data.ticket!=="string"||!data.ticket)throw new Error("Сервер не выдал токен WebSocket");
+  return data.ticket;
+}
+
 export function createAgentSocket(projectId:string,onEvent:(event:AgentSocketEvent)=>void,onError:()=>void){
   const configured=import.meta.env.VITE_WS_URL as string|undefined;
   const protocol=window.location.protocol==="https:"?"wss:":"ws:";

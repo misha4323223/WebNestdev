@@ -153,6 +153,31 @@ test("не даёт перезаписать существующее, выйт�
     });
     assert.equal(serviceUpload.statusCode, 400);
 
+    for (const name of ["testdir/x", "/etc/x", "../x", ".."]) {
+      const pathUpload = await app.inject({
+        method: "POST",
+        url: "/api/projects/" + projectId + "/files/upload",
+        headers,
+        payload: { path: "assets", name, data: Buffer.from("x").toString("base64") },
+      });
+      assert.equal(pathUpload.statusCode, 400, name);
+    }
+
+    const serviceFolder = await app.inject({
+      method: "POST",
+      url: "/api/projects/" + projectId + "/files",
+      headers,
+      payload: { path: ".webnestdev/screenshots/evil.png", type: "file" },
+    });
+    assert.equal(serviceFolder.statusCode, 400, ".webnestdev закрыт для ручных операций");
+
+    const serviceDownload = await app.inject({
+      method: "GET",
+      url: "/api/projects/" + projectId + "/files/download?path=.webnestdev/screenshots/a.png",
+      headers,
+    });
+    assert.equal(serviceDownload.statusCode, 400);
+
     const secretDownload = await app.inject({
       method: "GET",
       url: "/api/projects/" + projectId + "/files/download?path=.env.local",

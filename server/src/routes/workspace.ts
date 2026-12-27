@@ -11,6 +11,8 @@ import { runInSandbox } from "../sandbox-worker.js";
 import { dockerMissing } from "../sandbox/docker/unavailable.js";
 import { isSecretProjectPath, secretEnvRefusal } from "../secrets/secret-paths.js";
 import { getProject } from "../project-store.js";
+import { isInvalidUploadName } from "../files/upload-name.js";
+import { internalWorkspaceDir, isInternalWorkspaceName } from "../files/workspace-internal.js";
 import { accountPlanFor } from "../billing/store.js";
 import { planAllows, planFeatureMessage, requiredPlanFor } from "../account/entitlements.js";
 import { archiveFolderName,zipProject } from "../storage/zip.js";
@@ -30,10 +32,11 @@ const MAX_UPLOAD_BYTES=Number(process.env.WORKSPACE_MAX_UPLOAD_BYTES??1_200_000)
 const MAX_EDIT_BYTES=1_000_000;
 const UPLOAD_FOLDER="uploads";
 /**
- * Служебные папки, которые редактор не трогает: в `.git` лежит история проекта, и запись туда
- * руками ломает репозиторий, а `node_modules` — чужие пакеты, а не исходники.
+ * Служебные папки, которые редактор не трогает: в `.git` лежит история проекта, `.webnestdev` —
+ * файлы платформы (снимки проверок и т. п.), а `node_modules` — чужие пакеты, а не исходники.
  */
-const LOCKED_PATH=/(^|\/)(\.git|node_modules)(\/|$)/;
+const LOCKED_PATH=/(^|\/)(\.git|\.webnestdev|node_modules)(\/|$)/;
+function internalWorkspaceRefusal(dir:string){return "Служебная папка «"+dir+"» недоступна в панели файлов"}
 
 /** Двоичный файл: в нём есть нулевой байт, и текстовый редактор испортит его при сохранении. */
 function looksBinary(bytes:Buffer){
@@ -56,15 +59,19 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     const user=await requireProjectUser(request,reply,p.id);
     if(!user)return;
     const q=z.object({path:z.string().max(2000).default(".")}).parse(request.query);
+    applyNoStoreToReply(reply);
+    // Служебные папки не видны в дереве и недоступны прямым запросом: иначе фильтр списка
+    // обходился бы через `?path=.git`.
+    if(internalWorkspaceDir(q.path))return reply.code(404).send({error:"Папка не найдена"});
     const sandbox=await getSandbox(p.id,user.id);
     const dir=await resolveInsideSandbox(sandbox.root,path.join(sandbox.root,q.path));
     const entries=await readdir(dir,{withFileTypes:true});
     if(entries.length>MAX_DIRECTORY_ENTRIES)throw new Error("В папке слишком много файлов");
-    // Панель «Файлы» — это ещё один читатель рабочей области. Секретные env-файлы не
-    // показываются в ней даже именем: значения правятся только в разделе «Секреты».
-    applyNoStoreToReply(reply);
+    // Панель «Файлы» — это ещё один читатель рабочей области. Секретные env-файлы и
+    // служебные папки не показываются в ней даже именем: значения правятся только в разделе
+    // «Секреты», а `.git` и `.webnestdev` — внутренняя структура платформы.
     return {path:q.path,files:entries
-      .filter(e=>!isSecretProjectPath(e.name))
+      .filter(e=>!isInternalWorkspaceName(e.name)&&!isSecretProjectPath(e.name))
       .map(e=>({name:e.name,type:e.isDirectory()?"directory":e.isFile()?"file":"other"}))
       .filter(e=>e.type!=="other")};
   });
@@ -75,6 +82,9 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     if(!user)return;
     const q=z.object({path:z.string().min(1).max(2000)}).parse(request.query);
     applyNoStoreToReply(reply);
+    // Служебные папки скрыты из списка, поэтому прямой запрос к ним тоже закрыт.
+    const hidden=internalWorkspaceDir(q.path);
+    if(hidden)return reply.code(403).send({error:internalWorkspaceRefusal(hidden)});
     // Прямой запрос файла не должен обходить запрет инструментов агента: тот же basename,
     // то же правило. 403, а не 404: файл существует, но этот маршрут его не отдаёт.
     if(isSecretProjectPath(q.path))return reply.code(403).send({error:secretEnvRefusal(q.path)});
@@ -114,7 +124,7 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     // Сообщение — для человека в панели, а не для агента: значения секретов правятся только в
     // разделе «Секреты», а описывает переменные безопасный шаблон `.env.example`.
     if(isSecretProjectPath(body.path))return reply.code(403).send({error:"Файл «"+body.path+"» содержит секреты проекта: значения меняются в разделе «Секреты», а переменные без значений описывает .env.example."});
-    if(LOCKED_PATH.test(body.path))return reply.code(400).send({error:"Служебную папку «"+body.path.split("/").find(part=>part===".git"||part==="node_modules")+"» нельзя редактировать вручную"});
+    if(LOCKED_PATH.test(body.path))return reply.code(400).send({error:"Служебную папку «"+body.path.split("/").find(part=>part===".git"||part===".webnestdev"||part==="node_modules")+"» нельзя редактировать вручную"});
     const sandbox=await getSandbox(p.id,user.id);
 
     let current:Buffer;
@@ -184,6 +194,9 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     const user=await requireProjectUser(request,reply,p.id);
     if(!user)return;
     const body=z.object({name:z.string().min(1).max(300),data:z.string().min(1).max(1_700_000)}).parse(request.body);
+    // Строгое имя до любых операций с диском: путь, `..` и ведущая точка — это 400, а не
+    // молчаливая нормализация или падение обработчика.
+    if(isInvalidUploadName(body.name))return reply.code(400).send({error:"Invalid file name"});
     const bytes=Buffer.from(body.data,"base64");
     if(!bytes.length)throw new Error("Пустой файл");
     if(bytes.length>MAX_UPLOAD_BYTES)throw new Error("Файл больше "+Math.round(MAX_UPLOAD_BYTES/1000)+" КБ");
@@ -210,6 +223,8 @@ export async function registerWorkspaceRoutes(app:FastifyInstance){
     const type=imageTypeOf(q.path);
     if(!type)return reply.code(415).send({error:"Этот маршрут отдаёт только изображения: PNG, JPEG, WebP, GIF, AVIF, BMP или ICO"});
     if(isSecretProjectPath(q.path))return reply.code(403).send({error:secretEnvRefusal(q.path)});
+    const hidden=internalWorkspaceDir(q.path);
+    if(hidden)return reply.code(403).send({error:internalWorkspaceRefusal(hidden)});
     const sandbox=await getSandbox(p.id,user.id);
     const file=await assertRegularFile(sandbox.root,path.join(sandbox.root,q.path));
     const info=await stat(file);

@@ -11,7 +11,7 @@ function request(headers: Record<string, string>, protocol = "http"): FastifyReq
 test("production: CSP и HSTS только на https", () => {
   const https = securityHeaders(request({ "x-forwarded-proto": "https" }, "http"), "production");
   assert.equal(https["Content-Security-Policy"], CONTENT_SECURITY_POLICY);
-  assert.equal(https["Strict-Transport-Security"], "max-age=15552000");
+  assert.equal(https["Strict-Transport-Security"], "max-age=31536000; includeSubDomains; preload");
   const http = securityHeaders(request({}), "production");
   assert.equal(http["Content-Security-Policy"], CONTENT_SECURITY_POLICY);
   assert.equal(http["Strict-Transport-Security"], undefined);

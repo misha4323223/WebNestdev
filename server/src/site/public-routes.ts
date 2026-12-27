@@ -78,20 +78,24 @@ export function decidePublicRequest(site: PublicSite, rawUrl: string): PanelDeci
 
   // `/favicon.ico` браузер спрашивает всегда, а иконка лежит под своим адресом.
   if (pathname === "/favicon.ico") return { kind: "redirect", location: "/brand/nestdev-icon-64.png" };
-  if (!site.known) return { kind: "shell" };
 
   // Один вариант косой черты и регистра на весь сайт: `/blog/` и `/Blog` — не отдельные страницы.
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  // `/home` — старый адрес главной панели после входа, отдельного документа у него нет.
+  // Без JavaScript это была бы вторая копия лендинга, поэтому 301 на публичную главную.
+  // Само приложение после входа переписывает адрес на `/home` через history API.
+  if (trimmed.toLowerCase() === "/home") return { kind: "redirect", location: "/" + query };
+  if (!site.known) return { kind: "shell" };
+
   const canonical = canonicalPath(site, trimmed);
   if (canonical && canonical !== pathname) return { kind: "redirect", location: canonical + query };
   if (canonical) return { kind: "page", file: canonical === "/" ? "index.html" : canonical.slice(1) + "/index.html" };
   const aliasTarget = PAGE_ALIASES.get(trimmed.toLowerCase());
   if (aliasTarget && site.pages.has(aliasTarget)) return { kind: "redirect", location: aliasTarget + query };
-  // `/home` — адрес приложения после входа, а не публичная страница: отдаём шаблон панели.
-  // Главная без записи в манифесте (старая сборка) тоже остаётся шаблоном.
+  // Главная без записи в манифесте (старая сборка) остаётся шаблоном приложения.
   // `/canvas/<id>` — отдельная вкладка канваса предпросмотра, тоже страница приложения.
   // `/enterprise` — вход в «Интерпрайз» по ссылке из письма (`?token=...`): страница приложения.
-  if (pathname === "/" || pathname === "/home" || pathname === "/enterprise" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
+  if (pathname === "/" || pathname === "/enterprise" || /^\/canvas\/[a-z0-9][a-z0-9-]{0,62}\/?$/i.test(pathname)) {
     return { kind: "shell" };
   }
   return { kind: "notFound" };

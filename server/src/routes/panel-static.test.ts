@@ -203,14 +203,14 @@ test("prerendered pages are served as files, normalized, and unknown paths are 4
     assert.equal(homeConditional.statusCode, 304);
     assert.equal(homeConditional.body, "");
 
-    // `/home` — адрес приложения после входа: шаблон без кэша и без валидаторов.
+    // `/home` — старый адрес приложения: 301 на публичную главную, без второй копии лендинга.
     const appHome = await app.inject({ method: "GET", url: "/home" });
-    assert.equal(appHome.statusCode, 200);
-    assert.equal(appHome.body, LANDING_PAGE);
-    assert.equal(appHome.headers["cache-control"], "no-store, no-cache, must-revalidate, max-age=0");
-    assert.equal(appHome.headers.etag, undefined);
-    assert.equal(appHome.headers["last-modified"], undefined);
-    assert.equal(appHome.headers["x-robots-tag"], "noindex");
+    assert.equal(appHome.statusCode, 301);
+    assert.equal(appHome.headers.location, "/");
+    const appHomeHead = await app.inject({ method: "HEAD", url: "/home?tab=projects" });
+    assert.equal(appHomeHead.statusCode, 301);
+    assert.equal(appHomeHead.headers.location, "/?tab=projects");
+    assert.equal(appHomeHead.body, "");
   } finally {
     await app.close();
     await panel.cleanup();

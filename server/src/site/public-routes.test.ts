@@ -71,11 +71,12 @@ test("неизвестный адрес — 404, а не приложение", 
   assert.deepEqual(decidePublicRequest(SITE, "/blog/no-such-post/"), { kind: "notFound" });
 });
 
-test("главная — пререндеренная страница, /home — шаблон приложения, favicon обрабатывается отдельно", () => {
+test("главная — пререндеренная страница, /home ведёт 301 на неё, favicon обрабатывается отдельно", () => {
   assert.deepEqual(decidePublicRequest(SITE, "/"), { kind: "page", file: "index.html" });
   assert.deepEqual(decidePublicRequest(SITE, "/?verify_email=abc"), { kind: "page", file: "index.html" });
-  assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "shell" });
-  assert.deepEqual(decidePublicRequest(SITE, "/home?tab=projects"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(SITE, "/home"), { kind: "redirect", location: "/" });
+  assert.deepEqual(decidePublicRequest(SITE, "/home/"), { kind: "redirect", location: "/" });
+  assert.deepEqual(decidePublicRequest(SITE, "/Home?tab=projects"), { kind: "redirect", location: "/?tab=projects" });
   // Вход в «Интерпрайз» по ссылке из письма — страница приложения, а не 404.
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise"), { kind: "shell" });
   assert.deepEqual(decidePublicRequest(SITE, "/enterprise?token=abc"), { kind: "shell" });
@@ -89,10 +90,10 @@ test("главная — пререндеренная страница, /home �
   });
 });
 
-test("старый манифест без главной оставляет её шаблоном приложения", () => {
+test("старый манифест без главной оставляет её шаблоном приложения, а /home всё равно ведёт на неё", () => {
   const old: PublicSite = { ...SITE, pages: new Set(["/blog"]) };
   assert.deepEqual(decidePublicRequest(old, "/"), { kind: "shell" });
-  assert.deepEqual(decidePublicRequest(old, "/home"), { kind: "shell" });
+  assert.deepEqual(decidePublicRequest(old, "/home"), { kind: "redirect", location: "/" });
 });
 
 test("без манифеста сборки сервер отдаёт панель на любой адрес, как раньше", async () => {

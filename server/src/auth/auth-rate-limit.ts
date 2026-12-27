@@ -17,6 +17,7 @@ export type RateLimitResult =
   | { allowed: false; retryAfter: number };
 
 const WINDOW_MS = 15 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 export type AuthAction =
   | "login"
@@ -40,8 +41,10 @@ const IP_LIMITS: Record<AuthAction, number> = {
   phone: 10,
   phoneVerify: 30,
   phoneDemo: 60,
-  emailVerification: 6,
-  emailVerify: 12,
+  // Письмо подтверждения: не больше 10 запросов в час с одного адреса.
+  emailVerification: 10,
+  // Переход по ссылке: 10 попыток в минуту с адреса (окно ниже, в IP_WINDOW_MS).
+  emailVerify: 10,
   passwordReset: 6,
   passwordResetConfirm: 20,
   // Вход администратора: адресов меньше, чем пользователей, но и попыток должно хватать на смену.
@@ -59,7 +62,8 @@ const SUBJECT_LIMITS: Record<AuthAction, number> = {
   phone: 4,
   phoneVerify: 15,
   phoneDemo: 60,
-  emailVerification: 3,
+  // Одно письмо подтверждения в час на адрес: иначе форма превращается в почтовую пушку.
+  emailVerification: 1,
   emailVerify: 8,
   passwordReset: 3,
   // У подтверждения сброса нет email в теле: счётчик только по адресу запроса.
@@ -75,6 +79,8 @@ const SUBJECT_LIMITS: Record<AuthAction, number> = {
  */
 const FAIL_CLOSED_ACTIONS: ReadonlySet<AuthAction> = new Set([
   "register",
+  // Письма подтверждения не уходят без счётчика: иначе недоступная база открыла бы почтовую пушку.
+  "emailVerification",
   "passwordReset",
   "passwordResetConfirm",
   "adminLogin",
@@ -89,28 +95,53 @@ const FAIL_CLOSED_ACTIONS: ReadonlySet<AuthAction> = new Set([
  * запирать всех. Для admin/TOTP/password reset/register — наоборот, отказ: иначе отказ базы
  * превращает защиту от перебора в открытую дверь. SMS-действия оставлены на прежнем режиме.
  */
-export async function checkAuthRateLimit(ip: string, action: AuthAction, subject?: string): Promise<RateLimitResult> {
-  // Коды SMS дополнительно ограничены по номеру внутри phone-store (сколько отправок и попыток),
-  // а здесь — счётчики адреса и аккаунта: они отвечают на «кто и кого перебирает».
+/** Окно IP-двери, если отличается от общего 15-минутного. */
+const IP_WINDOW_MS: Partial<Record<AuthAction, number>> = {
+  emailVerify: 60_000,
+  emailVerification: HOUR_MS,
+};
+
+/** Окно двери аккаунта: письмо подтверждения — не чаще раза в час на адрес. */
+const SUBJECT_WINDOW_MS: Partial<Record<AuthAction, number>> = {
+  emailVerification: HOUR_MS,
+};
+
+/**
+ * Только IP-дверь. Нужна отдельно там, где адрес аккаунта ещё не известен:
+ * например, `verify-email` обязан считать попытки до поиска токена, иначе поток
+ * недействительных токенов проходил бы мимо счётчика.
+ */
+export async function checkAuthIpRateLimit(ip: string, action: AuthAction): Promise<RateLimitResult> {
   const network = rateLimitAddress(ip);
   // CGNAT — общий адрес провайдера, а не человек: IP-дверь для него была бы ложной блокировкой.
   // IPv6 уже сведён к /64, поэтому один клиент не получает новое окно на каждый адрес подсети.
-  if (!network.cgnat) {
-    const byIp = await consume("ip:" + action + ":" + network.key, IP_LIMITS[action], action);
-    if (!byIp.allowed) return byIp;
-  }
-
-  const normalized = subject?.trim().toLowerCase();
-  if (normalized) {
-    const bySubject = await consume("subject:" + action + ":" + normalized, SUBJECT_LIMITS[action], action);
-    if (!bySubject.allowed) return bySubject;
-  }
-  return { allowed: true };
+  if (network.cgnat) return { allowed: true };
+  return consume("ip:" + action + ":" + network.key, IP_LIMITS[action], action, IP_WINDOW_MS[action] ?? WINDOW_MS);
 }
 
-async function consume(key: string, limit: number, action: AuthAction): Promise<RateLimitResult> {
+/** Только дверь аккаунта: по нормализованному email или телефону. */
+export async function checkAuthSubjectRateLimit(action: AuthAction, subject?: string): Promise<RateLimitResult> {
+  const normalized = subject?.trim().toLowerCase();
+  if (!normalized) return { allowed: true };
+  return consume(
+    "subject:" + action + ":" + normalized,
+    SUBJECT_LIMITS[action],
+    action,
+    SUBJECT_WINDOW_MS[action] ?? WINDOW_MS,
+  );
+}
+
+export async function checkAuthRateLimit(ip: string, action: AuthAction, subject?: string): Promise<RateLimitResult> {
+  // Коды SMS дополнительно ограничены по номеру внутри phone-store (сколько отправок и попыток),
+  // а здесь — счётчики адреса и аккаунта: они отвечают на «кто и кого перебирает».
+  const byIp = await checkAuthIpRateLimit(ip, action);
+  if (!byIp.allowed) return byIp;
+  return checkAuthSubjectRateLimit(action, subject);
+}
+
+async function consume(key: string, limit: number, action: AuthAction, windowMs: number): Promise<RateLimitResult> {
   try {
-    return await consumeRateLimit(key, limit, WINDOW_MS);
+    return await consumeRateLimit(key, limit, windowMs);
   } catch (error) {
     const failClosed = FAIL_CLOSED_ACTIONS.has(action);
     console.warn(
@@ -120,7 +151,7 @@ async function consume(key: string, limit: number, action: AuthAction): Promise<
         (error instanceof Error ? error.message : String(error)),
     );
     return failClosed
-      ? { allowed: false, retryAfter: Math.ceil(WINDOW_MS / 1000) }
+      ? { allowed: false, retryAfter: Math.ceil(windowMs / 1000) }
       : { allowed: true };
   }
 }

@@ -45,6 +45,7 @@ import { getPlatformEnv, platformEnvSetByPanel } from "../platform/platform-env.
 import { normalizeAddress } from "../security/client-ip.js";
 import { clientDatabaseHealth } from "../database/client-db/health.js";
 import type { FastifyRequest } from "fastify";
+import { checkPublicHealthRateLimit, PUBLIC_HEALTH_RATE_LIMIT, type PublicHealthConsume } from "../security/health-rate-limit.js";
 
 /**
  * Какая сборка работает на сервере. Значение запекается в образ при выкатке
@@ -362,10 +363,32 @@ function scrapeAddressAllowed(address:string):boolean{
   return false;
 }
 
-export async function registerHealthRoutes(app:FastifyInstance){
-  app.get("/api/health",async request=>{
+export type HealthRouteDeps = {
+  consumePublicHealth?: PublicHealthConsume;
+};
+
+/**
+ * Public health answer: only whether mail and SMS are ready. Provider names,
+ * credential sources, folder ids and the sender address stay internal; the
+ * public endpoint is the first thing an attacker reads for a map of the host.
+ */
+async function publicHealthInfo(){
+  let mailReady=false;
+  try{ mailReady=Boolean(mailSettings()); }catch{ mailReady=false; }
+  let smsReady=false;
+  try{ smsReady=(await smsReadiness()).ready; }catch{ smsReady=false; }
+  return { ok:true, mail:{ready:mailReady}, sms:{ready:smsReady} };
+}
+
+export async function registerHealthRoutes(app:FastifyInstance, deps:HealthRouteDeps = {}){
+  app.get("/api/health",async(request,reply)=>{
     if(!isInternalHealthRequest(request)){
-      return {ok:true,service:"webnestdev-server",build:buildId(),sms:await smsInfo(),mail:mailInfo()};
+      const limit=await checkPublicHealthRateLimit(request.ip,PUBLIC_HEALTH_RATE_LIMIT,deps.consumePublicHealth);
+      if(!limit.allowed){
+        reply.header("Retry-After",String(limit.retryAfter));
+        return reply.code(429).send({error:"Слишком много запросов",code:"RATE_LIMITED",retryAfter:limit.retryAfter});
+      }
+      return publicHealthInfo();
     }
     return {
       ok:true,

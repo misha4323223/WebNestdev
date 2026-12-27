@@ -17,6 +17,7 @@ import { forgetProjectStorage } from "../account/storage-quota.js";
 import { archiveProject, deleteProjectArchive, projectArchiveInfo, startProjectRestore } from "../storage/project-archive.js";
 import { cancelProjectRestore, projectRestoreJob, restoreJobActive } from "../storage/restore-jobs.js";
 import { recordArchiveFailure } from "../storage/archive-health.js";
+import { consumeRateLimit, type RateLimitVerdict } from "../storage/rate-limit-store.js";
 import { abortConversationRun, isConversationRunning, touchConversationRun } from "../agent/active-runs.js";
 import { isRunActiveAnywhere } from "../agent/run-activity.js";
 import { hydratePreview } from "../preview/preview-store.js";
@@ -26,9 +27,34 @@ import { deleteProjectMedia, mediaConfigFromEnv } from "../media/media-store.js"
 import { requireProjectAccess, accessRefusal, listAccessibleProjects, roleForProject, type ProjectRole } from "../collaboration/access.js";
 import { clearProjectRuntimeState } from "../collaboration/presence.js";
 import { removeProjectCollaboration } from "../collaboration/store.js";
+import { publicProject } from "../projects/public-project.js";
+import { filterProjectsBySearch } from "../projects/project-search.js";
 
 /** How many chats the picker shows. Older sessions stay stored and reachable by id. */
 const CONVERSATION_LIST_LIMIT = 50;
+
+/** Восстановление из архива запускает тяжёлую распаковку: не чаще трёх раз в час на проект. */
+const RESTORE_RATE_LIMIT = { limit: 3, windowMs: 60 * 60 * 1000 } as const;
+
+/** Общее состояние архива и задания restore для `GET .../archive` и `GET .../restore/status`. */
+async function projectRestoreState(projectId: string, ownerId: string) {
+  const record = await projectArchiveInfo(projectId, ownerId);
+  // `job` живёт на этой машине: после перезапуска сервера панель увидит только отметку архива,
+  // и первый же доступ к песочнице поставит восстановление заново.
+  const job = projectRestoreJob(projectId);
+  const restoring = job ? restoreJobActive(job) : false;
+  return {
+    archived: Boolean(record),
+    bytes: record?.bytes ?? job?.bytesTotal ?? 0,
+    archivedAt: record?.archivedAt ?? null,
+    restoring,
+    bytesDone: job?.bytesDone ?? 0,
+    bytesTotal: job?.bytesTotal ?? record?.bytes ?? 0,
+    phase: restoring && job ? job.state : null,
+    jobId: job?.id ?? null,
+    error: job?.state === "failed" ? job.error : null,
+  };
+}
 
 /** One line, trimmed: a chat title and a preview are read in a narrow row, not as text. */
 function firstLine(value:string|undefined,max:number){
@@ -65,23 +91,20 @@ export function conversationSummaries(conversations:Conversation[],limit=CONVERS
   });
 }
 
-type MembershipFields = { accessRole: ProjectRole; shared: boolean; ownerId: string; ownerEmail: string | null };
-
-async function projectView(projectId: string, ownerId: string, role: ProjectRole, archived = false): Promise<(Record<string, unknown> & MembershipFields & { archived?: boolean }) | null> {
+async function projectView(projectId: string, ownerId: string, role: ProjectRole, archived = false) {
   const project = await getProject(projectId);
   if (!project) return null;
   const owner = role === "owner" ? null : await getUser(ownerId).catch(() => null);
   const link = await getOrganizationProject(projectId).catch(() => null);
   const org = link ? await getOrganization(link.orgId).catch(() => null) : null;
-  const base: Record<string, unknown> & MembershipFields = {
-    ...project,
+  const base = publicProject(project, {
     accessRole: role,
     shared: Boolean(link) || role !== "owner",
     ownerId,
     ownerEmail: owner?.email ?? null,
     organizationId: link?.orgId ?? null,
     organizationName: org?.name ?? null,
-  };
+  });
   return { ...base, archived: Boolean(archived) };
 }
 
@@ -128,7 +151,9 @@ async function requireConversationAccess(
 export async function registerProjectRoutes(app:FastifyInstance){
   app.get("/api/projects",async(request,reply)=>{
     const user=await requireUser(request,reply);if(!user)return;
-    return {projects:await listAccessibleProjects(user.id)};
+    const query=z.object({search:z.string().trim().max(100).optional()}).parse(request.query);
+    // Фильтр по названию и id идёт в памяти: строка поиска не попадает в SQL.
+    return {projects:filterProjectsBySearch(await listAccessibleProjects(user.id),query.search)};
   });
   app.get("/api/projects/:id",async(request,reply)=>{
     const p=z.object({id:z.string().min(1)}).parse(request.params);
@@ -171,7 +196,8 @@ export async function registerProjectRoutes(app:FastifyInstance){
     const plan = await accountPlanFor(user.id);
     const limit=limitsForPlan(plan).projects;
     try{
-      return reply.code(201).send(await createProjectWithinLimit(body.name??"Новый проект",undefined,user.id,limit));
+      const created=await createProjectWithinLimit(body.name??"Новый проект",undefined,user.id,limit);
+      return reply.code(201).send(publicProject(created,{accessRole:"owner",shared:false,ownerId:created.userId,ownerEmail:null,organizationId:null,organizationName:null}));
     }catch(error){
       if(error instanceof ProjectLimitError)return reply.code(403).send({error:error.message,code:"PROJECT_LIMIT_REACHED",limit:error.limit,used:error.used,plan});
       throw error;
@@ -188,8 +214,11 @@ export async function registerProjectRoutes(app:FastifyInstance){
     const access=await requireProjectAccess(request,reply,p.id,"edit"); if(!access)return;
     const project=await updateProject(p.id,access.ownerId,body);
     if(!project)return reply.code(404).send({error:"Проект не найден"});
-    const owner = access.role === "owner" ? null : await getUser(access.ownerId).catch(() => null);
-    return {...project,accessRole:access.role,shared:access.role!=="owner",ownerId:access.ownerId,ownerEmail:owner?.email??null};
+    // Карточка собирается тем же способом, что и при чтении: компания проекта и владелец
+    // не теряются после переименования.
+    const view=await projectView(p.id,access.ownerId,access.role);
+    if(!view)return reply.code(404).send({error:"Проект не найден"});
+    return view;
   });
   /**
    * Перенос проекта другому аккаунту по почте получателя. Меняется только владелец:
@@ -321,6 +350,21 @@ export async function registerProjectRoutes(app:FastifyInstance){
   app.post("/api/projects/:id/restore",async(request,reply)=>{
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     const access=await requireProjectAccess(request,reply,p.id,"owner"); if(!access)return;
+    let limit:RateLimitVerdict;
+    try{
+      limit=await consumeRateLimit("project-restore:"+p.id,RESTORE_RATE_LIMIT.limit,RESTORE_RATE_LIMIT.windowMs);
+    }catch(error){
+      console.warn("[restore] счётчик частоты недоступен",error);
+      return reply.code(503).send({error:"Не удалось проверить лимит восстановлений. Попробуйте позже.",code:"RESTORE_LIMIT_UNAVAILABLE"});
+    }
+    if(!limit.allowed){
+      reply.header("Retry-After",String(limit.retryAfter));
+      return reply.code(429).send({
+        error:"Слишком много восстановлений проекта: не более 3 в час. Попробуйте позже.",
+        code:"RESTORE_RATE_LIMITED",
+        retryAfter:limit.retryAfter,
+      });
+    }
     try{
       const job=await startProjectRestore(p.id,access.ownerId);
       // Архива нет — восстанавливать нечего; это не ошибка и не задание.
@@ -342,21 +386,19 @@ export async function registerProjectRoutes(app:FastifyInstance){
   app.get("/api/projects/:id/archive",async(request,reply)=>{
     const p=z.object({id:z.string().min(1)}).parse(request.params);
     const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
-    const record=await projectArchiveInfo(p.id,access.ownerId);
-    // `job` живёт на этой машине: после перезапуска сервера панель увидит только отметку архива,
-    // и первый же доступ к песочнице поставит восстановление заново.
+    return await projectRestoreState(p.id,access.ownerId);
+  });
+  /** Статус задания восстановления: тот же прогресс, плюс машинное состояние и время шагов. */
+  app.get("/api/projects/:id/restore/status",async(request,reply)=>{
+    const p=z.object({id:z.string().min(1)}).parse(request.params);
+    const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
+    const current=await projectRestoreState(p.id,access.ownerId);
     const job=projectRestoreJob(p.id);
-    const restoring=job?restoreJobActive(job):false;
     return {
-      archived:Boolean(record),
-      bytes:record?.bytes??job?.bytesTotal??0,
-      archivedAt:record?.archivedAt??null,
-      restoring,
-      bytesDone:job?.bytesDone??0,
-      bytesTotal:job?.bytesTotal??record?.bytes??0,
-      phase:restoring&&job?job.state:null,
-      jobId:job?.id??null,
-      error:job?.state==="failed"?job.error:null,
+      ...current,
+      state:job?.state??null,
+      startedAt:job?.startedAt??null,
+      finishedAt:job?.finishedAt??null,
     };
   });
   /** Проектный маршрут чата: он попадает к ноде-владельцу проекта, где и живёт запуск. */

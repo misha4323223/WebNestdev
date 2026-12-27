@@ -133,8 +133,6 @@ test("регистрация создаёт аккаунт без сессии, 
 });
 
 test("повторная отправка заменяет ссылку и работает после подтверждения", async t => {
-  process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS = "0";
-  t.after(() => { delete process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS; });
   const sent: Sent[] = [];
   const app = await buildApp(sent);
   t.after(async () => { await app.close(); });
@@ -176,6 +174,8 @@ test("повторная отправка заменяет ссылку и ра�
   assert.ok(cookieFrom(newOpen));
 
   // Повторная отправка для уже подтверждённого адреса не создаёт третье письмо.
+  // Счётчики сбрасываем: второй запрос на тот же адрес за час иначе получил бы 429.
+  await clearAuthRateLimits();
   const already = await app.inject({
     method: "POST",
     url: "/api/auth/resend-verification",
@@ -186,8 +186,6 @@ test("повторная отправка заменяет ссылку и ра�
 });
 
 test("неудачная повторная отправка не отбирает старую ссылку", async t => {
-  process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS = "0";
-  t.after(() => { delete process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS; });
   const sent: Sent[] = [];
   let fail = false;
   const app = Fastify();
@@ -217,8 +215,9 @@ test("неудачная повторная отправка не отбирае
     url: "/api/auth/resend-verification",
     payload: { email },
   });
-  assert.equal(resend.statusCode, 503);
-  assert.equal(resend.json().code, "EMAIL_SEND_FAILED");
+  // Сбой почты не отличает существующий адрес от чужого: ответ тот же, что и всегда.
+  assert.equal(resend.statusCode, 200);
+  assert.deepEqual(resend.json(), { sent: true });
 
   const verify = await app.inject({
     method: "POST",
@@ -297,8 +296,58 @@ test("аккаунты, созданные до подтверждения по�
   assert.ok(cookieFrom(login));
 });
 
+test("resend-verification не раскрывает адрес и шлёт не больше одного письма в час", async t => {
+  const sent: Sent[] = [];
+  const app = await buildApp(sent);
+  t.after(async () => { await app.close(); });
+
+  const email = "hourly-" + Date.now() + "@example.test";
+  await app.inject({ method: "POST", url: "/api/auth/register", payload: { email, password: "correct-horse-123" } });
+  assert.equal(sent.length, 1);
+
+  // Несуществующий адрес получает тот же ответ, что и существующий, но письма нет.
+  const unknownEmail = "nobody-" + Date.now() + "@example.test";
+  const beforeUnknown = sent.length;
+  const unknown = await app.inject({ method: "POST", url: "/api/auth/resend-verification", payload: { email: unknownEmail } });
+  assert.equal(unknown.statusCode, 200);
+  assert.deepEqual(unknown.json(), { sent: true });
+  assert.equal(sent.length, beforeUnknown, "несуществующему адресу письмо не отправляется");
+
+  const beforeKnown = sent.length;
+  const known = await app.inject({ method: "POST", url: "/api/auth/resend-verification", payload: { email } });
+  assert.equal(known.statusCode, 200);
+  assert.deepEqual(known.json(), unknown.json(), "ответ не должен выдавать, зарегистрирован ли адрес");
+  assert.equal(sent.length, beforeKnown + 1);
+
+  const again = await app.inject({ method: "POST", url: "/api/auth/resend-verification", payload: { email } });
+  assert.equal(again.statusCode, 429, "второе письмо на тот же адрес за час запрещено");
+  assert.ok(Number(again.headers["retry-after"]) >= 1);
+  assert.equal(sent.length, beforeKnown + 1, "второе письмо не ушло");
+});
+
+test("verify-email ограничен по IP до поиска токена", async t => {
+  const sent: Sent[] = [];
+  const app = await buildApp(sent);
+  t.after(async () => { await app.close(); });
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: "a".repeat(64), password: "correct-horse-123" },
+    });
+    assert.equal(response.statusCode, 400, "недействительный токен");
+  }
+  const limited = await app.inject({
+    method: "POST",
+    url: "/api/auth/verify-email",
+    payload: { token: "a".repeat(64), password: "correct-horse-123" },
+  });
+  assert.equal(limited.statusCode, 429, "11-я попытка за минуту получает 429");
+  assert.ok(Number(limited.headers["retry-after"]) >= 1);
+});
+
 test.after(async () => {
   delete process.env.PLATFORM_URL;
-  delete process.env.EMAIL_VERIFICATION_RESEND_COOLDOWN_MS;
   await rm(root, { recursive: true, force: true });
 });

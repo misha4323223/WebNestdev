@@ -13,7 +13,9 @@ import { applyNoStoreToReply } from "../routes/cache-headers.js";
  * раскладки, а не для вставки чужого HTML.
  *
  * HSTS ставится только на ответ, который действительно пришёл по https: заголовок на http
- * игнорируется браузером, а ошибочный `includeSubDomains` мог бы закрыть соседние поддомены.
+ * браузер игнорируется. Год и `includeSubDomains; preload` закрывают все поддомены
+ * (api, db, preview, host, mail) — они работают только по https; вход в preload-список
+ * браузеров отдельный шаг, сам заголовок ничего не ломает.
  * `frame-ancestors` и `X-Frame-Options` запрещают встраивать панель, но не мешают панели
  * показывать предпросмотр проекта в iframe с разрешённого https-адреса.
  */
@@ -51,7 +53,7 @@ export function securityHeaders(request: FastifyRequest, environment = process.e
   };
   if (environment === "production") {
     headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY;
-    if (requestIsHttps(request)) headers["Strict-Transport-Security"] = "max-age=15552000";
+    if (requestIsHttps(request)) headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
   }
   return headers;
 }

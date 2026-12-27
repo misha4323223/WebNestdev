@@ -16,7 +16,7 @@ export class ProjectFileError extends Error {
 
 export const MAX_CREATE_BYTES = 1_000_000;
 export const MAX_UPLOAD_BYTES = Number(process.env.WORKSPACE_MAX_UPLOAD_BYTES ?? 1_200_000);
-const LOCKED_PATH = /(^|\/)(\.git|node_modules)(\/|$)/;
+const LOCKED_PATH = /(^|\/)(\.git|\.webnestdev|node_modules)(\/|$)/;
 
 /**
  * Путь из панели — всегда относительный и внутри проекта. Отдельная проверка нужна до
@@ -46,7 +46,7 @@ export function normalizeProjectPath(value: string) {
 export function assertEditableProjectPath(value: string) {
   const normalized = normalizeProjectPath(value);
   if (LOCKED_PATH.test(normalized)) {
-    throw new ProjectFileError("Служебную папку .git или node_modules нельзя менять вручную", 400);
+    throw new ProjectFileError("Служебную папку .git, .webnestdev или node_modules нельзя менять вручную", 400);
   }
   if (isSecretProjectPath(normalized)) {
     throw new ProjectFileError("Файл содержит секреты проекта: значения меняются в разделе «Секреты»", 403);
@@ -54,14 +54,18 @@ export function assertEditableProjectPath(value: string) {
   return normalized;
 }
 
-/** Имя загружаемого файла: только basename, без переходов по путям. */
+/** Имя загружаемого файла: только простое имя, без разделителей пути и переходов вверх. */
 function uploadName(value: string) {
-  const name = value.replaceAll("\\", "/").split("/").pop()?.trim() ?? "";
-  if (!name || name === "." || name === ".." || name.includes("\0")) {
+  const raw = value.replaceAll("\\", "/");
+  if (raw.includes("/") || raw.includes("..") || /[\x00-\x1f\x7f]/.test(raw)) {
+    throw new ProjectFileError("Недопустимое имя файла");
+  }
+  const name = raw.trim();
+  if (!name || name === "." || name === "..") {
     throw new ProjectFileError("Недопустимое имя файла");
   }
   if (LOCKED_PATH.test(name)) {
-    throw new ProjectFileError("Служебную папку .git или node_modules нельзя менять вручную");
+    throw new ProjectFileError("Служебную папку .git, .webnestdev или node_modules нельзя менять вручную");
   }
   if (isSecretProjectPath(name)) {
     throw new ProjectFileError("Файл содержит секреты проекта: значения меняются в разделе «Секреты»", 403);
