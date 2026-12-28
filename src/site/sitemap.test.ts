@@ -19,7 +19,7 @@ describe("sitemap", () => {
     expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
     const article = renderSitemap(buildPublicPages().filter(page => page.path === "/blog/companies-and-departments"));
     expect(article).toContain("<image:image><image:loc>https://nestdev.ru/blog/companies.webp</image:loc></image:image>");
-    expect(article).toContain("<lastmod>2026-12-23</lastmod>");
+    expect(article).toContain("<lastmod>2026-12-29</lastmod>");
   });
 
   it("указывает ролик статьи в video-sitemap с обложкой, файлом, длительностью и датой", () => {
