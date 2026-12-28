@@ -136,7 +136,7 @@ function pageGraph(page: PublicPage): Record<string, unknown>[] {
       url: page.canonical,
       description: page.description,
       inLanguage: "ru-RU",
-      offers: { "@type": "Offer", price: "0", priceCurrency: "RUB" },
+
       publisher: { "@id": SITE.url + "/#organization" },
     });
   }
