@@ -621,6 +621,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     blocks: [
       { p: "A technical specification turns an idea for a web app into a shared plan. It is not about producing a huge document. Its purpose is to make clear who the product is for, what problem it solves, how its main features should work and how you will decide that the result is ready." },
       { p: "You can write the specification step by step. Start with the main user journey, clarify the details and only then add secondary features. The structure below is enough to describe a useful first version." },
+      { image: "/blog/technical-spec.svg", alt: "A dimensional technical specification, app interface and data structure illustration in dark graphite with warm gold lighting" },
       { h2: "1. Describe the problem and the outcome" },
       { p: "Start with the problem the app should solve. Avoid vague phrases such as “a modern and convenient service”. Explain what a user will be able to do and what should improve after launch." },
       { list: ["Goal: for example, collect customer requests without losing track of them.", "Audience: customers, employees, managers or partners.", "Expected outcome: which task should become easier or faster.", "Project boundaries: what belongs in the first version and what can wait."] },
