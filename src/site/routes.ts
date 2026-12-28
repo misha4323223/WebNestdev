@@ -197,7 +197,7 @@ export function buildPublicPages(): PublicPage[] {
         description: post.summary,
         canonical: SITE.url + path,
         type: "article",
-        lastmod: ruDateToIso(post.updated) ?? published,
+        lastmod: post.updated ? ruDateToIso(post.updated) ?? published : published,
         image: SITE.url + post.cover,
         breadcrumb: [{ name: "Блог", path: "/blog" }, { name: post.title, path }],
         article: { published, section: post.tag, headline: post.title },
