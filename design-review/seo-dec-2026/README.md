@@ -1,15 +1,13 @@
 # SEO landing page design previews
 
-These are standalone HTML mockups for review. They are intentionally not wired into the production router and are not indexed.
-
-Open `index.html` first for the restrained homepage refinement, then review the three proposed landing pages:
+This folder contains only three standalone HTML mockups for review:
 
 - `sozdat-veb-prilozhenie.html` — web applications
 - `sozdat-crm.html` — custom CRM systems
 - `sozdat-igru.html` — browser games and 2D/3D projects
 
-All pages share `preview.css` and use the existing NestDev logo asset from `/landing/nestdev-logo.webp`.
+The existing production homepage is explicitly out of scope. There is no homepage mockup in this folder, and these files are not wired into the production router.
 
-The home page keeps the existing positioning and visual direction. The new pages explain the product's capabilities without presenting NestDev as a ready-made CRM or promising native mobile app publishing. Start-tier and server-side limitations are described conservatively.
+All three pages share `preview.css` and use the existing NestDev logo asset from `/landing/nestdev-logo.webp`.
 
-No production routes, metadata, sitemap, or deployed files were changed. These previews are for visual and copy review before implementation.
+No production homepage, routes, metadata, sitemap, or deployed files are changed by these preview files. They are for visual and copy review only.
