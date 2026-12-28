@@ -40,7 +40,7 @@ describe("карта публичных страниц", () => {
       expect(article.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(article.image?.startsWith(SITE.url + "/")).toBe(true);
       expect(article.breadcrumb?.length).toBe(2);
-      expect(article.article?.published).toBe(article.lastmod);
+      expect(article.article?.published).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
     }
   });
 
@@ -96,10 +96,11 @@ describe("карта публичных страниц", () => {
     expect(page?.title).toBe("ИИ для вашего бизнеса — NestDev");
     expect(page?.breadcrumb?.[1]?.name).toBe("Компании в NestDev для вашего бизнеса");
     expect(page?.description).toContain("компанию");
-    expect(page?.lastmod).toBe("2026-12-23");
+    expect(page?.article?.published).toBe("2026-12-23");
+    expect(page?.lastmod).toBe("2026-12-29");
     expect(page?.image).toBe(SITE.url + "/blog/companies.webp");
     expect(page?.article?.section).toBe("Компании");
-    expect(pageMeta("/blog")?.lastmod).toBe("2026-12-23");
+    expect(pageMeta("/blog")?.lastmod).toBe("2026-12-29");
     expect(pageMeta("/")?.lastmod).toBe("2026-12-28");
   });
 
