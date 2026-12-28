@@ -8,6 +8,7 @@ describe("ссылки из блога на посадочные страниц�
     for (const post of BLOG_POSTS) {
       const links = blogLandingLinks(post.slug, "ru");
       expect(links.length, post.slug).toBeGreaterThanOrEqual(2);
+      expect(links.length, post.slug).toBeLessThanOrEqual(4);
       expect(new Set(links.map(link => link.href)).size, post.slug).toBe(links.length);
       for (const link of links) {
         expect(landingPage(link.href), link.href).toBeDefined();
