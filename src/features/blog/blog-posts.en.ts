@@ -51,7 +51,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
         "“Access suspended” — projects are hidden, data is kept; invoices and printing stay available. Access returns after payment.",
       ] },
       { h2: "How credits are spent" },
-      { p: "A company has its own credit pool shared by all its projects and members. The pool is set by the company plan and its level: Plus gives 8,000 credits a month, Premium gives 16,000, and Business gives 32,000. Unused monthly credits do not roll over; extra credits for a company are granted by the platform owner." },
+      { p: "A company has its own credit pool shared by all its projects and members. After the trial, the pool depends on the company plan: Premium gives 16,000 credits a month and Business gives 32,000. During the trial, the company gets 4,000 credits a month. Unused monthly credits do not roll over; extra credits for a company are granted by the platform owner." },
       { p: "When a member runs the agent in a company project, the usage comes from the company pool: agent runs, image generation (10 credits per image) and video (26 credits per second). Members' personal projects still spend credits from their personal accounts." },
       { p: "When the company pool runs out, runs in its projects stop until the next month or until the platform owner grants extra credits. A member's personal pool is not spent on company projects." },
       { p: "The free Start plan has no companies: it has a personal limit of 10 agent runs a day and no credits. Plus is also a personal plan without companies: companies open on Premium and Business." },
