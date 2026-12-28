@@ -93,7 +93,7 @@ describe("карта публичных страниц", () => {
 
   it("у статьи о компаниях свой SEO-заголовок и свежая дата в карте", () => {
     const page = pageMeta("/blog/companies-and-departments");
-    expect(page?.title).toBe("ИИ для вашего бизнеса — NestDev");
+    expect(page?.title).toBe("Компании в NestDev: сотрудники, роли и проекты — NestDev");
     expect(page?.breadcrumb?.[1]?.name).toBe("Компании в NestDev для вашего бизнеса");
     expect(page?.description).toContain("компанию");
     expect(page?.article?.published).toBe("2026-12-23");
