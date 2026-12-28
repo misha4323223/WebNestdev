@@ -123,7 +123,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
       points: [
         "Price list by category: haircuts, coloring, manicure, care",
         "Stylist cards with photos of work and experience",
-        "Booking form: service, stylist, date and time",
+        "Booking form: service, stylist, preferred date and time",
         "Contacts, opening hours and a map on mobile",
       ],
       cta: "Create a website like this",
@@ -131,7 +131,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     },
     benefits: [
       { title: "Services and prices", text: "The agent will build a clear price list: haircuts, coloring, manicure, skin and body care. You can change prices and descriptions at any time." },
-      { title: "Online booking", text: "A client chooses a service, a stylist, a date and a time, and the request is saved in the project database and sent to the administrator." },
+      { title: "Online booking", text: "A client selects a service and stylist and suggests a preferred date and time. The request is saved in the project database, and the administrator confirms the appointment." },
       { title: "Stylists and portfolio", text: "Add stylist cards, photos of work, reviews and certificates — everything that helps a client choose a specialist." },
       { title: "Map and contacts", text: "Address, opening hours, phone number, social media links and a map with directions are always close at hand." },
       { title: "Great on mobile", text: "Clients often visit from their phones. The website is built with responsive layout and checked in the preview." },
@@ -144,7 +144,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     ],
     faq: [
       { question: "How much does a beauty salon website cost?", answer: "You can create a project and view the preview for free. Publishing, your own domain and extra features are available on paid plans." },
-      { question: "Can clients book appointments online?", answer: "Yes. The agent adds a booking form: service, stylist, date and time. Requests are saved in the project database and available in the dashboard." },
+      { question: "Can clients book appointments online?", answer: "Yes. The agent can add an appointment request form for a service, stylist and preferred date and time. This is not a live availability calendar: the administrator confirms the time. Requests are saved in the project database and available in the dashboard." },
       { question: "Can I move services and prices from my old website?", answer: "Yes. Send a link to your old website or price list — the agent will move the services, prices and copy." },
       { question: "Do I need a programmer?", answer: "No. Describing the task in plain words is enough. If you want to edit code by hand, the project files are available in the cloud IDE." },
       { question: "Will the website work on mobile?", answer: "Yes, pages are built with responsive layout." },
