@@ -8,16 +8,16 @@ import { LANDING_PAGES, landingPage } from "../landing-pages/landing-pages";
 
 /** Посадочные страницы к статье: slug статьи → адреса страниц. */
 const POST_LANDINGS: Record<string, string[]> = {
-  "companies-and-departments": ["/ai-ide", "/sajt-dlya-proizvodstva", "/vibe-coding"],
-  "live-editor": ["/ai-ide", "/sajt-dlya-salona-krasoty", "/landing-ai"],
-  "collaboration": ["/ai-ide", "/sajt-dlya-proizvodstva", "/vibe-coding"],
-  "what-you-can-build": ["/sozdat-sajt-besplatno", "/landing-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide"],
-  "publish-and-domain": ["/sozdat-sajt-besplatno", "/sajt-dlya-salona-krasoty", "/landing-ai"],
-  "draft-and-approval": ["/sajt-dlya-uslug", "/sajt-dlya-salona-krasoty", "/vibe-coding"],
-  "connectors": ["/internet-magazin-ai", "/sajt-dostavki-edy", "/ai-ide"],
-  "plans-and-limits": ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai"],
-  "browser-check": ["/sajt-dlya-uslug", "/landing-ai", "/vibe-coding"],
-  "database-and-secrets": ["/internet-magazin-ai", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide"],
+  "companies-and-departments": ["/sozdat-crm", "/sozdat-veb-prilozhenie", "/ai-ide", "/sajt-dlya-proizvodstva"],
+  "live-editor": ["/sozdat-veb-prilozhenie", "/ai-ide", "/sajt-dlya-salona-krasoty", "/landing-ai"],
+  "collaboration": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/ai-ide", "/sajt-dlya-proizvodstva"],
+  "what-you-can-build": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sozdat-igru", "/sozdat-sajt-besplatno", "/landing-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide"],
+  "publish-and-domain": ["/sozdat-veb-prilozhenie", "/sozdat-sajt-besplatno", "/sajt-dlya-salona-krasoty", "/landing-ai"],
+  "draft-and-approval": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sajt-dlya-uslug", "/sajt-dlya-salona-krasoty", "/vibe-coding"],
+  "connectors": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai", "/sajt-dostavki-edy", "/ai-ide"],
+  "plans-and-limits": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sozdat-igru", "/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai"],
+  "browser-check": ["/sozdat-veb-prilozhenie", "/sozdat-igru", "/sajt-dlya-uslug", "/landing-ai", "/vibe-coding"],
+  "database-and-secrets": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide"],
 };
 
 /** Короткие подписи для английской версии блога: сами посадочные страницы только на русском. */
@@ -31,6 +31,9 @@ const EN_LABELS: Record<string, string> = {
   "/sajt-dlya-proizvodstva": "Custom manufacturing website",
   "/ai-ide": "Cloud IDE with an AI agent",
   "/vibe-coding": "Vibe coding in Russian",
+  "/sozdat-veb-prilozhenie": "Create a web application",
+  "/sozdat-crm": "Create a CRM",
+  "/sozdat-igru": "Create a browser game",
 };
 
 export type BlogLandingLink = { href: string; label: string };
