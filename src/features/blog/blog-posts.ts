@@ -46,7 +46,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "companies-and-departments",
     title: "Компании в NestDev для вашего бизнеса",
-    seoTitle: "ИИ для вашего бизнеса",
+    seoTitle: "Компании в NestDev: сотрудники, роли и проекты",
     summary: "Как создать компанию, добавить сотрудников и общие проекты, выставить счёт для ООО или ИП и как компания расходует свои кредиты.",
     cover: "/blog/companies.webp",
     tag: "Компании",
