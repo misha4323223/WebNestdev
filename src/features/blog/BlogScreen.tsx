@@ -185,6 +185,7 @@ function BlogArticle({ post, posts, linkProps }: {
 
 function BlogBlockView({ block }: { block: BlogBlock }) {
   if ("video" in block) return <BlogVideoView video={block.video}/>;
+  if ("image" in block) return <figure className="blog-inline-image"><img src={block.image} alt={block.alt} loading="lazy"/></figure>;
   if ("h2" in block) return <h2>{block.h2}</h2>;
   if ("list" in block) return <ul>{block.list.map(item => <li key={item}>{item}</li>)}</ul>;
   if ("note" in block) return <p className="blog-note">{block.note}</p>;
