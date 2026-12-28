@@ -5853,3 +5853,6 @@ button,textarea{font:inherit}button{color:inherit}
 .preview-loader-panel .preview-body{flex:1;min-height:0;display:flex}
 @media(max-width:650px){.preview-loader-grid{padding:14px;gap:18px}.preview-loader-topbar-note{display:none}.preview-loader-panel{height:520px}}
 
+
+.blog-inline-image{margin:8px 0 12px;overflow:hidden;border:1px solid var(--line-warm);border-radius:16px;background:#090a0b;box-shadow:0 18px 44px rgba(0,0,0,.32)}
+.blog-inline-image img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
