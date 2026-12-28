@@ -100,7 +100,7 @@ describe("карта публичных страниц", () => {
     expect(page?.image).toBe(SITE.url + "/blog/companies.webp");
     expect(page?.article?.section).toBe("Компании");
     expect(pageMeta("/blog")?.lastmod).toBe("2026-12-23");
-    expect(pageMeta("/")?.lastmod).toBe("2026-12-26");
+    expect(pageMeta("/")?.lastmod).toBe("2026-12-28");
   });
 
   it("страница тарифов есть в карте, с FAQ и без исключения из sitemap", () => {
