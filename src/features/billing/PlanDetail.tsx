@@ -3,10 +3,7 @@ import { Check, CreditCard, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   dateLabel,
   paymentNotice,
-  planBasePriceFor,
-  planDiscountFor,
   planFeatureFor,
-  planPriceFor,
   previewPromoCode,
   rubLabel,
   startCheckout,
@@ -17,6 +14,7 @@ import {
 } from "../../lib/billing-api";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { writePlanChoice } from "../../lib/plan-choice";
+import { planBasePriceText, planDiscountText, planPriceText } from "../../lib/plan-price";
 import { reachGoalAndRedirect } from "../../lib/analytics";
 import { CheckoutConsent, type CheckoutConsentState } from "./CheckoutConsent";
 
@@ -122,12 +120,14 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
           <p className="plan-detail-description">{plan.description}</p>
         </div>
         <div className="plan-detail-price">
-          {Boolean(planDiscountFor(plan, period)) && <s>{planBasePriceFor(plan, period)}</s>}
-          <strong>{planPriceFor(plan, period)}</strong>
-          <small>{paidPlan ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.forever")}</small>
+          {salesLed
+            ? <strong>{t("billing.price.byInvoice")}</strong>
+            : <>{Boolean(planDiscountText(plan, period)) && <s>{planBasePriceText(plan, period)}</s>}
+              <strong>{planPriceText(plan, period)}</strong>
+              <small>{paidPlan ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.forever")}</small></>}
         </div>
       </div>
-      {paidPlan && onPeriodChange && <div className="plan-period-toggle plan-period-toggle-detail" role="group" aria-label={t("billing.period.label")}>
+      {paidPlan && !salesLed && onPeriodChange && <div className="plan-period-toggle plan-period-toggle-detail" role="group" aria-label={t("billing.period.label")}>
         <button type="button" className={period === "month" ? "active" : ""} aria-pressed={period === "month"} onClick={() => onPeriodChange("month")}>{t("billing.period.month")}</button>
         <button type="button" className={period === "year" ? "active" : ""} aria-pressed={period === "year"} onClick={() => onPeriodChange("year")}>{t("billing.period.year")}</button>
       </div>}
@@ -196,7 +196,7 @@ export function PlanDetail({ plan, billing, active, period = "month", onPeriodCh
         <button type="button" className="send-button plan-pay-button" onClick={() => void pay()} disabled={paying || !consent.ready} title={consent.ready ? undefined : t("billing.plan.consentTitle")}>
           {paying
             ? <><RefreshCw size={13} className="spin"/> {t("billing.plan.opening")}</>
-            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: promo && period === "month" ? rubLabel(promo.amount) : planPriceFor(plan, period) })}</>}
+            : <><CreditCard size={14}/> {t("billing.plan.pay", { price: promo && period === "month" ? rubLabel(promo.amount) : planPriceText(plan, period) })}</>}
         </button>
         <p className="checkout-consent-note">{t("billing.plan.checkoutNote")}</p>
       </> : paidPlan ? <>

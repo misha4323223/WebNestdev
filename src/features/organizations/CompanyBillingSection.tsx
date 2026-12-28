@@ -390,6 +390,7 @@ export function CompanyBillingSection({
               <div className="bill-block-title"><span className="bill-step">1</span> {t("org.billing.choosePlan")}</div>
               <div className="bill-plans" role="radiogroup" aria-label={t("org.billing.choosePlan")}>
                 {billing.plans.map(plan => {
+                  const salesLed = plan.level === "enterprise";
                   const yearPrice = plan.yearlyPriceRub > 0 ? plan.yearlyPriceRub : plan.monthlyPriceRub * 12;
                   const active = plan.id === planId;
                   return (
@@ -405,7 +406,7 @@ export function CompanyBillingSection({
                       <span className="bill-plan-body">
                         <span className="bill-plan-top">
                           <strong>{plan.name}</strong>
-                          <span className="bill-plan-price">{plan.monthlyPriceRub > 0 ? t("org.billing.monthPrice", { price: plan.monthlyPriceRub.toLocaleString("ru-RU") }) : t("org.billing.priceUnknown")}</span>
+                          <span className="bill-plan-price">{salesLed ? t("billing.price.byInvoice") : plan.monthlyPriceRub > 0 ? t("org.billing.monthPrice", { price: plan.monthlyPriceRub.toLocaleString("ru-RU") }) : t("org.billing.priceUnknown")}</span>
                         </span>
                         {plan.description && <span className="bill-plan-desc">{plan.description}</span>}
                         <span className="bill-plan-meta">
@@ -414,7 +415,7 @@ export function CompanyBillingSection({
                             projects: plan.projects > 0 ? t("org.billing.projectsCount", { count: plan.projects }) : t("org.billing.projectsUnlimitedShort"),
                           })}
                           {" · "}{t(`org.usage.level.${plan.level}` as MessageKey)} · {t("org.usage.creditsPerMonthShort", { count: plan.creditsPerMonth })}
-                          {yearPrice > 0 ? ` · ${t("org.billing.yearPrice", { price: yearPrice.toLocaleString("ru-RU") })}` : ""}
+                          {!salesLed && yearPrice > 0 ? ` · ${t("org.billing.yearPrice", { price: yearPrice.toLocaleString("ru-RU") })}` : ""}
                         </span>
                       </span>
                     </button>
@@ -429,7 +430,7 @@ export function CompanyBillingSection({
                 </div>
                 <div className="bill-total">
                   <span>{t("org.billing.total")}</span>
-                  <strong>{amount > 0 ? `${amount.toLocaleString("ru-RU")} ₽` : t("org.billing.priceUnknown")}</strong>
+                  <strong>{selectedPlan?.level === "enterprise" ? t("billing.price.byInvoice") : amount > 0 ? `${amount.toLocaleString("ru-RU")} ₽` : t("org.billing.priceUnknown")}</strong>
                 </div>
               </div>
 

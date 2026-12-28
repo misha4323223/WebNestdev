@@ -49,6 +49,8 @@ describe("llms.txt для ИИ-поиска", () => {
     for (const page of LANDING_PAGES) expect(text, page.path).toContain(page.faq[0]?.question);
     expect(text).toContain("«один проект — одна активная операция»");
     expect(text).toContain("Создано в NestDev");
+    expect(text).toContain("- **Бизнес:** по счёту.");
+    expect(text).not.toContain("4 990 ₽");
     expect(text).not.toMatch(/lovable|bolt\.new|replit|alternativa/i);
   });
 

@@ -10,6 +10,7 @@ import { getAccountHosts, type AccountHost, type AccountHosts } from "../../lib/
 import { demoHosts } from "./demo-projects";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
+import { isInvoicePlan } from "../../lib/plan-price";
 import { SupportButton } from "../support/SupportDialog";
 import { PlanIncludes } from "../billing/PlanIncludes";
 import { startPlanIncludes } from "../../lib/plan-includes";
@@ -331,7 +332,7 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
     {billing && <>
       <div className={"rail-plan" + (activePlanId(billing) === "free" ? " has-includes" : "")}>
         <div><span>{t("home.billing.plan")}</span><strong>{plan?.name ?? t("home.tier.free")}</strong></div>
-        <span className="plan-pill">{plan?.priceLabel ?? t("home.billing.price")}</span>
+        <span className="plan-pill">{plan ? (isInvoicePlan(plan.id) ? t("billing.price.byInvoice") : plan.priceLabel) : t("home.billing.price")}</span>
         {activePlanId(billing) === "free" && <div className="rail-plan-includes">
           <span>{t("billing.page.startIncludes")}</span>
           <PlanIncludes features={startPlanIncludes(billing)} compact/>
@@ -347,7 +348,7 @@ function RailBilling({ billing, choice, error, onOpenPlans, onOpenSubscriptions 
       </div>}
       {chosen && !billing.paymentsEnabled && <div className="rail-chosen">
         <span>{t("home.billing.chosen")}</span>
-        <strong>{chosen.name} · {chosen.priceLabel}</strong>
+        <strong>{chosen.name} · {isInvoicePlan(chosen.id) ? t("billing.price.byInvoice") : chosen.priceLabel}</strong>
       </div>}
       <p className="account-muted">{paymentNotice(billing)}</p>
       <div className="rail-usage">

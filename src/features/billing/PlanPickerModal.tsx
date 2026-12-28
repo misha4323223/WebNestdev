@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, CreditCard, RefreshCw, Sparkles, X } from "lucide-react";
 import { dateLabel, getBilling, paymentNotice, type BillingData, type PlanId } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
+import { isInvoicePlan } from "../../lib/plan-price";
 
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { PlanIncludes } from "./PlanIncludes";
@@ -97,8 +98,9 @@ export function PlanPickerModal({ open, onClose, onChoosePlan }: {
                   <div className="plan-card-head">
                     <div><strong>{plan.name}</strong><small>{plan.description}</small></div>
                     <span className="plan-card-price">
-                      {Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}
-                      <b>{plan.priceLabel}</b>
+                      {isInvoicePlan(plan.id)
+                        ? <b>{t("billing.price.byInvoice")}</b>
+                        : <>{Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}<b>{plan.priceLabel}</b></>}
                     </span>
                   </div>
                   {active

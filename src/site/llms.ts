@@ -183,8 +183,8 @@ export function renderLlmsFullTxt(): string {
     "URL: " + url(PRICING_PATH),
     "",
     ...PRICING_PLANS.map(plan =>
-      "- **" + plan.name + ":** " + (plan.priceRub > 0 ? formatRub(plan.priceRub) + " в месяц" : "бесплатно") +
-      (plan.annualPriceRub > 0 && plan.annualPriceRub !== plan.priceRub * 12 ? ", " + formatRub(plan.annualPriceRub) + " в год" : "") +
+      "- **" + plan.name + ":** " + (plan.id === "enterprise" ? "по счёту" : plan.priceRub > 0 ? formatRub(plan.priceRub) + " в месяц" : "бесплатно") +
+      (plan.id !== "enterprise" && plan.annualPriceRub > 0 && plan.annualPriceRub !== plan.priceRub * 12 ? ", " + formatRub(plan.annualPriceRub) + " в год" : "") +
       ". " + plan.tagline + ".",
     ),
     "",

@@ -6,17 +6,15 @@ import {
   dateLabel,
   getBilling,
   paymentNotice,
-  planBasePriceFor,
   planCreditsFor,
-  planDiscountFor,
   planFeatureFor,
-  planPriceFor,
   type BillingData,
   type PayPeriod,
   type PlanId,
   type PlanLimits,
 } from "../../lib/billing-api";
 import { activePlanId, chosenPlanId, isPendingChoice, planName, usePlanChoice } from "../../lib/plan-choice";
+import { planBasePriceText, planDiscountText, planPriceText } from "../../lib/plan-price";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import { PlanDetail } from "./PlanDetail";
@@ -170,10 +168,10 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
                     : plan.recommended ? <span className="plan-badge">{t("billing.badge.popular")}</span> : null}
               </div>
               <div className="plan-price">
-                {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
-                {planPriceFor(plan, period)}<small>{enterprise
+                {enterprise
                   ? t("billing.price.byInvoice")
-                  : enabled ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.soon")}</small>
+                  : <>{Boolean(planDiscountText(plan, period)) && <s className="plan-price-old">{planBasePriceText(plan, period)}</s>}
+                    {planPriceText(plan, period)}<small>{enabled ? t(period === "year" ? "billing.price.perYear" : "billing.price.perMonth") : t("billing.price.soon")}</small></>}
               </div>
               <p className="subscription-plan-desc">{plan.description}</p>
             </div>
@@ -212,8 +210,10 @@ export function SubscriptionPage({ onBack, selectedPlanId, onSelectPlan }: {
               <tr>
                 <th scope="row">{t("billing.compare.price")}</th>
                 {paidPlans.map(plan => <td key={plan.id} className={plan.id === currentPlanId ? "current" : ""}>
-                  {Boolean(planDiscountFor(plan, period)) && <s className="plan-price-old">{planBasePriceFor(plan, period)}</s>}
-                  {planPriceFor(plan, period)}{t(period === "year" ? "billing.compare.perYear" : "billing.compare.perMonth")}
+                  {plan.id === "enterprise"
+                    ? t("billing.price.byInvoice")
+                    : <>{Boolean(planDiscountText(plan, period)) && <s className="plan-price-old">{planBasePriceText(plan, period)}</s>}
+                      {planPriceText(plan, period)}{t(period === "year" ? "billing.compare.perYear" : "billing.compare.perMonth")}</>}
                 </td>)}
               </tr>
             </tbody>

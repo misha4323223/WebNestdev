@@ -20,6 +20,7 @@ import {
   type PlanId,
 } from "../../lib/billing-api";
 import { activePlanId, usePlanChoice } from "../../lib/plan-choice";
+import { isInvoicePlan } from "../../lib/plan-price";
 import { contactEmailOf } from "../../lib/account-contact";
 import { updateOnboardingProfile, type OnboardingProfile } from "../../lib/onboarding";
 import { AUTO_RENEW_UI } from "../../lib/billing-ui";
@@ -468,7 +469,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
 
             {chosenPlan && !paymentsEnabled && <div className="plan-choice-note">
               <span>{t("account.chosenPlan")}</span>
-              <strong>{chosenPlan.name} · {chosenPlan.priceLabel}</strong>
+              <strong>{chosenPlan.name} · {isInvoicePlan(chosenPlan.id) ? t("billing.price.byInvoice") : chosenPlan.priceLabel}</strong>
             </div>}
             {billing && <UsageOverview billing={billing} paid={paid} onTopUp={() => setTopUpOpen(true)} onRefreshStorage={() => void refreshStorageSize()} refreshingStorage={refreshingStorage}/>}
             <p className="account-muted">{t("account.freeNote")}</p>
@@ -514,7 +515,7 @@ export function AccountSettingsPanel({ projectId, projectName, onLogout, onOpenO
                 onClick={() => setPlanDetailId(plan.id)}
                 aria-label={t("account.openPlanAria", { plan: plan.name })}
               >
-                <div className="plan-card-head"><div><strong>{plan.name}</strong><small>{plan.description}</small></div><span className="plan-card-price">{Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}<b>{plan.priceLabel}</b></span></div>
+                <div className="plan-card-head"><div><strong>{plan.name}</strong><small>{plan.description}</small></div><span className="plan-card-price">{isInvoicePlan(plan.id) ? <b>{t("billing.price.byInvoice")}</b> : <>{Boolean(plan.discountPercent)&&<s>{plan.basePriceLabel}</s>}<b>{plan.priceLabel}</b></>}</span></div>
                 <ul>{plan.features.slice(0, 2).map(feature => <li key={feature}><Check size={12}/>{feature}</li>)}</ul>
                 <span className="plan-card-open">{plan.id === currentPlanId ? t("account.currentPlan") : t("billing.card.open")} <ArrowRight size={12}/></span>
               </button>
