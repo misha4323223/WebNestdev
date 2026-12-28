@@ -36,6 +36,20 @@ const EN_LABELS: Record<string, string> = {
   "/sozdat-igru": "Create a browser game",
 };
 
+/** Тематические связи между статьями: не показываем один и тот же список под каждой публикацией. */
+const POST_RELATED: Record<string, string[]> = {
+  "companies-and-departments": ["collaboration", "plans-and-limits"],
+  "live-editor": ["browser-check", "what-you-can-build"],
+  "collaboration": ["companies-and-departments", "draft-and-approval"],
+  "what-you-can-build": ["browser-check", "database-and-secrets"],
+  "publish-and-domain": ["draft-and-approval", "plans-and-limits"],
+  "draft-and-approval": ["publish-and-domain", "collaboration"],
+  "connectors": ["database-and-secrets", "what-you-can-build"],
+  "plans-and-limits": ["publish-and-domain", "companies-and-departments"],
+  "browser-check": ["live-editor", "what-you-can-build"],
+  "database-and-secrets": ["connectors", "what-you-can-build"],
+};
+
 export type BlogLandingLink = { href: string; label: string };
 
 function labelFor(href: string, locale: Locale): string {
@@ -58,4 +72,12 @@ export function allLandingLinks(locale: Locale): BlogLandingLink[] {
     const label = labelFor(page.path, locale);
     return label ? [{ href: page.path, label }] : [];
   });
+}
+
+/** Две тематически близкие статьи для блока «Читайте также». */
+export function relatedBlogPosts<T extends { slug: string }>(slug: string, posts: T[]): T[] {
+  const bySlug = new Map(posts.map(post => [post.slug, post]));
+  return (POST_RELATED[slug] ?? [])
+    .map(relatedSlug => bySlug.get(relatedSlug))
+    .filter((post): post is T => Boolean(post));
 }
