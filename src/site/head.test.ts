@@ -53,8 +53,8 @@ describe("SEO-шапка всех публичных страниц", () => {
     const page = buildPublicPages().find(item => item.path === "/blog/companies-and-departments");
     expect(page).toBeDefined();
     const head = renderHead(page!);
-    expect(head).toContain("<title>ИИ для вашего бизнеса — NestDev</title>");
-    expect(head).toContain('<meta property="og:title" content="ИИ для вашего бизнеса — NestDev"/>');
+    expect(head).toContain("<title>Компании в NestDev: сотрудники, роли и проекты — NestDev</title>");
+    expect(head).toContain('<meta property="og:title" content="Компании в NestDev: сотрудники, роли и проекты — NestDev"/>');
     const graph = graphOf(head);
     const article = graph.find(item => item["@type"] === "Article");
     expect(article?.headline).toBe("Компании в NestDev для вашего бизнеса");
