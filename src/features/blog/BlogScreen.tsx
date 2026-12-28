@@ -145,6 +145,7 @@ function BlogArticle({ post, posts, linkProps }: {
       <h1>{post.title}</h1>
       <div className="blog-post-meta">
         <time dateTime={blogDateIso(post.date) ?? undefined}>{post.date}</time>
+        {post.updated && <span className="blog-post-updated">{locale === "en" ? "Updated: " : "Обновлено: "}<time dateTime={blogDateIso(post.updated) ?? undefined}>{post.updated}</time></span>}
       </div>
     </header>
 
