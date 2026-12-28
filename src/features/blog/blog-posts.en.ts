@@ -227,7 +227,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
       { h2: "Publishing options" },
       { p: "When deploying a project in NestDev there are two options:" },
       { list: [
-        "Publishing on NestDev. Gives a public HTTPS address for a static site. Publishing and version history are available on the “Publishing” tab.",
+        "Publishing on NestDev. Gives a public HTTPS address for a site; serverless functions can be added on paid plans. Publishing and version history are available on the “Publishing” tab.",
         "External clouds. If you want to host the project on your own cloud infrastructure, you can pick one of the supported external platforms. The project is hosted in your cloud.",
       ] },
       { p: "NestDev helps deploy and configure the project through the AI agent. Depending on the chosen platform, you can work with containers and virtual machines and set up your own domain and DNS." },
