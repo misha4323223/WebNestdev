@@ -198,7 +198,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
       { question: "Do I need a programmer?", answer: "No. Describing the task in plain words is enough. If you want to edit code by hand, the project files are available in the cloud IDE." },
       { question: "Can I connect my own domain?", answer: "Yes, on a paid plan. The platform shows the DNS records and issues an HTTPS certificate." },
     ],
-    related: ["/sozdat-sajt-besplatno", "/landing-ai", "/sajt-dlya-salona-krasoty"],
+    related: ["/sozdat-sajt-besplatno", "/landing-ai", "/sozdat-crm"],
     prompts: ["Apartment repair service website", "Handyman landing page", "Cleaning company website", "Electrician website", "Stretch ceiling company website"],
   },
   {
@@ -466,7 +466,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
       { question: "What can I build on the platform?", answer: "Websites, landing pages, web apps, online stores, games, APIs and services with a database." },
       { question: "Can I work on a project as a team?", answer: "Yes. Invite editors or viewers by email or by link. Members see files, the shared chat and the preview, and saving checks the file version so no one overwrites someone else's edits." },
     ],
-    related: ["/ai-ide", "/sozdat-sajt-besplatno", "/landing-ai"],
+    related: ["/ai-ide", "/sozdat-sajt-besplatno", "/sozdat-veb-prilozhenie", "/sozdat-igru"],
     prompts: ["Coffee shop landing", "Mortgage calculator", "2D breakout game", "API + database", "Online store"],
   },
 ];
