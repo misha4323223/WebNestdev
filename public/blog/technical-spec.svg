@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1392" height="752" viewBox="0 0 1392 752" fill="none">
+<rect width="1392" height="752" fill="#F4F4F4"/>
+<rect x="96" y="88" width="1200" height="576" rx="18" fill="#FFFFFF"/>
+<rect x="144" y="136" width="1104" height="56" rx="8" fill="#F4F4F4"/>
+<rect x="176" y="157" width="178" height="14" rx="7" fill="#1C1C1C"/>
+<circle cx="1200" cy="164" r="7" fill="#D92D2D"/>
+<rect x="144" y="224" width="330" height="392" rx="10" fill="#F4F4F4"/>
+<rect x="176" y="258" width="118" height="10" rx="5" fill="#9A9A9A"/>
+<rect x="176" y="290" width="230" height="18" rx="5" fill="#1C1C1C"/>
+<rect x="176" y="326" width="246" height="9" rx="4.5" fill="#C8C8C8"/>
+<rect x="176" y="348" width="206" height="9" rx="4.5" fill="#C8C8C8"/>
+<rect x="176" y="392" width="246" height="1" fill="#D7D7D7"/>
+<rect x="176" y="418" width="118" height="10" rx="5" fill="#9A9A9A"/>
+<rect x="176" y="450" width="210" height="12" rx="5" fill="#1C1C1C"/>
+<rect x="176" y="480" width="220" height="8" rx="4" fill="#C8C8C8"/>
+<rect x="176" y="500" width="192" height="8" rx="4" fill="#C8C8C8"/>
+<rect x="176" y="520" width="228" height="8" rx="4" fill="#C8C8C8"/>
+<rect x="176" y="558" width="88" height="24" rx="5" fill="#1C1C1C"/>
+<rect x="512" y="224" width="736" height="392" rx="10" fill="#FFFFFF" stroke="#E4E4E4"/>
+<rect x="552" y="258" width="196" height="12" rx="6" fill="#1C1C1C"/>
+<rect x="552" y="292" width="656" height="1" fill="#E4E4E4"/>
+<rect x="552" y="324" width="280" height="12" rx="6" fill="#9A9A9A"/>
+<rect x="552" y="356" width="656" height="58" rx="7" fill="#F4F4F4"/>
+<rect x="576" y="378" width="210" height="12" rx="6" fill="#1C1C1C"/>
+<rect x="552" y="434" width="310" height="12" rx="6" fill="#9A9A9A"/>
+<rect x="552" y="466" width="656" height="58" rx="7" fill="#F4F4F4"/>
+<rect x="576" y="488" width="252" height="12" rx="6" fill="#1C1C1C"/>
+<rect x="552" y="544" width="140" height="34" rx="6" fill="#D92D2D"/>
+<rect x="712" y="544" width="116" height="34" rx="6" fill="#1C1C1C"/>
+<path d="M470 418H504" stroke="#D92D2D" stroke-width="4" stroke-linecap="round"/>
+<path d="M494 408L504 418L494 428" stroke="#D92D2D" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
