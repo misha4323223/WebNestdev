@@ -69,11 +69,11 @@ function blogPostVideo(post: (typeof BLOG_POSTS)[number], uploadDate?: string): 
 
 const HOME_PAGE: PublicPage = {
   path: "/",
-  title: "NestDev — создать сайт с помощью нейросети или ИИ за 5 минут",
-  description: "Создайте сайт, веб-приложение или игру с нейросетью NestDev за 5 минут: опишите задачу и получите проект, предпросмотр, домен и публикацию.",
+  title: "NestDev — конструктор сайтов и веб-приложений с ИИ",
+  description: "Создавайте сайты, интернет-магазины, веб-приложения и игры по описанию. Агент напишет код, покажет результат в предпросмотре и поможет опубликовать проект.",
   canonical: SITE.url + "/",
   type: "website",
-  lastmod: "2026-12-26",
+  lastmod: "2026-12-28",
   image: SITE.url + "/landing/hero.webp",
   faq: HOME_FAQ,
 };
