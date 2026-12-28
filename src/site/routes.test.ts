@@ -40,7 +40,7 @@ describe("карта публичных страниц", () => {
       expect(article.lastmod).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(article.image?.startsWith(SITE.url + "/")).toBe(true);
       expect(article.breadcrumb?.length).toBe(2);
-      expect(article.article?.published).toMatch(/^\\d{4}-\\d{2}-\\d{2}$/);
+      expect(article.article?.published).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
   });
 
