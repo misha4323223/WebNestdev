@@ -16,11 +16,11 @@ describe("посадочные страницы", () => {
       "/sajt-dlya-uslug",
       "/sajt-dostavki-edy",
       "/sajt-dlya-proizvodstva",
-      "/ai-ide",
-      "/vibe-coding",
       "/sozdat-veb-prilozhenie",
       "/sozdat-crm",
       "/sozdat-igru",
+      "/ai-ide",
+      "/vibe-coding",
     ]);
     expect(new Set(LANDING_PAGES.map(page => page.h1)).size).toBe(LANDING_PAGES.length);
     expect(new Set(LANDING_PAGES.map(page => page.title)).size).toBe(LANDING_PAGES.length);
