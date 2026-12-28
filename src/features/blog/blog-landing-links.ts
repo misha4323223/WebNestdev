@@ -76,7 +76,7 @@ export function allLandingLinks(locale: Locale): BlogLandingLink[] {
 
 /** Две тематически близкие статьи для блока «Читайте также». */
 export function relatedBlogPosts<T extends { slug: string }>(slug: string, posts: T[]): T[] {
-  const bySlug = new Map(posts.map(post => [post.slug, post]));
+  const bySlug = new Map(posts.map(post => [post.slug, post] as const));
   return (POST_RELATED[slug] ?? [])
     .map(relatedSlug => bySlug.get(relatedSlug))
     .filter((post): post is T => Boolean(post));
