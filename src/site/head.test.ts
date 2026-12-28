@@ -10,14 +10,14 @@ function graphOf(html: string): Record<string, unknown>[] {
 }
 
 describe("JSON-LD посадочных страниц", () => {
-  it("содержит SoftwareApplication и FAQPage с теми же вопросами, что на странице", () => {
+  it("содержит SoftwareApplication без неподтверждённой цены и FAQPage с вопросами страницы", () => {
     const page = buildPublicPages().find(item => item.path === "/ai-ide");
     expect(page).toBeDefined();
     const graph = graphOf(renderHead(page!));
     const app = graph.find(item => item["@type"] === "SoftwareApplication");
     const faq = graph.find(item => item["@type"] === "FAQPage");
     expect(app).toMatchObject({ name: "NestDev", applicationCategory: "DeveloperApplication", url: page!.canonical });
-    expect(app?.offers).toMatchObject({ price: "0", priceCurrency: "RUB" });
+    expect(app?.offers).toBeUndefined();
 
     const entities = (faq?.mainEntity ?? []) as { name: string; acceptedAnswer: { text: string } }[];
     expect(entities.length).toBeGreaterThanOrEqual(3);
