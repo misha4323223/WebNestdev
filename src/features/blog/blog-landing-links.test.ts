@@ -27,7 +27,6 @@ describe("ссылки из блога на посадочные страниц�
     }
   });
 
-
   it("у каждой статьи есть две тематически связанные публикации", () => {
     for (const post of BLOG_POSTS) {
       const related = relatedBlogPosts(post.slug, BLOG_POSTS);
