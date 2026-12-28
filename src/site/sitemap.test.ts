@@ -21,4 +21,16 @@ describe("sitemap", () => {
     expect(article).toContain("<image:image><image:loc>https://nestdev.ru/blog/companies.webp</image:loc></image:image>");
     expect(article).toContain("<lastmod>2026-12-23</lastmod>");
   });
+
+  it("указывает ролик статьи в video-sitemap с обложкой, файлом, длительностью и датой", () => {
+    const xml = renderSitemap(buildPublicPages());
+    expect(xml).toContain('xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"');
+    const article = renderSitemap(buildPublicPages().filter(page => page.path === "/blog/live-editor"));
+    expect(article).toContain("<video:video><video:thumbnail_loc>https://nestdev.ru/blog/live-editor-video.webp</video:thumbnail_loc>");
+    expect(article).toContain("<video:content_loc>https://nestdev.ru/blog/live-editor.mp4</video:content_loc>");
+    expect(article).toContain("<video:duration>29</video:duration>");
+    expect(article).toContain("<video:publication_date>2026-12-23</video:publication_date>");
+    const plain = renderSitemap(buildPublicPages().filter(page => page.path === "/blog/companies-and-departments"));
+    expect(plain).not.toContain("<video:video>");
+  });
 });

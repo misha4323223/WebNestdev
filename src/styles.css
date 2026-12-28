@@ -4900,6 +4900,17 @@ button,textarea{font:inherit}button{color:inherit}
 .blog-post-body ul li{position:relative;padding-left:18px}
 .blog-post-body ul li::before{content:"";position:absolute;left:2px;top:.66em;width:5px;height:5px;border-radius:50%;background:#c3a06a;box-shadow:0 0 0 3px rgba(216,178,122,.1)}
 .blog-note{position:relative;margin:10px 0 0;padding:14px 16px 14px 18px;border:1px solid rgba(216,178,122,.2);border-left:2px solid #c6a674;border-radius:12px;background:linear-gradient(180deg,rgba(216,178,122,.075),rgba(216,178,122,.028));color:#c8bfae;font-size:12.5px;line-height:1.7}
+/* Видео-демонстрация внутри статьи: рамка в тон обложкам, кнопка запуска поверх постера. */
+.blog-video{display:grid;gap:10px;margin:8px 0 4px}
+.blog-video-frame{position:relative;overflow:hidden;border:1px solid rgba(216,178,122,.28);border-radius:18px;background:#070a0d;box-shadow:0 28px 58px -34px rgba(0,0,0,.95),inset 0 1px 0 rgba(255,255,255,.05)}
+.blog-video-frame video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#000}
+.blog-video-cover{position:absolute;inset:0;display:grid;place-items:center;width:100%;padding:0;border:0;color:#f2f5f8;background:linear-gradient(180deg,rgba(5,7,9,.02),rgba(5,7,9,.16));cursor:pointer;transition:background .2s ease}
+.blog-video-cover:hover{background:linear-gradient(180deg,rgba(5,7,9,.02),rgba(5,7,9,.28))}
+.blog-video-cover:focus-visible{outline:2px solid rgba(216,178,122,.65);outline-offset:-3px;border-radius:18px}
+.blog-video-play{display:grid;place-items:center;width:78px;height:78px;padding-left:4px;border:1px solid rgba(246,216,166,.55);border-radius:50%;background:rgba(10,13,17,.62);backdrop-filter:blur(14px);color:#f4e3c4;box-shadow:0 0 0 8px rgba(216,178,122,.12),0 22px 46px -18px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.15);transition:transform .22s ease,background .22s ease,border-color .22s ease,box-shadow .22s ease}
+.blog-video-cover:hover .blog-video-play{transform:scale(1.06);border-color:rgba(246,216,166,.9);background:rgba(20,23,27,.8);box-shadow:0 0 0 10px rgba(216,178,122,.16),0 24px 52px -18px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.2)}
+.blog-video figcaption{display:flex;align-items:flex-start;gap:8px;padding:0 4px;color:#87919c;font-size:11.5px;line-height:1.6}
+.blog-video figcaption::before{content:"";flex:none;width:6px;height:6px;margin-top:6px;border-radius:50%;background:#c3a06a;box-shadow:0 0 0 3px rgba(216,178,122,.1)}
 .blog-cta{margin:34px 0 0;padding:22px;border:1px solid rgba(216,178,122,.22);border-radius:18px;background:linear-gradient(150deg,rgba(216,178,122,.08),rgba(216,178,122,.02) 60%),#101317}
 .blog-cta h2{margin:0 0 8px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:#f0f2f5}
 .blog-cta p{margin:0 0 14px;color:#939da8;font-size:12px;line-height:1.65}
@@ -4946,6 +4957,9 @@ button,textarea{font:inherit}button{color:inherit}
   .blog-main{padding:24px 14px 56px}
   .blog-hero{margin:0 0 24px}
   .blog-post-cover{margin:16px 0 22px;border-radius:14px}
+  .blog-video-frame{border-radius:14px}
+  .blog-video-play{width:62px;height:62px}
+  .blog-video figcaption{font-size:11px}
   .blog-post-body p{font-size:13.5px}
   .blog-post-body>p:first-child{font-size:14.5px}
   .blog-post-body ul{font-size:13px}

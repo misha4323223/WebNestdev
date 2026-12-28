@@ -1,4 +1,4 @@
-import { BLOG_POSTS, blogPath } from "../features/blog/blog-posts";
+import { BLOG_POSTS, blogPath, type BlogVideo } from "../features/blog/blog-posts";
 import { LANDING_PAGES } from "../features/landing-pages/landing-pages";
 import { PRICING_FAQ, PRICING_PATH } from "../features/pricing/pricing-data";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
@@ -6,6 +6,7 @@ import { STATUS_PATH } from "../features/status/status";
 import { LEGAL_DOCS, SITE, legalPath } from "../lib/legal";
 import { HOME_FAQ } from "./home-faq";
 import { ruDateToIso } from "./ru-date";
+import { parseVideoDuration, type VideoSeo } from "./video-seo";
 
 /**
  * Карта публичных страниц сайта: адрес, заголовок, описание, canonical и дата.
@@ -40,7 +41,31 @@ export type PublicPage = {
   faq?: { question: string; answer: string }[];
   /** Список карточек страницы (витрина примеров): выводится в JSON-LD `ItemList`. */
   itemList?: { name: string; url: string }[];
+  /** Ролик в статье: JSON-LD `VideoObject`, `video:video` в sitemap и `og:video`. */
+  video?: VideoSeo;
 };
+
+/** Размеры роликов блога: все четыре записи 1920×1080. */
+const BLOG_VIDEO_WIDTH = 1920;
+const BLOG_VIDEO_HEIGHT = 1080;
+
+/** Первый ролик статьи в абсолютных адресах для поисковой разметки. */
+function blogPostVideo(post: (typeof BLOG_POSTS)[number], uploadDate?: string): VideoSeo | undefined {
+  const video = post.blocks.find((block): block is { video: BlogVideo } => "video" in block)?.video;
+  if (!video) return undefined;
+  const seconds = parseVideoDuration(video.duration);
+  if (!seconds) return undefined;
+  return {
+    name: video.label,
+    description: video.caption,
+    thumbnailUrl: SITE.url + video.poster,
+    contentUrl: SITE.url + video.src,
+    uploadDate: uploadDate ?? "",
+    durationSeconds: seconds,
+    width: BLOG_VIDEO_WIDTH,
+    height: BLOG_VIDEO_HEIGHT,
+  };
+}
 
 const HOME_PAGE: PublicPage = {
   path: "/",
@@ -176,6 +201,7 @@ export function buildPublicPages(): PublicPage[] {
         image: SITE.url + post.cover,
         breadcrumb: [{ name: "Блог", path: "/blog" }, { name: post.title, path }],
         article: { published, section: post.tag, headline: post.title },
+        video: blogPostVideo(post, published),
       };
     }),
     LEGAL_HUB,

@@ -1,9 +1,9 @@
-import { useEffect, useState, type MouseEvent } from "react";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { ArrowLeft, ArrowUpRight, Play } from "lucide-react";
 import { BrandWordmark } from "../../components/BrandWordmark";
 import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
-import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost } from "./blog-posts";
+import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost, type BlogVideo } from "./blog-posts";
 import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
 import { blogDateIso } from "./blog-date";
 import { applyDocumentMeta } from "../../site/document-meta";
@@ -183,8 +183,53 @@ function BlogArticle({ post, posts, linkProps }: {
 }
 
 function BlogBlockView({ block }: { block: BlogBlock }) {
+  if ("video" in block) return <BlogVideoView video={block.video}/>;
   if ("h2" in block) return <h2>{block.h2}</h2>;
   if ("list" in block) return <ul>{block.list.map(item => <li key={item}>{item}</li>)}</ul>;
   if ("note" in block) return <p className="blog-note">{block.note}</p>;
   return <p>{block.p}</p>;
+}
+
+/** Ролик-демонстрация внутри статьи: обложка с кнопкой запуска, затем обычный плеер. */
+function BlogVideoView({ video }: { video: BlogVideo }) {
+  const { t } = useI18n();
+  const [playing, setPlaying] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  function start() {
+    const node = videoRef.current;
+    if (!node) return;
+    setPlaying(true);
+    // Если ролик уже доигран, запускаем его с начала.
+    if (node.ended || node.currentTime >= node.duration) node.currentTime = 0;
+    void node.play().catch(() => setPlaying(false));
+  }
+
+  function finish() {
+    const node = videoRef.current;
+    setPlaying(false);
+    if (!node) return;
+    node.currentTime = 0;
+    node.load();
+  }
+
+  return <figure className="blog-video">
+    <div className="blog-video-frame">
+      <video
+        ref={videoRef}
+        poster={video.poster}
+        preload="metadata"
+        playsInline
+        controls={playing}
+        aria-label={video.label}
+        onEnded={finish}
+      >
+        <source src={video.src} type="video/mp4"/>
+      </video>
+      {!playing && <button type="button" className="blog-video-cover" onClick={start} aria-label={`${t("blog.watchVideo")}: ${video.label}`}>
+        <span className="blog-video-play"><Play size={26} fill="currentColor"/></span>
+      </button>}
+    </div>
+    <figcaption>{video.caption}</figcaption>
+  </figure>;
 }

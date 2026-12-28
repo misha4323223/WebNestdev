@@ -1,5 +1,6 @@
 import { SELLER, SITE } from "../lib/legal";
 import type { PublicPage } from "./routes";
+import { isoVideoDuration } from "./video-seo";
 
 /**
  * Шапка документа для готового HTML: title, description, canonical, Open Graph и JSON-LD.
@@ -38,6 +39,14 @@ function metaTags(page: PublicPage): string[] {
     `<meta name="twitter:card" content="summary_large_image"/>`,
     `<meta name="twitter:title" content="${escapeHtml(page.title)}"/>`,
     `<meta name="twitter:description" content="${escapeHtml(page.description)}"/>`,
+    ...(page.video
+      ? [
+          `<meta property="og:video" content="${escapeHtml(page.video.contentUrl)}"/>`,
+          `<meta property="og:video:type" content="video/mp4"/>`,
+          `<meta property="og:video:width" content="${page.video.width}"/>`,
+          `<meta property="og:video:height" content="${page.video.height}"/>`,
+        ]
+      : []),
   ];
   return tags;
 }
@@ -97,6 +106,23 @@ function pageGraph(page: PublicPage): Record<string, unknown>[] {
       ...(page.lastmod ? { dateModified: page.lastmod } : {}),
       ...(page.article.section ? { articleSection: page.article.section } : {}),
       author: { "@id": SITE.url + "/#organization" },
+      publisher: { "@id": SITE.url + "/#organization" },
+      ...(page.video ? { video: { "@id": page.canonical + "#video" } } : {}),
+    });
+  }
+  if (page.video) {
+    // Требуемые поля Google: name, thumbnailUrl, uploadDate и contentUrl (или embedUrl).
+    graph.push({
+      "@type": "VideoObject",
+      "@id": page.canonical + "#video",
+      name: page.video.name,
+      description: page.video.description,
+      thumbnailUrl: [page.video.thumbnailUrl],
+      uploadDate: page.video.uploadDate,
+      duration: isoVideoDuration(page.video.durationSeconds),
+      contentUrl: page.video.contentUrl,
+      inLanguage: "ru-RU",
+      isPartOf: { "@id": page.canonical + "#article" },
       publisher: { "@id": SITE.url + "/#organization" },
     });
   }

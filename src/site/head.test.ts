@@ -68,6 +68,32 @@ describe("SEO-шапка всех публичных страниц", () => {
   });
 });
 
+describe("VideoObject в статьях с роликом", () => {
+  it("ставит VideoObject с обложкой, файлом, длительностью и датой, а у статьи без ролика его нет", () => {
+    const page = buildPublicPages().find(item => item.path === "/blog/publish-and-domain");
+    expect(page).toBeDefined();
+    const head = renderHead(page!);
+    const graph = graphOf(head);
+    const video = graph.find(item => item["@type"] === "VideoObject");
+    expect(video).toMatchObject({
+      "@id": "https://nestdev.ru/blog/publish-and-domain#video",
+      thumbnailUrl: ["https://nestdev.ru/blog/publish-and-domain-video.webp"],
+      uploadDate: page!.lastmod,
+      duration: "PT1M19S",
+      contentUrl: "https://nestdev.ru/blog/publish-and-domain.mp4",
+    });
+    expect(String(video?.name).length).toBeGreaterThan(5);
+    const article = graph.find(item => item["@type"] === "Article");
+    expect(article?.video).toEqual({ "@id": "https://nestdev.ru/blog/publish-and-domain#video" });
+    expect(head).toContain('<meta property="og:video" content="https://nestdev.ru/blog/publish-and-domain.mp4"/>');
+    expect(head).toContain('<meta property="og:video:type" content="video/mp4"/>');
+
+    const plain = buildPublicPages().find(item => item.path === "/blog/companies-and-departments");
+    expect(graphOf(renderHead(plain!)).some(item => item["@type"] === "VideoObject")).toBe(false);
+    expect(renderHead(plain!)).not.toContain('property="og:video"');
+  });
+});
+
 describe("JSON-LD главной", () => {
   it("содержит FAQPage с вопросами о платформе и сайт-конструктор в описании", () => {
     const page = buildPublicPages().find(item => item.path === "/");

@@ -47,8 +47,10 @@ function blogBlockLines(post: BlogPost): string[] {
     } else if ("list" in block) {
       for (const item of block.list) lines.push("- " + item);
       lines.push("");
-    } else {
+    } else if ("note" in block) {
       lines.push("> " + block.note, "");
+    } else {
+      lines.push("> Видео: " + block.video.label + ". " + block.video.caption, "");
     }
   }
   return lines;

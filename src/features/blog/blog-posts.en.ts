@@ -68,6 +68,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     date: "December 23, 2026",
     blocks: [
       { p: "Now you can show the agent exactly what to fix on the page: open the preview, click “Edit” and select an element or area. You do not have to explain in words where the block is — the selection and your comment become a task for the agent." },
+      { video: { src: "/blog/live-editor.mp4", poster: "/blog/live-editor-video.webp", label: "How to select an element on the page and send a fix to the agent", caption: "How the editor over the site works: select an element, write a fix and send it to the agent.", duration: "0:29" } },
       { p: "The editor works over the live page. By default the preview opens in “View” mode: links, buttons and forms work as usual. “Edit” mode turns on selection, and “View” or the Esc key brings back the normal page behaviour." },
       { h2: "How to select an element or area" },
       { list: [
@@ -108,6 +109,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     date: "December 20, 2026",
     blocks: [
       { p: "You can work on a project in NestDev together. The owner invites teammates, and they open the same project: they see the files, the conversation with the agent, tasks and the preview. Each person has their own role, and the server checks permissions on every action." },
+      { video: { src: "/blog/collaboration.mp4", poster: "/blog/collaboration-video.webp", label: "How to invite a member to a project", caption: "Inviting members to a project: adding by email and by link.", duration: "0:47" } },
       { p: "Collaboration follows the rule “one project, one active operation”. Two people do not edit the same file at the same time: if one has already started the agent or the terminal, the other sees a clear message about who is using the project. This protects the code from simultaneous changes and confusion." },
       { h2: "Three roles: owner, editor and viewer" },
       { list: [
@@ -240,6 +242,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
       { p: "NestDev keeps the last few published versions of a project. By default three versions are available in the history." },
       { p: "If something stops working after an update, or you are not happy with the result, you can restore the previous version with one click." },
       { p: "The current published version keeps working until the new version is built and started successfully." },
+      { video: { src: "/blog/publish-and-domain.mp4", poster: "/blog/publish-and-domain-video.webp", label: "How to publish a site and connect your own domain", caption: "Publishing a site in NestDev and connecting your own domain.", duration: "1:19" } },
       { h2: "How publishing works" },
       { p: "Publishing a project takes just a few steps:" },
       { list: [
@@ -349,6 +352,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
       { list: ["PostgreSQL", "MySQL / MariaDB", "MongoDB", "Redis", "YDB"] },
       { p: "For storing images, documents and other files, S3-compatible storage is available:" },
       { list: ["Selectel", "VK Cloud", "Yandex Object Storage", "Timeweb Cloud", "Cloud.ru"] },
+      { video: { src: "/blog/connectors.mp4", poster: "/blog/connectors-video.webp", label: "Overview of integrations in NestDev", caption: "Integrations overview: repositories, clouds, app services and secure key storage.", duration: "0:47" } },
       { h2: "App services" },
       { p: "Integrations let you connect the extra tools a site or app needs." },
       { list: [
