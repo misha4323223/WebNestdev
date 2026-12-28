@@ -4,7 +4,7 @@ import { BrandWordmark } from "../../components/BrandWordmark";
 import { PublicFooter } from "../../components/PublicFooter";
 import { openCookieSettings } from "../legal/CookieConsent";
 import { blogPath, blogPost, blogPosts, blogSlugFromPath, type BlogBlock, type BlogPost, type BlogVideo } from "./blog-posts";
-import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
+import { allLandingLinks, blogLandingLinks, relatedBlogPosts } from "./blog-landing-links";
 import { blogDateIso } from "./blog-date";
 import { applyDocumentMeta } from "../../site/document-meta";
 import { pageMeta } from "../../site/routes";
@@ -131,7 +131,7 @@ function BlogArticle({ post, posts, linkProps }: {
   linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void };
 }) {
   const { t, locale } = useI18n();
-  const related = posts.filter(item => item.slug !== post.slug).slice(0, 2);
+  const related = relatedBlogPosts(post.slug, posts);
   const landingLinks = blogLandingLinks(post.slug, locale);
 
   return <article className="blog-post">
