@@ -46,20 +46,20 @@ const EN_LABELS: Record<string, string> = {
 const POST_RELATED: Record<string, string[]> = {
   "companies-and-departments": ["collaboration", "plans-and-limits"],
   "technical-spec-for-web-app": ["what-you-can-build", "database-and-secrets"],
-  "work-with-agent": ["live-editor", "browser-check"],
-  "server-side-api-functions": ["database-and-secrets", "connectors"],
-  "project-files-and-changes": ["work-with-agent", "publish-and-domain"],
+  "work-with-agent": ["project-files-and-changes", "server-side-api-functions"],
+  "server-side-api-functions": ["work-with-agent", "project-files-and-changes"],
+  "project-files-and-changes": ["work-with-agent", "server-side-api-functions"],
   "plan-website-structure": ["what-you-can-build", "publish-and-domain"],
   "create-company-website-from-scratch": ["plan-website-structure", "publish-and-domain"],
-  "live-editor": ["browser-check", "what-you-can-build"],
+  "live-editor": ["work-with-agent", "browser-check"],
   "collaboration": ["companies-and-departments", "draft-and-approval"],
   "what-you-can-build": ["browser-check", "database-and-secrets"],
-  "publish-and-domain": ["draft-and-approval", "plans-and-limits"],
+  "publish-and-domain": ["project-files-and-changes", "draft-and-approval"],
   "draft-and-approval": ["publish-and-domain", "collaboration"],
   "connectors": ["database-and-secrets", "what-you-can-build"],
   "plans-and-limits": ["publish-and-domain", "companies-and-departments"],
   "browser-check": ["live-editor", "what-you-can-build"],
-  "database-and-secrets": ["connectors", "what-you-can-build"],
+  "database-and-secrets": ["server-side-api-functions", "connectors"],
 };
 
 export type BlogLandingLink = { href: string; label: string };
