@@ -56,7 +56,7 @@ export function TryPromptForm({ prompts }: { prompts: string[] }) {
         }}/>
       <div className="agent-prompt-foot">
         <span className="lp-try-hint">{t("landingPage.try.hint")}</span>
-        <button className={"agent-send" + (prompt.trim() ? " is-start" : "")} type="submit" disabled={!prompt.trim()}>
+        <button className={"agent-send" + (prompt.trim() ? " is-start" : "")} type="submit" aria-label={t("landingPage.try.submit")} disabled={!prompt.trim()}>
           {prompt.trim() ? t("landingPage.try.submit") : "→"}
         </button>
       </div>
