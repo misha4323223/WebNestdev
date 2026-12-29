@@ -10,6 +10,11 @@ import { LANDING_PAGES, landingPage } from "../landing-pages/landing-pages";
 const POST_LANDINGS: Record<string, string[]> = {
   "companies-and-departments": ["/sozdat-crm", "/sozdat-veb-prilozhenie", "/sajt-dlya-proizvodstva"],
   "technical-spec-for-web-app": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/ai-ide"],
+  "work-with-agent": ["/sozdat-veb-prilozhenie", "/ai-ide", "/vibe-coding"],
+  "server-side-api-functions": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai"],
+  "project-files-and-changes": ["/sozdat-veb-prilozhenie", "/ai-ide", "/vibe-coding"],
+  "plan-website-structure": ["/sozdat-sajt-besplatno", "/sajt-dlya-uslug", "/sajt-dlya-proizvodstva"],
+  "create-company-website-from-scratch": ["/sozdat-sajt-besplatno", "/sajt-dlya-uslug", "/sajt-dlya-proizvodstva"],
   "live-editor": ["/sozdat-veb-prilozhenie", "/ai-ide", "/landing-ai"],
   "collaboration": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sajt-dlya-proizvodstva"],
   "what-you-can-build": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sozdat-igru", "/sozdat-sajt-besplatno"],
@@ -41,15 +46,20 @@ const EN_LABELS: Record<string, string> = {
 const POST_RELATED: Record<string, string[]> = {
   "companies-and-departments": ["collaboration", "plans-and-limits"],
   "technical-spec-for-web-app": ["what-you-can-build", "database-and-secrets"],
-  "live-editor": ["browser-check", "what-you-can-build"],
+  "work-with-agent": ["project-files-and-changes", "server-side-api-functions"],
+  "server-side-api-functions": ["work-with-agent", "project-files-and-changes"],
+  "project-files-and-changes": ["work-with-agent", "server-side-api-functions"],
+  "plan-website-structure": ["what-you-can-build", "publish-and-domain"],
+  "create-company-website-from-scratch": ["plan-website-structure", "publish-and-domain"],
+  "live-editor": ["work-with-agent", "browser-check"],
   "collaboration": ["companies-and-departments", "draft-and-approval"],
   "what-you-can-build": ["browser-check", "database-and-secrets"],
-  "publish-and-domain": ["draft-and-approval", "plans-and-limits"],
+  "publish-and-domain": ["project-files-and-changes", "draft-and-approval"],
   "draft-and-approval": ["publish-and-domain", "collaboration"],
   "connectors": ["database-and-secrets", "what-you-can-build"],
   "plans-and-limits": ["publish-and-domain", "companies-and-departments"],
   "browser-check": ["live-editor", "what-you-can-build"],
-  "database-and-secrets": ["connectors", "what-you-can-build"],
+  "database-and-secrets": ["server-side-api-functions", "connectors"],
 };
 
 export type BlogLandingLink = { href: string; label: string };

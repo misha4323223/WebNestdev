@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="t d">
+<title id="t">Серверная часть, API и функции NestDev</title><desc id="d">Тёмная графитовая иллюстрация маршрута API, серверного обработчика и базы данных с золотыми линиями.</desc>
+<defs><linearGradient id="b" x2="1" y2="1"><stop stop-color="#1b1e23"/><stop offset=".6" stop-color="#090c10"/><stop offset="1" stop-color="#202127"/></linearGradient><linearGradient id="g" x2="1" y2="1"><stop stop-color="#f0d39d"/><stop offset="1" stop-color="#a77a3e"/></linearGradient><filter id="s"><feGaussianBlur stdDeviation="25"/></filter></defs>
+<rect width="1600" height="900" fill="url(#b)"/><ellipse cx="1130" cy="690" rx="380" ry="100" fill="#c69a5a" opacity=".11" filter="url(#s)"/>
+<text x="100" y="115" fill="#f3f4f5" font-family="Arial,sans-serif" font-size="38" font-weight="700">Nest<tspan fill="#d9b477">Dev</tspan></text>
+<text x="100" y="310" fill="#f3f4f5" font-family="Arial,sans-serif" font-size="76" font-weight="700">Серверная</text><text x="100" y="400" fill="url(#g)" font-family="Arial,sans-serif" font-size="88" font-weight="700">часть и API</text><text x="104" y="465" fill="#c3c8ce" font-family="Arial,sans-serif" font-size="32">Функции · данные · интеграции</text>
+<g transform="translate(740 190)" stroke="#d3ae73" stroke-width="3" fill="#151a20">
+<rect x="0" y="0" width="250" height="130" rx="20"/><text x="125" y="55" fill="#f1f2f3" stroke="none" text-anchor="middle" font-family="Arial" font-size="27">/api/</text><text x="125" y="88" fill="#aeb7c0" stroke="none" text-anchor="middle" font-family="Arial" font-size="17">HTTP request</text>
+<path d="M125 130V190" fill="none" stroke="url(#g)" stroke-width="5"/><path d="m112 177 13 14 13-14" fill="none" stroke="url(#g)" stroke-width="5"/>
+<rect x="0" y="195" width="250" height="140" rx="20"/><text x="125" y="252" fill="#f1f2f3" stroke="none" text-anchor="middle" font-family="Arial" font-size="25">Handler</text><text x="125" y="284" fill="#aeb7c0" stroke="none" text-anchor="middle" font-family="Arial" font-size="17">validate · process</text>
+<path d="M250 265H350" fill="none" stroke="url(#g)" stroke-width="5"/><path d="m337 252 14 13-14 13" fill="none" stroke="url(#g)" stroke-width="5"/>
+<rect x="360" y="195" width="210" height="140" rx="20"/><ellipse cx="465" cy="238" rx="55" ry="18" fill="#252c34"/><path d="M410 238v56c0 25 110 25 110 0v-56" fill="#202830"/><ellipse cx="465" cy="294" rx="55" ry="18" fill="#202830"/><text x="465" y="320" fill="#f1f2f3" stroke="none" text-anchor="middle" font-family="Arial" font-size="17">Database</text>
+<path d="M125 335V405H465V335" fill="none" stroke="#7f8994" stroke-width="3" stroke-dasharray="8 8"/>
+</g>
+<g transform="translate(1300 600)"><circle r="76" fill="#15191e" stroke="#c7a36c" stroke-width="3"/><path d="M-34 28V-32L0 0l34-32V28" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

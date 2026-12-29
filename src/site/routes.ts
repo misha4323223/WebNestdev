@@ -1,4 +1,5 @@
-import { BLOG_POSTS, blogPath, type BlogVideo } from "../features/blog/blog-posts";
+import { BLOG_POSTS, blogPath, blogPost, blogSlugFromPath, type BlogVideo } from "../features/blog/blog-posts";
+import { getLocale, type Locale } from "../lib/i18n/locale";
 import { LANDING_PAGES } from "../features/landing-pages/landing-pages";
 import { PRICING_FAQ, PRICING_PATH } from "../features/pricing/pricing-data";
 import { SHOWCASE_PATH, SHOWCASE_PROJECTS } from "../features/showcase/showcase";
@@ -126,7 +127,7 @@ const LOGIN_PAGE: PublicPage = {
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
-const BLOG_DESCRIPTION = "Материалы NestDev: компании и команды, совместная работа, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
+const BLOG_DESCRIPTION = "Руководства NestDev: работа с Агентом, сайты и приложения, серверная часть и API, файлы и история проектов, публикация и безопасность данных.";
 const BLOG_LASTMOD = BLOG_POSTS
   .map(post => ruDateToIso(post.updated ?? post.date))
   .filter((date): date is string => Boolean(date))
@@ -226,7 +227,20 @@ export function buildPublicPages(): PublicPage[] {
  * тот же документ, что `/blog` (сервер всё равно отвечает на него 301, но клиентские переходы
  * внутри раздела не должны зависеть от этого).
  */
-export function pageMeta(pathname: string): PublicPage | undefined {
+export function pageMeta(pathname: string, locale: Locale = getLocale()): PublicPage | undefined {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return buildPublicPages().find(page => page.path === path);
+  const base = buildPublicPages().find(page => page.path === path);
+  const slug = blogSlugFromPath(path);
+  if (!base || !slug) return base;
+
+  // Blog routes share a URL between locales. Use the selected article data for metadata.
+  const post = blogPost(slug, locale);
+  if (!post) return base;
+  return {
+    ...base,
+    title: (post.seoTitle ?? post.title) + " — " + SITE.name,
+    description: post.summary,
+    breadcrumb: [{ name: locale === "en" ? "Blog" : "Блог", path: "/blog" }, { name: post.title, path }],
+    article: { ...base.article, headline: post.title, section: post.tag },
+  };
 }

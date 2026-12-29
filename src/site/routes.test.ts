@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LEGAL_DOCS, SITE } from "../lib/legal";
 import { buildPublicPages, pageMeta } from "./routes";
+import { blogPosts } from "../features/blog/blog-posts";
 
 const pages = buildPublicPages();
 
@@ -104,6 +105,32 @@ describe("карта публичных страниц", () => {
     expect(pageMeta("/")?.lastmod).toBe("2026-12-28");
   });
 
+  it("три новых руководства имеют короткие SEO-заголовки, описания и отдельные canonical URL", () => {
+    for (const slug of ["work-with-agent", "server-side-api-functions", "project-files-and-changes"]) {
+      const page = pageMeta("/blog/" + slug);
+      expect(page, slug).toBeDefined();
+      expect(page?.type).toBe("article");
+      expect(page?.canonical).toBe(SITE.url + "/blog/" + slug);
+      expect(page?.title.length, slug).toBeLessThanOrEqual(60);
+      expect(page?.description.length, slug).toBeLessThanOrEqual(160);
+      expect(page?.image).toContain("/blog/" + slug + ".svg");
+      expect(page?.article?.published).toBe("2026-12-29");
+    }
+    expect(pageMeta("/blog")?.description).toContain("работа с Агентом");
+    expect(pageMeta("/blog")?.description.length).toBeLessThanOrEqual(160);
+  });
+
+  it("SEO-метаданные статьи переключаются на английскую локализацию", () => {
+    const englishPost = blogPosts("en").find(post => post.slug === "plan-website-structure");
+    const page = pageMeta("/blog/plan-website-structure", "en");
+    expect(englishPost).toBeDefined();
+    expect(page?.title).toBe((englishPost?.seoTitle ?? englishPost?.title) + " — NestDev");
+    expect(page?.description).toBe(englishPost?.summary);
+    expect(page?.breadcrumb?.[0]?.name).toBe("Blog");
+    expect(page?.breadcrumb?.[1]?.name).toBe(englishPost?.title);
+    expect(page?.article?.headline).toBe(englishPost?.title);
+    expect(pageMeta("/blog/plan-website-structure", "ru")?.title).toContain("Структура сайта компании");
+  });
   it("страница тарифов есть в карте, с FAQ и без исключения из sitemap", () => {
     const page = pageMeta("/pricing");
     expect(page?.type).toBe("website");
