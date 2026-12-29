@@ -886,7 +886,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "work-with-agent",
     title: "Как работать с Агентом в NestDev: от идеи до готового проекта",
-    seoTitle: "Как работать с Агентом NestDev: пошаговое руководство",
+    seoTitle: "Работа с Агентом NestDev: пошаговое руководство",
     summary: "Как сформулировать задачу, обсудить решение с Агентом, разбить работу на этапы, проверить результат и довести проект до готовности.",
     cover: "/blog/work-with-agent.svg",
     coverAlt: "Тёмная иллюстрация NestDev: Агент помогает работать над проектом за ноутбуком",
@@ -930,7 +930,7 @@ export const BLOG_POSTS: BlogPost[] = [
   {
     slug: "server-side-api-functions",
     title: "Серверная часть, API и функции в NestDev",
-    seoTitle: "Серверная часть и API в NestDev: как работают функции",
+    seoTitle: "API и серверная часть NestDev: функции проекта",
     summary: "Как добавить серверную логику к сайту или приложению: API-маршруты, обработчики, работа с данными, фоновые задания и ограничения тарифов.",
     cover: "/blog/server-side-api-functions.svg",
     coverAlt: "Графитовая иллюстрация серверной части NestDev: API-маршрут, обработчик и поток данных",
