@@ -94,7 +94,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
     </header>
 
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
-      <img src={featured.cover} width="1392" height="752" alt="" loading="eager" />
+      <img className={featured.coverShape === "square" ? "blog-image-natural" : undefined} src={featured.cover} width={featured.coverShape === "square" ? 384 : 1392} height={featured.coverShape === "square" ? 384 : 752} alt="" loading="eager" />
       <div className="blog-featured-body">
         <time className="blog-card-date" dateTime={blogDateIso(featured.date) ?? undefined}>{featured.date}</time>
         <h2>{featured.title}</h2>
@@ -105,7 +105,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
 
     <div className="blog-grid">
       {rest.map(item => <a className="blog-card" key={item.slug} {...linkProps(blogPath(item.slug))}>
-        <img src={item.cover} width="1392" height="752" alt="" loading="lazy" />
+        <img className={item.coverShape === "square" ? "blog-image-natural" : undefined} src={item.cover} width={item.coverShape === "square" ? 384 : 1392} height={item.coverShape === "square" ? 384 : 752} alt="" loading="lazy" />
         <div className="blog-card-body">
           <time className="blog-card-date" dateTime={blogDateIso(item.date) ?? undefined}>{item.date}</time>
           <h3>{item.title}</h3>
@@ -149,7 +149,7 @@ function BlogArticle({ post, posts, linkProps }: {
       </div>
     </header>
 
-    <img className="blog-post-cover" src={post.cover} width="1392" height="752" alt="" />
+    <img className={post.coverShape === "square" ? "blog-post-cover blog-image-natural" : "blog-post-cover"} src={post.cover} width={post.coverShape === "square" ? 384 : 1392} height={post.coverShape === "square" ? 384 : 752} alt={post.coverAlt ?? ""} />
 
     <div className="blog-post-body">
       {post.blocks.map((block, index) => <BlogBlockView key={index} block={block}/>)}
@@ -185,7 +185,7 @@ function BlogArticle({ post, posts, linkProps }: {
 
 function BlogBlockView({ block }: { block: BlogBlock }) {
   if ("video" in block) return <BlogVideoView video={block.video}/>;
-  if ("image" in block) return <figure className="blog-inline-image"><img src={block.image} alt={block.alt} loading="lazy"/></figure>;
+  if ("image" in block) return <figure className="blog-inline-image"><img src={block.image} alt={block.alt} width={block.width} height={block.height} loading="lazy"/></figure>;
   if ("h2" in block) return <h2>{block.h2}</h2>;
   if ("list" in block) return <ul>{block.list.map(item => <li key={item}>{item}</li>)}</ul>;
   if ("note" in block) return <p className="blog-note">{block.note}</p>;
