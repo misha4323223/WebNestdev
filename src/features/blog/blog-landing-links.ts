@@ -10,6 +10,7 @@ import { LANDING_PAGES, landingPage } from "../landing-pages/landing-pages";
 const POST_LANDINGS: Record<string, string[]> = {
   "companies-and-departments": ["/sozdat-crm", "/sozdat-veb-prilozhenie", "/sajt-dlya-proizvodstva"],
   "technical-spec-for-web-app": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/ai-ide"],
+  "work-with-agent": ["/sozdat-veb-prilozhenie", "/ai-ide", "/vibe-coding"],
   "plan-website-structure": ["/sozdat-sajt-besplatno", "/sajt-dlya-uslug", "/sajt-dlya-proizvodstva"],
   "create-company-website-from-scratch": ["/sozdat-sajt-besplatno", "/sajt-dlya-uslug", "/sajt-dlya-proizvodstva"],
   "live-editor": ["/sozdat-veb-prilozhenie", "/ai-ide", "/landing-ai"],
@@ -43,6 +44,7 @@ const EN_LABELS: Record<string, string> = {
 const POST_RELATED: Record<string, string[]> = {
   "companies-and-departments": ["collaboration", "plans-and-limits"],
   "technical-spec-for-web-app": ["what-you-can-build", "database-and-secrets"],
+  "work-with-agent": ["live-editor", "browser-check"],
   "plan-website-structure": ["what-you-can-build", "publish-and-domain"],
   "create-company-website-from-scratch": ["plan-website-structure", "publish-and-domain"],
   "live-editor": ["browser-check", "what-you-can-build"],
