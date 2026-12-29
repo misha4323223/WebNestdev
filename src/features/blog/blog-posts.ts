@@ -36,6 +36,9 @@ export type BlogPost = {
   seoTitle?: string;
   summary: string;
   cover: string;
+  /** Optional cover accessibility text and natural aspect ratio for non-landscape illustrations. */
+  coverAlt?: string;
+  coverShape?: "square";
   tag: string;
   date: string;
   /** Дата существенного обновления; используется для lastmod и dateModified, не меняет дату публикации. */
