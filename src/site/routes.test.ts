@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LEGAL_DOCS, SITE } from "../lib/legal";
 import { buildPublicPages, pageMeta } from "./routes";
+import { blogPosts } from "../features/blog/blog-posts";
 
 const pages = buildPublicPages();
 
@@ -104,6 +105,17 @@ describe("карта публичных страниц", () => {
     expect(pageMeta("/")?.lastmod).toBe("2026-12-28");
   });
 
+  it("SEO-метаданные статьи переключаются на английскую локализацию", () => {
+    const englishPost = blogPosts("en").find(post => post.slug === "plan-website-structure");
+    const page = pageMeta("/blog/plan-website-structure", "en");
+    expect(englishPost).toBeDefined();
+    expect(page?.title).toBe((englishPost?.seoTitle ?? englishPost?.title) + " — NestDev");
+    expect(page?.description).toBe(englishPost?.summary);
+    expect(page?.breadcrumb?.[0]?.name).toBe("Blog");
+    expect(page?.breadcrumb?.[1]?.name).toBe(englishPost?.title);
+    expect(page?.article?.headline).toBe(englishPost?.title);
+    expect(pageMeta("/blog/plan-website-structure", "ru")?.title).toContain("Структура сайта компании");
+  });
   it("страница тарифов есть в карте, с FAQ и без исключения из sitemap", () => {
     const page = pageMeta("/pricing");
     expect(page?.type).toBe("website");
