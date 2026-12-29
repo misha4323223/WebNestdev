@@ -65,7 +65,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     title: "Companies in NestDev for your business",
     seoTitle: "Companies in NestDev: team, roles and projects",
     summary: "How to create a company, add teammates and shared projects, issue an invoice for a company or sole trader, and how a company spends its own credits.",
-    cover: "/blog/companies.webp",
+    cover: "/blog/companies.webp"
+    coverAlt: "Illustration for the article “Companies in NestDev for your business”",,
     tag: "Companies",
     date: "December 23, 2026",
     updated: "December 29, 2026",
@@ -119,7 +120,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "live-editor",
     title: "Editor over the site: select an element and say what to fix",
     summary: "How to turn on edit mode in the preview, select an element or area and send the agent a task without long descriptions.",
-    cover: "/blog/editor.webp",
+    cover: "/blog/editor.webp"
+    coverAlt: "Illustration for the article “Editor over the site: select an element and say what to fix”",,
     tag: "Editor",
     date: "December 23, 2026",
     blocks: [
@@ -160,7 +162,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "collaboration",
     title: "Working together on one project",
     summary: "How to invite teammates, what owners, editors and viewers can do, and how NestDev prevents conflicts when saving files.",
-    cover: "/blog/collaboration.webp",
+    cover: "/blog/collaboration.webp"
+    coverAlt: "Illustration for the article “Working together on one project”",,
     tag: "Collaboration",
     date: "December 20, 2026",
     blocks: [
@@ -204,7 +207,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "what-you-can-build",
     title: "What you can build in NestDev: from websites to games and full apps",
     summary: "Websites, games, 2D and 3D graphics, frontend and backend — what you can create and what happens after development.",
-    cover: "/blog/build.webp",
+    cover: "/blog/build.webp"
+    coverAlt: "Illustration for the article “What you can build in NestDev: from websites to games and full apps”",,
     tag: "Overview",
     date: "December 20, 2026",
     blocks: [
@@ -272,7 +276,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "publish-and-domain",
     title: "How to publish a project and connect your own domain",
     summary: "What goes into a release, how the version history works and what is needed for your own domain.",
-    cover: "/blog/publish.webp",
+    cover: "/blog/publish.webp"
+    coverAlt: "Illustration for the article “How to publish a project and connect your own domain”",,
     tag: "Publishing",
     date: "December 20, 2026",
     blocks: [
@@ -344,7 +349,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "draft-and-approval",
     title: "How to show the project to a client before publishing",
     summary: "How to show the first draft before publishing and send a preview link without an account.",
-    cover: "/blog/draft-approval.webp",
+    cover: "/blog/draft-approval.webp"
+    coverAlt: "Illustration for the article “How to show the project to a client before publishing”",,
     tag: "Workflow",
     date: "December 18, 2026",
     blocks: [
@@ -384,7 +390,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "connectors",
     title: "Integrations in NestDev: connecting external services",
     summary: "Git, clouds, domains, databases and app services — what a connection gives you and how keys are stored.",
-    cover: "/blog/connectors.webp",
+    cover: "/blog/connectors.webp"
+    coverAlt: "Illustration for the article “Integrations in NestDev: connecting external services”",,
     tag: "Integrations",
     date: "December 16, 2026",
     blocks: [
@@ -446,7 +453,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "plans-and-limits",
     title: "NestDev plans: resources, limits and credits",
     summary: "How Start, Plus, Premium and Business differ, what each plan includes, which company features each plan has, and how storage, the database and credits are counted.",
-    cover: "/blog/nestdev-hosting.webp",
+    cover: "/blog/nestdev-hosting.webp"
+    coverAlt: "Illustration for the article “NestDev plans: resources, limits and credits”",,
     tag: "Plans",
     date: "December 14, 2026",
     blocks: [
@@ -569,7 +577,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "browser-check",
     title: "Browser check of a project: how NestDev verifies the result",
     summary: "What the automatic check sees after a build, which defects it catches and what stays with you.",
-    cover: "/blog/check.webp",
+    cover: "/blog/check.webp"
+    coverAlt: "Illustration for the article “Browser check of a project: how NestDev verifies the result”",,
     tag: "How it works",
     date: "December 12, 2026",
     blocks: [
@@ -625,7 +634,8 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     slug: "database-and-secrets",
     title: "Database and project secrets in NestDev",
     summary: "When you need a database, how project data is stored and what protects keys, passwords and environment variables.",
-    cover: "/blog/own-cloud.webp",
+    cover: "/blog/own-cloud.webp"
+    coverAlt: "Illustration for the article “Database and project secrets in NestDev”",,
     tag: "Data",
     date: "December 10, 2026",
     blocks: [
