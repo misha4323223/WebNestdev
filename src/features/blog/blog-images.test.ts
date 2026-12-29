@@ -34,7 +34,7 @@ describe("обложки и изображения статей блога", () 
       }
     }
     for (const asset of assets) {
-      expect(existsSync(resolve(process.cwd(), "public", asset.replace(/^\\//, ""))), asset).toBe(true);
+      expect(existsSync(resolve(process.cwd(), "public", asset.startsWith("/") ? asset.slice(1) : asset)), asset).toBe(true);
     }
   });
 });
