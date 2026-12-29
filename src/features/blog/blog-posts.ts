@@ -107,7 +107,8 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "Компании в NestDev для вашего бизнеса",
     seoTitle: "Компании в NestDev: сотрудники, роли и проекты",
     summary: "Как создать компанию, добавить сотрудников и общие проекты, выставить счёт для ООО или ИП и как компания расходует свои кредиты.",
-    cover: "/blog/companies.webp",
+    cover: "/blog/companies.webp"
+    coverAlt: "Иллюстрация к статье «Компании в NestDev для вашего бизнеса»",,
     tag: "Компании",
     date: "23 декабря 2026",
     updated: "29 декабря 2026",
@@ -162,7 +163,8 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "Редактор поверх сайта: выделите элемент и напишите, что исправить",
     seoTitle: "Редактор поверх сайта: правки в предпросмотре",
     summary: "Как включить режим редактирования в предпросмотре, выделить элемент или область и передать агенту задачу без длинных описаний.",
-    cover: "/blog/editor.webp",
+    cover: "/blog/editor.webp"
+    coverAlt: "Иллюстрация к статье «Редактор поверх сайта: выделите элемент и напишите, что исправить»",,
     tag: "Редактор",
     date: "23 декабря 2026",
     blocks: [
@@ -203,7 +205,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "collaboration",
     title: "Совместная работа над одним проектом",
     summary: "Как пригласить участников, какие роли бывают, что видят редактор и наблюдатель и как избежать конфликтов при сохранении файлов.",
-    cover: "/blog/collaboration.webp",
+    cover: "/blog/collaboration.webp"
+    coverAlt: "Иллюстрация к статье «Совместная работа над одним проектом»",,
     tag: "Совместная работа",
     date: "20 декабря 2026",
     blocks: [
@@ -248,7 +251,8 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "Что можно создавать в NestDev: от сайтов до игр и полноценных приложений",
     seoTitle: "Что можно создать в NestDev с ИИ",
     summary: "Сайты, игры, 2D- и 3D-графика, frontend и backend — что можно создать и что будет после разработки.",
-    cover: "/blog/build.webp",
+    cover: "/blog/build.webp"
+    coverAlt: "Иллюстрация к статье «Что можно создавать в NestDev: от сайтов до игр и полноценных приложений»",,
     tag: "Обзор",
     date: "20 декабря 2026",
     blocks: [
@@ -316,7 +320,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "publish-and-domain",
     title: "Как опубликовать проект и подключить свой домен",
     summary: "Что попадает в релиз, как работает история версий и что нужно сделать для своего домена.",
-    cover: "/blog/publish.webp",
+    cover: "/blog/publish.webp"
+    coverAlt: "Иллюстрация к статье «Как опубликовать проект и подключить свой домен»",,
     tag: "Публикация",
     date: "20 декабря 2026",
     blocks: [
@@ -388,7 +393,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "draft-and-approval",
     title: "Как показать проект заказчику до публикации",
     summary: "Как показать первый вариант до публикации и отправить ссылку на предпросмотр без аккаунта.",
-    cover: "/blog/draft-approval.webp",
+    cover: "/blog/draft-approval.webp"
+    coverAlt: "Иллюстрация к статье «Как показать проект заказчику до публикации»",,
     tag: "Процесс",
     date: "18 декабря 2026",
     blocks: [
@@ -428,7 +434,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "connectors",
     title: "Интеграции в NestDev: подключение внешних сервисов",
     summary: "Git, облака, домены, базы и сервисы приложения — что даёт подключение и как хранятся ключи.",
-    cover: "/blog/connectors.webp",
+    cover: "/blog/connectors.webp"
+    coverAlt: "Иллюстрация к статье «Интеграции в NestDev: подключение внешних сервисов»",,
     tag: "Интеграции",
     date: "16 декабря 2026",
     blocks: [
@@ -490,7 +497,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "plans-and-limits",
     title: "Тарифы NestDev: ресурсы, лимиты и кредиты",
     summary: "Чем отличаются «Старт», «Плюс», «Премиум» и «Бизнес», что входит в каждый тариф, какие возможности есть у компаний и как считаются лимиты.",
-    cover: "/blog/nestdev-hosting.webp",
+    cover: "/blog/nestdev-hosting.webp"
+    coverAlt: "Иллюстрация к статье «Тарифы NestDev: ресурсы, лимиты и кредиты»",,
     tag: "Тарифы",
     date: "14 декабря 2026",
     blocks: [
@@ -614,7 +622,8 @@ export const BLOG_POSTS: BlogPost[] = [
     title: "Браузерная проверка проекта: как NestDev проверяет результат",
     seoTitle: "Как агент проверяет сайт перед сдачей",
     summary: "Что видит автоматическая проверка после сборки, какие дефекты она ловит и что остаётся вам.",
-    cover: "/blog/check.webp",
+    cover: "/blog/check.webp"
+    coverAlt: "Иллюстрация к статье «Браузерная проверка проекта: как NestDev проверяет результат»",,
     tag: "Как это работает",
     date: "12 декабря 2026",
     blocks: [
@@ -670,7 +679,8 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "database-and-secrets",
     title: "База данных и секреты проекта в NestDev",
     summary: "Когда нужна база, как хранятся данные проектов и чем защищены ключи, пароли и переменные окружения.",
-    cover: "/blog/own-cloud.webp",
+    cover: "/blog/own-cloud.webp"
+    coverAlt: "Иллюстрация к статье «База данных и секреты проекта в NestDev»",,
     tag: "Данные",
     date: "10 декабря 2026",
     blocks: [
