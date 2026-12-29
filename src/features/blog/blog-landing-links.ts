@@ -54,6 +54,9 @@ const POST_RELATED: Record<string, string[]> = {
   "plans-and-limits": ["publish-and-domain", "companies-and-departments"],
   "browser-check": ["live-editor", "what-you-can-build"],
   "database-and-secrets": ["connectors", "what-you-can-build"],
+  "work-with-agent": ["technical-spec-for-web-app", "live-editor"],
+  "backend-api-functions": ["database-and-secrets", "connectors"],
+  "manage-project-files-history": ["live-editor", "browser-check"],
 };
 
 export type BlogLandingLink = { href: string; label: string };
