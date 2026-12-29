@@ -396,7 +396,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
       { p: "After connecting, you can import a repository into the project. Pushing commits back to the repository is available on paid plans. On the Start plan the change history stays inside the project." },
       { h2: "Cloud services and domains" },
       { p: "To work with cloud infrastructure you can connect:" },
-      { list: ["Yandex Cloud", "Timeweb Cloud", "Cloud.ru", "MWS", "REG.RU"] },
+      { list: ["Timeweb Cloud", "Cloud.ru", "MWS (MTS)", "REG.RU Cloud"] },
       { p: "These integrations let you use external services' resources to host projects. When deploying, the wizard offers servers from the connected cloud service." },
       { p: "Integrations with domain registrars are supported separately:" },
       { list: ["REG.RU", "Beget", "Timeweb Cloud"] },
