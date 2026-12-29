@@ -33,9 +33,9 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
   useEffect(() => {
     // Заголовок и описание — из общей карты страниц: те же значения уже стоят в готовом HTML,
     // поэтому поисковик видит их без выполнения скриптов, а переход внутри раздела их меняет.
-    const meta = pageMeta(path) ?? pageMeta("/blog");
+    const meta = pageMeta(path, locale) ?? pageMeta("/blog", locale);
     if (meta) applyDocumentMeta(meta);
-  }, [path]);
+  }, [path, locale]);
 
   function go(to: string) {
     window.history.pushState({}, "", to);
