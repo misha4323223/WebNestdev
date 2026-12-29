@@ -721,5 +721,57 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     ],
   },
 
+  {
+    slug: "create-company-website-from-scratch",
+    title: "How to create a company website from scratch",
+    seoTitle: "How to create a company website: a practical step-by-step plan",
+    summary: "A practical path from goals and page structure to content, forms, mobile checks and publishing.",
+    cover: "/blog/build.webp",
+    coverAlt: "A website and interface creation workflow",
+    tag: "Practical guide",
+    date: "December 29, 2026",
+    blocks: [
+      { p: "Building a company website does not start with choosing button colours or writing code. First, decide who the site should help, what visitors need to learn and which action you want them to take: send an enquiry, call, book, order or request a quote. Clear goals make the structure easier to plan and reduce rework later." },
+      { h2: "1. Define the website goal" },
+      { p: "Describe the main outcome in one sentence. For example: help a potential customer choose a service and request a quote. Then list secondary goals, such as showing completed work, explaining the process, outlining terms or providing contact options." },
+      { p: "Do not try to turn the first release into a catalogue, corporate portal, blog and customer account area at once unless there is a clear need. Start with the main visitor journey and add more complex features when they become necessary." },
+      { h2: "2. Understand your audience and their questions" },
+      { p: "List the types of visitors and what each needs to know before getting in touch. For a service business, this may include pricing, timelines, service area and what is included. For manufacturing, it may be capabilities, materials, minimum order, approval stages and delivery. For a shop, it may be product details, availability, payment and returns." },
+      { h2: "3. Plan the pages" },
+      { p: "A first release often needs a home page, a services or catalogue section, a few important detail pages and contact information. Add a separate page only when it has a distinct purpose and enough unique information." },
+      { list: [
+        "Home — explains the offer and points visitors to the main action.",
+        "Services or catalogue — helps people choose a service or product.",
+        "About — provides factual information about the company and its process.",
+        "Work examples — shows real projects when available.",
+        "Contact — gives visitors a clear way to get in touch.",
+        "Enquiry form — collects only the details needed to respond."
+      ] },
+      { p: "Keep navigation labels clear and make important pages reachable in one or two steps. For more detail, see the guide to planning a company website structure." },
+      { h2: "4. Prepare the content" },
+      { p: "Gather the logo, photos, service descriptions, current terms, contact details and answers to common questions before visual design. Use specific facts instead of generic promises. Do not publish unverified numbers, testimonials or customer claims." },
+      { p: "For each section, prepare a heading, a short explanation and a next step. If suitable photos are not available yet, use restrained neutral graphics rather than unrelated stock imagery." },
+      { h2: "5. Plan enquiries and follow-up" },
+      { p: "The form should match the way your team actually handles enquiries. Do not ask visitors to complete a long questionnaire if a name, contact method and short description are enough for the first conversation. After submission, show a clear confirmation and explain what happens next." },
+      { p: "Check where enquiries are delivered, who handles them and how you will notice a failed submission. Publish response times or process details only when they are agreed within the company." },
+      { h2: "6. Test the mobile version" },
+      { p: "Open every important page on a phone. Check navigation, headings, text size, images, forms and buttons. The main action should be easy to spot and form fields should be comfortable to use. Do not rely only on how the site looks in a wide desktop window." },
+      { h2: "7. Review content and technical details" },
+      { list: [
+        "Do all links and navigation items lead to the right place?",
+        "Do forms work and does submitted information arrive?",
+        "Are prices, addresses, timelines and contact details current?",
+        "Do pages have clear titles and descriptions?",
+        "Are multiple pages repeating the same content?",
+        "Are images optimised for file size and format?",
+        "Is the next step clear to visitors?"
+      ] },
+      { p: "Before launch, also review page URLs, browser compatibility and links to privacy information if the site collects personal data." },
+      { h2: "8. Build the first version in NestDev" },
+      { p: "Describe the website goal, audience, page list, required materials and main visitor action to the Agent. Ask it to propose the structure and clarify missing details first. Then build in stages: the main visitor journey first, followed by secondary sections and features." },
+      { p: "Do not judge the result only by its first visual impression. Walk through the site as a visitor, submit a test enquiry, check the mobile layout and fix unclear areas. After that, prepare publishing and review the site on its own domain if your plan supports a custom domain." },
+      { note: "A useful first website does not need dozens of pages. It should explain the company's offer, answer important questions and help visitors take the next step." }
+    ],
+  },
 
 ];
