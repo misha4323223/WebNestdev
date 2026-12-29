@@ -5,6 +5,7 @@ import {
   creditMultiplier,
   creditRatesProblem,
   creditsForUsage,
+  creditsFromBonusTokens,
   defaultCreditRatesFor,
   mainCreditRates,
   normalizeCreditRates,
@@ -36,6 +37,14 @@ test("кэш не даёт клиенту скидки: вход тарифиц�
     creditsForUsage(BASE_CREDIT_RATES, 100_000, 0, 500_000),
     creditsForUsage(BASE_CREDIT_RATES, 100_000, 0, 100_000),
   );
+});
+
+test("админские токены пересчитываются в кредиты: 1 000 токенов = 1 кредит", () => {
+  assert.equal(creditsFromBonusTokens(5_000_000), 5_000);
+  assert.equal(creditsFromBonusTokens(1_000_000), 1_000);
+  assert.equal(creditsFromBonusTokens(500_000), 500);
+  assert.equal(creditsFromBonusTokens(1_500), 1);
+  assert.equal(creditsFromBonusTokens(-100), 0);
 });
 
 test("частичное обновление ставок сохраняет остальные поля", () => {

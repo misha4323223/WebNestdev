@@ -8,6 +8,7 @@ import { blockUser, getRestriction, unblockUser } from "../account/restriction-s
 import { addTokenBonus, tokenBonusFor, tokenMonth } from "../account/token-bonus.js";
 import { accountPlanFor, grantSubscription } from "../billing/store.js";
 import { getCreditBudget, getTokenBudget } from "../account/usage-store.js";
+import { creditsFromBonusTokens } from "../account/credits.js";
 import { createNotification, publicNotification } from "../account/notification-store.js";
 import type { PlanId } from "../account/plans.js";
 import { planDisplayName } from "../billing/plan-settings.js";
@@ -321,7 +322,9 @@ export async function registerAdminUserActionRoutes(app: FastifyInstance) {
     // Пул читается после записи: `tokens` в ответе — новый доступный остаток, а не сумма выдачи.
     const budget = await getTokenBudget(user.id, plan);
     const credits = await getCreditBudget(user.id, plan);
-    const message = "Начислено " + numberLabel(body.tokens) + " токенов";
+    const grantedCredits = creditsFromBonusTokens(body.tokens);
+    const message = "Начислено " + numberLabel(grantedCredits) + " "
+      + plural(grantedCredits, "кредит", "кредита", "кредитов");
     const notified = body.notify
       ? await notify(user.id, { kind: "gift", message, tokens: body.tokens })
       : false;
@@ -353,7 +356,7 @@ export async function registerAdminUserActionRoutes(app: FastifyInstance) {
       bonus: record.tokens,
       // Пул без надбавки бесполезен: на бесплатном тарифе она не расширяет ничего.
       appliesToPool: budget.limit > budget.bonus,
-      // 10 000 токенов = 1 кредит: старые надбавки видны и в новом бюджете.
+      // 1 000 токенов = 1 кредит: старые надбавки видны и в новом бюджете.
       credits,
       budget,
       notified,

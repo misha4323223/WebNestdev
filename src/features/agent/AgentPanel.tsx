@@ -1,4 +1,4 @@
-import { Fragment,useEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } from "react";
+import { Fragment,useEffect,useLayoutEffect,useMemo,useRef,useState,type DragEvent as ReactDragEvent } from "react";
 import { AlertTriangle,ArrowDownToLine,Eye,EyeOff,ExternalLink,FileText,KeyRound,ListPlus,Paperclip,Play,RotateCcw,Send,ShieldCheck,Sparkles,Square,X } from "lucide-react";
 import { createAgentSocket, fetchWsTicket } from "../../lib/agent-socket";
 import { apiJson } from "../../lib/api";
@@ -40,6 +40,8 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 import { t as tr, tp as trp } from "../../lib/i18n/translate";
 
 const modeKey="webnestdev.agentMode";
+/** Сколько последних сообщений чат читает сразу; более ранние — по кнопке. */
+const HISTORY_PAGE_SIZE=200;
 const reasoningKey="webnestdev.reasoning";
 /**
  * Окно планирования принадлежит чату: пока флаг стоит, первый запуск нового проекта показывает
@@ -411,6 +413,10 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   const [actions,setActions]=useState<AgentAction[]>([]);
   /** Время каждого сохранённого сообщения: по нему считается длительность групп действий в ленте. */
   const [messageTimes,setMessageTimes]=useState<string[]|undefined>(undefined);
+  /** Сколько сообщений истории идёт перед загруженным окном; 0 — показано всё. */
+  const [historyStart,setHistoryStart]=useState(0);
+  /** Более ранние сообщения сейчас читаются с сервера. */
+  const [historyLoading,setHistoryLoading]=useState(false);
   // Интерактивные блоки текущего запуска, по одному слоту на вызов ui.render. После
   // перезагрузки их заменяет chatUiByMessage: сохранённые вызовы лежат в истории.
   const [liveUi,setLiveUi]=useState<LiveUiCall[]>([]);
@@ -514,6 +520,16 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // The socket callbacks and the queue drain start new runs, so they read the latest
   // conversation and queue from refs instead of the render they were created in.
   const messagesRef=useRef<ChatMessage[]>([]);
+  // Текущий чат и начало загруженного окна читаются из колбеков после await.
+  const conversationRef=useRef(conversationId);
+  conversationRef.current=conversationId;
+  const historyStartRef=useRef(0);
+  const historyLoadingRef=useRef(false);
+  const messageTimesRef=useRef<string[]|undefined>(undefined);
+  // Последняя история изменений проекта: по ней карточки точек пересчитываются после подгрузки.
+  const overviewRef=useRef<ProjectChanges|null|undefined>(undefined);
+  // Высота и прокрутка до подстановки ранних сообщений: после вставки список остаётся на том же месте.
+  const prependAnchorRef=useRef<{height:number;top:number}|null>(null);
   const queueRef=useRef<QueuedMessage[]>([]);
   // Чат, которому принадлежит текст в поле: по нему панель отличает «пользователь печатает»
   // от «открыт другой чат, и текст надо взять из его черновика».
@@ -720,6 +736,88 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setMessages(next);
   }
 
+  // После подстановки ранних сообщений список остаётся на той же реплике, а не прыгает вверх.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: messages is the trigger: the saved anchor is used after the prepended rows render
+  useLayoutEffect(()=>{
+    const anchor=prependAnchorRef.current;
+    if(!anchor)return;
+    prependAnchorRef.current=null;
+    const box=messagesBoxRef.current;
+    if(!box)return;
+    const delta=box.scrollHeight-anchor.height;
+    if(delta>0)box.scrollTop=anchor.top+delta;
+  },[messages]);
+
+  function replaceMessageTimes(times:string[]|undefined){
+    messageTimesRef.current=times;
+    setMessageTimes(times);
+  }
+
+  function replaceHistoryStart(value:number){
+    historyStartRef.current=value;
+    setHistoryStart(value);
+  }
+
+  /** Сколько последних сообщений запросить при обновлении снимка: не меньше уже показанного. */
+  function snapshotHistoryLimit(){
+    return Math.max(HISTORY_PAGE_SIZE,messagesRef.current.length);
+  }
+
+  /**
+   * Подгружает окно сообщений перед уже открытым: оно встаёт в начало списка, а прокрутка
+   * остаётся на той же реплике. Индексы сообщений, действий и точек пересчитываются под
+   * новое начало.
+   */
+  async function loadOlderMessages(){
+    const before=historyStartRef.current;
+    if(before<=0||historyLoadingRef.current)return;
+    const targetConversation=conversationId;
+    historyLoadingRef.current=true;
+    setHistoryLoading(true);
+    try{
+      const page=await getConversation(targetConversation,projectId,{limit:HISTORY_PAGE_SIZE,before});
+      if(conversationRef.current!==targetConversation)return;
+      const older=Array.isArray(page.messages)?page.messages:[];
+      if(!older.length){
+        replaceHistoryStart(Math.max(0,Math.min(before,page.start??0)));
+        return;
+      }
+      const box=messagesBoxRef.current;
+      prependAnchorRef.current=box?{height:box.scrollHeight,top:box.scrollTop}:null;
+      const current=messagesRef.current;
+      const next=[...older,...current];
+      const timesCurrent=messageTimesRef.current;
+      const timesOlder=page.messageTimes;
+      const nextTimes=timesOlder&&timesOlder.length===older.length&&timesCurrent&&timesCurrent.length===current.length
+        ? [...timesOlder,...timesCurrent]
+        : undefined;
+      replaceMessages(next);
+      replaceMessageTimes(nextTimes);
+      replaceHistoryStart(page.start??0);
+      const overview=overviewRef.current;
+      setCheckpointNotices(currentNotices=>{
+        const merged=overview?checkpointCardsByMessage({
+          checkpoints:overview.checkpoints,
+          conversationId:targetConversation,
+          messages:next,
+          messageTimes:nextTimes,
+        }):new Map<number,CheckpointNotice>();
+        for(const [index,notice] of currentNotices){
+          const shifted=index+older.length;
+          if(!merged.has(shifted))merged.set(shifted,notice);
+        }
+        return merged;
+      });
+    }catch{
+      // Сеть не ответила — уже показанная история остаётся, кнопку можно нажать ещё раз.
+    }finally{
+      if(conversationRef.current===targetConversation){
+        historyLoadingRef.current=false;
+        setHistoryLoading(false);
+      }
+    }
+  }
+
   function updateActions(updater:(current:AgentAction[])=>AgentAction[]){
     actionsRef.current=updater(actionsRef.current);
     setActions(actionsRef.current);
@@ -812,12 +910,15 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   function applyStoredConversation(conversation:Conversation,overview?:ProjectChanges|null){
     const persisted=Array.isArray(conversation.messages)?conversation.messages:[];
     replaceMessages(persisted);
-    setMessageTimes(conversation.messageTimes);
+    replaceMessageTimes(conversation.messageTimes);
+    replaceHistoryStart(conversation.start??0);
     actionsRef.current=deriveActions(persisted);
     setActions(actionsRef.current);
     setPlan(conversation.plan??readPlan(conversationId));
-    if(overview!==undefined)setCheckpointNotices(overview?checkpointCardsByMessage({
-      checkpoints:overview.checkpoints,
+    if(overview!==undefined)overviewRef.current=overview;
+    const knownOverview=overviewRef.current;
+    if(knownOverview!==undefined)setCheckpointNotices(knownOverview?checkpointCardsByMessage({
+      checkpoints:knownOverview.checkpoints,
       conversationId,
       messages:persisted,
       messageTimes:conversation.messageTimes,
@@ -841,7 +942,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     remoteRevisionRef.current=next;
     let cancelled=false;
     void Promise.all([
-      getConversation(conversationId,projectId),
+      getConversation(conversationId,projectId,{limit:snapshotHistoryLimit()}),
       getProjectChanges(projectId).catch(()=>null),
     ]).then(([conversation,overview])=>{
       if(cancelled||socketRef.current||running)return;
@@ -891,7 +992,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         ticks++;
         if(ticks%2===1){
           try{
-            const snapshot=await getConversation(conversationId,projectId);
+            const snapshot=await getConversation(conversationId,projectId,{limit:snapshotHistoryLimit()});
             if(valid()){
               const stored=Array.isArray(snapshot.messages)?snapshot.messages:[];
               if(JSON.stringify(stored)!==JSON.stringify(messagesRef.current))applyStoredConversation(snapshot);
@@ -909,7 +1010,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       let overview:ProjectChanges|null;
       try{
         [conversation,overview]=await Promise.all([
-          getConversation(conversationId,projectId),
+          getConversation(conversationId,projectId,{limit:snapshotHistoryLimit()}),
           getProjectChanges(projectId).catch(()=>null),
         ]);
       }catch{
@@ -1017,7 +1118,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     setRunStartedAt(undefined);
     autoResumeRef.current=0;contextCompactionsRef.current=0;setReconnect(null);setResume(null);closedByUsRef.current=true;
     actionsRef.current=[];setActions([]);
-    setMessageTimes(undefined);
+    replaceMessageTimes(undefined);
+    replaceHistoryStart(0);
+    historyLoadingRef.current=false;setHistoryLoading(false);
+    overviewRef.current=undefined;
+    prependAnchorRef.current=null;
     updateLiveUi(()=>[]);
     setPlan(readPlan(conversationId));
     // Другой чат — своё окно планирования: у нового проекта оно открыто, у начатого — нет.
@@ -1031,7 +1136,8 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     clearAccessPrompt();
     clearQuestionPrompt();
     void Promise.all([
-      getConversation(conversationId,projectId),
+      // Длинный чат открывается хвостом: последние сообщения и кнопка «Показать более ранние».
+      getConversation(conversationId,projectId,{limit:HISTORY_PAGE_SIZE}),
       // Запрос ключа мог остаться от запуска, прерванного перезагрузкой: сервер отдаёт его ещё
       // некоторое время, чтобы поле исчезало не вместе со страницей, а только после ответа.
       listPendingProjectSecrets(projectId,conversationId).catch(()=>({requests:[] as PendingProjectSecret[]})),
@@ -1046,7 +1152,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       // Пустой чат остаётся пустым: задача начинается на главной или с шаблона, и
       // приветственная реплика над полем ввода только занимала место.
       replaceMessages(persisted);
-      setMessageTimes(conversation.messageTimes);
+      replaceMessageTimes(conversation.messageTimes);
+      replaceHistoryStart(conversation.start??0);
+      overviewRef.current=overview;
       setCheckpointNotices(overview?checkpointCardsByMessage({
         checkpoints:overview.checkpoints,
         conversationId,
@@ -1295,9 +1403,12 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
       ? withAttachments(item.text,item.attachments)+(looksLikeProjectUpload(item.attachments)?PROJECT_ANALYSIS_TAIL:"")
       : "";
     const myAuthor=meUserId&&meEmail?{id:meUserId,email:meEmail}:undefined;
+    const loadedTurns=toUserTurns(messagesRef.current);
+    // История открывается хвостом: если в нём ещё нет ни одной реплики пользователя,
+    // продолжаем со служебной пустой — сервер всё равно берёт историю из сохранённой сессии.
     const history=resuming
-      ?toUserTurns(messagesRef.current)
-      :[...toUserTurns(messagesRef.current),{role:"user" as const,content}];
+      ?(loadedTurns.length?loadedTurns:[{role:"user" as const,content:""}])
+      :[...loadedTurns,{role:"user" as const,content}];
     // Продолжение после пустого ответа переиспользует его облачко: иначе после каждого
     // автоматического сокращения в чате оставалась бы пустая реплика ассистента.
     const last=messagesRef.current.at(-1);
@@ -1645,7 +1756,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
           if(closedByUsRef.current||socketRef.current!==socket||socket.readyState!==WebSocket.OPEN)return;
           opened=true;
           setReconnect(null);
-          socket.send(JSON.stringify({type:"agent.run",ticket,request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{})}}));
+          socket.send(JSON.stringify({type:"agent.run",ticket,request:{projectId,conversationId,messages:history,mode:modeRef.current,reasoning:reasoningRef.current,webSearch:webSearchRef.current,browserCheck:browserCheckRef.current,...(planningRef.current&&modeRef.current==="planner"?{planning:true}:{}),...(modelIdRef.current?{model:modelIdRef.current}:{}),...(resuming?{resume:{reason:options.resumeReason}}:{}),appendUserMessages:resuming?[]:[content]}}));
         }).catch(()=>{
           // Не получили тикет — закрываем сокет: close handler повторит попытку или покажет ошибку.
           try{socket.close()}catch{}
@@ -1712,7 +1823,7 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
     // перезаписывать сообщения нового запуска.
     if(socketRef.current)return false;
     try{
-      const conversation=await getConversation(conversationId,projectId);
+      const conversation=await getConversation(conversationId,projectId,{limit:snapshotHistoryLimit()});
       if(socketRef.current||conversation.running)return false;
       const stored=Array.isArray(conversation.messages)?conversation.messages:[];
       if(!lastAnswerIsFinal(stored))return false;
@@ -2133,7 +2244,9 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
   // Каждая группа встаёт после своей реплики: действия → промежуточный ответ → действия → ответ.
   const feed=useMemo(()=>buildAgentFeed({messages,liveActions:actions,running,messageTimes,runStartedAt}),[messages,actions,running,messageTimes,runStartedAt]);
   // Промежуточные ответы и действия завершённого запроса свёрнуты под кнопкой «Работал …».
-  const archiveView=useRunArchive(feed,conversationId);
+  // Смена начала окна (подгрузка ранних сообщений или снимок) сдвигает индексы — раскрытые
+  // ранее блоки работы сбрасываются вместе с ключом.
+  const archiveView=useRunArchive(feed,conversationId+":"+historyStart);
   // Сохранённые интерактивные блоки привязаны к следующему ответу агента; при загрузке чата
   // они приходят из аргументов ui.render, а не из отдельного поля сообщения.
   const chatUi=useMemo(()=>chatUiByMessage(messages),[messages]);
@@ -2329,6 +2442,11 @@ export function AgentPanel({projectId,conversationId,onChanged,onOpenModelSettin
         своя точка в переписке, и она должна оставаться на месте при прокрутке. */}
     <div className="messages-wrap">
     <div className="messages" ref={messagesBoxRef} onScroll={trackMessagesScroll}>
+      {historyStart>0&&<div className="messages-history-more">
+        <button type="button" className="ghost-button" onClick={()=>void loadOlderMessages()} disabled={historyLoading}>
+          {t(historyLoading?"agent.history.loading":"agent.history.loadOlder")}
+        </button>
+      </div>}
       {(feed.byAnchor.get(-1)??[]).filter(group=>!archiveView.hiddenGroups.has(group.id)).map(group=><AgentActionGroup key={group.id} group={group} headless={feed.archivedGroups.has(group.id)}/>)}
       {visibleMessages.map((_,i)=>{
         if(archiveView.hiddenMessages.has(i))return null;

@@ -94,6 +94,8 @@ export const agent = {
   "agent.user.edit": "Редактировать: вернуть текст в поле ввода",
   "agent.scroll.title": "Мгновенно прокрутить переписку вниз",
   "agent.scroll.aria": "Прокрутить переписку вниз",
+  "agent.history.loadOlder": "Показать более ранние сообщения",
+  "agent.history.loading": "Загружаю…",
 
   // Ключ проекта.
   "agent.secret.eyebrow": "КЛЮЧ ДЛЯ ПРОЕКТА",

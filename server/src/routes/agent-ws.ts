@@ -42,7 +42,11 @@ const SERVER_RESTARTING_ERROR="Сервер обновляется. Повтор
 // `webSearch` и `browserCheck` — переключатели из меню «Режимы» в панели ввода. Приходят
 // булевыми от клиента и разбираются терпимо: старый клиент их не присылает, и тогда поиск и
 // браузерная проверка считаются выключенными.
-export const runSchema=z.object({projectId:z.string().min(1).max(200),conversationId:z.string().max(200).optional(),messages:z.array(messageSchema).min(1).max(MAX_REQUEST_MESSAGES),model:z.string().max(200).optional(),mode:z.enum(["planner","developer"]).optional(),reasoning:z.enum(["auto","low","medium","high"]).optional(),webSearch:z.boolean().optional(),browserCheck:z.boolean().optional(),planning:z.boolean().optional(),resume:z.object({reason:z.string().max(300).optional()}).optional()});
+// `appendUserMessages` — новые реплики, которые панель только что добавила. Длинный чат
+// открывается хвостом, поэтому сверять весь список со всеми сохранёнными репликами нельзя:
+// счётчик повторов в невидимой части истории ошибся бы. Старый клиент поле не присылает,
+// и тогда работает прежнее сравнение по `messages`.
+export const runSchema=z.object({projectId:z.string().min(1).max(200),conversationId:z.string().max(200).optional(),messages:z.array(messageSchema).min(1).max(MAX_REQUEST_MESSAGES),appendUserMessages:z.array(z.string().max(100000)).max(100).optional(),model:z.string().max(200).optional(),mode:z.enum(["planner","developer"]).optional(),reasoning:z.enum(["auto","low","medium","high"]).optional(),webSearch:z.boolean().optional(),browserCheck:z.boolean().optional(),planning:z.boolean().optional(),resume:z.object({reason:z.string().max(300).optional()}).optional()});
 
 /**
  * Как часто работающий запуск говорит в сокет «жив».
@@ -370,7 +374,9 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
             // пользователя, они же и есть весь объём присланных клиентом сообщений.
             const storedUser=await loadConversationUserMessages(parsed.conversationId);
             const author={id:user.id,email:user.email};
-            const newMessages=newUserMessages(storedUser,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
+            const newMessages=(parsed.appendUserMessages
+              ? parsed.appendUserMessages.map(content=>({role:"user" as const,content}))
+              : newUserMessages(storedUser,parsed.messages)).map(message=>message.role==="user"?{...message,author}:message);
             if(newMessages.length){
               await appendConversationMessages(parsed.conversationId,newMessages);
               publishProjectEvent(project.id,{type:"conversation.changed",conversationId:parsed.conversationId,reason:"user",actor:{id:user.id,email:user.email},running:true});
@@ -387,7 +393,9 @@ export async function registerAgentWebSocket(app:FastifyInstance,runtime=new Age
             const conversation=await getConversation(parsed.conversationId);
             if(!conversation||conversation.projectId!==parsed.projectId)throw new Error("Сессия не найдена в этом проекте");
             const author={id:user.id,email:user.email};
-            const newMessages=newUserMessages(conversation.messages,parsed.messages).map(message=>message.role==="user"?{...message,author}:message);
+            const newMessages=(parsed.appendUserMessages
+              ? parsed.appendUserMessages.map(content=>({role:"user" as const,content}))
+              : newUserMessages(conversation.messages,parsed.messages)).map(message=>message.role==="user"?{...message,author}:message);
             if(newMessages.length){
               await appendConversationMessages(parsed.conversationId,newMessages);
               publishProjectEvent(project.id,{type:"conversation.changed",conversationId:parsed.conversationId,reason:"user",actor:{id:user.id,email:user.email},running:true});

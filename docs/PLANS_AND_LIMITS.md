@@ -144,7 +144,7 @@ credits = max(credits, minimum_per_run)
   so those runs neither count nor are blocked — neither by credits nor by the daily run limit.
   `routes/agent-ws.ts` checks the plan and passes the answer to `consumeAgentRun`; the free plan
   always uses the built-in model and its daily limit, even if an old provider is still stored.
-- Administrator token grants still work for compatibility: 10 000 granted tokens become 1 credit in
+- Administrator token grants still work for compatibility: 1 000 granted tokens become 1 credit in
   `getCreditBudget`. The admin route also returns the new `credits` budget next to the legacy token
   budget.
 

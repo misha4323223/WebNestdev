@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/auth.js";
 import { findUserByEmail } from "../auth/auth-store.js";
 import { ProjectTransferError, transferProjects } from "../account/project-transfer.js";
-import { createProject, createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
+import { createProject, createProjectWithinLimit, ProjectLimitError, getProject, createConversation, getConversation, conversationMeta, loadConversationHistory, listConversations, listProjects, deleteProject, deleteConversation, updateProject, saveConversationPlan } from "../project-store.js";
 import { appendOrgAudit, attachOrgProject, getOrgMember, getOrganization, getOrganizationProject, listOrgProjects } from "../organizations/store.js";
 import { companyRestrictedReason } from "../organizations/billing.js";
 import { companyLimits } from "../organizations/billing-state.js";
@@ -403,6 +403,14 @@ export async function registerProjectRoutes(app:FastifyInstance){
   app.get("/api/projects/:id/conversations/:conversationId",async(request,reply)=>{
     const p=z.object({id:z.string().min(1),conversationId:z.string().min(1)}).parse(request.params);
     const access=await requireProjectAccess(request,reply,p.id,"read"); if(!access)return;
+    // Длинный чат открывается хвостом: последние сообщения и окна старше по `before`.
+    // Без параметров маршрут отдаёт всю сессию, как и раньше.
+    const page=z.object({limit:z.coerce.number().int().min(1).max(500).optional(),before:z.coerce.number().int().min(0).optional()}).parse(request.query);
+    if(page.limit!==undefined||page.before!==undefined){
+      const history=await loadConversationHistory(p.conversationId,{limit:page.limit??200,...(page.before!==undefined?{before:page.before}:{})});
+      if(!history||history.projectId!==access.project.id)return reply.code(404).send({error:"Сессия не найдена"});
+      return {...history,running:isConversationRunning(history.id)};
+    }
     const conversation=await getConversation(p.conversationId);
     if(!conversation||conversation.projectId!==access.project.id)return reply.code(404).send({error:"Сессия не найдена"});
     return {...conversation,running:isConversationRunning(conversation.id)};

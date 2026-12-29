@@ -33,6 +33,18 @@ test("a history the conversation already holds appends nothing", () => {
   assert.deepEqual(newUserMessages(stored, [{ role: "user", content: "сделай страницу" }]), []);
 });
 
+test("a client that opens the tail names its new user messages explicitly", () => {
+  const parsed = runSchema.parse({
+    projectId: "p1",
+    conversationId: "c1",
+    messages: [{ role: "user", content: "повтор" }],
+    appendUserMessages: ["повтор"],
+  });
+  assert.deepEqual(parsed.appendUserMessages, ["повтор"]);
+  const resumed = runSchema.parse({ projectId: "p1", conversationId: "c1", messages: [{ role: "user", content: "" }], appendUserMessages: [] });
+  assert.deepEqual(resumed.appendUserMessages, [], "продолжение не дописывает реплику пользователя");
+});
+
 // Каждый шаг агента сохраняет ответ и результат инструмента, поэтому длинный диалог легко переходит
 // сотню сообщений — раньше запуск падал на проверке схемы, и пользователь видел JSON от Zod.
 test("a conversation past a hundred messages still starts", () => {

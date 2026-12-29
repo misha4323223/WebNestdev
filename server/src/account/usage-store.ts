@@ -9,6 +9,7 @@ import { creditPoolForSubject, planForSubject } from "./subject-plan.js";
 import { isOrganizationSubject } from "../organizations/subject.js";
 import { recordOrganizationCreditUsage } from "../organizations/credits.js";
 import { tokenBonusFor } from "./token-bonus.js";
+import { creditsFromBonusTokens } from "./credits.js";
 import { creditBalance, recordCreditConsumption } from "../billing/credit-store.js";
 import { notifyQuotaExhausted } from "../push/events.js";
 
@@ -300,7 +301,7 @@ async function monthlyCreditsUsed(userId: string, now = new Date()): Promise<{ m
 
 /**
  * Месячный бюджет кредитов. `limit: 0` — кредитов у тарифа нет (бесплатный тариф живёт
- * дневным лимитом запусков). Надбавка администратора приходит в токенах; 10 000 токенов = 1
+ * дневным лимитом запусков). Надбавка администратора приходит в токенах; 1 000 токенов = 1
  * кредит, поэтому старые подарки продолжают работать и после перехода на кредиты.
  */
 export type CreditBudget = {
@@ -325,7 +326,7 @@ export async function getCreditBudget(userId: string, plan: PlanId, now = new Da
   }
   const { used } = await monthlyCreditsUsed(userId, now);
   const bonusTokens = await tokenBonusFor(userId, month);
-  const bonus = Math.floor(bonusTokens / 10_000);
+  const bonus = creditsFromBonusTokens(bonusTokens);
   const planLimit = planCredits + bonus;
   const purchased = await creditBalance(userId);
   const limit = planLimit + purchased;
@@ -342,7 +343,7 @@ async function consumePurchasedCreditsForRun(userId: string, runId: string, cred
   const plan = await planForSubject(userId);
   if (plan === "free" && !isOrganizationSubject(userId)) return;
   const { month } = monthWindow(now);
-  const planLimit = await creditPoolForSubject(userId, plan) + Math.floor(await tokenBonusFor(userId, month) / 10_000);
+  const planLimit = await creditPoolForSubject(userId, plan) + creditsFromBonusTokens(await tokenBonusFor(userId, month));
   const { used } = await monthlyCreditsUsed(userId, now);
   const usedBefore = Math.max(0, used - credits);
   const overage = Math.max(0, used - planLimit) - Math.max(0, usedBefore - planLimit);

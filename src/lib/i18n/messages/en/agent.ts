@@ -96,6 +96,8 @@ export const agent: Partial<Record<MessageKey, string>> = {
   "agent.user.edit": "Edit: put the text back in the input field",
   "agent.scroll.title": "Jump to the end of the chat",
   "agent.scroll.aria": "Scroll the chat down",
+  "agent.history.loadOlder": "Show earlier messages",
+  "agent.history.loading": "Loading…",
 
   // Project secret.
   "agent.secret.eyebrow": "PROJECT SECRET",

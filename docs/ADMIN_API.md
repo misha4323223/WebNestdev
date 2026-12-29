@@ -191,7 +191,7 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `POST /api/admin/users/:id/block` | `Bearer` | заблокировать вход и отозвать сеансы (раздел 7.7) |
 | `POST /api/admin/users/:id/unblock` | `Bearer` | снять блокировку (раздел 7.7) |
 | `POST /api/admin/users/:id/plan` | `Bearer` | выдать тариф без оплаты или снять его (раздел 7.7) |
-| `POST /api/admin/users/:id/tokens` | `Bearer` | надбавка к месячному пулу токенов; 10 000 токенов = 1 кредит (раздел 7.7) |
+| `POST /api/admin/users/:id/tokens` | `Bearer` | надбавка к месячному пулу токенов; 1 000 токенов = 1 кредит (раздел 7.7) |
 | `POST /api/admin/users/:id/message` | `Bearer` | сообщение администратора на аккаунт в колокольчик (раздел 7.7) |
 | `POST /api/admin/users/:id/projects/transfer` | `Bearer` | перенести все или выбранные проекты аккаунта другому пользователю (раздел 7.14) |
 | `GET /api/admin/billing?days=&limit=` | `Bearer` | платежи, подписки, истекающие и калибровка пула (раздел 7.8) |
@@ -796,11 +796,11 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 (`bonus` в ответе — итог месяца), на следующий месяц не переносится, на бесплатном тарифе
 (`agentCreditsPerMonth: 0`) не расширяет ничего — это видно по `appliesToPool: false`. `tokens` в
 ответе — новый доступный остаток по старому токенному пулу (`budget.remaining`), а `credits` —
-новый бюджет кредитов: 10 000 начисленных токенов дают 1 кредит. `granted` — сумма этой выдачи;
+новый бюджет кредитов: 1 000 начисленных токенов дают 1 кредит (1 млн токенов = 1 000 кредитов). `granted` — сумма этой выдачи;
 по этим полям админка показывает, что баланс действительно вырос.
 
 ```json
-{ "ok": true, "tokens": 53800000, "credits": { "month": "2026-10", "used": 120, "limit": 8500, "bonus": 500, "remaining": 8380 }, "message": "Начислено 5 000 000 токенов", "month": "2026-10", "granted": 5000000, "bonus": 5000000, "appliesToPool": true, "budget": { "used": 1200000, "limit": 55000000, "bonus": 5000000, "remaining": 53800000 } }
+{ "ok": true, "tokens": 53800000, "credits": { "month": "2026-10", "used": 120, "limit": 13000, "bonus": 5000, "remaining": 12880 }, "message": "Начислено 5 000 кредитов", "month": "2026-10", "granted": 5000000, "bonus": 5000000, "appliesToPool": true, "budget": { "used": 1200000, "limit": 55000000, "bonus": 5000000, "remaining": 53800000 } }
 ```
 
 **Сообщение администратора на аккаунт** (`POST /api/admin/users/:id/message`) приходит
@@ -821,7 +821,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/
 | `POST /api/me/notifications/read-all` | `{ok: true, read: <сколько отмечено>}` |
 
 Пример уведомления о тарифе: `{"kind":"plan","message":"Вам активировали «Плюс» на 1 день","tokens":null,"plan":"pro","planUntil":"2026-10-29T09:00:00.000Z"}`.
-О подарке токенов: `{"kind":"gift","message":"Начислено 500 000 токенов","tokens":500000,"plan":null,"planUntil":null}`.
+О подарке токенов: `{"kind":"gift","message":"Начислено 500 кредитов","tokens":500000,"plan":null,"planUntil":null}`. В тексте уведомления сумма указана в кредитах по курсу 1 000 токенов = 1 кредит; поле `tokens` по-прежнему хранит исходную сумму в токенах.
 Если `notify` не передан или равен `false`, действие проходит без уведомления, а `notified` в
 ответе равно `false`.
 

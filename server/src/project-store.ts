@@ -1050,6 +1050,78 @@ export async function saveConversationMemory(id:string,memoryJson:string){
   await writeFile(path.join(root,"conversations",id+".json"),JSON.stringify(c,null,2));
 }
 
+export type ConversationHeader = { id:string; projectId:string; title:string; plan:PlanState|null; createdAt:string; updatedAt:string };
+export type ConversationHistoryPage = ConversationHeader & {
+  messages:ChatMessage[]; messageTimes?:string[]; totalMessages:number; start:number; hasMore:boolean;
+};
+
+/**
+ * Заголовок разговора без сообщений: длинный чат открывается хвостом, и читать ради этого
+ * весь `messages_json` и все строки истории не нужно.
+ */
+export async function conversationHeader(id:string):Promise<ConversationHeader|null>{
+  if(isPostgresEnabled()){
+    const [rows]=await ydbQuery()<Array<{id:string;project_id:string;title:string;plan_json:string;created_at:string;updated_at:string}>>`
+      SELECT id,project_id,title,plan_json,created_at,updated_at
+      FROM ${ydbQuery().identifier(getTable("conversations"))}
+      WHERE id = ${id}
+      LIMIT 1
+    `;
+    const row=rows?.[0];
+    if(!row)return null;
+    return {id:row.id,projectId:row.project_id,title:row.title,plan:row.plan_json?JSON.parse(row.plan_json) as PlanState:null,createdAt:row.created_at,updatedAt:row.updated_at};
+  }
+  const c=await getConversation(id);
+  return c?{id:c.id,projectId:c.projectId,title:c.title,plan:c.plan??null,createdAt:c.createdAt,updatedAt:c.updatedAt}:null;
+}
+
+/**
+ * Страница истории разговора: последние `limit` сообщений или окно перед индексом `before`.
+ * `before` — сколько сообщений истории идёт перед окном, считая от самого старого: новые
+ * сообщения дописываются в конец, поэтому начало уже прочитанного не сдвигается.
+ * Без `limit` отдаётся вся история — так работают прежние вызовы и тесты.
+ */
+export async function loadConversationHistory(id:string,options:{limit?:number;before?:number}={}):Promise<ConversationHistoryPage|null>{
+  const header=await conversationHeader(id);
+  if(!header)return null;
+  const requested=options.limit!==undefined&&Number.isFinite(options.limit)?Math.floor(options.limit):undefined;
+  const limit=requested===undefined?undefined:Math.max(1,Math.min(500,requested));
+  const requestedBefore=options.before!==undefined&&Number.isFinite(options.before)?Math.max(0,Math.floor(options.before)):undefined;
+  if(isPostgresEnabled()){
+    const [countRows]=await ydbQuery()<Array<{total:number|string}>>`
+      SELECT COUNT(*) AS total
+      FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
+      WHERE conversation_id = ${id}
+    `;
+    const total=Number(countRows?.[0]?.total ?? 0);
+    const end=limit===undefined?total:Math.min(total,requestedBefore??total);
+    const start=limit===undefined?0:Math.max(0,end-limit);
+    const size=end-start;
+    let messages:ChatMessage[]=[];
+    let messageTimes:string[]|undefined;
+    if(size>0){
+      const [rows]=await ydbQuery()<Array<{created_at:string;message_id:string;role:string;content:string;tool_calls_json:string;tool_call_id:string;reasoning:string;reasoning_blocks:string;author_json?:string}>>`
+        SELECT created_at,message_id,role,content,tool_calls_json,tool_call_id,reasoning,reasoning_blocks,author_json
+        FROM ${ydbQuery().identifier(getTable("conversation_messages"))}
+        WHERE conversation_id = ${id}
+        ORDER BY created_at, message_id
+        LIMIT ${size} OFFSET ${start}
+      `;
+      messages=rows.map(messageFromRow);
+      messageTimes=rows.map(row=>row.created_at);
+    }
+    return {...header,messages,...(messageTimes?{messageTimes}:{}),totalMessages:total,start,hasMore:start>0};
+  }
+  const conversation=await getConversation(id);
+  if(!conversation)return null;
+  const total=conversation.messages.length;
+  const end=limit===undefined?total:Math.min(total,requestedBefore??total);
+  const start=limit===undefined?0:Math.max(0,end-limit);
+  const messages=conversation.messages.slice(start,end);
+  const times=conversation.messageTimes?.length===total?conversation.messageTimes.slice(start,end):undefined;
+  return {...header,messages,...(times?{messageTimes:times}:{}),totalMessages:total,start,hasMore:start>0};
+}
+
 /**
  * Хвост разговора и его полный размер.
  *

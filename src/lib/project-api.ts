@@ -27,7 +27,7 @@ export type ProjectChanges={
   repository:{provider?:"github"|"gitlab"|"gitverse"|"sourcecraft";connected:boolean;branch:string;remoteUrl:string|null;lastPushAt:string|null;lastPushError:string|null;pushAllowed:boolean;pushBlockedReason:string|null};
   checkpoints:ChangeCheckpoint[];
 };
-export type Conversation={id:string;projectId:string;title:string;messages:ChatMessage[];messageTimes?:string[];plan?:PlanState|null;createdAt:string;updatedAt:string;/** Запуск этого чата ещё идёт на сервере, даже если сокет вкладки закрыт. */running?:boolean};
+export type Conversation={id:string;projectId:string;title:string;messages:ChatMessage[];messageTimes?:string[];plan?:PlanState|null;createdAt:string;updatedAt:string;/** Запуск этого чата ещё идёт на сервере, даже если сокет вкладки закрыт. */running?:boolean;/** Страница истории: всего сообщений, начало окна и есть ли более ранние. */totalMessages?:number;start?:number;hasMore?:boolean};
 /** Переменная окружения проекта: значение намеренно не приходит — только его форма. */
 export type ProjectSecret={name:string;preview:string;file:string};
 export type ProjectSecrets={file:string;variables:ProjectSecret[]};
@@ -44,9 +44,19 @@ export const transferProject=(projectId:string,email:string)=>apiJson<{transferr
 export const createConversation=(projectId:string,title=translateFor(getLocale(),"project.defaultSession"))=>apiJson<Conversation>("/api/projects/"+projectId+"/conversations",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({title})});
 /** Deletes one saved chat; the project and its other chats stay. */
 export const deleteConversation=(conversationId:string)=>apiJson<{deleted:boolean}>("/api/conversations/"+conversationId,{method:"DELETE"});
-export const getConversation=(conversationId:string,projectId?:string)=>apiJson<Conversation>(projectId
-  ?"/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)
-  :"/api/conversations/"+conversationId);
+/**
+ * Чат можно читать страницей: `limit` — сколько последних сообщений вернуть, `before` —
+ * сколько сообщений истории идёт перед окном. Без параметров сервер отдаёт всю сессию.
+ */
+export const getConversation=(conversationId:string,projectId?:string,options?:{limit?:number;before?:number})=>{
+  const query=new URLSearchParams();
+  if(options?.limit!==undefined)query.set("limit",String(options.limit));
+  if(options?.before!==undefined)query.set("before",String(options.before));
+  const suffix=query.toString()?"?"+query.toString():"";
+  return apiJson<Conversation>((projectId
+    ?"/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)
+    :"/api/conversations/"+encodeURIComponent(conversationId))+suffix);
+};
 /** Лёгкая проверка: идёт ли ещё запуск этого чата на сервере. */
 export const getConversationStatus=(conversationId:string,projectId:string)=>apiJson<{running:boolean}>(
   "/api/projects/"+encodeURIComponent(projectId)+"/conversations/"+encodeURIComponent(conversationId)+"/status");

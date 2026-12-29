@@ -36,6 +36,18 @@ export const DEFAULT_MODEL_CREDIT_RATES: Record<string, CreditRates> = {
   mini: { inputPerMillion: 50, outputPerMillion: 510, minimumPerRun: 1 },
 };
 
+/**
+ * Курс админской надбавки: 1 000 начисленных токенов дают 1 кредит, то есть 1 млн токенов —
+ * 1 000 кредитов. Тот же курс виден человеку в уведомлении и в бюджете кредитов.
+ */
+export const TOKENS_PER_CREDIT = 1_000;
+
+/** Сколько кредитов даёт надбавка в токенах. Дробные кредиты не начисляются. */
+export function creditsFromBonusTokens(tokens: number): number {
+  const value = Number.isFinite(tokens) ? Math.max(0, tokens) : 0;
+  return Math.floor(value / TOKENS_PER_CREDIT);
+}
+
 const MAX_RATE = 1_000_000;
 const MAX_MINIMUM = 10_000;
 

@@ -214,6 +214,7 @@ button,textarea{font:inherit}button{color:inherit}
 .agent-mode-switch.active .agent-mode-pill>span{transform:translateX(11px);background:#ded9d0}
 /* Бегунок в переписке спрятан: прокрутка живёт на полоске закладок справа, она и есть ползунок. */
 .messages{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:22px 7%;scrollbar-width:none}
+.messages-history-more{display:flex;justify-content:center;padding:0 0 12px}
 .messages::-webkit-scrollbar{display:none}.message-row{margin:0 auto 18px;max-width:760px}
 .message-content{min-width:0;max-width:min(660px,88%);padding:0;border:0;border-radius:0;background:transparent}
 /* Сообщения без рамок: у агента текст слева, у пользователя — справа; рамку не рисуем. */

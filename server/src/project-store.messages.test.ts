@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { appendConversationMessages, createConversation, createProject, deleteProject, getConversation } from "./project-store.js";
+import { appendConversationMessages, conversationHeader, createConversation, createProject, deleteProject, getConversation, loadConversationHistory } from "./project-store.js";
 import type { ReasoningBlock } from "./types.js";
 
 /**
@@ -91,6 +91,47 @@ test("короткое размышление сохраняется целик�
     const stored = await getConversation(conversation.id);
     const assistant = stored?.messages[0];
     assert.equal(assistant?.role === "assistant" ? assistant.reasoning : "", "посмотрю структуру проекта");
+  } finally {
+    await deleteProject(project.id, userId);
+  }
+});
+
+test("длинный чат читается окнами: хвост, более ранние сообщения по before и вся история без limit", async () => {
+  const userId = "history-test-" + randomUUID();
+  const project = await createProject("История", undefined, userId);
+  const conversation = await createConversation(project.id, "Сессия");
+  try {
+    await appendConversationMessages(conversation.id, [
+      { role: "user", content: "1" },
+      { role: "assistant", content: "2" },
+      { role: "user", content: "3" },
+      { role: "assistant", content: "4" },
+      { role: "user", content: "5" },
+    ]);
+    const header = await conversationHeader(conversation.id);
+    assert.equal(header?.projectId, project.id);
+
+    const tail = await loadConversationHistory(conversation.id, { limit: 2 });
+    assert.deepEqual(tail?.messages.map(message => message.content), ["4", "5"]);
+    assert.equal(tail?.totalMessages, 5);
+    assert.equal(tail?.start, 3);
+    assert.equal(tail?.hasMore, true);
+    assert.equal(tail?.messageTimes?.length, 2, "время окна выровнено с его сообщениями");
+
+    const middle = await loadConversationHistory(conversation.id, { limit: 2, before: 3 });
+    assert.deepEqual(middle?.messages.map(message => message.content), ["2", "3"]);
+    assert.equal(middle?.start, 1);
+    assert.equal(middle?.hasMore, true);
+
+    const first = await loadConversationHistory(conversation.id, { limit: 2, before: 1 });
+    assert.deepEqual(first?.messages.map(message => message.content), ["1"]);
+    assert.equal(first?.start, 0);
+    assert.equal(first?.hasMore, false);
+
+    const full = await loadConversationHistory(conversation.id);
+    assert.equal(full?.messages.length, 5, "без limit маршрут отдаёт всю сессию");
+    assert.equal(full?.hasMore, false);
+    assert.equal(await conversationHeader("нет-такой-" + randomUUID()), null);
   } finally {
     await deleteProject(project.id, userId);
   }

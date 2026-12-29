@@ -183,7 +183,9 @@ test("токены складываются и расширяют пул тек�
   // Баланс в ответе — доступный остаток пула, а не сумма выдачи.
   assert.equal(first.json().tokens, first.json().budget.remaining);
   assert.equal(first.json().tokens, 50_000_000 + 1_000_000);
-  assert.match(first.json().message, /1 000 000/);
+  // 1 000 токенов = 1 кредит: 1 млн токенов — это 1 000 кредитов в уведомлении и в бюджете.
+  assert.equal(first.json().credits.bonus, 1_000);
+  assert.equal(first.json().message, "Начислено 1 000 кредитов");
 
   const second = await action(user.id, "tokens", { confirm: true, tokens: 2_500_000 });
   assert.equal(second.json().bonus, 3_500_000);
@@ -219,6 +221,7 @@ test("уведомление о тарифе доходит только до э
 
   const gift = await action(user.id, "tokens", { confirm: true, tokens: 500_000, notify: true });
   assert.equal(gift.json().notified, true);
+  assert.equal(gift.json().message, "Начислено 500 кредитов");
 
   const session = await createSession(user.id);
   const cookie = "webnestdev_session=" + session.id;
@@ -236,7 +239,7 @@ test("уведомление о тарифе доходит только до э
 
   const giftNotice = list.json().notifications.find((item: { kind: string }) => item.kind === "gift");
   assert.equal(giftNotice.tokens, 500_000);
-  assert.match(giftNotice.message, /500 000/);
+  assert.equal(giftNotice.message, "Начислено 500 кредитов");
 
   const read = await app.inject({ method: "POST", url: "/api/me/notifications/" + planNotice.id + "/read", headers: { cookie } });
   assert.equal(read.statusCode, 200);
