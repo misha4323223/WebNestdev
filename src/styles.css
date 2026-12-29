@@ -5853,3 +5853,12 @@ button,textarea{font:inherit}button{color:inherit}
 .preview-loader-panel .preview-body{flex:1;min-height:0;display:flex}
 @media(max-width:650px){.preview-loader-grid{padding:14px;gap:18px}.preview-loader-topbar-note{display:none}.preview-loader-panel{height:520px}}
 
+
+.blog-inline-image{margin:8px 0 12px;overflow:hidden;border:1px solid var(--line-warm);border-radius:16px;background:#090a0b;box-shadow:0 18px 44px rgba(0,0,0,.32)}
+.blog-inline-image img{display:block;width:100%;height:auto;aspect-ratio:auto;object-fit:contain}
+.blog-image-natural{aspect-ratio:1/1!important;object-fit:contain!important;background:#0a0d10}
+.blog-featured img.blog-image-natural{height:100%;min-height:270px}
+.blog-card img.blog-image-natural{height:auto}
+.blog-card:last-child:nth-child(odd) img.blog-image-natural{height:auto;min-height:0}
+.blog-post-cover.blog-image-natural{aspect-ratio:1/1;object-fit:contain}
+@media(max-width:820px){.blog-featured img.blog-image-natural{height:auto;min-height:0}}

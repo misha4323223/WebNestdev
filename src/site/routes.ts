@@ -128,7 +128,7 @@ const LOGIN_PAGE: PublicPage = {
 
 const BLOG_DESCRIPTION = "Материалы NestDev: компании и команды, совместная работа, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
 const BLOG_LASTMOD = BLOG_POSTS
-  .map(post => ruDateToIso(post.date))
+  .map(post => ruDateToIso(post.updated ?? post.date))
   .filter((date): date is string => Boolean(date))
   .reduce((latest, date) => (date > latest ? date : latest), "2026-12-20");
 const LEGAL_DESCRIPTION = "Правила и документы NestDev: договор, правила использования, обработка данных, оплата и возврат. Документы открываются без входа и доступны по прямой ссылке.";
@@ -197,7 +197,7 @@ export function buildPublicPages(): PublicPage[] {
         description: post.summary,
         canonical: SITE.url + path,
         type: "article",
-        lastmod: published,
+        lastmod: post.updated ? ruDateToIso(post.updated) ?? published : published,
         image: SITE.url + post.cover,
         breadcrumb: [{ name: "Блог", path: "/blog" }, { name: post.title, path }],
         article: { published, section: post.tag, headline: post.title },

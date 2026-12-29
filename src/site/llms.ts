@@ -49,6 +49,8 @@ function blogBlockLines(post: BlogPost): string[] {
       lines.push("");
     } else if ("note" in block) {
       lines.push("> " + block.note, "");
+    } else if ("image" in block) {
+      lines.push("Иллюстрация: " + block.alt, "");
     } else {
       lines.push("> Видео: " + block.video.label + ". " + block.video.caption, "");
     }

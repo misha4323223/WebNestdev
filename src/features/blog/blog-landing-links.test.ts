@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BLOG_POSTS } from "./blog-posts";
-import { allLandingLinks, blogLandingLinks } from "./blog-landing-links";
+import { allLandingLinks, blogLandingLinks, relatedBlogPosts } from "./blog-landing-links";
 import { LANDING_PAGES, landingPage } from "../landing-pages/landing-pages";
 
 describe("ссылки из блога на посадочные страницы", () => {
@@ -8,6 +8,7 @@ describe("ссылки из блога на посадочные страниц�
     for (const post of BLOG_POSTS) {
       const links = blogLandingLinks(post.slug, "ru");
       expect(links.length, post.slug).toBeGreaterThanOrEqual(2);
+      expect(links.length, post.slug).toBeLessThanOrEqual(4);
       expect(new Set(links.map(link => link.href)).size, post.slug).toBe(links.length);
       for (const link of links) {
         expect(landingPage(link.href), link.href).toBeDefined();
@@ -24,6 +25,15 @@ describe("ссылки из блога на посадочные страниц�
     for (const link of en) {
       expect(link.label.length, link.href).toBeGreaterThan(0);
       expect(link.label).not.toMatch(/[а-яё]/i);
+    }
+  });
+
+  it("у каждой статьи есть две тематически связанные публикации", () => {
+    for (const post of BLOG_POSTS) {
+      const related = relatedBlogPosts(post.slug, BLOG_POSTS);
+      expect(related, post.slug).toHaveLength(2);
+      expect(related.some(item => item.slug === post.slug), post.slug).toBe(false);
+      expect(new Set(related.map(item => item.slug)).size, post.slug).toBe(2);
     }
   });
 
