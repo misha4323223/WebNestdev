@@ -127,7 +127,7 @@ const LOGIN_PAGE: PublicPage = {
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Вход", path: "/login" }],
 };
 
-const BLOG_DESCRIPTION = "Материалы NestDev: компании и команды, совместная работа, публикация и домены, тарифы и лимиты, проверка результата и безопасность данных.";
+const BLOG_DESCRIPTION = "Практические материалы NestDev: работа с Агентом, создание сайтов и приложений, серверная часть и API, файлы и история изменений, команды, публикация, тарифы и безопасность данных.";
 const BLOG_LASTMOD = BLOG_POSTS
   .map(post => ruDateToIso(post.updated ?? post.date))
   .filter((date): date is string => Boolean(date))
