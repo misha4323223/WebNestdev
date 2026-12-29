@@ -228,7 +228,7 @@ export function buildPublicPages(): PublicPage[] {
  * внутри раздела не должны зависеть от этого).
  */
 export function pageMeta(pathname: string, locale: Locale = getLocale()): PublicPage | undefined {
-  const path = pathname.length > 1 ? pathname.replace(/\\/+$/, "") : pathname;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   const base = buildPublicPages().find(page => page.path === path);
   const slug = blogSlugFromPath(path);
   if (!base || !slug) return base;
