@@ -105,6 +105,21 @@ describe("карта публичных страниц", () => {
     expect(pageMeta("/")?.lastmod).toBe("2026-12-28");
   });
 
+  it("три новых руководства имеют короткие SEO-заголовки, описания и отдельные canonical URL", () => {
+    for (const slug of ["work-with-agent", "server-side-api-functions", "project-files-and-changes"]) {
+      const page = pageMeta("/blog/" + slug);
+      expect(page, slug).toBeDefined();
+      expect(page?.type).toBe("article");
+      expect(page?.canonical).toBe(SITE.url + "/blog/" + slug);
+      expect(page?.title.length, slug).toBeLessThanOrEqual(60);
+      expect(page?.description.length, slug).toBeLessThanOrEqual(160);
+      expect(page?.image).toContain("/blog/" + slug + ".svg");
+      expect(page?.article?.published).toBe("2026-12-29");
+    }
+    expect(pageMeta("/blog")?.description).toContain("работа с Агентом");
+    expect(pageMeta("/blog")?.description.length).toBeLessThanOrEqual(160);
+  });
+
   it("SEO-метаданные статьи переключаются на английскую локализацию", () => {
     const englishPost = blogPosts("en").find(post => post.slug === "plan-website-structure");
     const page = pageMeta("/blog/plan-website-structure", "en");
