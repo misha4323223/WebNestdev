@@ -34,7 +34,7 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
     // Заголовок и описание — из общей карты страниц: те же значения уже стоят в готовом HTML,
     // поэтому поисковик видит их без выполнения скриптов, а переход внутри раздела их меняет.
     const meta = pageMeta(path, locale) ?? pageMeta("/blog", locale);
-    if (meta) applyDocumentMeta(meta);
+    if (meta) applyDocumentMeta({ ...meta, locale });
   }, [path, locale]);
 
   function go(to: string) {
