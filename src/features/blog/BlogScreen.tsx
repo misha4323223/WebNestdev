@@ -83,7 +83,18 @@ export function BlogScreen({ path: initialPath }: { path?: string } = {}) {
 
 function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: string) => { href: string; onClick: (event: MouseEvent<HTMLAnchorElement>) => void } }) {
   const { t, locale } = useI18n();
-  const [featured, ...rest] = posts;
+  // Новые базовые руководства показываем первыми: сначала работа с Агентом,
+  // затем серверная часть и управление файлами проекта. Остальной архив сохраняет порядок.
+  const priority = ["work-with-agent", "server-side-api-functions", "project-files-and-changes"];
+  const orderedPosts = [...posts].sort((a, b) => {
+    const aIndex = priority.indexOf(a.slug);
+    const bIndex = priority.indexOf(b.slug);
+    if (aIndex < 0 && bIndex < 0) return 0;
+    if (aIndex < 0) return 1;
+    if (bIndex < 0) return -1;
+    return aIndex - bIndex;
+  });
+  const [featured, ...rest] = orderedPosts;
   const landingLinks = allLandingLinks(locale);
 
   return <>
