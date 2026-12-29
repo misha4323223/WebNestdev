@@ -62,7 +62,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
   {
     slug: "companies-and-departments",
     title: "Companies in NestDev for your business",
-    seoTitle: "AI for your business",
+    seoTitle: "Companies in NestDev: team, roles and projects",
     summary: "How to create a company, add teammates and shared projects, issue an invoice for a company or sole trader, and how a company spends its own credits.",
     cover: "/blog/companies.webp",
     tag: "Companies",
