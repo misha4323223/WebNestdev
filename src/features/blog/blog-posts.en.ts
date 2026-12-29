@@ -788,7 +788,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
   {
     slug: "work-with-agent",
     title: "How to work with the NestDev Agent: from idea to finished project",
-    seoTitle: "How to use the NestDev Agent: a practical step-by-step guide",
+    seoTitle: "Working with the NestDev Agent: practical guide",
     summary: "Learn how to describe a task, discuss an approach with the Agent, work in stages, review the result and bring a project to completion.",
     cover: "/blog/work-with-agent.svg",
     coverAlt: "Dark NestDev illustration of the Agent helping with a project at a laptop",
@@ -832,7 +832,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
   {
     slug: "server-side-api-functions",
     title: "Backend, APIs and Functions in NestDev",
-    seoTitle: "Backend and APIs in NestDev: how serverless functions work",
+    seoTitle: "NestDev backend and API functions explained",
     summary: "Learn how to add server-side logic to a website or app with API routes, handlers, data access, background jobs and plan limits.",
     cover: "/blog/server-side-api-functions.svg",
     coverAlt: "Graphite illustration of NestDev backend flow: an API route, handler and data exchange",
