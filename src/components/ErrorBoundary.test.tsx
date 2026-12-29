@@ -20,6 +20,7 @@ describe("ErrorBoundary", () => {
 
       expect(screen.getByRole("alert")).toBeTruthy();
       expect(screen.getByText("Экран не открылся")).toBeTruthy();
+      expect(screen.getByText(/Перед обновлением убедитесь, что важные изменения в проекте сохранены/)).toBeTruthy();
       expect(screen.getByText("boom")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Обновить страницу" })).toBeTruthy();
     } finally {
