@@ -94,7 +94,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
     </header>
 
     <a className="blog-featured" {...linkProps(blogPath(featured.slug))}>
-      <img className={featured.coverShape === "square" ? "blog-image-natural" : undefined} src={featured.cover} width={featured.coverShape === "square" ? 384 : 1392} height={featured.coverShape === "square" ? 384 : 752} alt="" loading="eager" />
+      <img className={featured.coverShape === "square" ? "blog-image-natural" : undefined} src={featured.cover} width={featured.coverShape === "square" ? 384 : 1392} height={featured.coverShape === "square" ? 384 : 752} alt="" loading="eager" fetchPriority="high" decoding="async" />
       <div className="blog-featured-body">
         <time className="blog-card-date" dateTime={blogDateIso(featured.date) ?? undefined}>{featured.date}</time>
         <h2>{featured.title}</h2>
@@ -105,7 +105,7 @@ function BlogHub({ posts, linkProps }: { posts: BlogPost[]; linkProps: (to: stri
 
     <div className="blog-grid">
       {rest.map(item => <a className="blog-card" key={item.slug} {...linkProps(blogPath(item.slug))}>
-        <img className={item.coverShape === "square" ? "blog-image-natural" : undefined} src={item.cover} width={item.coverShape === "square" ? 384 : 1392} height={item.coverShape === "square" ? 384 : 752} alt="" loading="lazy" />
+        <img className={item.coverShape === "square" ? "blog-image-natural" : undefined} src={item.cover} width={item.coverShape === "square" ? 384 : 1392} height={item.coverShape === "square" ? 384 : 752} alt="" loading="lazy" decoding="async" />
         <div className="blog-card-body">
           <time className="blog-card-date" dateTime={blogDateIso(item.date) ?? undefined}>{item.date}</time>
           <h3>{item.title}</h3>
@@ -149,7 +149,7 @@ function BlogArticle({ post, posts, linkProps }: {
       </div>
     </header>
 
-    <img className={post.coverShape === "square" ? "blog-post-cover blog-image-natural" : "blog-post-cover"} src={post.cover} width={post.coverShape === "square" ? 384 : 1392} height={post.coverShape === "square" ? 384 : 752} alt={post.coverAlt ?? ""} />
+    <img className={post.coverShape === "square" ? "blog-post-cover blog-image-natural" : "blog-post-cover"} src={post.cover} width={post.coverShape === "square" ? 384 : 1392} height={post.coverShape === "square" ? 384 : 752} alt={post.coverAlt ?? ""} loading="eager" fetchPriority="high" decoding="async" />
 
     <div className="blog-post-body">
       {post.blocks.map((block, index) => <BlogBlockView key={index} block={block}/>)}
@@ -171,7 +171,7 @@ function BlogArticle({ post, posts, linkProps }: {
       <h2 id="blog-related-title">{t("blog.related")}</h2>
       <div className="blog-related-grid">
         {related.map(item => <a key={item.slug} className="blog-related-card" {...linkProps(blogPath(item.slug))}>
-          <img src={item.cover} width="1392" height="752" alt="" loading="lazy"/>
+          <img src={item.cover} width="1392" height="752" alt="" loading="lazy" decoding="async"/>
           <span className="blog-related-body">
             <time className="blog-card-date" dateTime={blogDateIso(item.date) ?? undefined}>{item.date}</time>
             <strong>{item.title}</strong>
