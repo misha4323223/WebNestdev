@@ -20,7 +20,6 @@ describe("обложки и изображения статей блога", () 
       }
     }
   });
-});
 
   it.each(["ru", "en"] as const)("все локальные изображения и видео на %s существуют", locale => {
     const assets = new Set<string>();
@@ -38,3 +37,4 @@ describe("обложки и изображения статей блога", () 
       expect(existsSync(resolve(process.cwd(), "public", asset.replace(/^\\//, ""))), asset).toBe(true);
     }
   });
+});
