@@ -24,6 +24,7 @@ await writeFile(path.join(projectRoot, ".env.local"), "SECRET_VALUE=do-not-leak\
 await writeFile(path.join(projectRoot, ".env.example"), "PUBLIC_VALUE=\n");
 await writeFile(path.join(projectRoot, "src.ts"), "export const ok = true;\n");
 await writeFile(path.join(projectRoot, "TASKS.md"), "# Задачи проекта\n\n- [ ] Задача, которая не должна попасть в контекст\n");
+await writeFile(path.join(projectRoot, "AGENTS.md"), "# Правила проекта\n\n- Отвечай кратко и по делу.\n");
 await mkdir(path.join(projectRoot, "apps", "web"), { recursive: true });
 await writeFile(path.join(projectRoot, "apps", "web", ".env.production"), "NESTED=do-not-leak\n");
 
@@ -85,6 +86,17 @@ test("контекст не тянет TASKS.md целиком: задачи ч�
   const full = await buildProjectContext(project, "u1");
   assert.match(full, /TASKS\.md/, "имя файла видно в дереве проекта");
   assert.doesNotMatch(full, /Задача, которая не должна попасть в контекст/);
+});
+
+test("контекст загружает правила проекта из AGENTS.md, выключатель AGENT_PROJECT_RULES работает", async () => {
+  const full = await buildProjectContext(project, "u1");
+  assert.match(full, /PROJECT RULES \(from AGENTS\.md/);
+  assert.match(full, /Отвечай кратко и по делу/);
+  assert.match(full, /take priority over project rules/);
+
+  const off = await buildProjectContext(project, "u1", { projectRules: false });
+  assert.doesNotMatch(off, /Отвечай кратко и по делу/);
+  assert.doesNotMatch(off, /PROJECT RULES/);
 });
 
 test("автоподбор не отправляет большой файл целиком", async () => {

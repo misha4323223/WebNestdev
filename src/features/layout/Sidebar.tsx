@@ -1,6 +1,7 @@
 import { useEffect,useMemo,useState } from "react";
-import { ArrowUpRight,CreditCard,HardDrive,Pencil,Pin,Plus,Trash2 } from "lucide-react";
+import { ArrowUpRight,CreditCard,Download,HardDrive,Pencil,Pin,Plus,Smartphone,Trash2 } from "lucide-react";
 import { SidebarAccount } from "./SidebarAccount";
+import { MOBILE_APP_DOWNLOAD_URL } from "../../lib/mobile-app";
 import { SidebarBanner } from "./SidebarBanner";
 import { NestLoader } from "../../components/NestLoader";
 import { ProjectRenameForm } from "../home/ProjectRename";
@@ -292,6 +293,22 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
       <SidebarPlan plan={plan} onPlan={onSettings}/>
       <SidebarBanner/>
       <SidebarAccount onSettings={onSettings} onSecrets={onSecrets}/>
+      {/* Приложение — ниже аккаунта, последней строкой колонки: скачать APK для Android. */}
+      <a
+        className="sidebar-app-link"
+        href={MOBILE_APP_DOWNLOAD_URL}
+        download="nestdev-android.apk"
+        target="_blank"
+        rel="noopener noreferrer"
+        title={t("layout.sidebar.appTitle")}
+      >
+        <span className="sidebar-app-icon" aria-hidden="true"><Smartphone size={14}/></span>
+        <span className="sidebar-app-copy">
+          <strong>{t("layout.sidebar.app")}</strong>
+          <small>{t("layout.sidebar.appNote")}</small>
+        </span>
+        <Download size={13} className="sidebar-app-go" aria-hidden="true"/>
+      </a>
     </div>
   </aside>;
 }

@@ -18,6 +18,7 @@ import { addEnterpriseAccess, dropEnterpriseAccess } from "./017-enterprise-acce
 import { addSiteFunctionsFaas, dropSiteFunctionsFaas } from "./018-site-functions-faas.js";
 import { addPlatformErrors, dropPlatformErrors } from "./019-platform-errors.js";
 import { addNodeCpu, dropNodeCpu } from "./020-node-cpu.js";
+import { addLandingVisits, dropLandingVisits } from "./021-landing-visits.js";
 import type { SchemaMigration } from "./runner.js";
 
 /**
@@ -47,6 +48,7 @@ export const MIGRATIONS: readonly SchemaMigration[] = [
   { version: 18, name: "site-functions-faas", up: addSiteFunctionsFaas, down: dropSiteFunctionsFaas },
   { version: 19, name: "platform-errors", up: addPlatformErrors, down: dropPlatformErrors },
   { version: 20, name: "node-cpu", up: addNodeCpu, down: dropNodeCpu },
+  { version: 21, name: "landing-visits", up: addLandingVisits, down: dropLandingVisits },
 ];
 
 /** Текущая версия схемы — последняя в реестре. */

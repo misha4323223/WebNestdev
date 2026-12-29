@@ -10,6 +10,8 @@ import { isIgnoredProjectDir } from "../project-ignore.js";
 import { getRepoIndex } from "./repo-index/build.js";
 import { repoMapSummary } from "./repo-index/query.js";
 import { readProjectMemory } from "./memory/read.js";
+import { projectRulesText, readProjectRules } from "./project-rules.js";
+import { agentSafetySwitch } from "./features.js";
 
 const MAX_TREE_ENTRIES = 500;
 const MAX_TREE_CHARS = 9000;
@@ -124,6 +126,8 @@ export type ProjectContextOptions = {
   archMemory?: boolean;
   /** Planner mode is read-only and must not write the index cache. */
   useDiskCache?: boolean;
+  /** Include AGENTS.md/CLAUDE.md project rules; on by default, kill switch AGENT_PROJECT_RULES=0. */
+  projectRules?: boolean;
 };
 
 function repoMapText(index: Awaited<ReturnType<typeof getRepoIndex>>) {
@@ -207,6 +211,17 @@ export async function buildProjectContext(
     console.error("Failed to read the deployment plan", error);
   }
 
+  // Правила проекта (AGENTS.md/CLAUDE.md) читаются в каждом запуске: пользователь пишет их один
+  // раз, а агент соблюдает их во всех чатах. Ошибка чтения не должна валить сборку контекста.
+  let rulesText = "";
+  if (options.projectRules ?? agentSafetySwitch("AGENT_PROJECT_RULES")) {
+    try {
+      rulesText = projectRulesText(await readProjectRules(sandbox.root));
+    } catch (error) {
+      console.error("Project rules context failed; continuing without them", error);
+    }
+  }
+
   // TASKS.md намеренно не включается в контекст: список может быть длинным, а нужен редко.
   // Агент читает его сам через fs.read, когда запрос касается задач (правило — в SYSTEM_PROMPT).
   return [
@@ -221,6 +236,7 @@ export async function buildProjectContext(
     "Key configuration files:",
     keyConfigs.length ? keyConfigs.map(file => "- " + file).join("\n") : "- none detected",
     ...(deployNotice ? ["", deployNotice] : []),
+    ...(rulesText ? ["", rulesText] : []),
     "",
     packageText,
     ...(repositoryMap ? ["", repositoryMap] : []),

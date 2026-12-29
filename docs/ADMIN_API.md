@@ -202,6 +202,7 @@ curl -s https://panel.example.com/api/admin/2fa/verify -H 'content-type: applica
 | `GET /api/admin/quotas` | `Bearer` | квоты по аккаунтам: лимит и остаток токенов, проекты, функции, место (раздел 7.8.3) |
 | `POST /api/admin/push/subscribe` | `Bearer` | подписка устройства удалённой админки на Expo Push и темы (раздел 12) |
 | `POST /api/admin/push/unsubscribe` | `Bearer` | удалить push-подписку по Expo-токену (раздел 12) |
+| `GET /api/admin/landing-visits?days=&limit=` | `Bearer` | посетители главной: всего, сегодня, по дням и последние заходы (раздел 19) |
 | `GET /api/admin/company-billing` | `Bearer` | компании, их оплата, счета и тарифы компаний (раздел 16) |
 | `PUT /api/admin/company-billing/settings` | `Bearer` | реквизиты продавца, тарифы компаний и льготные дни (раздел 16) |
 | `POST /api/admin/company-billing/organizations/:orgId/invoices/:invoiceId/confirm` | `Bearer` | подтвердить оплату счёта, создать акт и продлить доступ (раздел 16) |
@@ -2675,7 +2676,7 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
 | `POST /api/admin/push/unsubscribe` | `{token}` | `{ok:true}` |
 
 - `token` обязан начинаться с `ExponentPushToken[`, иначе 400. `topics` — массив из
-  `signups`, `payments`, `incidents`, `nodes`, `support`, `hosting`, `showcase`, `abuse`;
+  `signups`, `payments`, `incidents`, `nodes`, `support`, `hosting`, `showcase`, `abuse`, `visitors`;
   неизвестные темы отбрасываются, пустой массив значит «не слать ничего».
 - Подписка привязывается к `adminId` из сессии и обновляется по `deviceId` (смена токена меняет
   ту же строку). Хранение: таблица `admin_push_subscriptions` (миграция `007-admin-push`) или
@@ -2695,7 +2696,8 @@ API. Обе ручки требуют админ-сессию (`Authorization: B
   `payments`/`/money` (`company.invoice.claimed`); оплата компании подтверждена и создан акт →
   `payments`/`/money` (`company.invoice.paid`); ошибка платформы из внутреннего канала →
   `incidents`/`/failures` (`platform.error.reported`, `platform.error.reopened`; только первый
-  случай группы или возврат исправленной ошибки, см. раздел 18).
+  случай группы или возврат исправленной ошибки, см. раздел 18); новый посетитель главной
+  страницы → `visitors`/`/visitors` (`landing.visit`, раздел 19).
 - `data.route` — только внутренние пути админки; для новых экранов (`/hosting`, `/showcase`,
   `/abuse`, `/onboarding`) клиент должен знать эти маршруты. Неизвестный маршрут заменяется
   базовым путём темы.
@@ -3389,3 +3391,57 @@ JWT, приватные ключи и почту (метки `[скрыто]`, `
   веб-админки нет; после выкатки нужно проверить SQL на живом PostgreSQL (в песочнице его нет).
 - Задание для агента удалённой админки — `docs/ADMIN_APP_COMPANY_BILLING_AGENT_SPEC.md`,
   раздел 13 («Ошибки платформы»).
+
+## 19. Посетители главной страницы
+
+Главная страница ставит в браузер анонимную метку (cookie `nd_visitor` и `localStorage`) и один
+раз на устройство отправляет её на сервер. Повторный заход, обновление страницы и переходы по
+сайту отметку не повторяют. При первом заходе сервер создаёт запись и шлёт push в удалённую
+админку. Поисковые роботы отметку не отправляют.
+
+### 19.1. Публичная отметка
+
+| Метод и путь | Тело | Ответ |
+|---|---|---|
+| `POST /api/landing/visit` | `{visitorId, path?, referrer?, locale?}` | `201 {ok:true, created:boolean}` |
+
+- `visitorId` — 16…64 символа `[A-Za-z0-9_-]`, иначе `400 VISIT_INVALID`.
+- Повторный запрос с тем же `visitorId` возвращает `created: false`, запись и push не создаются.
+- Лимит — 30 отметок за 10 минут с IP (`429 LANDING_VISIT_RATE_LIMIT` с `Retry-After`).
+- `IP` и `User-Agent` берутся из запроса.
+
+### 19.2. Список для удалённой админки
+
+`GET /api/admin/landing-visits?days=30&limit=50` — только `Bearer`-сессия администратора.
+`days` — 1…90 (окно по дням первого захода, UTC), `limit` — 1…200 (последние заходы).
+
+```json
+{
+  "total": 12,
+  "today": 3,
+  "days": 30,
+  "byDay": [{ "date": "2026-12-29", "count": 3 }],
+  "recent": [{
+    "visitorId": "…", "firstSeenAt": "2026-12-29T09:00:00.000Z", "lastSeenAt": "…",
+    "day": "2026-12-29", "ip": "203.0.113.10", "path": "/",
+    "referrer": "https://ya.ru/", "locale": "ru", "userAgent": "…"
+  }]
+}
+```
+
+`total` — уникальные посетители за всё время, `today` — с первым заходом сегодня, `byDay` —
+все дни окна, включая пустые.
+
+### 19.3. Push и хранение
+
+- Push: тема `visitors`, маршрут `/visitors`, событие `landing.visit`, заголовок «Новый
+  посетитель на главной». В тексте — источник перехода (домен из `referrer` или «прямой заход»)
+  и язык страницы. Одна метка — одно уведомление.
+- В удалённой админке нужно подписаться на тему `visitors` и открывать по нажатию экран
+  `/visitors` со списком и счётчиками.
+- PostgreSQL: таблица `landing_visits`, миграция `021-landing-visits`; локально и в тестах —
+  `<data>/landing/visits.json`.
+- Код: `server/src/landing/visit-store.ts`, `server/src/landing/rate-limit.ts`,
+  `server/src/routes/landing-visits.ts`, `server/src/push/visitor-events.ts`,
+  `src/features/landing/landing-visit.ts`. Тесты: `visit-store.test.ts`,
+  `landing-visits.test.ts`, `visitor-events.test.ts`.

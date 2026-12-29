@@ -382,6 +382,9 @@ const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
     "id", "error_id", "at", "user_id", "actor_id", "project_id", "conversation_id", "run_id",
     "tool", "message", "workaround", "source", "severity",
   ],
+  landing_visits: [
+    "visitor_id", "first_seen_at", "last_seen_at", "day", "ip", "path", "referrer", "locale", "user_agent",
+  ],
 };
 
 /**

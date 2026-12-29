@@ -21,10 +21,10 @@ html:has(.landing-page){scroll-behavior:smooth;-webkit-text-size-adjust:100%;tex
 .landing-page nav{display:flex;align-items:center;gap:28px;color:#c5c2bc;font-size:12px}
 .landing-page nav a:hover{color:var(--gold2)}
 .landing-page .nav-auth{display:inline-flex;align-items:center;gap:10px;margin-left:4px}
-.landing-page .nav-locale{display:inline-flex;align-items:center;margin-left:4px}
+.landing-page .nav-locale{display:inline-flex;align-items:center;margin-left:0}
 .landing-page .nav-locale .locale-switch{border-color:#d8aa6d3d;background:#ffffff05}
-.landing-page .nav-locale .locale-switch{gap:2px;padding:2px;border-radius:8px}
-.landing-page .nav-locale .locale-switch button{height:26px;min-width:36px;padding:0 9px;border-radius:6px;color:#b9b2a6;font-size:10px;font-weight:650;letter-spacing:.1em}
+.landing-page .nav-locale .locale-switch{gap:1px;padding:1px;border-radius:6px}
+.landing-page .nav-locale .locale-switch button{height:18px;min-width:22px;padding:0 5px;border-radius:4px;color:#b9b2a6;font-size:8px;font-weight:650;letter-spacing:.08em}
 .landing-page .nav-locale .locale-switch button:hover{color:#f2d5a5}
 .landing-page .nav-locale .locale-switch button.active{border-color:#d8aa6d73;background:linear-gradient(180deg,#d8aa6d24,#d8aa6d0d);color:#f6e2c2}
 .landing-page .btn-login{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 18px;border:1px solid #d8aa6d59;border-radius:999px;background:#ffffff05;color:#e9d6b8;font-size:13px;font-weight:600;transition:.2s}
@@ -336,3 +336,80 @@ html:has(.landing-page){scroll-behavior:smooth;-webkit-text-size-adjust:100%;tex
 .landing-page .story h2{font-size:clamp(32px,3.8vw,46px)}
 .landing-page .final h2{font-size:clamp(30px,3.6vw,42px)}
 .landing-page .workspace h2{font-size:clamp(30px,3.4vw,40px)}}
+
+/* Кнопка приложения в шапке: только иконка Android и надпись APP. По нажатию спрашивает подтверждение. */
+.landing-page nav .nav-app{display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:600;letter-spacing:.04em;white-space:nowrap;cursor:pointer;transition:color .2s}
+.landing-page nav .nav-app:hover{color:var(--gold2)}
+.landing-page nav .nav-app svg{width:15px;height:15px;display:block;color:var(--gold)}
+.landing-page nav .nav-app:hover svg{color:var(--gold2)}
+.landing-page .menu-links .nav-app{display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;color:#f2d5a5;font:inherit;cursor:pointer;text-align:left}
+.landing-page .menu-links .nav-app svg{width:20px;height:20px;display:block}
+/* Выпадающие списки в шапке: Блог, Для бизнеса, Для разработчиков. */
+.landing-page .nav-drop{position:relative}
+.landing-page .nav-drop-toggle{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;white-space:nowrap;transition:color .2s}
+.landing-page .nav-drop-toggle.two-line{white-space:pre-line;line-height:1.15;text-align:left}
+.landing-page .nav-drop.open .nav-drop-toggle{color:var(--gold2)}
+.landing-page .nav-drop-toggle:focus-visible{outline:2px solid #f2d5a5;outline-offset:3px;border-radius:4px}
+.landing-page .nav-drop-chevron{width:12px;height:12px;display:block;opacity:.75;transition:transform .2s}
+.landing-page .nav-drop.open .nav-drop-chevron{transform:rotate(180deg)}
+.landing-page .nav-drop-menu{position:absolute;top:100%;left:50%;z-index:30;padding-top:16px;transform:translateX(-50%) translateY(6px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,transform .18s ease,visibility .18s}
+.landing-page .nav-drop.open .nav-drop-menu{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(-50%)}
+.landing-page .nav-drop-panel{display:grid;gap:2px;width:300px;max-height:min(70vh,520px);overflow-y:auto;padding:8px;border:1px solid #d8aa6d55;border-radius:16px;background:linear-gradient(160deg,#17181b,#0c0e10);box-shadow:0 24px 60px #000c,inset 0 1px 0 #ffffff10}
+.landing-page .nav-drop-panel.blog{width:360px}
+.landing-page .nav-drop-panel a{display:block;padding:8px 10px;border-radius:9px;color:#d6d0c5;font-size:12px;line-height:1.35;white-space:normal;transition:background .15s,color .15s}
+.landing-page .nav-drop-panel a:hover{background:#d8aa6d1a;color:#f6e2c2}
+.landing-page .menu-group{display:grid;gap:0}
+.landing-page .menu-links .menu-group-title{padding:16px 0 6px;border:0;color:#c9b08d;font-size:10px;font-weight:650;letter-spacing:.16em;text-transform:uppercase}
+.landing-page .menu-links .menu-group a{padding:9px 0;border:0;color:#d6d0c5;font-size:15px}
+.landing-page .mobile-menu{overflow-y:auto}
+/* Окно подтверждения скачивания приложения. */
+.landing-page .app-modal{position:fixed;inset:0;z-index:130;display:grid;place-items:center;padding:20px;background:#050506b8;backdrop-filter:blur(6px);animation:authBackdropIn .2s ease-out}
+.landing-page .app-modal-card{position:relative;display:flex;flex-direction:column;align-items:center;width:min(380px,100%);padding:28px 24px 24px;border:1px solid #c89b5c55;border-radius:24px;background:radial-gradient(ellipse at 50% 0%,#a46b2a22,transparent 55%),linear-gradient(160deg,#18191b,#0c0e10);color:var(--text);text-align:center;box-shadow:0 30px 80px #000c,0 0 0 1px #ffffff08 inset;animation:authCardIn .26s cubic-bezier(.2,.9,.25,1.05)}
+.landing-page .app-modal-icon{display:grid;place-items:center;width:54px;height:54px;margin:6px 0 14px;border:1px solid #d8aa6d66;border-radius:16px;background:linear-gradient(145deg,#d8aa6d24,#d8aa6d08);color:#f1d5a8;box-shadow:inset 0 1px #ffffff14}
+.landing-page .app-modal-icon svg{width:28px;height:28px;display:block}
+.landing-page .app-modal-card h2{margin:0 0 10px;font-size:20px;line-height:1.2;letter-spacing:-.03em;color:#f4ece0}
+.landing-page .app-modal-card p{margin:0;max-width:300px;font-size:13px;line-height:1.65;color:#a6a29a}
+.landing-page .app-modal-actions{display:grid;gap:10px;width:100%;margin-top:22px}
+.landing-page .app-modal-actions .cta,.landing-page .app-modal-actions .btn-login{width:100%;min-height:46px;font-size:13px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.landing-page .app-modal,.landing-page .app-modal-card{animation:none}}
+/* Частые вопросы на главной: вопрос открывает ответ по нажатию. */
+.landing-page #faq .lp-faq{grid-template-columns:1fr;gap:8px;max-width:920px}
+.landing-page #faq .lp-faq-item{padding:0 16px;border:1px solid #ffffff12;border-radius:14px;background:#111316b3;transition:border-color .2s}
+.landing-page #faq .lp-faq-item[open]{border-color:#d8aa6d4d;background:#131518cc}
+.landing-page #faq .lp-faq-item summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0}
+.landing-page #faq .lp-faq-item summary::-webkit-details-marker{display:none}
+.landing-page #faq .lp-faq-item summary::after{content:"+";flex:none;color:#d8aa6d;font-size:19px;font-weight:400;line-height:1}
+.landing-page #faq .lp-faq-item[open] summary::after{content:"−"}
+.landing-page #faq .lp-faq-item h3{margin:0;font-size:13.5px;font-weight:600;line-height:1.35;letter-spacing:0;color:#f0ede8}
+.landing-page #faq .lp-faq-item p{margin:0 0 15px;max-width:820px;font-size:12.5px;line-height:1.7;color:#a6a4a0}
+@media(max-width:1180px){.landing-page nav{gap:14px;font-size:11px}
+.landing-page nav a.nav-app{font-size:11px}
+.landing-page header .tagline{width:150px}}
+/* На узких экранах меню не помещается в шапку — уводим его в кнопку-гамбургер. */
+@media(max-width:1000px){.landing-page nav{display:none}
+.landing-page .menu{display:block}
+.landing-page .mobile-menu{display:flex;position:fixed;inset:0;z-index:20;background:#090a0c;transform:translateX(100%);transition:.25s;padding:24px;visibility:hidden;flex-direction:column}
+.landing-page .mobile-menu.open{transform:none;visibility:visible}
+.landing-page .menu-head{display:flex;justify-content:space-between;align-items:center}
+.landing-page .close{background:none;border:0;color:var(--gold2);font-size:30px}
+.landing-page .menu-links{display:grid;margin-top:28px}
+.landing-page .menu-links a{padding:18px 0;border-bottom:1px solid #ffffff15;font-size:20px}}
+/* Меню-бургер: разделы посадочных страниц свёрнуты, пункты компактные и в одном стиле. */
+@media(max-width:1000px){
+.landing-page .mobile-menu{overflow:hidden;padding:20px 20px 24px}
+.landing-page .menu-head{flex:none}
+.landing-page .mobile-menu .menu-links{display:flex;flex-direction:column;flex:1;min-height:0;margin-top:16px;overflow-y:auto;overscroll-behavior:contain;padding-bottom:4px}
+.landing-page .mobile-menu .menu-links>a{padding:12px 0;border-bottom:1px solid #ffffff10;color:#d6d0c5;font-size:15px;line-height:1.3}
+.landing-page .mobile-menu .menu-group{border-bottom:1px solid #ffffff10}
+.landing-page .mobile-menu .menu-links .menu-group-title{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:15px 0;border:0;background:none;color:#e6d3b5;font:inherit;font-size:11px;font-weight:650;letter-spacing:.15em;text-transform:uppercase;text-align:left;cursor:pointer}
+.landing-page .mobile-menu .menu-links .menu-group-title:focus-visible{outline:2px solid #f2d5a5;outline-offset:2px;border-radius:4px}
+.landing-page .mobile-menu .menu-group-chevron{width:16px;height:16px;flex:none;color:#c9b08d;opacity:.8;transition:transform .2s}
+.landing-page .mobile-menu .menu-group.open .menu-group-chevron{transform:rotate(180deg);color:var(--gold2)}
+.landing-page .mobile-menu .menu-group-list{display:grid;padding:2px 0 8px}
+.landing-page .mobile-menu .menu-links .menu-group-list a{padding:9px 0 9px 2px;border:0;color:#b8b2a7;font-size:14px;line-height:1.35}
+.landing-page .mobile-menu .menu-links .menu-group-list a:active{color:#f2d5a5}
+.landing-page .mobile-menu .menu-links .nav-app{padding:14px 0;border-bottom:1px solid #ffffff10;gap:8px;color:#e6d3b5;font-size:15px;font-weight:600;letter-spacing:0;text-transform:none}
+.landing-page .mobile-menu .menu-links .nav-app svg{width:16px;height:16px;color:var(--gold)}
+.landing-page .menu-locale{margin-top:16px}
+.landing-page .menu-auth{margin-top:16px}
+}

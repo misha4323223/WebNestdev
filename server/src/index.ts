@@ -133,6 +133,7 @@ import { registerAdminProjectPermissionsRoutes } from "./routes/admin-project-pe
 import { registerHostingRoutes } from "./routes/hosting.js";
 import { registerShowcaseRoutes } from "./showcase/routes.js";
 import { registerAbuseRoutes } from "./abuse/routes.js";
+import { registerLandingVisitsRoutes } from "./routes/landing-visits.js";
 import { registerAbuseAdminRoutes } from "./abuse/admin-routes.js";
 import { registerHostingAbuseCheckAdminRoutes } from "./hosting/abuse-check/admin-routes.js";
 import { registerHostingJobRoutes } from "./routes/hosting-jobs.js";
@@ -602,6 +603,8 @@ await registerHostingRoutes(app);
 await registerShowcaseRoutes(app);
 // Жалобы на нарушения: публичная форма и разбор во внешней админке.
 await registerAbuseRoutes(app);
+// Посетители главной: публичная отметка из браузера и список для удалённой админки.
+await registerLandingVisitsRoutes(app);
 await registerAbuseAdminRoutes(app);
 // Автопроверка опубликованных сайтов: результаты и ручной повторный запуск.
 await registerHostingAbuseCheckAdminRoutes(app);

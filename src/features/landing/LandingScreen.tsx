@@ -6,9 +6,11 @@ import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 import { applyLanguage } from "../../lib/preferences";
 import { clearLandingFile, saveLandingFile, saveLandingKickoff } from "../../lib/landing-kickoff";
-import { LANDING_PAGES } from "../landing-pages/landing-pages";
+import { LANDING_PAGES, landingPages } from "../landing-pages/landing-pages";
 import { blogPath, blogPosts } from "../blog/blog-posts";
 import { HOME_FAQ } from "../../site/home-faq";
+import { MOBILE_APP_LINK_PROPS } from "../mobile-app/AppDownload";
+import { reportLandingVisit } from "./landing-visit";
 
 // Ссылки на все посадочные страницы видны в карточках направлений: с главной поисковик
 // и человек попадают на каждую страницу.
@@ -98,6 +100,10 @@ function authRequestFromUrl(): AuthModalRequest | null {
 export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
   const { t, locale } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenuGroup, setOpenMenuGroup] = useState<"blog" | "beginners" | "developers" | null>(null);
+  const [openDrop, setOpenDrop] = useState<"blog" | "beginners" | "developers" | null>(null);
+  const [appModal, setAppModal] = useState(false);
+  const dropRef = useRef<HTMLDivElement>(null);
   const [prompt, setPrompt] = useState("");
   const [selectedKind, setSelectedKind] = useState<KindId | null>(null);
   const hints = useMemo(() => PROMPT_HINT_KEYS.map(key => t(key)), [t]);
@@ -150,6 +156,47 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
     };
   }, [menuOpen]);
 
+  // Первый заход на главную: метка посетителя уходит на сервер один раз на устройство.
+  useEffect(() => {
+    void reportLandingVisit();
+  }, []);
+
+  // Выпадающие списки в шапке открываются только по нажатию. Закрываем их кликом мимо и по Escape.
+  useEffect(() => {
+    if (!openDrop) return;
+    const onDown = (event: PointerEvent) => {
+      if (dropRef.current && !dropRef.current.contains(event.target as Node)) setOpenDrop(null);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpenDrop(null); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openDrop]);
+
+  useEffect(() => {
+    if (!appModal) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setAppModal(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [appModal]);
+
+  // Скачивание начинается только после подтверждения в окне «Скачать приложение?».
+  function confirmAppDownload() {
+    setAppModal(false);
+    const link = document.createElement("a");
+    Object.assign(link, MOBILE_APP_LINK_PROPS);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function toggleDrop(id: "blog" | "beginners" | "developers") {
+    setOpenDrop(current => current === id ? null : id);
+  }
+
   function go(event: MouseEvent<HTMLAnchorElement>, next: () => void) {
     // Средний клик и клик с модификатором оставляем браузеру: пусть откроется новая вкладка.
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -189,11 +236,16 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
     openRegister(true);
   }
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = () => { setMenuOpen(false); setOpenMenuGroup(null); };
+  const toggleMenuGroup = (id: "blog" | "beginners" | "developers") => setOpenMenuGroup(current => current === id ? null : id);
   const selectedKindMeta = KINDS.find(kind => kind.id === selectedKind);
   // Свежие статьи на главной: ссылка с главной сокращает путь робота до новой статьи.
   // Блог публикуется на русском, поэтому в английской версии лендинга блока нет.
-  const latestPosts = locale === "ru" ? blogPosts(locale).slice(0, 3) : [];
+  const allPosts = blogPosts(locale);
+  const latestPosts = locale === "ru" ? allPosts.slice(0, 3) : [];
+  const pagesByLocale = landingPages(locale);
+  const beginnerPages = pagesByLocale.filter(page => page.audience === "beginner");
+  const developerPages = pagesByLocale.filter(page => page.audience === "developer");
 
   return <div className="landing-page" id="top">
     <header>
@@ -202,16 +254,49 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           <img alt="NESTDEV" className="brand-logo" src="/landing/nestdev-logo.webp"/>
           <span className="tagline">{t("landing.header.tagline")}</span>
         </a>
-        <nav>
-          <a href="#features">{t("landing.nav.features")}</a>
-          <a href="#workspace">{t("landing.nav.workspace")}</a>
-          <a href="#how-it-works">{t("landing.nav.how")}</a>
-          <a href="/pricing">{t("landing.nav.pricing")}</a>
-          <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
+        <nav ref={dropRef}>
+          <div className={"nav-drop" + (openDrop === "developers" ? " open" : "")}>
+            <button type="button" className="nav-drop-toggle" aria-expanded={openDrop === "developers"} onClick={() => toggleDrop("developers")}>
+              {t("landing.nav.developers")}
+              <svg className="nav-drop-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div className="nav-drop-menu">
+              <div className="nav-drop-panel">
+                {developerPages.map(page => <a key={page.path} href={page.path} onClick={() => setOpenDrop(null)}>{page.crumb}</a>)}
+              </div>
+            </div>
+          </div>
+          <div className={"nav-drop" + (openDrop === "beginners" ? " open" : "")}>
+            <button type="button" className="nav-drop-toggle two-line" aria-expanded={openDrop === "beginners"} onClick={() => toggleDrop("beginners")}>
+              {t("landing.nav.beginners")}
+              <svg className="nav-drop-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div className="nav-drop-menu">
+              <div className="nav-drop-panel">
+                {beginnerPages.map(page => <a key={page.path} href={page.path} onClick={() => setOpenDrop(null)}>{page.crumb}</a>)}
+              </div>
+            </div>
+          </div>
+          <div className={"nav-drop" + (openDrop === "blog" ? " open" : "")}>
+            <button type="button" className="nav-drop-toggle" aria-expanded={openDrop === "blog"} onClick={() => toggleDrop("blog")}>
+              {t("landing.nav.blog")}
+              <svg className="nav-drop-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div className="nav-drop-menu">
+              <div className="nav-drop-panel blog">
+                {allPosts.map(post => <a key={post.slug} href={blogPath(post.slug)} onClick={() => setOpenDrop(null)}>{post.title}</a>)}
+              </div>
+            </div>
+          </div>
+          <button type="button" className="nav-app" onClick={() => setAppModal(true)} aria-label={t("landing.nav.app")}>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg>
+            <span>{t("landing.nav.app")}</span>
+          </button>
           <span className="nav-auth">
             <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>
             <a className="cta" href={LANDING_START_HREF} onClick={event => go(event, () => openRegister())}>{t("landing.nav.register")}</a>
           </span>
+          <span className="nav-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></span>
         </nav>
         <button
           type="button"
@@ -415,17 +500,17 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
           </div>
           <div className="lp-branch-grid">
             <article className="lp-branch">
-              <h3>Для бизнеса и новичков</h3>
-              <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
-              <div className="lp-branch-links">
-                {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
-              </div>
-            </article>
-            <article className="lp-branch">
               <h3>Для разработчиков</h3>
               <p>Облачная IDE, ИИ-агент и вайб-кодинг — от промпта до публикации.</p>
               <div className="lp-branch-links">
                 {DEVELOPER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
+              </div>
+            </article>
+            <article className="lp-branch">
+              <h3>Для новичка и бизнеса</h3>
+              <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
+              <div className="lp-branch-links">
+                {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
               </div>
             </article>
           </div>
@@ -463,10 +548,10 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             <p>Коротко о платформе: сайты, лендинги и приложения с ИИ-агентом.</p>
           </div>
           <div className="lp-faq">
-            {HOME_FAQ.map(item => <article className="lp-faq-item" key={item.question}>
-              <h3>{item.question}</h3>
+            {HOME_FAQ.map(item => <details className="lp-faq-item" key={item.question}>
+              <summary><h3>{item.question}</h3></summary>
               <p>{item.answer}</p>
-            </article>)}
+            </details>)}
           </div>
         </div>
       </section>}
@@ -479,6 +564,18 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
         <span>© 2026 NestDev</span>
       </div>
     </footer>
+    {appModal && <div className="app-modal" role="dialog" aria-modal="true" aria-labelledby="appModalTitle" onClick={event => { if (event.target === event.currentTarget) setAppModal(false); }}>
+      <div className="app-modal-card">
+        <button type="button" className="auth-modal-close" aria-label={t("landing.app.confirmNo")} onClick={() => setAppModal(false)}>×</button>
+        <span className="app-modal-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg></span>
+        <h2 id="appModalTitle">{t("landing.app.confirmTitle")}</h2>
+        <p>{t("landing.app.confirmText")}</p>
+        <div className="app-modal-actions">
+          <button type="button" className="cta" onClick={confirmAppDownload}>{t("landing.app.confirmYes")}</button>
+          <button type="button" className="btn-login" onClick={() => setAppModal(false)}>{t("landing.app.confirmNo")}</button>
+        </div>
+      </div>
+    </div>}
     {authRequest && <AuthModal
       initialMode={authRequest.mode}
       promptReady={authRequest.promptReady}
@@ -496,10 +593,38 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
         <button type="button" aria-label={t("landing.menu.close")} className="close" onClick={closeMenu}>×</button>
       </div>
       <div className="menu-links">
-        <a href="#features" onClick={closeMenu}>{t("landing.nav.features")}</a>
-        <a href="#workspace" onClick={closeMenu}>{t("landing.nav.workspace")}</a>
-        <a href="#how-it-works" onClick={closeMenu}>{t("landing.nav.how")}</a>
-        <a href="/pricing" onClick={closeMenu}>{t("landing.nav.pricing")}</a>
+        <div className={"menu-group" + (openMenuGroup === "developers" ? " open" : "")}>
+          <button type="button" className="menu-group-title" aria-expanded={openMenuGroup === "developers"} onClick={() => toggleMenuGroup("developers")}>
+            <span>{t("landing.nav.developers")}</span>
+            <svg className="menu-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          {openMenuGroup === "developers" && <div className="menu-group-list">
+            {developerPages.map(page => <a key={page.path} href={page.path} onClick={closeMenu}>{page.crumb}</a>)}
+          </div>}
+        </div>
+        <div className={"menu-group" + (openMenuGroup === "beginners" ? " open" : "")}>
+          <button type="button" className="menu-group-title" aria-expanded={openMenuGroup === "beginners"} onClick={() => toggleMenuGroup("beginners")}>
+            <span>{t("landing.nav.beginners").replace(/\n/g, " ")}</span>
+            <svg className="menu-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          {openMenuGroup === "beginners" && <div className="menu-group-list">
+            {beginnerPages.map(page => <a key={page.path} href={page.path} onClick={closeMenu}>{page.crumb}</a>)}
+          </div>}
+        </div>
+        <div className={"menu-group" + (openMenuGroup === "blog" ? " open" : "")}>
+          <button type="button" className="menu-group-title" aria-expanded={openMenuGroup === "blog"} onClick={() => toggleMenuGroup("blog")}>
+            <span>{t("landing.nav.blog")}</span>
+            <svg className="menu-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          {openMenuGroup === "blog" && <div className="menu-group-list">
+            {allPosts.map(post => <a key={post.slug} href={blogPath(post.slug)} onClick={closeMenu}>{post.title}</a>)}
+            <a href={blogPath()} onClick={closeMenu}>{t("landing.nav.blog")} →</a>
+          </div>}
+        </div>
+        <button type="button" className="nav-app" onClick={() => { closeMenu(); setAppModal(true); }} aria-label={t("landing.nav.app")}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-2.86-1.21-6.08-1.21-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48C3.3 11.25 1.28 14.44 1 18h22c-.28-3.56-2.3-6.75-5.4-8.52zM7 15.25c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25zm10 0c-.69 0-1.25-.56-1.25-1.25s.56-1.25 1.25-1.25 1.25.56 1.25 1.25-.56 1.25-1.25 1.25z"/></svg>
+          <span>{t("landing.nav.app")}</span>
+        </button>
         <div className="menu-locale"><LocaleSwitch value={locale} onChange={applyLanguage}/></div>
         <div className="menu-auth">
           <a className="btn-login" href={LANDING_LOGIN_HREF} onClick={event => go(event, openLogin)}>{t("landing.nav.login")}</a>

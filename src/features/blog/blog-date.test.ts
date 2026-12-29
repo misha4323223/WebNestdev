@@ -24,6 +24,6 @@ describe("даты статей", () => {
     const sizes = [...days.values()].sort((a, b) => a - b);
     expect(sizes.filter(size => size === 2)).toHaveLength(1);
     expect(sizes.filter(size => size === 3)).toHaveLength(1);
-    expect(new Set(BLOG_POSTS.map(post => post.date)).size).toBe(7);
+    expect(new Set(BLOG_POSTS.map(post => post.date)).size).toBe(8);
   });
 });

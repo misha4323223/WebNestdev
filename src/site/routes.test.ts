@@ -113,7 +113,7 @@ describe("карта публичных страниц", () => {
       expect(page?.canonical).toBe(SITE.url + "/blog/" + slug);
       expect(page?.title.length, slug).toBeLessThanOrEqual(60);
       expect(page?.description.length, slug).toBeLessThanOrEqual(160);
-      expect(page?.image).toContain("/blog/" + slug + ".svg");
+      expect(page?.image).toContain("/blog/" + slug + ".webp");
       expect(page?.article?.published).toBe("2026-12-29");
     }
     expect(pageMeta("/blog")?.description).toContain("работа с Агентом");

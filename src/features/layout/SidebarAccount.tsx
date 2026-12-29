@@ -1,8 +1,9 @@
 import { useEffect,useRef,useState } from "react";
-import { ChevronDown,KeyRound,LogOut,Settings,UserRound } from "lucide-react";
+import { ChevronDown,KeyRound,LogOut,Settings,Smartphone,UserRound } from "lucide-react";
 import { getAuth,logout,type AuthState } from "../../lib/auth-api";
 import { contactEmailOf } from "../../lib/account-contact";
 import { useI18n } from "../../lib/i18n/use-i18n";
+import { MOBILE_APP_DOWNLOAD_URL } from "../../lib/mobile-app";
 
 /**
  * Подпись аккаунта в колонке: имя из знакомства, а второй строкой — почта для связи или телефон.
@@ -90,6 +91,9 @@ export function SidebarAccount({onSettings,onSecrets}:{onSettings:()=>void;onSec
       <button role="menuitem" className="topbar-menu-item" onClick={()=>{setOpen(false);onSecrets()}}>
         <span className="topbar-menu-name">{t("layout.account.secrets")}</span><KeyRound size={13}/>
       </button>
+      <a role="menuitem" className="topbar-menu-item app" href={MOBILE_APP_DOWNLOAD_URL} download="nestdev-android.apk" target="_blank" rel="noopener noreferrer" onClick={()=>setOpen(false)}>
+        <span className="topbar-menu-name">{t("layout.account.app")}</span><Smartphone size={13}/>
+      </a>
       <div className="topbar-menu-foot">
         <button role="menuitem" className="topbar-menu-item danger" onClick={async()=>{try{await logout()}finally{window.location.assign("/")}}}>
           <span className="topbar-menu-name">{t("layout.account.logout")}</span><LogOut size={13}/>

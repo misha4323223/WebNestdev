@@ -21,6 +21,7 @@ export const PUSH_TOPICS = [
   "hosting",
   "showcase",
   "abuse",
+  "visitors",
 ] as const;
 export type PushTopic = (typeof PUSH_TOPICS)[number];
 

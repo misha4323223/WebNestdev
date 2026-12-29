@@ -20,7 +20,7 @@ const POST_LANDINGS: Record<string, string[]> = {
   "what-you-can-build": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/sozdat-igru", "/sozdat-sajt-besplatno"],
   "publish-and-domain": ["/sozdat-sajt-besplatno", "/sozdat-veb-prilozhenie", "/landing-ai"],
   "draft-and-approval": ["/sozdat-veb-prilozhenie", "/sajt-dlya-uslug", "/sajt-dlya-salona-krasoty"],
-  "connectors": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai"],
+  "connectors": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai", "/sajt-dostavki-edy"],
   "plans-and-limits": ["/sozdat-sajt-besplatno", "/sozdat-veb-prilozhenie", "/sozdat-crm"],
   "browser-check": ["/sozdat-veb-prilozhenie", "/sozdat-igru", "/vibe-coding"],
   "database-and-secrets": ["/sozdat-veb-prilozhenie", "/sozdat-crm", "/internet-magazin-ai", "/ai-ide"],

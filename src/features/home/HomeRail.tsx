@@ -15,6 +15,7 @@ import { SupportButton } from "../support/SupportDialog";
 import { PlanIncludes } from "../billing/PlanIncludes";
 import { startPlanIncludes } from "../../lib/plan-includes";
 import { NotificationsBell } from "../notifications/NotificationsBell";
+import { RailAppDownload } from "../mobile-app/AppDownload";
 import { useI18n } from "../../lib/i18n/use-i18n";
 import type { MessageKey } from "../../lib/i18n/messages";
 
@@ -251,6 +252,8 @@ export function HomeRail(props: HomeRailProps) {
       </button>
       {/* Колокольчик — последний пункт панели: уведомления не разрывают список разделов. */}
       <NotificationsBell variant="rail"/>
+      {/* Приложение — ниже колокольчика, последней иконкой дока: скачать APK для Android. */}
+      <RailAppDownload/>
     </div>
   </aside>;
 }
