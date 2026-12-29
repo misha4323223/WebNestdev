@@ -11,6 +11,7 @@ export const BLOG_POSTS_EN: BlogPost[] = [
     seoTitle: "Company website structure: pages, navigation and user journeys",
     summary: "A practical guide to choosing pages, organising navigation, connecting sections and keeping the first release focused.",
     cover: "/blog/site-structure.svg",
+    coverShape: "square",
     coverAlt: "Website structure diagram with a homepage connected to its sections",
     tag: "Practical guide",
     date: "December 29, 2026",
