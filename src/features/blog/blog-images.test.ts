@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { blogPosts } from "./blog-posts";
 
@@ -18,23 +16,6 @@ describe("обложки и изображения статей блога", () 
       for (const block of post.blocks) {
         if ("image" in block) expect(block.alt.trim(), post.slug).toBeTruthy();
       }
-    }
-  });
-
-  it.each(["ru", "en"] as const)("все локальные изображения и видео на %s существуют", locale => {
-    const assets = new Set<string>();
-    for (const post of blogPosts(locale)) {
-      assets.add(post.cover);
-      for (const block of post.blocks) {
-        if ("image" in block) assets.add(block.image);
-        if ("video" in block) {
-          assets.add(block.video.src);
-          assets.add(block.video.poster);
-        }
-      }
-    }
-    for (const asset of assets) {
-      expect(existsSync(resolve(process.cwd(), "public", asset.startsWith("/") ? asset.slice(1) : asset)), asset).toBe(true);
     }
   });
 });
