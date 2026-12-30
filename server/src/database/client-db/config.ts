@@ -79,8 +79,30 @@ export function describeClientDatabase(config: ClientDatabaseConfig | null): str
  * такой разрыв снова окажется только на одной машине.
  */
 export function adminConnectionString(config: ClientDatabaseConfig): string {
-  if (!config.ssl) return config.adminUrl;
   if (/[?&]sslmode=/.test(config.adminUrl)) return config.adminUrl;
-  const separator = config.adminUrl.includes("?") ? "&" : "?";
-  return config.adminUrl + separator + "sslmode=verify-full&sslrootcert=" + config.caFile;
+  const base = adminUrlWithNodeHost(config.adminUrl, config);
+  if (!config.ssl) return base;
+  const separator = base.includes("?") ? "&" : "?";
+  return base + separator + "sslmode=verify-full&sslrootcert=" + config.caFile;
+}
+
+/**
+ * Адрес PgBouncer в `CLIENT_DB_ADMIN_URL` — старый приватный IP ноды (на node-3 это
+ * `10.0.0.4`). Порт 6432 между ВМ закрыт, поэтому строку без явного `sslmode` переводим на
+ * `config.host` этой ноды: локальный IP на node-1/node-2 или `db.nestdev.ru` на node-3.
+ * Строку с явным `sslmode` не трогаем (её могли настроить осознанно).
+ */
+function adminUrlWithNodeHost(adminUrl: string, config: ClientDatabaseConfig): string {
+  let url: URL;
+  try {
+    url = new URL(adminUrl);
+  } catch {
+    return adminUrl;
+  }
+  if (!/^postgres(ql)?:$/i.test(url.protocol)) return adminUrl;
+  if (url.port !== String(config.port)) return adminUrl;
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(url.hostname);
+  if (!local || url.hostname === config.host) return adminUrl;
+  url.hostname = config.host;
+  return url.toString();
 }

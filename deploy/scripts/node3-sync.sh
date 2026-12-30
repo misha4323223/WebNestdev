@@ -155,7 +155,9 @@ harden_env_files(){
 #
 # Override третьей ноды выводится из override второй, а не живёт отдельной копией: две копии
 # одного большого файла расходятся молча. Отличия ровно перечислены ниже и проверяются:
-# адрес и id узла, куда ходить в базу и client-db (primary — node-1), и список соседей.
+# адрес и id узла, платформенная база через HAProxy node-1, клиентская БД через публичный
+# TLS-вход db.nestdev.ru (NLB → PgBouncer node-1/node-2; порт 6432 между ВМ закрыт сетью MWS,
+# а своего PgBouncer на node-3 нет) и список соседей.
 #
 render_override(){
   local src="${OVERRIDE_SRC:-$APP_DIR/deploy/node2/docker-compose.override.yml}" out
@@ -165,7 +167,7 @@ render_override(){
   sed -e 's/10\.0\.0\.5/10.0.0.6/g' -e 's/node-2/node-3/g' "$src" > "$out"
   sed -i 's/host\.docker\.internal:10\.0\.0\.6/host.docker.internal:10.0.0.4/' "$out"
   sed -i "s|WEBNESTDEV_REMOTE_NODES: .*|WEBNESTDEV_REMOTE_NODES: '[{\"id\":\"node-1\",\"address\":\"10.0.0.4:8790\"},{\"id\":\"node-2\",\"address\":\"10.0.0.5:8790\"}]'|" "$out"
-  sed -i 's|CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-10\.0\.0\.6}|CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-10.0.0.4}|' "$out"
+  sed -i 's|CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-10\.0\.0\.6}|CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-db.nestdev.ru}|' "$out"
   sed -i 's|CLIENT_DB_SSL: ${CLIENT_DB_SSL:-0}|CLIENT_DB_SSL: ${CLIENT_DB_SSL:-1}|' "$out"
   # node-2 переведена на 16 ГБ и держит бюджет песочниц 14 ГБ; node-3 пока 2 vCPU / 4 ГБ,
   # поэтому её override возвращает прежние 2 ГБ и два фоновых задания.
@@ -175,6 +177,7 @@ render_override(){
   grep -q '^      SANDBOX_MEMORY_BUDGET_MB: "2048"$' "$out" || { log "override: бюджет песочниц node-3 не 2048 МБ"; rm -f "$out"; return 1; }
   grep -q '^      SANDBOX_MAX_JOBS: "2"$' "$out" || { log "override: лимит заданий node-3 не 2"; rm -f "$out"; return 1; }
   grep -q 'host.docker.internal:10.0.0.4' "$out" || { log "override: нет маршрута в базу node-1"; rm -f "$out"; return 1; }
+  grep -qF 'CLIENT_DB_PUBLIC_HOST: ${CLIENT_DB_PUBLIC_HOST:-db.nestdev.ru}' "$out" || { log "override: клиентская БД node-3 не через db.nestdev.ru"; rm -f "$out"; return 1; }
   sync_file docker-compose.override.yml "$out"
   rm -f "$out"
 }

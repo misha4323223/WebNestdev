@@ -70,6 +70,34 @@ test("административная строка получает TLS-пар�
   assert.equal(adminConnectionString(signed), signed.adminUrl);
 });
 
+test("административная строка без sslmode переводится на хост этой ноды", () => {
+  const n3 = clientDatabaseConfig({
+    ...ENV,
+    CLIENT_DB_ADMIN_URL: "postgres://admin:secret@10.0.0.4:6432/app",
+    CLIENT_DB_SSL: "1",
+  });
+  assert.ok(n3);
+  const url = new URL(adminConnectionString(n3));
+  assert.equal(url.hostname, "db.nestdev.ru");
+  assert.equal(url.port, "6432");
+  assert.equal(url.searchParams.get("sslmode"), "verify-full");
+  const n1 = clientDatabaseConfig({
+    ...ENV,
+    CLIENT_DB_PUBLIC_HOST: "10.0.0.4",
+    CLIENT_DB_ADMIN_URL: "postgres://admin:secret@10.0.0.4:6432/app",
+    CLIENT_DB_SSL: "1",
+  });
+  assert.ok(n1);
+  assert.equal(new URL(adminConnectionString(n1)).hostname, "10.0.0.4");
+  const otherPort = clientDatabaseConfig({
+    ...ENV,
+    CLIENT_DB_ADMIN_URL: "postgres://admin:secret@127.0.0.1:5433/app",
+    CLIENT_DB_SSL: "1",
+  });
+  assert.ok(otherPort);
+  assert.equal(new URL(adminConnectionString(otherPort)).hostname, "127.0.0.1");
+});
+
 test("описание для лога не содержит пароля и полной строки", () => {
   const text = describeClientDatabase(clientDatabaseConfig(ENV));
   assert.match(text, /db\.nestdev\.ru:6432\/app/);
