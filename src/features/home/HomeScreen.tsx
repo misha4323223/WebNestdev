@@ -28,7 +28,6 @@ import { DevNotice } from "../notice/DevNotice";
 import { demoProjects } from "./demo-projects";
 import { useWallTail } from "./use-wall-tail";
 import { HomeAttachmentList, useHomeAttachments } from "./HomeComposerFiles";
-import { HomeAppDownload } from "../mobile-app/AppDownload";
 
 
 const activeProjectKey = "webnestdev.projectId";
@@ -513,7 +512,6 @@ export function HomeScreen({onOpenWorkspace,activeRun}:{onOpenWorkspace:(project
               {attachments.dragActive&&<div className="home-drop-veil" aria-hidden="true"><Paperclip size={17}/><span>{t("home.composer.drop")}</span></div>}
             </form>
             <div className="home-composer-links">
-              <HomeAppDownload/>
               <a className="home-blog-link" href="/blog">{t("home.blogLink")} <ArrowUpRight size={12} aria-hidden="true"/></a>
             </div>
           </div>

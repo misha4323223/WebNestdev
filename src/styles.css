@@ -5894,6 +5894,17 @@ button,textarea{font:inherit}button{color:inherit}
 .sidebar-app-copy small{color:#8f8069;font-size:9px;letter-spacing:.04em;text-transform:uppercase}
 .sidebar-app-go{flex:none;color:#bda57f}
 .sidebar-app-link:hover .sidebar-app-go{color:#f2ddb8}
+button.sidebar-app-link{width:100%;font:inherit;font-size:inherit;text-align:left;cursor:pointer}
+/* Маленькое окно подтверждения скачивания приложения: «Скачать приложение?» — Да / Нет. */
+.app-confirm{position:fixed;inset:0;z-index:130;display:grid;place-items:center;padding:20px;background:#050506b8;backdrop-filter:blur(6px)}
+.app-confirm-card{width:min(320px,100%);padding:18px 18px 16px;border:1px solid rgba(216,178,122,.35);border-radius:16px;background:linear-gradient(160deg,#18191b,#0c0e10);color:#f4ece0;text-align:center;box-shadow:0 24px 60px #000c}
+.app-confirm-card h2{margin:0 0 14px;font-size:15px;line-height:1.3;font-weight:600;letter-spacing:-.01em;color:#f4ece0}
+.app-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.app-confirm-actions button{height:34px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}
+.app-confirm-yes{border:1px solid rgba(230,207,159,.55);background:linear-gradient(180deg,#2b2317,#191510);color:#f6ead3}
+.app-confirm-yes:hover{border-color:rgba(250,224,178,.85);color:#fff6e5}
+.app-confirm-no{border:1px solid #2a2e33;background:transparent;color:#b9c1ca}
+.app-confirm-no:hover{border-color:#3a4047;color:#dfe4ea}
 .sidebar-account-menu a.topbar-menu-item{text-decoration:none}
 .topbar-menu-item.app{color:#ecd9b6}
 .topbar-menu-item.app svg{color:#d2b788}

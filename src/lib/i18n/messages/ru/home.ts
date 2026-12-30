@@ -243,9 +243,9 @@ export const home = {
   "home.rail.settings.label": "Настройки",
   "home.rail.app.label": "Скачать приложение",
   "home.rail.app.aria": "Скачать приложение NestDev для Android",
-  "home.app.title": "Приложение NestDev",
-  "home.app.note": "Android · скачать APK",
-  "home.app.aria": "Скачать приложение NestDev для Android (APK)",
+  "home.app.confirmTitle": "Скачать приложение?",
+  "home.app.confirmYes": "Да",
+  "home.app.confirmNo": "Нет",
 
   "home.billing.eyebrow": "ОПЛАТА И ПОДПИСКА",
   "home.billing.title": "Текущий тариф",

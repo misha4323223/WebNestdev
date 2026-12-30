@@ -1,7 +1,7 @@
 import { useEffect,useMemo,useState } from "react";
 import { ArrowUpRight,CreditCard,Download,HardDrive,Pencil,Pin,Plus,Smartphone,Trash2 } from "lucide-react";
 import { SidebarAccount } from "./SidebarAccount";
-import { MOBILE_APP_DOWNLOAD_URL } from "../../lib/mobile-app";
+import { AppDownloadConfirm } from "../mobile-app/AppDownload";
 import { SidebarBanner } from "./SidebarBanner";
 import { NestLoader } from "../../components/NestLoader";
 import { ProjectRenameForm } from "../home/ProjectRename";
@@ -155,6 +155,7 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
   const [actionError,setActionError]=useState("");
   const [renaming,setRenaming]=useState(false);
   const [renameError,setRenameError]=useState("");
+  const [appConfirm,setAppConfirm]=useState(false);
   // Другой проект — другие закрепления: они хранятся по проекту, а не на всю учётную запись.
   useEffect(()=>{setPinned(readPinnedChats(chats.projectId));setActionError("");setRenaming(false);setRenameError("")},[chats.projectId]);
 
@@ -294,13 +295,11 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
       <SidebarBanner/>
       <SidebarAccount onSettings={onSettings} onSecrets={onSecrets}/>
       {/* Приложение — ниже аккаунта, последней строкой колонки: скачать APK для Android. */}
-      <a
+      <button
+        type="button"
         className="sidebar-app-link"
-        href={MOBILE_APP_DOWNLOAD_URL}
-        download="nestdev-android.apk"
-        target="_blank"
-        rel="noopener noreferrer"
         title={t("layout.sidebar.appTitle")}
+        onClick={()=>setAppConfirm(true)}
       >
         <span className="sidebar-app-icon" aria-hidden="true"><Smartphone size={14}/></span>
         <span className="sidebar-app-copy">
@@ -308,7 +307,8 @@ export function Sidebar({open,projectName,projectIcon,projectRunning,chats,onSet
           <small>{t("layout.sidebar.appNote")}</small>
         </span>
         <Download size={13} className="sidebar-app-go" aria-hidden="true"/>
-      </a>
+      </button>
     </div>
+    {appConfirm&&<AppDownloadConfirm onClose={()=>setAppConfirm(false)}/>}
   </aside>;
 }

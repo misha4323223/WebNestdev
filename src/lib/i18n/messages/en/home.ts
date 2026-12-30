@@ -245,9 +245,9 @@ export const home: Partial<Record<MessageKey, string>> = {
   "home.rail.settings.label": "Settings",
   "home.rail.app.label": "Download app",
   "home.rail.app.aria": "Download the NestDev app for Android",
-  "home.app.title": "NestDev app",
-  "home.app.note": "Android · download APK",
-  "home.app.aria": "Download the NestDev app for Android (APK)",
+  "home.app.confirmTitle": "Download the app?",
+  "home.app.confirmYes": "Yes",
+  "home.app.confirmNo": "No",
 
   "home.billing.eyebrow": "BILLING AND SUBSCRIPTION",
   "home.billing.title": "Current plan",
