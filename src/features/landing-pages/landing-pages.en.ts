@@ -117,7 +117,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-22",
     image: "/landing/salon.webp",
     example: {
-      title: "What the salon website looks like",
+      title: "A website for a beauty salon or barbershop",
       text: "A first screen with the salon name, a booking button and photos of work. Below — services with prices, stylists, reviews, a map and a booking form.",
       alt: "Example beauty salon website: a first screen with services and a booking button",
       points: [
@@ -213,7 +213,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-22",
     image: "/landing/repair.webp",
     example: {
-      title: "What the repair service website looks like",
+      title: "A website for a repair company or handyman",
       text: "A first screen with an offer, a price estimate button and a photo of a handyman. Below — a list of services, guarantees, project photos and a request form.",
       alt: "Example repair service website: a first screen with an offer, a price estimate button and a photo of a handyman",
       points: [
@@ -261,7 +261,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-22",
     image: "/landing/food.webp",
     example: {
-      title: "What the food delivery website looks like",
+      title: "A food delivery website for cafés and restaurants",
       text: "A dark first screen with appetizing photos, an order button and food categories. Below — popular dishes, the full menu and the cart.",
       alt: "Example food delivery website: a dark first screen with appetizing photos, an order button and food categories",
       points: [
@@ -309,7 +309,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-22",
     image: "/landing/workshop.webp",
     example: {
-      title: "What the manufacturing website looks like",
+      title: "A website for a manufacturer or workshop",
       text: "A first screen with an offer, a cost estimate button and a photo of the workshop. Below — services, advantages, examples of products and a request form.",
       alt: "Example custom manufacturing website: a first screen with an offer, a cost estimate button and a photo of the workshop",
       points: [
