@@ -49,7 +49,21 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "For business and beginners",
     lead: "Tell us about the product and audience. The NestDev agent writes headlines and copy and builds a page with sections, forms and responsive design.",
     lastmod: "2026-12-19",
-    image: "/landing/hero.webp",
+    image: "/landing/coffee-landing.webp",
+    example: {
+      label: "Example landing page",
+      title: "Landing page generator with AI in 5 minutes",
+      text: "The example is a coffee shop landing page: a first screen with an offer and a button, then menu favorites with prices. A page for a course, service or app is built the same way.",
+      alt: "Example coffee shop landing page: a first screen with a menu button and favorites with prices",
+      points: [
+        "First screen with an offer and an action button",
+        "Copy and structure for your audience",
+        "Request or booking form",
+        "Easy to read on mobile",
+      ],
+      cta: "Create a landing page like this",
+      prompt: "Coffee shop landing page with a menu, table booking and a map",
+    },
     benefits: [
       { title: "Structure and copy", text: "The agent suggests a sequence of sections and writes copy for your product: from the first screen to the call to action." },
       { title: "Design for the task", text: "The look is chosen for your niche and style. Colors, fonts and spacing can be changed with simple requests." },
@@ -84,7 +98,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     lastmod: "2026-12-19",
     image: "/landing/store.webp",
     example: {
-      title: "An online store with a catalog and cart",
+      title: "Create an online store with AI and a database",
       text: "A first screen with the collection and a button, then new items with prices. Further on: categories, product cards, cart and checkout.",
       alt: "Example ceramics online store: a first screen with the collection and product cards with prices",
       points: [
@@ -368,7 +382,21 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "Web apps and online services",
     lead: "Describe the task: a user account, internal tool, CRM, dashboard or MVP. The agent helps build the interface, server logic and data structure. Check the preview, work with project files and improve the application step by step.",
     lastmod: "2026-12-29",
-    image: "/landing/workspace.webp",
+    image: "/landing/webapp.webp",
+    example: {
+      label: "Example application",
+      title: "Build a web application with the NestDev agent",
+      text: "The example is a fitness studio dashboard: schedule, class booking and analytics. Personal accounts, panels and services for your task are built the same way.",
+      alt: "Example fitness studio web app: a class schedule with booking buttons and load charts",
+      points: [
+        "Personal accounts and user roles",
+        "Schedule, bookings and statuses",
+        "Dashboard with metrics and charts",
+        "Data in the project database",
+      ],
+      cta: "Create an app like this",
+      prompt: "Fitness studio web app with a schedule, class booking, personal accounts and analytics",
+    },
     benefits: [
       { title: "An interface for your workflow", text: "Create pages, forms, tables, filters, charts and dashboards for the real tasks your users need to complete." },
       { title: "Server logic and APIs", text: "Add handlers, APIs and business rules. Server-side features and publishing depend on the paid plan you choose." },
@@ -405,7 +433,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     image: "/landing/crm.webp",
     example: {
       label: "Example CRM",
-      title: "A CRM for sales and customer records",
+      title: "Build a CRM around the way your business works",
       text: "A main screen with the deal pipeline and monthly numbers. Inside: client cards, team tasks, roles and reports.",
       alt: "Example CRM: a sales pipeline with deal cards, key figures and tasks for today",
       points: [
@@ -451,7 +479,21 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "Browser game development",
     lead: "Describe the genre, mechanics and rules. The agent helps create a browser game project with scenes, controls, interface and game objects. Test it in preview and add levels and mechanics step by step.",
     lastmod: "2026-12-29",
-    image: "/landing/workspace.webp",
+    image: "/landing/game.webp",
+    example: {
+      label: "Example game",
+      title: "Build your own 2D or 3D game with NestDev",
+      text: "The example is a fox platformer: jumps, crystals, lives and a score. Describe your own mechanics — the agent builds the game and you check it in the preview.",
+      alt: "Example platformer: a fox in a night forest, crystals, lives and score counters",
+      points: [
+        "Character controls and jumping",
+        "Levels and obstacles",
+        "Score, lives and game interface",
+        "2D and 3D right in the browser",
+      ],
+      cta: "Create a game like this",
+      prompt: "2D fox platformer in a night forest: jumping, collecting crystals, lives, score and levels",
+    },
     benefits: [
       { title: "2D and 3D projects", text: "Develop browser games with two-dimensional graphics or three-dimensional scenes, objects and cameras." },
       { title: "Game mechanics", text: "Describe movement, collisions, physics, health, scores, inventory and other gameplay rules." },
