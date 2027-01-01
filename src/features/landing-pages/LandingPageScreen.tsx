@@ -74,12 +74,13 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
             <span className="eyebrow">{example.label ?? t("landingPage.example.eyebrow")}</span>
             <h1>{example.title}</h1>
             <p>{example.text}</p>
+            {example.promptForm && <TryPromptForm prompts={page.prompts}/>}
             <ul className="lp-example-points">
               {example.points.map(point => <li key={point}>{point}</li>)}
             </ul>
-            <button className="cta lp-example-cta" type="button" onClick={() => startExample(example.prompt)}>
+            {!example.promptForm && <button className="cta lp-example-cta" type="button" onClick={() => startExample(example.prompt)}>
               {example.cta} <span>→</span>
-            </button>
+            </button>}
           </div>
         </div>
       </section> : <section className="hero lp-hero">

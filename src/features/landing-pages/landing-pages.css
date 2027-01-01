@@ -9,6 +9,7 @@
 .landing-page .lp-hero .lead{max-width:640px;font-size:15px}
 .landing-page .lp-try{display:grid;gap:12px;max-width:560px;margin-top:28px}
 .landing-page .lp-try .agent-prompt{max-width:560px}
+.landing-page .lp-example-copy .lp-try{margin:4px 0 22px}
 .landing-page .lp-try-hint{font-size:11px;color:#8f8b84}
 .landing-page .lp-try-examples{display:flex;flex-wrap:wrap;gap:8px}
 .landing-page .lp-try-chip{padding:8px 14px;border:1px solid #d8aa6d3d;border-radius:999px;background:#ffffff06;color:#d9c7aa;font-size:12px;line-height:1.2;cursor:pointer;transition:border-color .2s,color .2s,background .2s}

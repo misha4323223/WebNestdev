@@ -15,7 +15,22 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "For business and beginners",
     lead: "Describe your idea in plain words. The NestDev AI agent will build the structure, copy and design, show the finished website in a preview and help you publish it.",
     lastmod: "2026-12-20",
-    image: "/landing/hero.webp",
+    image: "/landing/examples.webp",
+    example: {
+      label: "Examples",
+      title: "Create a website for free with AI",
+      text: "Describe your idea in plain words — the agent builds the site and shows a preview. The picture shows showcase examples: a coffee shop, a store, a studio dashboard and a game.",
+      alt: "NestDev showcase examples: a coffee shop site, a ceramics store, a fitness studio dashboard and a browser game",
+      points: [
+        "3 projects on the Start plan",
+        "Publish one static site for free",
+        "HTTPS is set up automatically",
+        "No programmer needed",
+      ],
+      cta: "Create a website",
+      prompt: "",
+      promptForm: true,
+    },
     benefits: [
       { title: "Creation from a description", text: "Tell us what website you need and who it is for. The agent prepares pages, copy and design and shows the first version." },
       { title: "Free start", text: "Create a project and view the preview without paying. Paid features are enabled when you need them." },
