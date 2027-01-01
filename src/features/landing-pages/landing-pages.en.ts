@@ -82,7 +82,20 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "For business and beginners",
     lead: "Describe your range and the buying journey. The AI agent builds the storefront, product cards, cart and connects a database for orders.",
     lastmod: "2026-12-19",
-    image: "/landing/card-sites.webp",
+    image: "/landing/store.webp",
+    example: {
+      title: "An online store with a catalog and cart",
+      text: "A first screen with the collection and a button, then new items with prices. Further on: categories, product cards, cart and checkout.",
+      alt: "Example ceramics online store: a first screen with the collection and product cards with prices",
+      points: [
+        "Catalog with categories, search and filters",
+        "Product cards with photo, description and price",
+        "Cart and checkout",
+        "Products and orders in the project database",
+      ],
+      cta: "Create a store like this",
+      prompt: "Online store for handmade ceramics with a catalog, product cards, cart and checkout",
+    },
     benefits: [
       { title: "Catalog and product cards", text: "The agent creates catalog pages, categories and product cards with descriptions, prices and photos." },
       { title: "Cart and orders", text: "Customers add items to the cart and place orders, and the manager sees the requests in the panel." },
