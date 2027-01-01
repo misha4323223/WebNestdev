@@ -389,7 +389,21 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     eyebrow: "A CRM for your workflow",
     lead: "Describe how your company manages customers and deals. The agent helps develop a CRM with the sections, records, statuses, tasks and reports you need. Define the workflow, test the result and adapt the system as your business changes.",
     lastmod: "2026-12-29",
-    image: "/landing/workspace.webp",
+    image: "/landing/crm.webp",
+    example: {
+      label: "Example CRM",
+      title: "A CRM for sales and customer records",
+      text: "A main screen with the deal pipeline and monthly numbers. Inside: client cards, team tasks, roles and reports.",
+      alt: "Example CRM: a sales pipeline with deal cards, key figures and tasks for today",
+      points: [
+        "Deal pipeline: stages, amounts and owners",
+        "Client cards with contact history",
+        "Tasks and reminders for the team",
+        "Roles: manager, head of sales, administrator",
+      ],
+      cta: "Create a CRM like this",
+      prompt: "CRM for a sales team: clients, deal pipeline, tasks and employee roles",
+    },
     benefits: [
       { title: "Customers and contacts", text: "Create a customer database, company records and contact profiles with the fields and interaction history you need." },
       { title: "Deals and sales pipeline", text: "Set up sales stages, statuses, owners and deal views as a table or board." },

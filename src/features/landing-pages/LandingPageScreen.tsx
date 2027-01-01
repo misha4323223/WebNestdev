@@ -71,7 +71,7 @@ export function LandingPageScreen({ path: initialPath }: { path?: string } = {})
             <img src={page.image} alt={example.alt}/>
           </div>
           <div className="lp-example-copy">
-            <span className="eyebrow">{t("landingPage.example.eyebrow")}</span>
+            <span className="eyebrow">{example.label ?? t("landingPage.example.eyebrow")}</span>
             <h1>{example.title}</h1>
             <p>{example.text}</p>
             <ul className="lp-example-points">
