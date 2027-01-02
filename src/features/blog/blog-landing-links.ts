@@ -37,7 +37,7 @@ const EN_LABELS: Record<string, string> = {
   "/sajt-dostavki-edy": "Food delivery website",
   "/sajt-dlya-proizvodstva": "Custom manufacturing website",
   "/ai-ide": "Cloud IDE with an AI agent",
-  "/vibe-coding": "Vibe coding in Russian",
+  "/vibe-coding": "Vibe coding",
   "/sozdat-veb-prilozhenie": "Create a web application",
   "/sozdat-crm": "Create a CRM",
   "/sozdat-igru": "Create a browser game",

@@ -61,7 +61,7 @@ function siteGraph(): Record<string, unknown>[] {
     logo: SITE.url + "/brand/nestdev-icon-180.png",
     email: SELLER.email,
     telephone: SELLER.phoneHref,
-    description: "Российская платформа, где ИИ-агент создаёт сайты, веб-приложения и игры по описанию на русском языке: предпросмотр, совместная работа и публикация.",
+    description: "Российская платформа, где ИИ-агент создаёт сайты, веб-приложения и игры по описанию: предпросмотр, совместная работа и публикация.",
     knowsAbout: [
       "создание сайтов с ИИ",
       "вайб-кодинг",
@@ -84,7 +84,7 @@ function siteGraph(): Record<string, unknown>[] {
     name: SITE.name,
     url: SITE.url,
     inLanguage: "ru-RU",
-    description: "NestDev — российский ИИ-конструктор сайтов и лендингов без кода: ИИ-агент создаёт сайты, интернет-магазины, веб-приложения и игры по описанию на русском языке.",
+    description: "NestDev — российский ИИ-конструктор сайтов и лендингов без кода: ИИ-агент создаёт сайты, интернет-магазины, веб-приложения и игры по описанию.",
     publisher: { "@id": organization["@id"] },
   };
   return [organization, website];

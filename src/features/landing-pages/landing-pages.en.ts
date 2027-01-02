@@ -8,7 +8,7 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
   {
     path: "/sozdat-sajt-besplatno",
     title: "Create a website for free with AI — NestDev builder",
-    description: "Create a website from a description in Russian: free start, one-click HTTPS publishing, your own domain and payment by Russian card or via SBP.",
+    description: "Create a website from a plain description: free start, one-click HTTPS publishing, your own domain and payment by Russian card or via SBP.",
     h1: "Create a website for free with AI — the next-generation NestDev builder",
     crumb: "Create a website for free",
     audience: "beginner",
@@ -569,9 +569,9 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
   },
   {
     path: "/vibe-coding",
-    title: "Vibe coding in Russian — from prompt to production | NestDev",
-    description: "Vibe coding in Russian: describe an idea, the AI agent writes code, shows a preview and helps you take the project to publishing.",
-    h1: "Vibe coding platform in Russian: from prompt to production",
+    title: "Vibe coding — from prompt to production | NestDev",
+    description: "Vibe coding: describe an idea, the AI agent writes code, shows a preview and helps you take the project to publishing.",
+    h1: "Vibe coding platform: from prompt to production",
     crumb: "Vibe coding",
     audience: "developer",
     eyebrow: "For developers",
@@ -594,7 +594,6 @@ export const LANDING_PAGES_EN: LandingPageData[] = [
     faq: [
       { question: "What is vibe coding?", answer: "It is building software by describing a task in plain language: the agent writes code and shows the result, while a person checks and guides it." },
       { question: "Is the platform suitable if I am not a programmer?", answer: "Yes, describing the idea is enough for simple websites and apps. Complex tasks will benefit from developer skills." },
-      { question: "Can I work in Russian?", answer: "Yes. Set tasks and talk to the agent in Russian; the interface is also available in English." },
       { question: "What can I build on the platform?", answer: "Websites, landing pages, web apps, online stores, games, APIs and services with a database." },
       { question: "Can I work on a project as a team?", answer: "Yes. Invite editors or viewers by email or by link. Members see files, the shared chat and the preview, and saving checks the file version so no one overwrites someone else's edits." },
     ],
