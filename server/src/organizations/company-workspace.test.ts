@@ -92,7 +92,8 @@ test("кредиты и лимиты компании считаются по у
   const subject = orgSubjectId(org.id);
   assert.equal(await planForSubject(subject), "pro", "пилот идёт на уровне «Плюс»");
 
-  const now = new Date("2026-12-23T10:00:00.000Z");
+  // Текущая дата: companyBillingView считает расход за текущий месяц, фиксированная дата ломала тест с 1-го числа.
+  const now = new Date();
   const project = await createProject("Кредитный проект", undefined, owner.id);
   await attachOrgProject({ orgId: org.id, projectId: project.id, addedBy: owner.id });
   await recordOrganizationCreditUsage(org.id, { runId: "run-1", projectId: project.id, actorId: owner.id, kind: "agent", credits: 40 }, now);
