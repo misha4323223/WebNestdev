@@ -56,7 +56,7 @@ describe("карта публичных страниц", () => {
   });
 
   it("десять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
-    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-fotostudii", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide", "/vibe-coding"];
+    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-fotostudii", "/sajt-vizitka", "/sajt-dlya-kompanii", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide", "/vibe-coding"];
     for (const path of landingPaths) {
       const page = pages.find(item => item.path === path);
       expect(page, path).toBeDefined();
