@@ -97,7 +97,7 @@ const SHOWCASE_PAGE: PublicPage = {
   description: "Примеры сайтов, магазинов, приложений и игр, созданных с ИИ-агентом NestDev, и проекты пользователей в разделе «Создано в NestDev».",
   canonical: SITE.url + SHOWCASE_PATH,
   type: "website",
-  lastmod: "2026-12-26",
+  lastmod: "2027-01-02",
   image: SITE.url + "/landing/card-sites.webp",
   breadcrumb: [{ name: "Главная", path: "/" }, { name: "Витрина", path: SHOWCASE_PATH }],
   itemList: SHOWCASE_PROJECTS.map(project => ({ name: project.title, url: SITE.url + SHOWCASE_PATH + "#" + project.slug })),

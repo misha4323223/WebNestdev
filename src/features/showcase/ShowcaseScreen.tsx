@@ -12,9 +12,13 @@ import {
   showcaseProjects,
   type ShowcaseProject,
 } from "./showcase";
+import { landingPage } from "../landing-pages/landing-pages";
 import { SpeakerModel } from "./SpeakerModel";
 import { CommunityShowcase } from "./CommunityShowcase";
 import "./showcase.css";
+
+/** Посадочные, на которые не ведёт ни одна карточка примера. */
+const MORE_PAGES = ["/sajt-vizitka", "/sajt-dlya-kompanii", "/sajt-dlya-salona-krasoty", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/sozdat-crm"];
 
 /**
  * Витрина: примеры проектов, которые собирает ИИ-агент NestDev.
@@ -126,6 +130,10 @@ export function ShowcaseScreen({ path: initialPath }: { path?: string } = {}) {
               project={project}
               onTry={makeSimilar}/>)}
           </div>
+          <nav className="more-pages" aria-label={t("showcase.page.works.more")}>
+            <span>{t("showcase.page.works.more")}</span>
+            {MORE_PAGES.map(path => <a key={path} href={path}>{landingPage(path, locale)?.crumb}</a>)}
+          </nav>
         </div>
       </section>
 

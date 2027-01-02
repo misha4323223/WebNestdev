@@ -272,6 +272,11 @@ html:has(.sc-page){scroll-behavior:smooth}
 .sc-page .more{color:#7e858e;font-size:11px}
 .sc-page .more:hover{color:#ccc}
 
+/* Ссылки на остальные посадочные */
+.sc-page .more-pages{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:26px;font-size:12px;color:var(--muted)}
+.sc-page .more-pages a{border:1px solid rgba(255,255,255,.12);border-radius:100px;padding:8px 13px;color:#c9ccd2}
+.sc-page .more-pages a:hover{border-color:#c9a36b;color:#e8c58e}
+
 /* Final CTA */
 .sc-page .final{padding:16px 0 80px}
 .sc-page .final-box{

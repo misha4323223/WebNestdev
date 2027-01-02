@@ -12,12 +12,12 @@ afterEach(() => setLocale("ru"));
 describe("витрина переключает язык", () => {
   it("показывает русские примеры, затем английские после смены языка", () => {
     render(<ShowcaseScreen path="/showcase"/>);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Всё для реализации ваших идей");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Примеры сайтов и приложений, созданных нейросетью");
     expect(screen.getAllByRole("button", { name: "Русский" })[0]?.getAttribute("aria-pressed")).toBe("true");
 
     act(() => setLocale("en"));
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Everything to bring your ideas to life");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Websites and apps built with AI");
     expect(screen.getByText("Zerno — a coffee shop with character")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: /Project examples/ })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "English" })[0]?.getAttribute("aria-pressed")).toBe("true");
@@ -25,7 +25,7 @@ describe("витрина переключает язык", () => {
 
     act(() => setLocale("ru"));
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Всё для реализации ваших идей");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Примеры сайтов и приложений, созданных нейросетью");
     expect(screen.getByText("«Зерно» — кофейня с характером")).toBeTruthy();
   });
 });

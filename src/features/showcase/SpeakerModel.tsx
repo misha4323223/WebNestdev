@@ -285,7 +285,10 @@ export function SpeakerModel() {
       observer: ResizeObserver | null;
       detach: () => void;
       raf: number;
+      resume: () => void;
     } | null = null;
+    // Модель рисуется только пока она на экране: постоянная отрисовка тормозила прокрутку всей страницы.
+    let visible = true;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const stopLoop = () => {
@@ -322,7 +325,8 @@ export function SpeakerModel() {
     };
 
     const frame = () => {
-      if (disposed || !scene) return;
+      raf = 0;
+      if (disposed || !scene || !visible) return;
       raf = requestAnimationFrame(frame);
       advance();
       scene.draw(view.current.spin, view.current.tilt);
@@ -369,6 +373,9 @@ export function SpeakerModel() {
         scene: flatScene,
         observer: flatObserver,
         raf: 0,
+        resume: () => {
+          if (flat && !flat.raf) flat.raf = requestAnimationFrame(flatFrame);
+        },
         detach: () => {
           flatCanvas.removeEventListener("pointerdown", onDown);
           flatCanvas.removeEventListener("pointermove", onMove);
@@ -378,6 +385,8 @@ export function SpeakerModel() {
       };
       const flatFrame = () => {
         if (disposed || !flat || flat.canvas !== flatCanvas) return;
+        flat.raf = 0;
+        if (!visible) return;
         flat.raf = requestAnimationFrame(flatFrame);
         advance();
         flatScene.draw(view.current.spin, view.current.tilt);
@@ -436,12 +445,24 @@ export function SpeakerModel() {
       start();
     };
 
+    const onVisibility = (entries: IntersectionObserverEntry[]) => {
+      visible = entries[entries.length - 1]?.isIntersecting ?? true;
+      if (!visible) return;
+      if (scene && !raf) raf = requestAnimationFrame(frame);
+      flat?.resume();
+    };
+    const inView = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(onVisibility, { rootMargin: "100px" })
+      : null;
+    inView?.observe(canvas);
+
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
     start();
 
     return () => {
       disposed = true;
+      inView?.disconnect();
       window.clearTimeout(retry);
       window.clearTimeout(lostTimer);
       window.removeEventListener("resize", onWindowResize);

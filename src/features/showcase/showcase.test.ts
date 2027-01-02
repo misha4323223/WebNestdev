@@ -29,7 +29,7 @@ describe("витрина NestDev", () => {
       expect(project.result.length, project.slug).toBeGreaterThanOrEqual(3);
       expect(project.address, project.slug).toMatch(/^[a-z0-9-]+\.nestdev\.ru$/);
       expect(project.prompt, project.slug).toBe(project.prompt.trim());
-      expect(project.image, project.slug).toBe(`/showcase/shot-${project.slug}.jpg`);
+      expect(project.image, project.slug).toBe(`/showcase/shot-${project.slug}.webp`);
     }
   });
 
