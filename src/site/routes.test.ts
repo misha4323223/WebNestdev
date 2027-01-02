@@ -55,8 +55,8 @@ describe("карта публичных страниц", () => {
     expect(pages.filter(page => page.path.startsWith("/legal/")).length).toBe(LEGAL_DOCS.length);
   });
 
-  it("девять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
-    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide", "/vibe-coding"];
+  it("десять посадочных страниц на месте, страницы входа исключены из sitemap", () => {
+    const landingPaths = ["/sozdat-sajt-besplatno", "/landing-ai", "/internet-magazin-ai", "/sajt-dlya-salona-krasoty", "/sajt-dlya-fotostudii", "/sajt-vizitka", "/sajt-dlya-kompanii", "/sajt-dlya-uslug", "/sajt-dostavki-edy", "/sajt-dlya-proizvodstva", "/ai-ide", "/vibe-coding"];
     for (const path of landingPaths) {
       const page = pages.find(item => item.path === path);
       expect(page, path).toBeDefined();

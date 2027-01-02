@@ -508,7 +508,7 @@ export function LandingScreen({ onAuthenticated }: { onAuthenticated: () => void
             </article>
             <article className="lp-branch">
               <h3>Для новичка и бизнеса</h3>
-              <p>Сайт, лендинг или интернет-магазин по текстовому описанию на русском языке.</p>
+              <p>Сайт, лендинг или интернет-магазин по текстовому описанию.</p>
               <div className="lp-branch-links">
                 {BEGINNER_LANDING_PAGES.map(page => <a key={page.path} href={page.path}>{page.crumb}</a>)}
               </div>
