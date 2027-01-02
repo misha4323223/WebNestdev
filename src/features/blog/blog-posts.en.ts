@@ -143,9 +143,9 @@ export const BLOG_POSTS_EN: BlogPost[] = [
       { p: "The canvas tab is part of the panel, not a public page: it needs a signed-in session. The project owner and editors can edit, while a viewer can look at the preview without sending tasks." },
       { h2: "What happens after you send" },
       { list: [
-        "The task is saved on the server and appears in the agent input in the open workspace.",
-        "If the chat with the agent is closed, the task waits on the server and appears when the workspace opens.",
-        "You can add to or change the task text before sending it, then send it to the agent like a normal message.",
+        "The task is saved on the server and goes straight to the agent in the open workspace.",
+        "If the chat with the agent is closed, the task waits on the server and is sent when the workspace opens.",
+        "If the agent is still busy, the task joins the queue and runs next.",
       ] },
       { p: "Sending from the editor does not change files by itself: it prepares a request for the agent. Then the agent carries it out in the chat, and the result is visible in the preview right away." },
       { h2: "Good to know" },
